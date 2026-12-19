@@ -1,0 +1,110 @@
+# game-assets
+
+An MCP server that lets an AI agent (Claude, Codex, Cursor and others) find free CC0 game art that fits your game, show it to you, and put it in the project as a placeholder. When the final art is ready it goes in at the same path, so no code changes. The license and source of every file are checked and written down.
+
+No art to download first and no account needed: it searches online sources and fetches only the files you place.
+
+## Set up
+Needs [uv](https://docs.astral.sh/uv/getting-started/installation/) and Python 3.12 or newer (`uv python install 3.12` if you have none).
+
+**Claude Code**, as a plugin:
+```
+/plugin marketplace add Rare-Works/game-assets
+/plugin install game-assets@rare-works
+```
+
+**Codex**, in `~/.codex/config.toml`:
+```toml
+[mcp_servers.game-assets]
+command = "uvx"
+args = ["--from", "git+https://github.com/Rare-Works/game-assets", "game-assets"]
+startup_timeout_sec = 60
+tool_timeout_sec = 300
+```
+
+**Cursor, Claude Desktop and other MCP clients:**
+```json
+{"mcpServers": {"game-assets": {"command": "uvx", "args": ["--from", "git+https://github.com/Rare-Works/game-assets", "game-assets"]}}}
+```
+
+Optional: install [Blender](https://www.blender.org/download/) to get pictures of 3D models from sources that have none. Set `GAME_ASSETS_BLENDER` to its path if it isn't found.
+
+## API keys
+Every source works without a key except one:
+
+- **Poly Pizza needs your own free key.** Without it that source is off and everything else works. Get a key at [poly.pizza/settings/api](https://poly.pizza/settings/api).
+- Smithsonian works without a key, for about 30 new searches an hour. A [free key](https://api.data.gov/signup/) raises that.
+
+**Save a key safely.** Don't paste it into the chat and don't put it in a project file.
+
+Run this in your own terminal. It asks for the key without showing it, and saves it in your computer's password store (Windows Credential Manager, macOS Keychain, or the Secret Service on Linux). It works for every client:
+```sh
+uvx --from git+https://github.com/Rare-Works/game-assets game-assets key poly-pizza
+uvx --from git+https://github.com/Rare-Works/game-assets game-assets key smithsonian
+```
+Run it again and press Enter to remove a key.
+
+With the Claude Code plugin you can also type `/plugin configure game-assets@rare-works` and fill in the hidden Poly Pizza field. Claude Code then keeps the key with its own sign-in: in the Keychain on a Mac, in `~/.claude/.credentials.json` on Windows and Linux.
+
+On a system with no password store, set the environment variable `POLY_PIZZA_API` or `SMITHSONIAN_API` instead.
+
+A key is sent only to the site it belongs to, over HTTPS. It is never logged, shown to the agent, or written to your project.
+
+Then ask your agent something like "find a tileset and some props for this game".
+
+## How an agent uses it
+1. `project_style`: read or set the game's look, view, engine, tile size and reference pictures.
+2. `asset_search`: results that fit the style come first.
+3. `asset_preview`: one picture of up to 16 candidates beside the game's own pictures.
+4. `asset_place`: checks the license, then writes the files into a *slot*, a fixed name and path the game code uses.
+5. `asset_finalize`: puts the final art in the same slot. `asset_audit` lists the placeholders left and any file with no recorded source.
+
+**Style not decided yet?** The agent adds 2 to 4 looks with `style_option` and fills the same slots in each, so you can switch between them in the running game. When you pick one, `style_pick` moves it to the normal paths and removes the other placeholders. Final art and files changed by hand are never deleted.
+
+In the game's folder it writes `game-assets.json` (style, slots, file hashes, license proof) and `ASSET_CREDITS.md`. Commit both. It never overwrites a file it did not place, or one changed by hand since.
+
+## Sources
+| Source | What | License proof, checked at every placement |
+|---|---|---|
+| [Poly Haven](https://polyhaven.com) | realistic models, textures, skies; whole site | its license page |
+| [ambientCG](https://ambientcg.com) | textures and skies; whole site | its license page |
+| [Poly Pizza](https://poly.pizza), PSX Pizza | low-poly and PS1-style models; the CC0 ones (needs a key) | the model's own record |
+| [OpenAssets](https://openassets.antgames.ai) | painted sprites, icons, backgrounds, models, music, sounds | its license page |
+| [Mint](https://mint.gg/free-3d-models) | over 8,500 models, AI-made | the catalog's license file |
+| [Open Source Avatars](https://www.opensourceavatars.com) | rigged characters; the CC0 collections | the collection's record |
+| [Smithsonian](https://3d.si.edu) | 3D scans of museum objects; the CC0 ones | the object's record |
+| [Quaternius](https://quaternius.com) | 33 low-poly packs, files from `trebeljahr/quaternius-showcase` | the pack's page on quaternius.com |
+| [KayKit](https://github.com/KayKit-Game-Assets), [Superpowers](https://github.com/sparklinlabs/superpowers-asset-packs) | low-poly packs; pixel-art packs | the repo's license file |
+| GitHub | 51 art repos kept by their makers: Duelyst, Kenney's starter kits, icons, fonts, sounds, buildings and more | the repo's license file or README |
+| [OpenGameArt](https://opengameart.org) | 14,000 packs its uploaders marked CC0, Kenney's 2D packs included: tilesets, sprites, music, sounds, models. Read from the [zuujis-cc0](https://github.com/zuujis-cc0/cc0-mirror) mirror on GitHub | the uploader's CC0 mark as the mirror recorded it; a text in the pack that names another license blocks it |
+| Library | optional: zips you already have, in `~/.game-assets/library` | the license file in the zip |
+
+`asset_sources` with a source name lists its packs. `source_find` searches GitHub for more CC0 repos, and `source_add` adds one for all your projects. GitHub packs are pinned to a commit and every file is checked against its checksum.
+
+## What it runs, fetches and writes
+- It runs on your computer, and starts Blender only to draw a model that has no picture.
+- It sends your search words to Poly Haven, ambientCG, Poly Pizza, the Smithsonian and GitHub (`source_find`), and downloads lists, pictures and files from the sources above. Nothing else leaves your computer: no tracking, no project files, no accounts.
+- It writes to the asset folder and the two record files in your game, and to `~/.game-assets`.
+
+## What to expect
+The tool does not judge taste. It lists what is there, and you and your agent decide what is good. Art whose maker says it is AI-made is marked, because stores like Steam ask about it.
+
+**CC0 only.** Anything unclear, mixed or under another license is refused. A license check can only read what the owner wrote, so look twice at art that resembles a known brand or game. This is not legal advice.
+
+**Left out on purpose:**
+- The sites kenney.nl and opengameart.org block AI agents in their robots.txt, so the tool never contacts them. It reads a public GitHub mirror of the CC0 art instead. For a pack that isn't there, download the zip yourself and put it in the library folder.
+- Openverse, Freesound and Wikimedia Commons block agents too. itch.io and the Unity Asset Store have no public way to fetch assets.
+- [SFXMint](https://sfxmint.com) has 12,000 CC0 sounds and its own MCP server; its downloads need an account, so add that one beside this if you want it.
+
+## Development
+```sh
+uv run pytest                    # no network
+uv run pytest -m live -n 8       # real sources, through a real MCP client; Poly Pizza's tests need its key
+uv run python -m scripts.make_packs   # rebuild the pack list; needs the GitHub CLI
+```
+Everything it keeps lives in `~/.game-assets` (move it with `GAME_ASSETS_HOME`). `cache/` in there is safe to delete.
+
+To suggest a source, open an issue with a link to the art and to the maker's CC0 statement.
+
+## Credits
+All the artists above, who gave their work away. The preview camera setup comes from [jbcom/game-asset-mcp](https://github.com/jbcom/game-asset-mcp) (MIT). The code here is under the [MIT license](LICENSE); the art it finds is CC0.

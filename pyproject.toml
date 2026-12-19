@@ -1,0 +1,15 @@
+# No [build-system] or [tool] tables: the Claude plugin directory does not accept them beside a uv.lock.
+[project]
+name = "game-assets"
+version = "0.3.0"
+description = "MCP server: find free CC0 game assets that fit a project's style, place them, and track license, source and placeholders"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.12"
+dependencies = ["keyring>=25", "mcp>=2.3,<3", "pillow>=11", "resvg-py>=0.5"]
+
+[project.scripts]
+game-assets = "game_assets.server:main"
+
+[dependency-groups]
+dev = ["pytest>=8", "pytest-xdist>=3"]

@@ -1,0 +1,22 @@
+name: test
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv run pytest
+      - name: The installed command, away from the checkout
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP"
+          uv run --no-project --isolated --with "$GITHUB_WORKSPACE" game-assets --help
+          uv run --no-project --isolated --with "$GITHUB_WORKSPACE" python -c "from game_assets import sources as s; assert all(x.index(p) for x in s.SOURCES.values() if hasattr(x, 'packs') for p in x.packs) and s.SOURCES['opengameart']._entries()"

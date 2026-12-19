@@ -1,0 +1,638 @@
+"""No network. The license gate, the slots, and the library."""
+import email.message
+import hashlib
+import io
+import json
+import os
+import struct
+import time
+import tomllib
+import urllib.response
+import zipfile
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+import pytest
+
+from game_assets import AssetError, glb, keys, licenses, net, preview, project, server, sources
+
+KENNEY = "Tiny Town (1.1)\nCreated/distributed by Kenney (www.kenney.nl)\nLicense: (Creative Commons Zero, CC0)\nhttp://creativecommons.org/publicdomain/zero/1.0/"
+
+
+@pytest.mark.parametrize("text", [KENNEY, "CC0 1.0 Universal\n\nStatement of Purpose", "Released under CC0.",
+                                  '<a href="https://creativecommons.org/publicdomain/zero/1.0/">license</a>',
+                                  "free to use in personal, educational and commercial projects. Creative Commons Zero, CC0",
+                                  "CC0. No attribution required.", "CC0: credit is not required"])
+def test_cc0_passes(text):
+    assert licenses.classify(text)["license"] == "CC0-1.0"
+
+
+@pytest.mark.parametrize("text", ["", "Free to use!", "CC-BY 4.0", "CC-BY-SA 3.0, CC0", "This is not CC0.", "This is not released under CC0", "MIT License",
+                                  "GPL 3.0 or CC0", "QAL license", "CC0 for the code. All rights reserved for the art.", "OGA-BY 3.0", "public domain",
+                                  '<a href="https://creativecommons.org/licenses/by/4.0/">CC0-like</a>', "Personal use only (CC0 samples)",
+                                  "Fonts: SIL OFL 1.1. Everything else: CC0", "CC0, but credit is required", "CC0 and Apache License 2.0", "BSD 3-Clause, CC0",
+                                  "CC0 does not apply to this work. Ask the author for permission.", "Everything is CC0 except the music", "CC0 is no longer granted"])
+def test_everything_else_is_refused(text):
+    assert licenses.classify(text)["license"] is None
+
+
+@pytest.mark.parametrize("url", ["https://kenney.nl/assets", "https://www.kenney.nl/x.zip", "https://opengameart.org/content/x", "http://polyhaven.com/a",
+                                 "https://evil.example/x", "https://polyhaven.com.evil.example/x", "https://arweave.net.evil.example/x", "https://evilarweave.net/x", "file:///c:/x"])
+def test_only_approved_hosts(url):
+    with pytest.raises(AssetError):
+        net.check_url(url)
+
+
+def test_glb_pack_keeps_every_byte():
+    doc = {"asset": {"version": "2.0"}, "buffers": [{"uri": "a%20b.bin", "byteLength": 5}, {"uri": "data:;base64,AQID", "byteLength": 3}],
+           "bufferViews": [{"buffer": 0, "byteOffset": 1, "byteLength": 4}, {"buffer": 1, "byteLength": 3}], "images": [{"uri": "t.png"}]}
+    out = glb.pack(json.dumps(doc).encode(), {"a b.bin": b"abcde", "t.png": b"PNGDATA"}.__getitem__)
+    assert out[:4] == b"glTF" and struct.unpack("<I", out[8:12])[0] == len(out)
+    size = struct.unpack("<I", out[12:16])[0]
+    made, blob = json.loads(out[20:20 + size]), out[28 + size:]
+    got = [blob[v.get("byteOffset", 0):][:v["byteLength"]] for v in made["bufferViews"]]
+    assert got == [b"bcde", b"\x01\x02\x03", b"PNGDATA"]
+    assert made["images"] == [{"mimeType": "image/png", "bufferView": 2}] and made["buffers"] == [{"byteLength": len(blob)}]
+
+
+def test_key_goes_only_to_its_own_site(monkeypatch, tmp_path):
+    sent = []
+    monkeypatch.setattr(net, "CACHE", tmp_path)
+    monkeypatch.setattr(net.keys, "get", lambda name: "SECRET" if name == "POLY_PIZZA_API" else "")
+
+    def fake(request, timeout):
+        sent.append((request.host, *(request.unredirected_hdrs.get(h) for h in ("X-auth-token", "X-api-key")), "X-auth-token" in request.headers))
+        raise TimeoutError("stop")
+    monkeypatch.setattr(net._opener, "open", fake)
+    for url in ("https://api.poly.pizza/v1.1/model/a", "https://api.polyhaven.com/types", "https://api.si.edu/openaccess/x"):
+        with pytest.raises(AssetError) as e:
+            net.get(url)
+        assert "SECRET" not in str(e.value)
+    assert sent == [("api.poly.pizza", "SECRET", None, False), ("api.polyhaven.com", None, None, False), ("api.si.edu", None, "DEMO_KEY", False)]
+
+
+def test_index_groups_formats_and_keeps_2d_art_in_mixed_packs():
+    got = sources.index_files(["m/fbx/a.fbx", "m/gltf/a.gltf.glb", "m/obj/a.obj", "m/texture/a.png", "m/obj/a.png", "bg/tileset.png", "Preview.png", "License.txt",
+                               "Tiles/tile_0001.png", "Tilemap/tilemap_packed.png", "hud/heart.png"])
+    assert {k: (v[0], sorted(v[1])) for k, v in got.items()} == {
+        "m/a": ("model", ["fbx", "glb", "obj"]), "bg/tileset.png": ("tileset", ["png"]), "Tilemap/tilemap_packed.png": ("tileset", ["png"]),
+        "hud/heart.png": ("ui", ["png"])}
+
+
+@pytest.fixture(autouse=True)
+def own_home(tmp_path, monkeypatch):
+    monkeypatch.setattr(net, "HOME", tmp_path / "home")
+
+
+@pytest.fixture
+def library(tmp_path, monkeypatch):
+    folder = tmp_path / "library"
+    folder.mkdir()
+    monkeypatch.setattr(sources, "LIBRARY", folder)
+
+    def add(name, files):
+        with zipfile.ZipFile(folder / f"{name}.zip", "w") as z:
+            for n, data in files.items():
+                z.writestr(n, data)
+    return add
+
+
+@pytest.fixture
+def game(tmp_path):
+    root = tmp_path / "game"
+    root.mkdir()
+    project.set_style(root, {"look": "pixel", "view": "topdown", "engine": "web", "tile_px": 16})
+    return root
+
+
+SHEET = "Tilemap/tilemap_packed.png"
+
+
+def test_library_zip_from_search_to_final(library, game, tmp_path):
+    library("kenney_tiny-town", {"License.txt": KENNEY, SHEET: b"one", "Tiles/tile_0000.png": b"x"})
+    found = sources.SOURCES["library"].search("town", "tileset")
+    assert [(a.id, a.author) for a in found] == [(f"library:kenney_tiny-town:{SHEET}", "Kenney")]
+    files, *_ = project.place(game, found[0].id, "town")
+    assert files == ["public/assets/tilesets/town.png"] and (game / files[0]).read_bytes() == b"one"
+    entry = json.loads((game / project.MANIFEST).read_text())["assets"]["town"]
+    assert entry["license"] == "CC0-1.0" and entry["status"] == "placeholder" and entry["origin"]["zip"] == "kenney_tiny-town.zip"
+    assert "Kenney" in (game / project.CREDITS).read_text() and project.audit(game)[1] == []
+
+    final = tmp_path / "mine.png"
+    final.write_bytes(b"two")
+    assert project.finalize(game, "town", str(final), "Sam", "owned by the studio", "drawn by hand") == files
+    assert (game / files[0]).read_bytes() == b"two" and project.load(game)["assets"]["town"]["status"] == "final"
+    with pytest.raises(AssetError, match="final art"):
+        project.place(game, found[0].id, "town", replace=True)
+
+
+def test_library_license_rules(library, game):
+    lib = sources.SOURCES["library"]
+    library("by", {"license.txt": "CC-BY 4.0", "a.png": b"x"})
+    library("none", {"a.png": b"x"})
+    for name in ("by", "none"):
+        with pytest.raises(AssetError, match="Blocked"):
+            project.place(game, f"library:{name}:a.png", "a")
+        (lib.note_path(lib.zips()[name])).write_text(json.dumps({"license": "CC0", "page": "https://opengameart.org/content/a", "stated_by": "Sam"}))
+    assert not (game / "public").exists()
+    with pytest.raises(AssetError, match="Blocked"):  # the file in the zip beats the note
+        project.place(game, "library:by:a.png", "a")
+    project.place(game, "library:none:a.png", "a")
+    assert project.load(game)["assets"]["a"]["license_check"]["stated_by"] == "Sam"
+
+
+def test_nothing_of_the_games_own_is_overwritten(library, game, tmp_path):
+    library("k", {"License.txt": KENNEY, "a.png": b"new", "b.png": b"b"})
+    own = game / "public/assets/sprites/hero.png"
+    own.parent.mkdir(parents=True)
+    own.write_bytes(b"mine")
+    with pytest.raises(AssetError, match="did not put it there"):
+        project.place(game, "library:k:a.png", "hero")
+    assert own.read_bytes() == b"mine" and project.audit(game)[1] == ["no record of where this came from: public/assets/sprites/hero.png"]
+
+    project.place(game, "library:k:a.png", "tree")
+    with pytest.raises(AssetError, match="taken"):
+        project.place(game, "library:k:b.png", "tree")
+    (game / "public/assets/sprites/tree.png").write_bytes(b"edited")
+    with pytest.raises(AssetError, match="changed by hand"):
+        project.place(game, "library:k:b.png", "tree", replace=True)
+    new = tmp_path / "n.png"
+    new.write_bytes(b"n")
+    with pytest.raises(AssetError, match="changed by hand"):
+        project.finalize(game, "tree", str(new), "Sam", "owned", "made")
+    for bad in ("../x", "A b", "a//b", ""):
+        with pytest.raises(AssetError, match="slot must"):
+            project.place(game, "library:k:b.png", bad)
+
+
+def test_final_art_must_keep_the_paths(library, game, tmp_path):
+    library("k", {"License.txt": KENNEY, "a.png": b"a"})
+    project.place(game, "library:k:a.png", "tree")
+    wrong = tmp_path / "tree.webp"
+    wrong.write_bytes(b"w")
+    with pytest.raises(AssetError, match="same file names"):
+        project.finalize(game, "tree", str(wrong), "Sam", "owned", "made")
+    assert (game / "public/assets/sprites/tree.png").read_bytes() == b"a"
+
+
+def test_style_is_checked(tmp_path):
+    with pytest.raises(AssetError, match="look must"):
+        project.set_style(tmp_path, {"look": "nice"})
+    with pytest.raises(AssetError, match="not inside"):
+        project.set_style(tmp_path, {"look": "pixel", "view": "side", "engine": "web", "asset_dir": "../elsewhere"})
+    assert not (tmp_path / project.MANIFEST).exists()
+
+
+def test_rank_puts_the_matching_style_first():
+    def asset(name, **k):
+        return sources.Asset(name, "s", name, "model", "", "", score=1.5, **k)
+    got = project.rank([asset("real", look="realistic", view="3d"), asset("low", look="lowpoly", view="3d")], {"look": "lowpoly", "view": "3d"})
+    assert [a.id for a in got] == ["low", "real"]
+
+
+def test_rank_does_not_fill_the_list_with_numbered_copies():
+    made = [sources.Asset(f"t{i}", "s", f"Tree_{i}", "model", "", "", pack="P", score=3) for i in range(5)]
+    other = sources.Asset("o", "s", "Oak", "model", "", "", pack="P", score=1)
+    assert [a.id for a in project.rank([*made, other], {})] == ["t0", "t1", "o", "t2", "t3", "t4"]
+
+
+def test_compare_looks_and_pick_one(library, tmp_path):
+    library("a", {"License.txt": KENNEY, SHEET: b"one", "sounds/hit.ogg": b"hit"})
+    library("b", {"License.txt": KENNEY, SHEET: b"two"})
+    root = tmp_path / "new"
+    root.mkdir()
+    with pytest.raises(AssetError, match="project_style first"):
+        project.set_option(root, "cave", {})
+    project.set_style(root, {"engine": "web"})
+    for name in ("cave", "town", "sky"):
+        project.set_option(root, name, {"look": "pixel", "view": "topdown", "notes": name})
+    project.place(root, f"library:a:{SHEET}", "cave/ground")
+    files, *_ = project.place(root, f"library:b:{SHEET}", "town/ground")
+    project.place(root, "library:a:sounds/hit.ogg", "hit")
+    assert files == ["public/assets/options/town/tilesets/ground.png"]
+    with pytest.raises(AssetError, match="No option"):
+        project.place(root, f"library:a:{SHEET}", "ocean/ground")
+    with pytest.raises(AssetError, match="inside and outside"):
+        project.place(root, f"library:a:{SHEET}", "ground")
+    with pytest.raises(AssetError, match="no assets"):
+        project.pick(root, "sky")
+    assert project.audit(root)[1] == []
+
+    (root / "public/assets/options/cave/tilesets/ground.png").write_bytes(b"mine")     # edited by hand: never deleted
+    with pytest.raises(AssetError, match="changed by hand"):
+        project.pick(root, "town")
+    (root / "public/assets/options/cave/tilesets/ground.png").write_bytes(b"one")
+    (root / files[0]).with_name("ground.png.meta").write_bytes(b"guid")
+    style, moved, passed = project.pick(root, "town")
+    assert style["look"] == "pixel" and style["notes"] == "town" and moved == ["public/assets/tilesets/ground.png"]
+    assert (root / moved[0]).read_bytes() == b"two" and (root / "public/assets/tilesets/ground.png.meta").read_bytes() == b"guid"
+    assert not (root / "public/assets/options").exists()
+    data, problems = project.audit(root)
+    assert problems == [] and sorted(data["assets"]) == ["ground", "hit"] and "options" not in data
+    assert data["passed_over"]["cave"]["assets"] == {"ground": f"library:a:{SHEET}"}
+
+
+def test_pick_never_deletes_final_art(library, tmp_path):
+    library("a", {"License.txt": KENNEY, SHEET: b"one"})
+    root = tmp_path / "new"
+    root.mkdir()
+    project.set_style(root, {"engine": "web"})
+    for name in ("cave", "town"):
+        project.set_option(root, name, {})
+        project.place(root, f"library:a:{SHEET}", f"{name}/ground")
+    (tmp_path / "real.png").write_bytes(b"real")
+    project.finalize(root, "cave/ground", str(tmp_path / "real.png"), "Sam", "owned", "drawn")
+    with pytest.raises(AssetError, match="final art"):
+        project.pick(root, "town")
+    assert (root / "public/assets/options/town/tilesets/ground.png").exists()
+    project.pick(root, "cave")
+    assert (root / "public/assets/tilesets/ground.png").read_bytes() == b"real"
+
+
+def test_bundle_zip_keeps_packs_and_their_licenses_apart(library, game):
+    library("all-in-1", {"2D/Tiny Town/License.txt": KENNEY, f"2D/Tiny Town/{SHEET}": b"a", "2D/Space/License.txt": KENNEY, "2D/Space/Tiles/tile_0001.png": b"b",
+                         "2D/Other/License.txt": "CC-BY 4.0", "2D/Other/ship.png": b"c", "Loose/rock.png": b"d"})
+    lib = sources.SOURCES["library"]
+    assert {(a.pack, a.kind) for a in lib.search("", "")} == {("Tiny Town", "tileset"), ("Space", "sprite"), ("Other", "sprite"), ("all in 1", "sprite")}
+    project.place(game, f"library:all-in-1:2D/Tiny Town/{SHEET}", "town")
+    for blocked in ("2D/Other/ship.png", "Loose/rock.png"):
+        with pytest.raises(AssetError, match="Blocked"):
+            project.place(game, f"library:all-in-1:{blocked}", "ship")
+
+
+def test_keys_environment_first_then_the_password_store(monkeypatch, capsys):
+    store = {}
+    monkeypatch.delenv("POLY_PIZZA_API", raising=False)
+    monkeypatch.setattr(keys.keyring, "get_password", lambda service, name: store.get((service, name)))
+    monkeypatch.setattr(keys.keyring, "set_password", lambda service, name, key: store.update({(service, name): key}))
+    monkeypatch.setattr(keys.keyring, "delete_password", lambda service, name: store.pop((service, name)))
+    assert keys.get("POLY_PIZZA_API") == ""
+    monkeypatch.setattr(keys.getpass, "getpass", lambda prompt: " saved-key\n")
+    keys.ask_and_save("poly-pizza")
+    assert keys.get("POLY_PIZZA_API") == "saved-key" and "saved-key" not in capsys.readouterr().out
+    monkeypatch.setenv("POLY_PIZZA_API", "from-env")
+    assert keys.get("POLY_PIZZA_API") == "from-env"
+    monkeypatch.setattr(keys.getpass, "getpass", lambda prompt: "")
+    keys.ask_and_save("poly-pizza")
+    keys.ask_and_save("poly-pizza")
+    assert not store and "Nothing was saved" in capsys.readouterr().out
+
+
+def test_no_password_store(monkeypatch):
+    def broken(*args):
+        raise keys.keyring.errors.NoKeyringError("none here")
+    monkeypatch.delenv("POLY_PIZZA_API", raising=False)
+    monkeypatch.setattr(keys.keyring, "get_password", broken)
+    monkeypatch.setattr(keys.keyring, "set_password", broken)
+    monkeypatch.setattr(keys.getpass, "getpass", lambda prompt: "secret-key")
+    assert keys.get("POLY_PIZZA_API") == ""
+    with pytest.raises(SystemExit, match="POLY_PIZZA_API") as e:
+        keys.ask_and_save("poly-pizza")
+    assert "secret-key" not in str(e.value)
+
+
+def test_plugin_and_package_agree():
+    root = Path(__file__).parent.parent
+    plugin = json.loads((root / ".claude-plugin/plugin.json").read_text(encoding="utf-8"))
+    package = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
+    assert (plugin["name"], plugin["version"]) == (package["project"]["name"], package["project"]["version"])
+    assert not {"build-system", "tool"} & set(package)  # the Claude plugin directory refuses these beside a uv.lock
+
+
+def test_every_bundled_pack_is_listed_and_has_assets(monkeypatch):
+    def no_network(url, max_age=None):
+        raise AssertionError(f"a search asked for {url}")
+    monkeypatch.setattr(net, "get", no_network)
+    for name in ("quaternius", "kaykit", "superpowers", "github"):
+        for p in sources.SOURCES[name]._bundled:
+            assert sources.SOURCES[name].index(p), p["id"]
+    assert sources.SOURCES["github"].search("sword", "sprite")
+
+
+def fake_repo(monkeypatch, tmp_path, license_text):
+    monkeypatch.setattr(sources, "MY_REPOS", tmp_path / "repos.json")
+    monkeypatch.setattr(sources.SOURCES["github"], "extra", tmp_path / "repos.json")
+    files = {"LICENSE": license_text, "art/hero.png": b"png", "art/hero.json": b"{}", "art/old.gif": b""}
+    tree = {"tree": [{"path": f, "type": "blob", "sha": hashlib.sha1(b"blob %d\0" % len(d) + d).hexdigest()} for f, d in files.items()]}
+    ref = hashlib.sha1(license_text).hexdigest()
+    answers = {}
+    for name in ("art", "more"):
+        answers |= {f"repos/me/{name}": {"full_name": f"me/{name}", "name": name, "owner": {"login": "me"}, "html_url": f"https://github.com/me/{name}", "description": None},
+                    f"repos/me/{name}/commits/HEAD": {"sha": ref}, f"repos/me/{name}/git/trees/{ref}?recursive=1": tree}
+
+    def get(url, max_age=None):
+        net.check_url(url)
+        if url.startswith("https://api.github.com/"):
+            return json.dumps(answers[url.removeprefix("https://api.github.com/")]).encode()
+        return files[url.split(ref + "/")[1]]
+    monkeypatch.setattr(net, "get", get)
+
+
+def test_source_add_then_place_with_its_frame_data(monkeypatch, tmp_path, game):
+    fake_repo(monkeypatch, tmp_path, b"CC0 1.0 Universal")
+    pack, counts = sources.add_repo("me/art", look="pixel", tags="knight")
+    assert counts == {"sprite": 1}
+    found = sources.SOURCES["github"].search("knight", "sprite")
+    assert "github/me/art:art/hero.png" in [a.id for a in found]
+    files, *_ = project.place(game, "github/me/art:art/hero.png", "hero")
+    assert sorted(files) == ["public/assets/sprites/hero/sprite.json", "public/assets/sprites/hero/sprite.png"]
+    assert project.load(game)["assets"]["hero"]["origin"]["commit"] == pack["ref"]
+
+
+def test_source_add_refuses(monkeypatch, tmp_path):
+    fake_repo(monkeypatch, tmp_path, b"MIT License")
+    with pytest.raises(AssetError, match="Blocked"):
+        sources.add_repo("me/art")
+    for repo in ("someone/kenney-assets", "someone/opengameart-2d", "x"):
+        with pytest.raises(AssetError):
+            sources.add_repo(repo)
+    assert not (tmp_path / "repos.json").exists()
+
+
+def test_one_big_source_does_not_fill_the_list():
+    many = [sources.Asset(f"big:{i}", "big", "Barrel", "model", "x", "", score=3) for i in range(30)]
+    few = [sources.Asset(f"small:{i}", "small", "Barrel", "model", "x", "", score=2) for i in range(3)]
+    assert [a.source for a in project.rank(many + few, {})[10:13]] == ["small"] * 3
+
+
+def test_preview_draws_svg_and_fonts():
+    im, size = preview._open(b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="red"/></svg>')
+    assert im.getpixel((100, 100)) == (255, 0, 0, 255)
+
+
+@pytest.mark.parametrize("inside, allowed", [(b"", True), (b"License: CC0", True), (b"CC-BY 3.0, credit me", False), (b"Ask me first", False)])
+def test_opengameart_a_license_in_the_pack_beats_the_label(monkeypatch, game, inside, allowed):
+    source = sources.SOURCES["opengameart"]
+    files = {"e/tileset.png": b"png", "e/license.txt": inside}
+    manifest = "path\tbytes\tsha256\n" + "".join(f"{p}\t1\t{hashlib.sha256(d).hexdigest()}\n" for p, d in files.items())
+    readme = b"**1 assets, dedicated to the public domain under [CC0](https://creativecommons.org/publicdomain/zero/1.0/).**"
+    web = {"MANIFEST.tsv": manifest.encode(), "README.md": readme} | files
+    monkeypatch.setattr(source, "_entries", lambda: {"e": ["2d-art-1", "Some Tiles", "Ann"]})
+    monkeypatch.setattr(net, "get", lambda url, max_age=None: web[url.split("/HEAD/")[1]])
+    source._manifest.cache_clear()
+    if allowed:
+        project.place(game, "opengameart:e:tileset.png", "t")
+        assert "Ann" in project.load(game)["assets"]["t"]["license_check"]["stated_by"]
+    else:
+        with pytest.raises(AssetError, match="Blocked"):
+            project.place(game, "opengameart:e:tileset.png", "t")
+    source._manifest.cache_clear()
+
+
+@pytest.mark.parametrize("files, allowed", [
+    ({"License.txt": "CC0", "ui/readme.txt": "Import tips"}, True),
+    ({"LICENSE": "CC0 1.0 Universal"}, True),
+    ({"LICENSE": "CC-BY 4.0"}, False),
+    ({"License.txt": "CC-BY 4.0", "ui/readme.txt": "Import tips"}, False),
+    ({"License.txt": "CC0", "ui/OFL.txt": "SIL Open Font License"}, False),
+])
+def test_which_text_in_a_zip_decides(library, files, allowed):
+    library("deciding", files | {"ui/heart.png": b"png"})
+    source, asset = sources.find("library:deciding:ui/heart.png")
+    assert bool(source.check_license(asset)["license"]) is allowed
+
+
+def test_a_damaged_zip_does_not_hide_the_others(library):
+    (sources.LIBRARY / "broken.zip").write_bytes(b"half a download")
+    library("fine", {"LICENSE": "CC0", "heart.png": b"png"})
+    assert "library:fine:heart.png" in [a.id for a in sources.SOURCES["library"].search("heart", "")]
+
+
+def test_assets_placed_at_the_same_time_are_all_recorded(library, game):
+    library("many", {"LICENSE": "CC0"} | {f"art/{c}.png": c.encode() for c in "abcdefgh"})
+    with ThreadPoolExecutor(8) as pool:
+        list(pool.map(lambda c: project.place(game, f"library:many:art/{c}.png", c), "abcdefgh"))
+    assert list(project.load(game)["assets"]) == list("abcdefgh") and project.audit(game)[1] == []
+
+
+def test_a_failed_placement_changes_nothing(library, game, monkeypatch):
+    library("two", {"LICENSE": "CC0", "art/a.png": b"first", "art/b.png": b"second"})
+    (file,), *_ = project.place(game, "library:two:art/a.png", "x")
+    record = (game / project.MANIFEST).read_bytes()
+
+    def stuck(*args):
+        raise PermissionError(13, "in use", "x.png")
+    monkeypatch.setattr(project, "save", stuck)
+    with pytest.raises(AssetError, match="Nothing was changed"):
+        project.place(game, "library:two:art/b.png", "x", replace=True)
+    assert (game / file).read_bytes() == b"first" and (game / project.MANIFEST).read_bytes() == record
+
+
+def test_final_art_in_a_slot_named_like_its_folder(library, game, tmp_path):
+    library("hud", {"LICENSE": "CC0", "ui/heart.png": b"old"})
+    project.place(game, "library:hud:ui/heart.png", "ui")
+    new = tmp_path / "new.png"
+    new.write_bytes(b"new")
+    assert project.finalize(game, "ui", str(new), "Sam", "owned", "made here") == ["public/assets/ui/ui.png"]
+
+
+def test_asset_dir_follows_the_engine_until_assets_are_placed(library, tmp_path):
+    root = tmp_path / "g"
+    root.mkdir()
+    project.set_style(root, {"engine": "web"})
+    assert project.set_style(root, {"engine": "unity"})["asset_dir"] == "Assets/GameAssets"
+    assert project.set_style(root, {"asset_dir": "Assets\\Art"})["asset_dir"] == "Assets/Art"
+    library("one", {"LICENSE": "CC0", "a.png": b"a"})
+    project.place(root, "library:one:a.png", "a")
+    assert project.audit(root)[1] == []
+    with pytest.raises(AssetError, match="already placed"):
+        project.set_style(root, {"asset_dir": "Other"})
+
+
+def test_a_cut_off_download_is_not_kept(monkeypatch, tmp_path):
+    class Short(io.BytesIO):
+        headers = {"Content-Length": "10"}
+    monkeypatch.setattr(net, "CACHE", tmp_path)
+    monkeypatch.setattr(net._opener, "open", lambda request, timeout: Short(b"glTF"))
+    with pytest.raises(AssetError, match="cut off"):
+        net.get("https://polyhaven.com/x")
+    assert not list(tmp_path.rglob("*"))
+
+
+def test_kind_words_and_unreadable_words():
+    assert sources.kind_named("tilesets") == "tileset" and sources.kind_named("a model pack") == "model" and sources.kind_named("castle tileset") == ""
+    assert sources.match("дерево", "Tree", "") == 0 and sources.match("", "Tree", "") == 1
+
+
+def test_source_add_reads_every_license_file(monkeypatch, tmp_path):
+    ref, files = "c" * 40, {"LICENSE": b"CC0 1.0", "LICENSE-ASSETS.md": b"CC-BY 4.0", "a.png": b"a"}
+    api = {"repos/me/mixed": {"full_name": "me/mixed", "name": "mixed", "owner": {"login": "me"}, "html_url": "", "description": ""},
+           "repos/me/mixed/commits/HEAD": {"sha": ref},
+           f"repos/me/mixed/git/trees/{ref}?recursive=1": {"tree": [{"path": f, "type": "blob", "sha": ""} for f in files]}}
+    monkeypatch.setattr(sources, "MY_REPOS", tmp_path / "repos.json")
+    monkeypatch.setattr(net, "get", lambda url, max_age=None: json.dumps(api[url.split(".com/", 1)[1]]).encode() if "api.github" in url else files[url.split(f"{ref}/")[1]])
+    with pytest.raises(AssetError, match="Blocked"):
+        sources.add_repo("me/mixed")
+    assert not (tmp_path / "repos.json").exists()
+
+
+@pytest.mark.parametrize("target, opened", [("https://cdn.polyhaven.com/x", True), ("https://evil.example/x", False), ("http://cdn.polyhaven.com/x", False)])
+def test_a_redirect_is_checked_and_never_carries_the_key(monkeypatch, tmp_path, target, opened):
+    asked = []
+
+    def answer(handler, request):
+        asked.append((request.full_url, request.get_header("X-auth-token")))
+        headers = email.message.Message()
+        if len(asked) == 1:
+            headers["Location"] = target
+        reply = urllib.response.addinfourl(io.BytesIO(b"art"), headers, request.full_url, 302 if len(asked) == 1 else 200)
+        reply.msg = ""
+        return reply
+    monkeypatch.setattr(net, "CACHE", tmp_path)
+    monkeypatch.setattr(net.keys, "get", lambda name: "SECRET")
+    monkeypatch.setattr(net._Https, "https_open", answer)
+    if opened:
+        assert net.get("https://api.poly.pizza/x") == b"art"
+    else:
+        with pytest.raises(AssetError, match="Refused"):
+            net.get("https://api.poly.pizza/x")
+    assert asked == [("https://api.poly.pizza/x", "SECRET")] + [(target, None)] * opened
+
+
+def test_preview_never_writes_outside_its_folder(monkeypatch, tmp_path):
+    monkeypatch.setattr(preview, "blender", lambda: "blender")
+    monkeypatch.setattr(preview, "CACHE", tmp_path / "cache")
+    victim = tmp_path / "victim.png"
+    victim.write_bytes(b"mine")
+
+    class Bad:
+        def fetch(self, asset, fmt, resolution):
+            return {"model.obj": b"", str(victim): b"theirs"}
+    asset = sources.Asset("x:1", "x", "x", "model", "x", "", formats=["obj"])
+    assert "not inside" in preview._render_models([(Bad(), asset)])["x:1"] and victim.read_bytes() == b"mine"
+
+
+def test_obj_takes_its_materials_and_textures_along():
+    pack = {"m/tree.obj": b"mtllib tree.mtl\nv 0 0 0\n", "m/tree.mtl": b"newmtl a\nmap_Kd -s 1 1 1 ../textures/oak bark.png\nmap_Bump C:\\art\\n.png\n",
+            "textures/oak bark.png": b"bark", "other/n.png": b"n", "m/unused.png": b"u"}
+    out = sources.model_files({"obj": "m/tree.obj"}, "obj", list(pack), pack.__getitem__)
+    assert set(out) == {"model.obj", "tree.mtl", "oak bark.png", "n.png"}
+    assert out["tree.mtl"] == b"newmtl a\nmap_Kd -s 1 1 1 oak bark.png\nmap_Bump n.png\n"
+
+
+def test_glb_keeps_a_stated_picture_type():
+    doc = {"asset": {"version": "2.0"}, "images": [{"uri": "albedo", "mimeType": "image/png"}]}
+    assert b"image/png" in glb.pack(json.dumps(doc).encode(), lambda uri: b"PNG")
+
+
+def test_atlas_brings_all_its_pages():
+    pack = {"a/s.png": b"0", "a/s2.png": b"1", "a/xs.png": b"2", "a/s.atlas": b"s.png\nsize: 1\n\ns2.png\n"}
+    asset = sources.Asset("x:1", "x", "x", "sprite", "x", "", ref={"files": {"png": "a/s.png"}})
+    assert sources.pack_files(asset, "", list(pack), pack.__getitem__) == {"sprite.png": b"0", "sprite.atlas": b"sprite.png\nsize: 1\n\ns2.png\n", "s2.png": b"1"}
+
+
+def test_a_model_may_not_use_textures_under_another_license(library, game):
+    gltf = json.dumps({"asset": {"version": "2.0"}, "images": [{"uri": "../textures/bark.png"}]})
+    library("town", {"models/LICENSE": "CC0", "models/tree.gltf": gltf, "textures/LICENSE": "CC-BY 4.0", "textures/bark.png": b"bark"})
+    with pytest.raises(AssetError, match="Blocked.*bark.png"):
+        project.place(game, "library:town:models/tree", "tree")
+    assert not (game / "public").exists()
+
+
+def test_a_folder_in_a_repo_can_have_its_own_license(monkeypatch, game):
+    files = {"LICENSE": b"CC0", "art/LICENSE": b"CC-BY 4.0", "art/hero.png": b"h", "free/tree.png": b"t"}
+    pack = {"id": "github/me/art", "source": "github", "title": "art", "author": "me", "repo": "me/art", "ref": "d" * 40, "root": "", "license_file": "LICENSE",
+            "page": "https://github.com/me/art", "look": "", "view": "", "tile_px": 0, "tags": ""}
+    source = sources.SOURCES["github"]
+    monkeypatch.setattr(source, "_bundled", [pack])
+    monkeypatch.setattr(sources, "repo_tree", lambda repo, ref: {f: hashlib.sha1(b"blob %d\0" % len(d) + d).hexdigest() for f, d in files.items()})
+    monkeypatch.setattr(net, "get", lambda url, max_age=None: files[url.split("d" * 40 + "/")[1]])
+    project.place(game, "github/me/art:free/tree.png", "tree")
+    with pytest.raises(AssetError, match="Blocked.*hero.png"):
+        project.place(game, "github/me/art:art/hero.png", "hero")
+
+
+def test_references_can_be_cleared(game):
+    (game / "shot.png").write_bytes(b"x")
+    assert project.set_style(game, {"references": ["shot.png"]})["references"] == ["shot.png"]
+    assert project.set_style(game, {"references": None})["references"] == ["shot.png"]
+    assert project.set_style(game, {"references": []})["references"] == []
+
+
+def test_pick_leaves_a_stray_meta_file_alone(library, tmp_path):
+    root = tmp_path / "unity"
+    root.mkdir()
+    project.set_style(root, {"engine": "unity"})
+    project.set_option(root, "town", {"look": "pixel"})
+    library("one", {"LICENSE": "CC0", "a.png": b"a"})
+    (file,), *_ = project.place(root, "library:one:a.png", "town/a")
+    meta = root / (file.replace("options/town/", "") + ".meta")
+    meta.parent.mkdir(parents=True)
+    meta.write_text("mine")
+    with pytest.raises(AssetError, match="already exists"):
+        project.pick(root, "town")
+    assert meta.read_text() == "mine" and (root / file).exists()
+
+
+def test_a_replaced_zip_gets_a_new_picture(library):
+    library("z", {"LICENSE": "CC0", "a.glb": b"1"})
+    first = preview._model_key(sources.find("library:z:a")[1])
+    os.utime(sources.LIBRARY / "z.zip", (1, 1))
+    assert preview._model_key(sources.find("library:z:a")[1]) != first
+
+
+def test_adding_a_repo_again_can_change_its_kind(monkeypatch, tmp_path):
+    fake_repo(monkeypatch, tmp_path, b"CC0 1.0 Universal")
+    assert sources.add_repo("me/art")[1] == {"sprite": 1}
+    assert sources.add_repo("me/art", kind="ui")[1] == {"ui": 1}
+
+
+@pytest.fixture
+def slow_writes(monkeypatch):
+    """Widens the gap between reading a shared file and replacing it, so two changes at once always overlap."""
+    write = net.write_atomic
+
+    def slow(path, data):
+        time.sleep(0.3)
+        write(path, data)
+    monkeypatch.setattr(net, "write_atomic", slow)
+
+
+def test_repos_added_at_the_same_time_are_all_kept(monkeypatch, tmp_path, slow_writes):
+    fake_repo(monkeypatch, tmp_path, b"CC0 1.0 Universal")
+    with ThreadPoolExecutor(2) as pool:
+        list(pool.map(sources.add_repo, ("me/art", "me/more")))
+    assert {p["id"] for p in json.loads((tmp_path / "repos.json").read_text())} == {"github/me/art", "github/me/more"}
+
+
+def test_notes_written_at_the_same_time_are_all_kept(library, slow_writes):
+    library("pack", {"LICENSE": "CC0", "a.png": b"a"})
+    with ThreadPoolExecutor(2) as pool:
+        list(pool.map(lambda change: server.library_note("pack", **change), ({"look": "pixel"}, {"view": "side"})))
+    shelf = sources.SOURCES["library"]
+    assert shelf.note(shelf.zips()["pack"]) == {"look": "pixel", "view": "side"}
+
+
+def test_a_note_on_a_zip_without_any_text(library):
+    library("bare", {"a.png": b"a"})
+    assert "BLOCKED" in server.library_note("bare", look="pixel")
+
+
+@pytest.mark.parametrize("uri", ["/textures/bark.png", "//host/bark.png", "../../bark.png", "C:/bark.png"])
+def test_a_model_that_names_a_file_outside_its_zip(library, game, uri):
+    library("odd", {"m/LICENSE": "CC0", "m/tree.gltf": json.dumps({"asset": {"version": "2.0"}, "images": [{"uri": uri}]})})
+    with pytest.raises(AssetError):
+        project.place(game, "library:odd:m/tree", "tree")
+    assert not (game / "public").exists()
+
+
+def test_atlas_pages_never_share_a_name():
+    pack = {"a/hero.png": b"0", "a/sprite.png": b"1", "a/hero.atlas": b"hero.png\n\nsprite.png\n"}
+    asset = sources.Asset("x:1", "x", "x", "sprite", "x", "", ref={"files": {"png": "a/hero.png"}})
+    assert sources.pack_files(asset, "", list(pack), pack.__getitem__) == {
+        "sprite.png": b"0", "2-sprite.png": b"1", "sprite.atlas": b"sprite.png\n\n2-sprite.png\n"}
+
+
+def test_obj_textures_with_the_same_name_are_both_kept():
+    pack = {"m/tree.obj": b"mtllib tree.mtl\n", "m/tree.mtl": b"map_Kd ../bark/a.png\nmap_Bump ../leaf/a.png\n", "bark/a.png": b"bark", "leaf/a.png": b"leaf"}
+    assert sources.model_files({"obj": "m/tree.obj"}, "obj", list(pack), pack.__getitem__) == {
+        "model.obj": b"mtllib tree.mtl\n", "tree.mtl": b"map_Kd a.png\nmap_Bump 2-a.png\n", "a.png": b"bark", "2-a.png": b"leaf"}
+
+
+def test_opengameart_never_asks_for_a_file_outside_the_pack(monkeypatch):
+    asked = []
+    monkeypatch.setattr(net, "get", lambda url, max_age=None: asked.append(url) or b"")
+    asset = sources.Asset("opengameart:x", "opengameart", "Tree", "model", "x", "", ref={"repo": "r", "entry": "tree", "all": {"tree.gltf": "0"}})
+    with pytest.raises(AssetError, match="missing from Tree"):
+        sources.SOURCES["opengameart"]._read(asset, "../other/bark.png")
+    assert asked == []

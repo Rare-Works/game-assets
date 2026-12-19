@@ -1,0 +1,6 @@
+{
+  "name": "rare-works",
+  "description": "Tools for making games with AI agents, by RareWorks.",
+  "owner": {"name": "RareWorks", "email": "alan@rare-works.com"},
+  "plugins": [{"name": "game-assets", "source": "./"}]
+}

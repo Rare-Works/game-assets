@@ -1,0 +1,52 @@
+"""Packs a .gltf and the files it points at into one .glb, so a model is always one file at one path."""
+import base64
+import json
+import struct
+import urllib.parse
+
+from . import AssetError
+
+_MIME = {"png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg", "webp": "image/webp"}
+
+
+def pack(gltf_bytes, load):
+    """load(relative_path) -> bytes for each external file."""
+    doc = json.loads(gltf_bytes)
+    blob = bytearray()
+
+    def add(data):
+        blob.extend(b"\0" * (-len(blob) % 4))
+        start = len(blob)
+        blob.extend(data)
+        return start
+
+    def read(uri):
+        if uri.startswith("data:"):
+            return base64.b64decode(uri.split(",", 1)[1])
+        return load(urllib.parse.unquote(uri))
+
+    starts = [add(read(b["uri"])) for b in doc.get("buffers", [])]
+    views = doc.setdefault("bufferViews", [])
+    for v in views:
+        v["byteOffset"] = v.get("byteOffset", 0) + starts[v["buffer"]]
+        v["buffer"] = 0
+    for image in doc.get("images", []):
+        uri = image.pop("uri", None)
+        if uri is None:
+            continue
+        data = read(uri)
+        if "mimeType" not in image:
+            image["mimeType"] = uri[5:].split(";")[0] if uri.startswith("data:") else _MIME.get(uri.rsplit(".", 1)[-1].lower())
+        if not image["mimeType"]:
+            raise AssetError(f"The model uses a picture of an unknown type: {uri}")
+        image["bufferView"] = len(views)
+        views.append({"buffer": 0, "byteOffset": add(data), "byteLength": len(data)})
+    blob.extend(b"\0" * (-len(blob) % 4))
+    doc["buffers"] = [{"byteLength": len(blob)}]
+    if not views:
+        del doc["bufferViews"]
+    text = json.dumps(doc, separators=(",", ":")).encode()
+    text += b" " * (-len(text) % 4)
+    total = 12 + 8 + len(text) + 8 + len(blob)
+    return (struct.pack("<4sII", b"glTF", 2, total) + struct.pack("<I4s", len(text), b"JSON") + text
+            + struct.pack("<I4s", len(blob), b"BIN\0") + bytes(blob))

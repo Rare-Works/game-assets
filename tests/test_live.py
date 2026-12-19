@@ -1,0 +1,121 @@
+"""Real sources, through a real MCP client over stdio, the way Claude and Codex use it. Run: uv run pytest -m live -n 4"""
+import asyncio
+import json
+import struct
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+import pytest
+from mcp import ClientSession, StdioServerParameters
+from mcp.client.stdio import stdio_client
+
+from game_assets import AssetError, project, sources
+
+pytestmark = pytest.mark.live
+REPO = Path(__file__).resolve().parent.parent
+
+
+def session(steps):
+    async def run():
+        params = StdioServerParameters(command=sys.executable, args=["server.py"], cwd=str(REPO))
+        async with stdio_client(params) as (r, w), ClientSession(r, w) as s:
+            hello = await s.initialize()
+
+            async def call(tool, **args):
+                got = await s.call_tool(tool, args)
+                text = "\n".join(c.text for c in got.content if c.type == "text")
+                return text, [c for c in got.content if c.type == "image"], got
+            await steps(call, s, hello)
+    asyncio.run(run())
+
+
+@pytest.fixture
+def game(tmp_path):
+    project.set_style(tmp_path, {"look": "lowpoly", "view": "3d", "engine": "web"})
+    return tmp_path
+
+
+def glb_ok(path):
+    data = path.read_bytes()
+    size = struct.unpack("<I", data[12:16])[0]
+    doc = json.loads(data[20:20 + size])
+    assert data[:4] == b"glTF" and doc["meshes"] and not any("uri" in x for x in doc.get("images", []) + doc["buffers"])
+
+
+def test_protocol(game):
+    async def steps(call, s, hello):
+        assert "placeholders" in hello.instructions
+        tools = {t.name for t in (await s.list_tools()).tools}
+        assert tools == {"asset_search", "asset_preview", "project_style", "asset_place", "asset_finalize", "asset_audit", "asset_sources", "library_note",
+                         "style_option", "style_pick", "source_find", "source_add"}
+        text, _, _ = await call("asset_search", query="barrel", kind="model", project=str(game), limit=10)
+        assert "lowpoly" in text and "polyhaven:" not in text  # realistic ones sort after the low-poly ones
+        text, images, _ = await call("asset_preview", ids=["superpowers/ninja-adventure:background-elements/tileset.png", "ambientcg:Grass005"])
+        assert len(images) == 1 and "no preview" not in text
+        text, _, got = await call("asset_place", project=str(game), asset_id="nope:1", slot="x")
+        assert got.is_error and "Unknown asset id" in text
+    session(steps)
+
+
+@pytest.mark.parametrize("asset_id, files", [
+    ("polyhaven:wooden_barrels_01", ["models/x.glb"]),
+    ("polyhaven:mossy_stone_wall", ["textures/x/ao.jpg", "textures/x/color.jpg", "textures/x/height.jpg", "textures/x/normal.jpg", "textures/x/roughness.jpg"]),
+    ("polyhaven:kloofendal_48d_partly_cloudy_puresky", ["hdris/x.hdr"]),
+    ("ambientcg:Grass005", ["textures/x/ao.jpg", "textures/x/color.jpg", "textures/x/height.jpg", "textures/x/normal.jpg", "textures/x/roughness.jpg"]),
+    ("quaternius/medieval_village_pack:House_1", ["models/x.glb"]),
+    ("polypizza:y4wdQpg767", ["models/x.glb"]),
+    ("kaykit/medieval-hexagon-pack:addons/kaykit_medieval_hexagon_pack/Assets/buildings/blue/building_castle_blue", ["models/x.glb"]),
+    ("kaykit/dungeon-remastered:addons/kaykit_dungeon_remastered/Assets/barrel_large", ["models/x.glb"]),
+    ("superpowers/medieval-fantasy:background-elements/0-tileset.png", ["tilesets/x.png"]),
+    ("openassets:casual-models/fox", ["models/x.glb"]),
+    ("openassets:fantasy-sprites/frost-stag", ["sprites/x.png"]),
+    ("mint:alder-tree", ["models/x.glb"]),
+    ("avatars:27ccb24c-1fa1-4931-afed-e182b062c950", ["models/x.glb"]),
+    ("smithsonian:nmah_1318649", ["models/x.glb"]),
+    ("github/open-duelyst/duelyst:units/boss_andromeda.png", ["sprites/x/sprite.plist", "sprites/x/sprite.png"]),
+    ("github/Nieobie/game-icon-pack:svg/no-padding/1-game/heart.svg", ["ui/x.svg"]),
+    ("github/wwwriks/wrad-arms:arms", ["models/x.glb"]),
+    ("opengameart:tiny-town:kenney_tiny-town/Tilemap/tilemap_packed.png", ["tilesets/x.png"]),
+])
+def test_place(game, asset_id, files):
+    placed, *_ = project.place(game, asset_id, "x")
+    assert sorted(placed) == [f"public/assets/{f}" for f in files]
+    for f in placed:
+        if f.endswith(".glb"):
+            glb_ok(game / f)
+    assert project.audit(game)[1] == []
+
+
+def test_poly_pizza_refuses_cc_by(game):
+    with pytest.raises(AssetError, match="Blocked"):
+        project.place(game, "polypizza:4qjS9tFhsJg", "x")
+    assert not (game / "public").exists()
+
+
+@pytest.mark.parametrize("name", ["quaternius", "kaykit", "superpowers", "github"])
+def test_every_pack_still_says_cc0(name):
+    source = sources.SOURCES[name]
+
+    def check(p):
+        return p["id"], source.check_license(source._asset(p, next(iter(source.index(p)))))
+    with ThreadPoolExecutor(8) as pool:
+        assert [(i, got) for i, got in pool.map(check, source._bundled) if got["license"] != "CC0-1.0"] == []
+
+
+def test_opengameart_pack(game):
+    async def steps(call, s, hello):
+        text, _, _ = await call("asset_search", query="tiny town", kind="tileset", source="opengameart")
+        assert text.splitlines()[1] == "opengameart:tiny-town"
+        text, images, _ = await call("asset_preview", ids=["opengameart:tiny-town", "opengameart:tiny-town:kenney_tiny-town/Tilemap/tilemap_packed.png"])
+        assert images and "no preview" not in text, text
+        text, _, got = await call("asset_place", project=str(game), asset_id="opengameart:tiny-town", slot="x")
+        assert got.is_error and "is a pack" in text
+    session(steps)
+
+
+def test_models_render(game):
+    async def steps(call, s, hello):
+        text, images, _ = await call("asset_preview", ids=["quaternius/animals_pack:Fox", "superpowers/3d-warriors:bodies/1/model"])
+        assert images and "no preview" not in text, text
+    session(steps)

@@ -1,0 +1,358 @@
+"""A game project's side: its style, the assets placed in it, and where each one came from.
+
+game-assets.json in the project root holds it all. Every asset has a slot: a fixed name and path the game code uses.
+A placeholder and the final art that replaces it share the slot, so the code never changes.
+
+While the look is still open, a project can hold options: named looks with the same slots in each, kept apart as option/slot and under
+<asset_dir>/options/<option>/. pick() moves the chosen one to the normal paths and clears the others out."""
+import datetime
+import hashlib
+import json
+import re
+from contextlib import contextmanager
+from functools import wraps
+from pathlib import Path
+
+from . import AssetError, net, sources
+
+MANIFEST = "game-assets.json"
+CREDITS = "ASSET_CREDITS.md"
+UNDECIDED = "undecided"
+LOOKS = ("pixel", "lowpoly", "realistic", "painted")
+VIEWS = ("3d", "topdown", "side", "isometric", "front")
+ENGINES = {"web": "public/assets", "unity": "Assets/GameAssets", "godot": "assets", "unreal": "Content/GameAssets", "other": "assets"}
+FOLDERS = {"model": "models", "texture": "textures", "hdri": "hdris", "tileset": "tilesets", "sprite": "sprites", "background": "backgrounds",
+           "ui": "ui", "audio": "audio", "font": "fonts"}
+TRACKED = {"glb", "gltf", "fbx", "obj", "png", "jpg", "jpeg", "webp", "hdr", "exr", "ogg", "wav", "mp3", "m4a", "svg", "ttf", "otf"}
+_SLOT = re.compile(r"[a-z0-9]+(?:[-_][a-z0-9]+)*")
+
+
+def root_of(project):
+    path = Path(project)
+    if not path.is_absolute() or not path.is_dir():
+        raise AssetError(f"project must be the full path of a folder that exists: {project}")
+    path = path.resolve()
+    if path == Path(path.anchor) or path == Path.home():
+        raise AssetError(f"{path} is not a game project.")
+    return path
+
+
+def load(root):
+    path = root / MANIFEST
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {"version": 1, "style": {}, "assets": {}}
+
+
+def save(root, data):
+    data["assets"] = dict(sorted(data["assets"].items()))
+    net.write_atomic(root / MANIFEST, (json.dumps(data, indent=2, ensure_ascii=False) + "\n").encode())
+    lines = ["# Asset credits", "", f"Written by the game-assets tool from `{MANIFEST}`. Change it there, not here.", "",
+             "| Asset | Status | What | Author | License | Source |", "|---|---|---|---|---|---|"]
+    for slot, a in data["assets"].items():
+        what = a["title"] + (f" ({a['pack']})" if a.get("pack") else "")
+        cells = (slot, a["status"], what, a["author"], a["license"], a["source"])
+        lines.append("| " + " | ".join(str(c).replace("|", "/").replace("\n", " ") for c in cells) + " |")
+    net.write_atomic(root / CREDITS, ("\n".join(lines) + "\n").encode())
+
+
+def exclusive(fn):
+    @wraps(fn)
+    def run(root, *args, **kwargs):
+        with net.locked(root):
+            return fn(root, *args, **kwargs)
+    return run
+
+
+@contextmanager
+def all_or_nothing(root, files):
+    """Puts the files and the record back as they were when a step fails, for example because the game engine has one of them open."""
+    paths = [inside(root, rel) for rel in {*files, MANIFEST, CREDITS}]
+    before = {p: p.read_bytes() if p.exists() else None for p in paths}
+    try:
+        yield
+    except BaseException as e:
+        for p, data in before.items():
+            if data is None:
+                p.unlink(missing_ok=True)
+            elif not p.exists() or p.read_bytes() != data:
+                net.write_atomic(p, data)
+        if isinstance(e, OSError):
+            raise AssetError(f"Could not change {e.filename}: {e.strerror}. Is it open in another program? Nothing was changed.") from e
+        raise
+
+
+def _check_look(style):
+    if style["look"] not in (*LOOKS, UNDECIDED):
+        raise AssetError(f"look must be one of: {', '.join(LOOKS)}, or {UNDECIDED}")
+    if style["view"] not in (*VIEWS, UNDECIDED):
+        raise AssetError(f"view must be one of: {', '.join(VIEWS)}, or {UNDECIDED}")
+
+
+@exclusive
+def set_option(root, option, changes):
+    """Adds or changes one of the looks being compared."""
+    data = load(root)
+    if not data["style"]:
+        raise AssetError("Call project_style first with the engine; look and view can stay undecided.")
+    if not _SLOT.fullmatch(option):
+        raise AssetError("option must be a short name like 'medieval' or 'neon-city' (a-z, 0-9, - and _).")
+    options = data.setdefault("options", {})
+    old = options.get(option) or {"look": data["style"]["look"], "view": data["style"]["view"]}
+    style = old | {k: v for k, v in changes.items() if v not in ("", 0, None)}
+    _check_look(style)
+    options[option] = style
+    save(root, data)
+    return options
+
+
+def style_for(data, option=""):
+    if not option:
+        return data["style"]
+    options = data.get("options", {})
+    if option not in options:
+        raise AssetError(f"No option called {option}. Options: {', '.join(options) or 'none'}. Add it with style_option.")
+    return data["style"] | options[option]
+
+
+def _move(old, new):
+    """Unity keeps a file's identity in a .meta file beside it, so that goes along."""
+    new.parent.mkdir(parents=True, exist_ok=True)
+    for a, b in ((old, new), (old.with_name(old.name + ".meta"), new.with_name(new.name + ".meta"))):
+        if a.exists():
+            a.replace(b)
+
+
+@exclusive
+def pick(root, option):
+    """The chosen look becomes the project's style and its files move to the normal paths. The other looks' placeholders are removed;
+    what they were made of stays in the manifest, so any of them can be built again."""
+    data = load(root)
+    if not option:
+        raise AssetError("Say which option was picked.")
+    style = style_for(data, option)
+    base = data["style"]["asset_dir"]
+    mine, others = {}, {}
+    for key, a in data["assets"].items():
+        name, _, slot = key.rpartition("/")
+        if name == option:
+            mine[slot] = a
+        elif name:
+            others[key] = a
+    if not mine:
+        raise AssetError(f"Option {option} has no assets yet.")
+    final = [k for k, a in others.items() if a["status"] == "final"]
+    if final:
+        raise AssetError(f"These hold final art, which is never deleted here. Move it somewhere safe first: {', '.join(final)}")
+    for slot, a in mine.items():
+        _unchanged(root, a, f"{option}/{slot}")
+        for rel in a["files"]:
+            if not inside(root, rel).exists():
+                raise AssetError(f"{rel} is missing. Place it again first; nothing was changed.")
+    for key, a in others.items():
+        _unchanged(root, a, key)
+    prefix = f"{base}/options/{option}/"
+    moves = {rel: f"{base}/{rel.removeprefix(prefix)}" for a in mine.values() for rel in a["files"]}
+    for new in moves.values():
+        if inside(root, new).exists() or inside(root, new + ".meta").exists():
+            raise AssetError(f"{new} or its .meta file already exists. Nothing was changed.")
+
+    passed = data.setdefault("passed_over", {})
+    for name, s in data.pop("options").items():
+        if name != option:
+            passed[name] = s | {"assets": {k.split("/")[1]: a["asset_id"] for k, a in others.items() if k.split("/")[0] == name}}
+    data["style"] = style
+    data["assets"] = {k: a for k, a in data["assets"].items() if "/" not in k} | {
+        slot: a | {"files": {moves[rel]: digest for rel, digest in a["files"].items()}} for slot, a in mine.items()}
+    dropped = [rel for a in others.values() for rel in a["files"]]
+    with all_or_nothing(root, [rel + end for rel in (*moves, *moves.values(), *dropped) for end in ("", ".meta")]):
+        for old, new in moves.items():
+            _move(inside(root, old), inside(root, new))
+        for rel in dropped:
+            inside(root, rel).unlink(missing_ok=True)
+            inside(root, rel + ".meta").unlink(missing_ok=True)
+        save(root, data)
+    folder = inside(root, f"{base}/options")
+    for d in sorted((p for p in folder.rglob("*") if p.is_dir()), reverse=True) + [folder]:
+        if d.is_dir() and not any(d.iterdir()):
+            d.rmdir()
+    return style, list(moves.values()), list(passed)
+
+
+@exclusive
+def set_style(root, changes):
+    data = load(root)
+    style = {"look": UNDECIDED, "view": UNDECIDED} | data["style"] | {k: v for k, v in changes.items() if v not in ("", 0, None)}
+    _check_look(style)
+    if style.get("engine") not in ENGINES:
+        raise AssetError(f"engine must be one of: {', '.join(ENGINES)}")
+    old = data["style"].get("asset_dir")
+    if not changes.get("asset_dir") and old in (None, ENGINES.get(data["style"].get("engine"))):
+        style["asset_dir"] = ENGINES[style["engine"]]  # a folder that was only the old engine's default follows the engine
+    style["asset_dir"] = inside(root, style["asset_dir"].replace("\\", "/")).relative_to(root).as_posix()
+    if data["assets"] and style["asset_dir"] != old:
+        raise AssetError(f"Assets are already placed in {old}, so the folder can't change to {style['asset_dir']}. Pass asset_dir='{old}' to keep it.")
+    for ref in style.get("references", []):
+        if not inside(root, ref).is_file():
+            raise AssetError(f"No such reference image: {ref}. Give paths inside the project.")
+    data["style"] = style
+    save(root, data)
+    return style
+
+
+def inside(root, relative):
+    path = (root / relative).resolve()
+    if not path.is_relative_to(root) or path == root:
+        raise AssetError(f"{relative} is not inside {root}.")
+    return path
+
+
+def sha(path):
+    with path.open("rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest()
+
+
+def rank(assets, style):
+    """Fit to the project's style moves an asset up or down; it never hides one."""
+    def total(a):
+        score = a.score
+        if style.get("look", UNDECIDED) != UNDECIDED and a.look:
+            score += 1 if a.look == style["look"] else -0.8
+        if style.get("view", UNDECIDED) != UNDECIDED and a.view:
+            score += 0.6 if a.view == style["view"] else -0.8
+        if style.get("tile_px") and a.tile_px:
+            score += 0.4 if a.tile_px == style["tile_px"] else -0.3
+        return score
+    first, rest, seen, by_source = [], [], {}, {}
+    for a in sorted(assets, key=total, reverse=True):
+        # House_1 to House_9 would fill the list; show two and send the others behind everything else.
+        family = (a.source, a.pack, a.kind, re.sub(r"[\d_ .-]+", "", a.title.lower())) if a.pack else a.id
+        seen[family] = seen.get(family, 0) + 1
+        by_source[a.source] = by_source.get(a.source, 0) + 1
+        # One big catalog must not push the others off the list either.
+        (first if seen[family] <= 2 and by_source[a.source] <= 10 else rest).append(a)
+    return first + rest
+
+
+def _unchanged(root, entry, slot):
+    for rel, digest in entry["files"].items():
+        path = inside(root, rel)
+        if path.exists() and sha(path) != digest:
+            raise AssetError(f"{rel} (slot {slot}) was changed by hand since it was placed. Look at it first; nothing was replaced.")
+
+
+def _folder(data, option, kind):
+    return f"{data['style']['asset_dir']}/" + (f"options/{option}/" if option else "") + FOLDERS[kind]
+
+
+def _place(root, data, slot, kind, files, entry):
+    """Writes the files and the manifest. Never overwrites a file this tool did not place."""
+    if not data["style"]:
+        raise AssetError("This project has no style yet. Call project_style first with the engine; look and view can stay undecided.")
+    option, _, name = slot.rpartition("/")
+    if not _SLOT.fullmatch(name) or option and not _SLOT.fullmatch(option):
+        raise AssetError("slot must be a short name like 'tree-oak' or 'ground_grass' (a-z, 0-9, - and _).")
+    style_for(data, option)
+    if slot not in data["assets"] and any(k.rpartition("/")[2] == name and bool(k.rpartition("/")[0]) != bool(option) for k in data["assets"]):
+        raise AssetError(f"Slot {name} is used both inside and outside the options, which would clash after picking one. Use another name.")
+    folder = _folder(data, option, kind)
+    if len(files) == 1:
+        file, content = next(iter(files.items()))
+        placed = {f"{folder}/{name}.{file.rsplit('.', 1)[-1]}": content}
+    else:
+        placed = {f"{folder}/{name}/{file}": content for file, content in files.items()}
+    old = data["assets"].get(slot)
+    old_files = old["files"] if old else {}
+    for rel in placed:
+        if inside(root, rel).exists() and rel not in old_files:
+            raise AssetError(f"{rel} already exists and this tool did not put it there. Pick another slot name.")
+    gone = [rel for rel in old_files if rel not in placed]
+    data["assets"][slot] = entry | {"kind": kind, "added": datetime.date.today().isoformat(),
+                                    "files": {rel: hashlib.sha256(c).hexdigest() for rel, c in placed.items()}}
+    with all_or_nothing(root, [*placed, *gone]):
+        for rel, content in placed.items():
+            net.write_atomic(inside(root, rel), content)
+        for rel in gone:
+            inside(root, rel).unlink(missing_ok=True)
+        save(root, data)
+    return list(placed), gone
+
+
+def _check_free(root, data, slot, replace):
+    if slot in data["assets"]:
+        if not replace:
+            raise AssetError(f"Slot {slot} is taken by {data['assets'][slot]['title']}. Pass replace=true to swap it.")
+        if data["assets"][slot]["status"] == "final":
+            raise AssetError(f"Slot {slot} holds final art. A placeholder can't replace it.")
+        _unchanged(root, data["assets"][slot], slot)
+
+
+def place(root, asset_id, slot, fmt="", resolution="1k", replace=False):
+    data = load(root)
+    _check_free(root, data, slot, replace)
+    source, asset = sources.find(asset_id)
+    proof = source.check_license(asset)
+    if proof["license"] != "CC0-1.0":
+        raise AssetError(f"Blocked, nothing was added. {asset.title}: {proof['reason']}. Checked: {proof['checked']}")
+    if asset.kind == "model" and not fmt:
+        fmt = "fbx" if data["style"].get("engine") == "unity" and "fbx" in asset.formats else "glb"
+    files = source.fetch(asset, fmt, resolution)
+    entry = {"status": "placeholder", "title": asset.title, "made": asset.made, "pack": asset.pack, "author": asset.author, "license": proof["license"],
+             "source": asset.page or proof["checked"], "asset_id": asset.id, "origin": source.origin(asset),
+             "license_check": {"checked": proof["checked"], "quote": proof["quote"], "stated_by": proof["stated_by"],
+                               "date": datetime.date.today().isoformat()}}
+    if asset.kind in ("texture", "hdri", "model") and asset.source in ("polyhaven", "ambientcg"):
+        entry["resolution"] = resolution
+    with net.locked(root):
+        data = load(root)  # it can have changed during the download
+        _check_free(root, data, slot, replace)
+        return *_place(root, data, slot, asset.kind, files, entry), asset, proof
+
+
+@exclusive
+def finalize(root, slot, path, author, license, source, title=""):
+    """Swaps a placeholder for the real art, in the same place."""
+    data = load(root)
+    old = data["assets"].get(slot)
+    if not old:
+        raise AssetError(f"No slot called {slot}. Slots: {', '.join(data['assets']) or 'none'}.")
+    if not (author.strip() and license.strip() and source.strip()):
+        raise AssetError("author, license and source are all required, for example: Sam Lee / owned by the studio / made in Blender.")
+    _unchanged(root, old, slot)
+    new = Path(path)
+    if new.is_file():
+        files = {new.name: new.read_bytes()}
+    elif new.is_dir():
+        files = {p.relative_to(new).as_posix(): p.read_bytes() for p in sorted(new.rglob("*")) if p.is_file() and not p.name.startswith(".")}
+    else:
+        raise AssetError(f"No such file or folder: {path}")
+    # Compare what the code loads before and after; the paths are the promise slots make.
+    option, _, name = slot.rpartition("/")
+    before = {rel.removeprefix(f"{_folder(data, option, old['kind'])}/{name}") for rel in old["files"]}
+    after = {"." + n.rsplit(".", 1)[-1] for n in files} if len(files) == 1 else {"/" + n for n in files}
+    if not before <= after:
+        raise AssetError(f"The new art must keep the same file names and types, or the game's paths break. Slot {slot} has: {', '.join(sorted(old['files']))}. "
+                         f"Missing from the new art: {', '.join(sorted(before - after))}")
+    entry = {"status": "final", "title": title or new.stem, "pack": "", "author": author, "license": license, "source": source,
+             "replaced": {"title": old["title"], "asset_id": old.get("asset_id", "")}}
+    return _place(root, data, slot, old["kind"], files, entry)[0]
+
+
+def audit(root):
+    data = load(root)
+    problems, known = [], set()
+    for slot, a in data["assets"].items():
+        for rel, digest in a["files"].items():
+            known.add(rel)
+            path = inside(root, rel)
+            if not path.exists():
+                problems.append(f"missing: {rel} (slot {slot})")
+            elif sha(path) != digest:
+                problems.append(f"changed since it was placed: {rel} (slot {slot})")
+        if not (a.get("license") and a.get("source")):
+            problems.append(f"no license or source: {slot}")
+    if data["style"]:
+        base = inside(root, data["style"]["asset_dir"])
+        for p in sorted(base.rglob("*")) if base.is_dir() else []:
+            rel = p.relative_to(root).as_posix()
+            if p.is_file() and p.suffix[1:].lower() in TRACKED and rel not in known:
+                problems.append(f"no record of where this came from: {rel}")
+    return data, problems

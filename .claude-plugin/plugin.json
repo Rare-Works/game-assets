@@ -1,0 +1,28 @@
+{
+  "name": "game-assets",
+  "displayName": "Game Assets",
+  "version": "0.3.0",
+  "description": "Find free CC0 game art that fits your game, see it side by side, and place it with its license and source recorded.",
+  "author": {"name": "RareWorks", "email": "alan@rare-works.com", "url": "https://rare-works.com"},
+  "homepage": "https://github.com/Rare-Works/game-assets",
+  "repository": "https://github.com/Rare-Works/game-assets",
+  "license": "MIT",
+  "keywords": ["game-dev", "assets", "cc0", "sprites", "tilesets", "3d-models", "textures", "audio"],
+  "mcpServers": {
+    "game-assets": {
+      "command": "uv",
+      "args": ["run", "--directory", "${CLAUDE_PLUGIN_ROOT}", "--project", "${CLAUDE_PLUGIN_ROOT}", "--frozen", "--isolated", "--no-dev", "--no-build",
+               "--no-config", "--no-python-downloads", "${CLAUDE_PLUGIN_ROOT}/server.py"],
+      "env": {"POLY_PIZZA_API": "${user_config.poly_pizza_key}"}
+    }
+  },
+  "userConfig": {
+    "poly_pizza_key": {
+      "type": "string",
+      "title": "Poly Pizza key (optional)",
+      "description": "Adds thousands of low-poly models from poly.pizza. Free key: https://poly.pizza/settings/api. Leave empty to go without.",
+      "sensitive": true,
+      "default": ""
+    }
+  }
+}

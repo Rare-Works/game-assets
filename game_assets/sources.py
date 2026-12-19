@@ -1,0 +1,1073 @@
+"""Where assets come from. Each source gives: search(words, kind) -> Asset list, get(id) -> Asset,
+check_license(asset) -> evidence dict, thumb(asset) -> image bytes or None, fetch(asset, fmt, resolution) -> {filename: bytes}."""
+import hashlib
+import io
+import json
+import posixpath
+import re
+import time
+import urllib.parse
+import zipfile
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field, replace
+from functools import cache, lru_cache
+from pathlib import Path
+
+from . import LIBRARY, MY_REPOS, AssetError, glb, keys, licenses, net
+
+DAY = 86400
+KINDS = ("model", "texture", "hdri", "tileset", "sprite", "background", "ui", "audio", "font")
+MODEL_EXT = ("glb", "gltf", "fbx", "obj", "blend", "dae")
+IMAGE_EXT = ("png", "jpg", "jpeg", "webp", "svg")
+AUDIO_EXT = ("ogg", "wav", "mp3", "m4a")
+DATA_EXT = ("json", "plist", "xml", "atlas")  # frame data that lies beside a sprite sheet
+MAX_MEMBER = 400 * 1024 * 1024
+
+
+@dataclass
+class Asset:
+    id: str
+    source: str
+    title: str
+    kind: str
+    author: str
+    page: str
+    look: str = ""      # realistic, lowpoly, pixel, painted; empty when unknown
+    view: str = ""      # 3d, topdown, side, front; empty when unknown
+    tile_px: int = 0
+    pack: str = ""
+    tags: str = ""
+    formats: list = field(default_factory=list)
+    detail: str = ""
+    made: str = ""      # set when the maker says AI made it; stores like Steam ask
+    score: float = 0
+    ref: dict = field(default_factory=dict)
+
+
+def evidence(result, url, stated_by=""):
+    return {"license": result["license"], "reason": result["reason"], "quote": result["quote"], "checked": url, "stated_by": stated_by}
+
+
+class Source:
+    def origin(self, asset):
+        """Where exactly the files came from, for the record; {} when the asset's page says it all."""
+        return {}
+
+
+# ---------- word matching shared by the pack and library sources ----------
+
+_SAME = [{"tree", "pine", "oak", "birch", "palm"}, {"house", "building", "home", "cottage", "hut"}, {"enemy", "monster", "creature"},
+         {"rock", "stone", "boulder"}, {"person", "character", "human", "man", "woman", "npc"}, {"gun", "rifle", "pistol", "weapon"},
+         {"sword", "blade", "weapon"}, {"ui", "hud", "interface", "button"}, {"sound", "sfx", "audio"}, {"ground", "terrain", "floor"},
+         {"medieval", "castle", "knight"}, {"scifi", "space"}]
+_STOP = {"a", "an", "the", "of", "for", "and", "with", "some", "asset", "pack", "tileset", "texture", "model", "sprite"}
+
+
+@lru_cache(maxsize=200_000)
+def tokens(text):
+    text = re.sub(r"([a-z])([A-Z])", r"\1 \2", text).lower().replace("sci-fi", "scifi").replace("sci_fi", "scifi")
+    words = re.findall(r"[a-z]+|\d+", text)
+    return [w[:-1] if len(w) > 3 and w.endswith("s") and not w.endswith("ss") else w for w in words]
+
+
+def match(query, name, context):
+    """0 when nothing matches. A hit in the asset's own name counts most, a related word counts least."""
+    words = [w for w in tokens(query) if w not in _STOP]
+    if not words:
+        return 1.0 if tokens(query) or not query.strip() else 0
+    name, context, score = set(tokens(name)), set(tokens(context)), 0.0
+    for w in words:
+        near = set().union(*(g for g in _SAME if w in g)) - {w}
+        score += 3 if w in name else 1.5 if w in context else 1 if near & name else 0.4 if near & context else 0
+    # "Barrel 01" before "Backyard Barrel Sauna".
+    extra = sum(1 for w in name if w not in words and not w.isdigit())
+    return score / len(words) - min(0.05 * extra, 0.3) if score else 0
+
+
+def kind_named(query):
+    """"tileset" alone asks for a kind of asset, not for that word in a title."""
+    words = tokens(query)
+    kinds = [w for w in words if w in KINDS]
+    return kinds[0] if len(kinds) == 1 and all(w in _STOP or w in KINDS for w in words) else ""
+
+
+def kind_of(path):
+    low = path.lower()
+    ext = low.rsplit(".", 1)[-1]
+    if ext in MODEL_EXT:
+        return "model"
+    if ext in AUDIO_EXT:
+        return "audio"
+    if ext in ("ttf", "otf"):
+        return "font"
+    if ext not in IMAGE_EXT:
+        return ""
+    if re.search(r"tile[-_ ]?(set|map|sheet)", posixpath.basename(low)):
+        return "tileset"
+    if re.search(r"(^|/)(hud|ui|gui|interface|cursors?|buttons?)(/|$)", posixpath.dirname(low)):
+        return "ui"
+    if re.search(r"(^|/)(backgrounds?|layers)/", low):
+        return "background"
+    return "sprite"
+
+
+_FMT_DIR = re.compile(r"(^|/)(?:fbx|gltf|glb|obj|blend|dae)(?: format)?(?:\([^/]*\))?/", re.I)
+_SKIP = re.compile(r"(^|/)(__macosx|samples?|previews?|\.git|\.github)/|(^|/)(preview|sample|mockup|license)[^/]*$", re.I)
+
+
+def index_files(paths):
+    """Groups a pack's files into assets: the same model in fbx, obj and gltf is one asset with three formats."""
+    paths = [p for p in paths if not _SKIP.search(p)]
+    # Images beside a model, or in a texture folder of a pack with models, are its parts, not sprites.
+    model_dirs = {posixpath.dirname(p) for p in paths if kind_of(p) == "model"}
+    has_sheet = any(kind_of(p) == "tileset" for p in paths)
+    groups = {}
+    for p in paths:
+        kind = kind_of(p)
+        is_image = p.rsplit(".", 1)[-1].lower() in IMAGE_EXT
+        if not kind or (is_image and model_dirs and (posixpath.dirname(p) in model_dirs or "textur" in p.lower())):
+            continue
+        # Kenney packs hold the sheet and also every tile as its own file; the sheet is enough.
+        if has_sheet and kind == "sprite" and re.search(r"tiles?/(.*/)?tile[-_ ]?\d+\.\w+$", p, re.I):
+            continue
+        stem, ext = p.rsplit(".", 1)
+        stem = re.sub(r"\.(gltf|glb)$", "", stem, flags=re.I)
+        key = _FMT_DIR.sub(r"\1", stem) if kind == "model" else p
+        groups.setdefault(key, (kind, {}))[1][ext.lower()] = p
+    return groups
+
+
+def formats_of(kind, files):
+    """A .gltf with loose parts is offered as glb, because it gets packed into one file."""
+    if kind != "model":
+        return sorted(files)
+    return sorted(set(files) - {"gltf"} | ({"glb"} if "gltf" in files else set()))
+
+
+def model_files(files, fmt, paths, read):
+    """One model as {filename: bytes}. glb is always a single file."""
+    if fmt == "glb" and "glb" in files:
+        return {"model.glb": read(files["glb"])}
+    if fmt == "glb" and "gltf" in files:
+        base = posixpath.dirname(files["gltf"])
+        return {"model.glb": glb.pack(read(files["gltf"]), lambda rel: read(posixpath.normpath(posixpath.join(base, rel))))}
+    if fmt == "gltf" or fmt not in files:
+        raise AssetError(f"No {fmt} version. This model comes as: {', '.join(formats_of('model', files))}.")
+    out = {f"model.{fmt}": read(files[fmt])}
+    if fmt == "obj":
+        return obj_files(files["obj"], out["model.obj"], paths, read)
+    base = posixpath.dirname(files[fmt])
+    near = [p for p in paths if posixpath.dirname(p) == base and p.rsplit(".", 1)[-1].lower() in IMAGE_EXT]
+    if len(near) <= 4:
+        out.update({posixpath.basename(p): read(p) for p in near})
+    return out
+
+
+def unused(name, taken):
+    """name, or a numbered one when a file called that is already there."""
+    taken, new, n = {t.lower() for t in taken}, name, 2
+    while new.lower() in taken:
+        new, n = f"{n}-{name}", n + 1
+    return new
+
+
+def obj_files(path, data, paths, read):
+    """An .obj with the materials and textures it names. They can lie anywhere in the pack, so they are put beside the model and the names changed to match."""
+    known, out, names = {p.lower(): p for p in paths}, {}, {}
+
+    def beside(line, base):
+        """The line with the file it names replaced by its new name. Options can stand before the name, and names can hold spaces."""
+        words, i = line.split(), 1
+        while i < len(words) and words[i].startswith("-"):
+            i += 1
+            while i < len(words) and re.fullmatch(r"[-+]?[\d.]+(e[-+]?\d+)?|on|off|[rgbmlz]|sphere|cube_\w+", words[i], re.I):
+                i += 1
+        name = " ".join(words[i:]).replace("\\", "/")
+        found = known.get(posixpath.normpath(posixpath.join(base, name)).lower())
+        if not found:  # some exporters write the path on the artist's own computer
+            same = [p for p in paths if posixpath.basename(p).lower() == posixpath.basename(name).lower()]
+            found = same[0] if len(same) == 1 else None
+        if not found:
+            return line, None
+        if found not in names:
+            names[found] = unused(posixpath.basename(found), ["model.obj", *names.values()])
+        return " ".join([*words[:i], names[found]]), found
+
+    def rewrite(text, base, rx, use):
+        lines = text.decode("utf-8", "surrogateescape").splitlines()
+        for n, line in enumerate(lines):
+            if re.match(rx, line, re.I):
+                lines[n], found = beside(line, base)
+                if found and names[found] not in out:
+                    out[names[found]] = b""  # taken, so a file that names itself can't loop
+                    out[names[found]] = use(found)
+        return ("\n".join(lines) + "\n").encode("utf-8", "surrogateescape")
+
+    def material(mtl):
+        return rewrite(read(mtl), posixpath.dirname(mtl), r"\s*(map_\w+|bump|disp|decal|refl|norm)\s", read)
+    model = rewrite(data, posixpath.dirname(path), r"\s*mtllib\s", material)
+    return {"model.obj": model} | out
+
+
+def license_files(paths):
+    """The texts in a pack that can say what its license is."""
+    return [p for p in paths if re.search(r"licen[cs]e|copying|credits|read ?me|^ofl\b", posixpath.basename(p), re.I)
+            and posixpath.splitext(p)[1].lower() in ("", ".txt", ".md", ".html")]
+
+
+def read_member(z, name):
+    if z.getinfo(name).file_size > MAX_MEMBER:
+        raise AssetError(f"{name} is over {MAX_MEMBER // 2**20} MB unpacked.")
+    return z.read(name)
+
+
+# ---------- Poly Haven: official API ----------
+
+class PolyHaven(Source):
+    name = "polyhaven"
+    label = "Poly Haven (polyhaven.com), whole site, live"
+    TYPES = {"texture": "textures", "model": "models", "hdri": "hdris"}
+    CODE = {0: "hdri", 1: "texture", 2: "model"}
+    MAPS = {"color": ("diffuse", "diff", "color", "col", "col_01", "col_1"), "normal": ("nor_gl",), "roughness": ("rough",),
+            "ao": ("ao",), "height": ("displacement",), "metalness": ("metal",)}
+
+    def _all(self, kind):
+        return net.get_json(f"https://api.polyhaven.com/assets?type={self.TYPES[kind]}", DAY / 2)
+
+    def _asset(self, slug, d, score=0.0):
+        kind = self.CODE[d["type"]]
+        size = " x ".join(f"{x / 1000:.1f}" for x in d["dimensions"]) + " m" if kind != "hdri" and d.get("dimensions") else ""
+        detail = ", ".join(x for x in (f"{d['polycount']:,} triangles" if d.get("polycount") else "", size) if x)
+        return Asset(f"polyhaven:{slug}", self.name, d["name"], kind, ", ".join(d["authors"]), f"https://polyhaven.com/a/{slug}",
+                     look="realistic", view="3d", tags=" ".join(d.get("tags", [])), formats=["fbx", "glb"] if kind == "model" else [],
+                     detail=detail, score=score, ref={"slug": slug})
+
+    def search(self, query, kind):
+        out = []
+        for k in [kind] if kind else self.TYPES:
+            if k not in self.TYPES:
+                continue
+            known = self._all(k)
+            if not query.strip():
+                top = sorted(known.items(), key=lambda x: -x[1].get("download_count", 0))[:40]
+                out += [self._asset(s, d, 1) for s, d in top]
+                continue
+            url = "https://api.polyhaven.com/search?" + urllib.parse.urlencode({"q": query, "t": self.TYPES[k]})
+            # Its search compares meaning and always fills the list; under 0.5 the hits have nothing to do with the words.
+            out += [self._asset(h["slug"], known[h["slug"]], h["score"] * 3) for h in net.get_json(url, DAY)["results"][:40]
+                    if h["slug"] in known and h["score"] >= 0.5]
+        return out
+
+    def get(self, rest):
+        for k in self.TYPES:
+            known = self._all(k)
+            if rest in known:
+                return self._asset(rest, known[rest])
+        raise AssetError(f"Poly Haven has no asset called {rest}.")
+
+    def check_license(self, asset):
+        url = "https://polyhaven.com/license"
+        text = licenses.plain(net.get(url, DAY).decode("utf-8", "replace"))
+        start = text.find("Asset License")
+        return evidence(licenses.classify(text[start:start + 500] if start >= 0 else ""), url)
+
+    def thumb(self, asset):
+        return net.get(f"https://cdn.polyhaven.com/asset_img/thumbs/{asset.ref['slug']}.png?width=256&height=256")
+
+    def _file(self, f):
+        data = net.get(f["url"])
+        if hashlib.md5(data).hexdigest() != f["md5"]:
+            raise AssetError(f"Damaged download (checksum differs): {f['url']}")
+        return data
+
+    def fetch(self, asset, fmt, resolution):
+        files = net.get_json(f"https://api.polyhaven.com/files/{asset.ref['slug']}", DAY)
+
+        def at(tree):
+            if resolution.lower() not in tree:
+                raise AssetError(f"No {resolution} version. Available: {', '.join(sorted(tree, key=lambda r: int(r[:-1])))}.")
+            return tree[resolution.lower()]
+
+        if asset.kind == "hdri":
+            return {"hdri.hdr": self._file(at(files["hdri"])["hdr"])}
+        if asset.kind == "texture":
+            lower, out = {k.lower(): v for k, v in files.items()}, {}
+            for ours, names in self.MAPS.items():
+                tree = next((lower[n] for n in names if n in lower), None)
+                if tree:
+                    out[f"{ours}.jpg"] = self._file(at(tree)["jpg"])
+            if "color.jpg" not in out:
+                raise AssetError(f"Found no color map for {asset.id}. Poly Haven lists: {', '.join(files)}.")
+            return out
+        source = "gltf" if fmt == "glb" else fmt
+        if source not in files:
+            raise AssetError(f"No {fmt} version of {asset.id}.")
+        main = at(files[source])[source]
+        parts = main.get("include", {})
+        if fmt == "glb":
+            return {"model.glb": glb.pack(self._file(main), lambda rel: self._file(parts[rel]))}
+        return {f"model.{fmt}": self._file(main), **{posixpath.normpath(p): self._file(f) for p, f in parts.items()}}
+
+
+# ---------- ambientCG: official API ----------
+
+class AmbientCG(Source):
+    name = "ambientcg"
+    label = "ambientCG (ambientcg.com), whole site, live"
+    MAPS = {"Color": "color", "NormalGL": "normal", "Roughness": "roughness", "AmbientOcclusion": "ao", "Displacement": "height",
+            "Metalness": "metalness", "Opacity": "opacity"}
+
+    def _find(self, **params):
+        params |= {"include": "downloadData,tagData,imageData,displayData", "limit": 30}
+        return net.get_json("https://ambientcg.com/api/v2/full_json?" + urllib.parse.urlencode(params), DAY)["foundAssets"]
+
+    def _asset(self, d, score=0.0):
+        return Asset(f"ambientcg:{d['assetId']}", self.name, d["displayName"], "hdri" if d["dataType"] == "HDRI" else "texture", "ambientCG",
+                     f"https://ambientcg.com/a/{d['assetId']}", look="realistic", view="3d", tags=" ".join(d.get("tags") or []), score=score,
+                     ref={"data": d})
+
+    def search(self, query, kind):
+        out = []
+        for k, t in (("texture", "Material"), ("hdri", "HDRI")):
+            if kind in ("", k):
+                # ambientCG wants every word to match, so fall back to single words, the last (usually the noun) first.
+                tries = [query, *reversed(query.split())] if " " in query else [query]
+                for d in next((got for q in tries if (got := self._find(q=q, type=t))), []):
+                    out.append(self._asset(d, match(query, d["displayName"], " ".join(d.get("tags") or [])) * 0.8))
+        return out
+
+    def get(self, rest):
+        for d in self._find(id=rest):
+            if d["assetId"] == rest and d["dataType"] in ("Material", "HDRI"):
+                return self._asset(d)
+        raise AssetError(f"ambientCG has no texture or HDRI called {rest}.")
+
+    def check_license(self, asset):
+        url = "https://docs.ambientcg.com/license/"
+        text = licenses.plain(net.get(url, DAY).decode("utf-8", "replace"))
+        start = text.find("All ambientCG assets are provided")
+        return evidence(licenses.classify(text[start:start + 300] if start >= 0 else ""), url)
+
+    def thumb(self, asset):
+        return net.get(asset.ref["data"]["previewImage"]["256-PNG"])
+
+    def fetch(self, asset, fmt, resolution):
+        groups = asset.ref["data"]["downloadFolders"]["default"]["downloadFiletypeCategories"].values()
+        files = {f["attribute"].upper(): f for g in groups for f in g["downloads"]}
+        res = resolution.upper()
+        pick = next((files[a] for a in (f"{res}-JPG", f"{res}-HDR", res) if a in files), None)
+        if not pick:
+            raise AssetError(f"No {resolution} version of {asset.id}. Available: {', '.join(files)}.")
+        data, out = net.get(pick["fullDownloadPath"]), {}
+        if not zipfile.is_zipfile(io.BytesIO(data)):
+            raise AssetError(f"{pick['fileName']} is not a zip.")
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            for n in z.namelist():
+                stem, _, ext = posixpath.basename(n).rpartition(".")
+                if asset.kind == "hdri" and ext.lower() in ("hdr", "exr"):
+                    out[f"hdri.{ext.lower()}"] = read_member(z, n)
+                elif asset.kind == "texture" and stem.rsplit("_", 1)[-1] in self.MAPS:
+                    out[f"{self.MAPS[stem.rsplit('_', 1)[-1]]}.{ext.lower()}"] = read_member(z, n)
+        if not out:
+            raise AssetError(f"Nothing usable inside {pick['fileName']}.")
+        return out
+
+
+# ---------- Poly Pizza and PSX Pizza: official API, needs a free key ----------
+
+class PolyPizza(Source):
+    name = "polypizza"
+    KEY = "POLY_PIZZA_API"
+    API = "https://api.poly.pizza/v1.1"
+    NO_KEY = ("needs a free key. In the Claude Code plugin the user sets it with /plugin configure game-assets; otherwise they run this in their own terminal: "
+              "uvx --from git+https://github.com/Rare-Works/game-assets game-assets key poly-pizza")
+
+    @property
+    def label(self):
+        return "Poly Pizza and PSX Pizza (poly.pizza), CC0 models on the whole site, live" + ("" if keys.get(self.KEY) else f", OFF: {self.NO_KEY}")
+
+    def _asset(self, d, score=0.0, site=""):
+        site = (d.get("Site") or site or "").lower()
+        host = "psx.poly.pizza" if site == "psx" else "poly.pizza"
+        detail = f"{d['Tri Count']:,} triangles" if d.get("Tri Count") else ""
+        return Asset(f"polypizza:{d['ID']}", self.name, d["Title"], "model", d["Creator"]["Username"], f"https://{host}/m/{d['ID']}", look="lowpoly", view="3d",
+                     tags=" ".join(d.get("Tags") or []) + (" psx retro" if site == "psx" else ""), formats=["glb"],
+                     detail=", ".join(x for x in (detail, "animated" if d.get("Animated") else "", "PS1 style" if site == "psx" else "") if x),
+                     score=score, ref={"data": d})
+
+    def search(self, query, kind):
+        if kind not in ("", "model") or not query.strip() or not keys.get(self.KEY):
+            return []
+        out = []
+        for site in ("", "psx"):
+            # License=1 is CC0. The names are case-sensitive; a wrong one is ignored without an error.
+            url = f"{self.API}/search/{urllib.parse.quote(query.strip(), safe='')}?License=1&Limit=32" + (f"&site={site}" if site else "")
+            for d in net.get_json(url, DAY)["results"]:
+                if licenses.classify(d["Licence"])["license"]:
+                    out.append(self._asset(d, max(match(query, d["Title"], " ".join(d.get("Tags") or [])), 0.5), site))
+        return out
+
+    def _model(self, rest, max_age):
+        if not re.fullmatch(r"[A-Za-z0-9_-]+", rest):
+            raise AssetError(f"Not a Poly Pizza id: {rest}")
+        if not keys.get(self.KEY):
+            raise AssetError(f"Poly Pizza {self.NO_KEY}")
+        return net.get_json(f"{self.API}/model/{rest}", max_age)
+
+    def get(self, rest):
+        return self._asset(self._model(rest, DAY))
+
+    def check_license(self, asset):
+        d = self._model(asset.ref["data"]["ID"], 3600)
+        link = re.search(r"Licence at (https://\S+)$", d.get("Attribution") or "")
+        return evidence(licenses.classify(f"{d['Licence']} {link.group(1) if link else ''}"), asset.page)
+
+    def thumb(self, asset):
+        return net.get(asset.ref["data"]["Thumbnail"])
+
+    def fetch(self, asset, fmt, resolution):
+        if fmt != "glb":
+            raise AssetError("Poly Pizza models come as glb only.")
+        data = net.get(asset.ref["data"]["Download"])
+        if data[:4] != b"glTF":
+            raise AssetError(f"Poly Pizza did not send a model for {asset.id}.")
+        return {"model.glb": data}
+
+
+# ---------- CC0 packs in public GitHub repos, pinned to a commit ----------
+
+class GitPacks(Source):
+    def __init__(self, name, label, extra=None):
+        self.name, self._label, self.extra = name, label, extra
+        packs = json.loads((Path(__file__).parent / "packs.json").read_text(encoding="utf-8"))
+        self._bundled = [p for p in packs if p["source"] == name]
+        self._indexes = {}
+
+    @property
+    def packs(self):
+        """The packs that come with the tool, then the repos the user added. Adding a bundled one again replaces it."""
+        mine = json.loads(self.extra.read_text(encoding="utf-8")) if self.extra and self.extra.exists() else []
+        replaced = {p["id"] for p in mine}
+        return [p for p in self._bundled if p["id"] not in replaced] + mine
+
+    @property
+    def label(self):
+        return f"{self._label}, {len(self.packs)} packs"
+
+    def pack(self, pack_id):
+        return next((p for p in self.packs if p["id"] == pack_id), None)
+
+    def index(self, p):
+        key = tuple(p.get(k) for k in ("id", "ref", "only", "skip", "kind"))
+        if key not in self._indexes:
+            paths = [f for f in pack_paths(p) if chosen(p, f)]
+            kind = p.get("kind")
+            self._indexes[key] = {k: (kind if kind and k_ == "sprite" else k_, files) for k, (k_, files) in index_files(paths).items()}
+        return self._indexes[key]
+
+    def _asset(self, p, key, score=0.0):
+        kind, files = self.index(p)[key]
+        return Asset(f"{p['id']}:{key}", self.name, posixpath.basename(key), kind, p["author"], p["page"], look=p["look"], view=p["view"],
+                     tile_px=p["tile_px"] if kind == "tileset" else 0, pack=p["title"], tags=p["tags"], formats=formats_of(kind, files),
+                     made=p.get("made", ""), score=score, ref={"pack": p, "files": files})
+
+    def search(self, query, kind):
+        out = []
+        for p in self.packs:
+            for key, (k, _) in self.index(p).items():
+                score = match(query, posixpath.basename(key), f"{p['title']} {p['tags']} {posixpath.dirname(key)}") if kind in ("", k) else 0
+                if score:
+                    out.append(self._asset(p, key, score))
+        return out
+
+    def get(self, full_id):
+        pack_id, _, key = full_id.partition(":")
+        p = self.pack(pack_id)
+        if not p or key not in self.index(p):
+            raise AssetError(f"Unknown asset id: {full_id}. Use an id from asset_search.")
+        return self._asset(p, key)
+
+    @staticmethod
+    def _read(p, path):
+        full = p["root"] + path
+        sha = repo_tree(p["repo"], p["ref"]).get(full)
+        if sha is None:
+            raise AssetError(f"{path} is missing from {p['title']}.")
+        data = net.get(f"https://raw.githubusercontent.com/{p['repo']}/{p['ref']}/{urllib.parse.quote(full)}")
+        if hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest() != sha:
+            raise AssetError(f"Damaged download (checksum differs): {full}")
+        return data
+
+    def check_license(self, asset):
+        p = asset.ref["pack"]
+        if "license_file" in p:
+            url = f"https://raw.githubusercontent.com/{p['repo']}/{p['ref']}/{urllib.parse.quote(p['license_file'])}"
+            text = net.get(url).decode("utf-8", "replace")
+            if "license_line" in p:  # code and art under different licenses: only the sentence about the art counts
+                found = re.search(p["license_line"], text)
+                text = found.group(0) if found else ""
+            return evidence(licenses.classify(text), url)
+        # Quaternius: the author's own pack page is the proof, not the copy the file comes from.
+        page = net.get(p["license_page"], DAY).decode("utf-8", "replace")
+        box = re.search(r'(?is)class="iconBig">\s*License\s*(<div.*?</div>)', page)
+        return evidence(licenses.classify(box.group(1) if box else ""), p["license_page"])
+
+    def origin(self, asset):
+        p = asset.ref["pack"]
+        return {"repo": f"https://github.com/{p['repo']}", "commit": p["ref"]}
+
+    def thumb(self, asset):
+        return None if asset.kind == "model" else self._read(asset.ref["pack"], next(iter(asset.ref["files"].values())))
+
+    def fetch(self, asset, fmt, resolution):
+        p = asset.ref["pack"]
+        texts = [f for f in license_files(pack_paths(p)) if posixpath.dirname(f)]
+
+        def read(path):
+            """Every file that goes along is checked: a folder in the repo can have its own license."""
+            for text in texts:
+                if path.startswith(posixpath.dirname(text) + "/"):
+                    got = licenses.classify_file(posixpath.basename(text), self._read(p, text).decode("utf-8", "replace"))
+                    if got["reason"] not in ("CC0", licenses.NOTHING):
+                        raise AssetError(f"Blocked, nothing was added. {path}: {got['reason']}. Checked: {text}")
+            return self._read(p, path)
+        return pack_files(asset, fmt, pack_paths(p), read)
+
+    def in_pack(self, pack_id):
+        p = self.pack(pack_id.partition(":")[0])
+        if not p:
+            raise AssetError(f"Unknown pack: {pack_id}. asset_sources with the source's name lists them.")
+        return [self._asset(p, key) for key in self.index(p)]
+
+
+_NAME = rb"(?<![\w.-])%s(?![\w.-])"  # a file name inside frame data, not the end of a longer one
+
+
+def pack_files(asset, fmt, paths, read):
+    """One asset of a pack as {filename: bytes}: a model with its parts, or a file with the frame data beside it."""
+    files = asset.ref["files"]
+    if asset.kind == "model":
+        return model_files(files, fmt, paths, read)
+    ext, path = next(iter(files.items()))
+    out = {f"{'color' if asset.kind == 'texture' else asset.kind}.{ext}": read(path)}
+    if ext in IMAGE_EXT:
+        beside = {f"{path.rsplit('.', 1)[0]}.{e}" for e in DATA_EXT}
+        data = {f"{asset.kind}.{f.rsplit('.', 1)[1]}": read(f) for f in paths if f in beside}
+        # The data names its pictures, so their new names go in there too.
+        names = {posixpath.basename(path).encode(): next(iter(out)).encode()}
+        for page in paths:
+            old = posixpath.basename(page)
+            if page != path and posixpath.dirname(page) == posixpath.dirname(path) and old.rsplit(".", 1)[-1].lower() in IMAGE_EXT \
+                    and any(re.search(_NAME % re.escape(old.encode()), d) for d in data.values()):
+                new = unused(old, [*out, *data])
+                out[new], names[old.encode()] = read(page), new.encode()
+        known = re.compile(_NAME % (b"(?:%s)" % b"|".join(map(re.escape, names))))
+        out |= {name: known.sub(lambda m: names[m[0]], d) for name, d in data.items()}
+    return out
+
+
+@lru_cache(maxsize=1)
+def _bundled_trees():
+    """File lists of the packs that come with the tool, so a search needs no GitHub calls (60 an hour without an account)."""
+    return json.loads((Path(__file__).parent / "packs-index.json").read_text(encoding="utf-8"))
+
+
+@cache
+def repo_tree(repo, ref):
+    """{path: git checksum} of every file at that commit."""
+    if known := _bundled_trees().get(f"{repo}@{ref}"):
+        return known
+    data = net.get_json(f"https://api.github.com/repos/{repo}/git/trees/{ref}?recursive=1")
+    if data.get("truncated"):
+        raise AssetError(f"{repo} is too big: GitHub cut off its file list.")
+    return {f["path"]: f["sha"] for f in data["tree"] if f["type"] == "blob"}
+
+
+def chosen(p, path):
+    """Whether a path inside the pack passes the pack's own only and skip rules."""
+    return (not p.get("only") or bool(re.search(p["only"], path, re.I))) and not (p.get("skip") and re.search(p["skip"], path, re.I))
+
+
+def pack_paths(p):
+    return [f[len(p["root"]):] for f in repo_tree(p["repo"], p["ref"]) if f.startswith(p["root"])]
+
+
+def find_repos(query):
+    """Public GitHub repos whose owner put them under CC0."""
+    q = urllib.parse.quote(f"{query} license:cc0-1.0")
+    return [r for r in net.get_json(f"https://api.github.com/search/repositories?q={q}&sort=stars&per_page=30", DAY)["items"] if not _reupload(r["full_name"])]
+
+
+def _reupload(repo):
+    """Copies of Kenney's and OpenGameArt's art under another name: the opengameart source has it, with the author and checksums."""
+    owner, name = repo.lower().split("/")
+    return owner != "kenneynl" and bool(re.search(r"kenney|open-?game-?art|\boga\b", f"{owner}/{name}"))
+
+
+def add_repo(repo, look="", view="", tile_px=0, tags="", kind="", only=""):
+    """Adds a CC0 repo to the user's own list, pinned to its newest commit. -> (pack, {kind: count})"""
+    if not re.fullmatch(r"[\w.-]+/[\w.-]+", repo):
+        raise AssetError("repo must look like owner/name.")
+    if _reupload(repo):
+        raise AssetError(f"{repo} is a copy of Kenney's or OpenGameArt's art. The opengameart source already has that.")
+    info = net.get_json(f"https://api.github.com/repos/{repo}", 3600)
+    ref = net.get_json(f"https://api.github.com/repos/{repo}/commits/HEAD", 3600)["sha"]
+    names = [f for f in repo_tree(repo, ref) if re.fullmatch(r"(licen[cs]e|copying)[^/]*", f, re.I)]
+    if not names:
+        raise AssetError(f"{repo} has no license file, so it can't be used.")
+    said = {f: licenses.classify_file(f, net.get(f"https://raw.githubusercontent.com/{repo}/{ref}/{urllib.parse.quote(f)}").decode("utf-8", "replace")) for f in names}
+    if bad := next((f for f, got in said.items() if not got["license"]), None):
+        raise AssetError(f"Blocked, not added. {repo}: {said[bad]['reason']}. Checked: {bad}")
+    pack = {"id": f"github/{info['full_name']}", "source": "github", "title": info["name"], "author": info["owner"]["login"], "repo": repo, "ref": ref,
+            "root": "", "license_file": names[0], "page": info["html_url"], "look": look, "view": view, "tile_px": tile_px,
+            "tags": f"{tags} {info.get('description') or ''}".strip()} | {k: v for k, v in (("kind", kind), ("only", only)) if v}
+    source = SOURCES["github"]
+    counts = Counter(k for k, _ in source.index(pack).values())
+    if not counts:
+        raise AssetError(f"Found no models, pictures, sounds or fonts in {repo}.")
+    with net.locked(MY_REPOS):
+        mine = json.loads(MY_REPOS.read_text(encoding="utf-8")) if MY_REPOS.exists() else []
+        net.write_atomic(MY_REPOS, json.dumps([p for p in mine if p["id"] != pack["id"]] + [pack], indent=1).encode())
+    return pack, counts
+
+
+# ---------- OpenGameArt, through a public mirror on GitHub ----------
+
+class OpenGameArt(Source):
+    """The site itself is never contacted (see net.REFUSED). github.com/zuujis-cc0 keeps copies of its CC0 entries, made for game makers to take files from.
+    An entry is a pack: search finds entries by title, in_pack() lists what is inside one."""
+    name = "opengameart"
+    RAW = "https://raw.githubusercontent.com/zuujis-cc0"
+    KINDS = {"3d-art": "model", "texture": "texture", "music": "audio", "sound-effect": "audio"}
+    GUESS = (("font", r"\bfonts?\b"), ("tileset", r"tile"), ("background", r"background|parallax|backdrop|sky ?box"), ("ui", r"\b(ui|gui|hud|icons?|buttons?|cursors?)\b"))
+    LOOK = (("pixel", r"pixel|\b\d{1,2} ?x ?\d{1,2}\b|\b(1|8|16)[ -]?bit|roguelike"), ("lowpoly", r"low[ -]?poly"))
+    VIEW = (("isometric", r"isometric"), ("topdown", r"top[ -]?down|\brpg\b|roguelike|zelda"), ("side", r"platformer|side[ -]?scroll|parallax"))
+
+    @property
+    def label(self):
+        return f"OpenGameArt's CC0 art, Kenney's 2D packs included, {len(self._entries()):,} packs, from the zuujis-cc0 mirror on GitHub"
+
+    @staticmethod
+    @lru_cache(maxsize=1)
+    def _entries():
+        """{entry: [repo, title, author]}"""
+        return json.loads((Path(__file__).parent / "opengameart-index.json").read_text(encoding="utf-8"))
+
+    def _pack(self, entry, score=0.0):
+        repo, title, author = self._entries()[entry]
+
+        def guess(table, default=""):
+            return next((name for name, rx in table if re.search(rx, title, re.I)), default)
+        group = re.sub(r"^(kenney|quaternius)-|-\d+$", "", repo)
+        model = group == "3d-art"
+        size = re.search(r"\b(8|16|24|32|48|64)(?:px| ?x ?\1\b)", title)
+        return Asset(f"opengameart:{entry}", self.name, title, self.KINDS.get(group) or guess(self.GUESS, "sprite"), author, f"https://opengameart.org/content/{entry}",
+                     look=guess(self.LOOK), view="3d" if model else guess(self.VIEW), tile_px=int(size.group(1)) if size and not model else 0,
+                     detail="pack: open it with asset_search(pack=...)", score=score, ref={"repo": f"opengameart-{repo}", "entry": entry})
+
+    def search(self, query, kind):
+        found = [self._pack(e, score) for e, (_, title, author) in self._entries().items() if (score := match(query, title, f"{author} {e}"))]
+        # A 2D pack can hold tiles, ui and backgrounds without its title saying so.
+        mixed = kind in ("tileset", "ui", "background")
+        return [a if a.kind == kind or not kind else replace(a, score=a.score * 0.8) for a in found if kind in ("", a.kind) or mixed and a.kind == "sprite"]
+
+    def _files(self, pack):
+        """{path inside the entry: sha256}"""
+        entry = pack.ref["entry"] + "/"
+        return {path[len(entry):]: sha for path, sha in self._manifest(pack.ref["repo"], int(time.time() // DAY)).items() if path.startswith(entry)}
+
+    @classmethod
+    @lru_cache(maxsize=4)
+    def _manifest(cls, repo, _today):
+        rows = net.get(f"{cls.RAW}/{repo}/HEAD/MANIFEST.tsv", DAY).decode("utf-8").splitlines()[1:]
+        return {r[0]: r[2] for line in rows if len(r := line.split("\t")) > 2}
+
+    def in_pack(self, rest):
+        entry = rest.partition(":")[0]
+        if entry not in self._entries():
+            raise AssetError(f"Unknown pack: opengameart:{entry}. Use an id from asset_search.")
+        pack = self._pack(entry)
+        files = self._files(pack)
+        if not files:
+            raise AssetError(f"The mirror no longer has {pack.id}.")
+        out = []
+        for key, (kind, group) in index_files(list(files)).items():
+            kind = pack.kind if kind == "sprite" and pack.kind in ("texture", "ui", "background") else kind
+            out.append(replace(pack, id=f"{pack.id}:{key}", title=posixpath.basename(key), pack=pack.title, kind=kind, formats=formats_of(kind, group),
+                               tile_px=pack.tile_px if kind == "tileset" else 0, detail="", ref=pack.ref | {"files": group, "all": files}))
+        return out
+
+    def get(self, rest):
+        entry, _, key = rest.partition(":")
+        if entry not in self._entries():
+            raise AssetError(f"Unknown asset id: opengameart:{rest}. Use an id from asset_search.")
+        if not key:
+            return self._pack(entry)
+        if a := next((a for a in self.in_pack(entry) if a.id == f"opengameart:{rest}"), None):
+            return a
+        raise AssetError(f"No {key} in opengameart:{entry}. List it with asset_search(pack=\"opengameart:{entry}\").")
+
+    def _read(self, asset, path):
+        if path not in asset.ref["all"]:
+            raise AssetError(f"{path} is missing from {asset.title}.")
+        data = net.get(f"{self.RAW}/{asset.ref['repo']}/HEAD/{urllib.parse.quote(asset.ref['entry'] + '/' + path)}", DAY)
+        if hashlib.sha256(data).hexdigest() != asset.ref["all"][path]:
+            raise AssetError(f"Damaged download (checksum differs): {path}")
+        return data
+
+    def _opened(self, asset):
+        if "files" not in asset.ref:
+            raise AssetError(f"{asset.title} is a pack. Choose a file from asset_search(pack=\"{asset.id}\").")
+        return asset
+
+    def check_license(self, asset):
+        """The mirror takes only entries their uploader marked CC0. A text in the pack that names another license wins over that mark."""
+        paths = license_files(self._opened(asset).ref["all"])
+        with ThreadPoolExecutor(8) as pool:
+            texts = list(pool.map(lambda path: self._read(asset, path).decode("utf-8", "replace"), paths))
+        for path, text in zip(paths, texts, strict=True):
+            got = licenses.classify_file(posixpath.basename(path), text)
+            if got["reason"] not in ("CC0", licenses.NOTHING):
+                return evidence(got, f"{asset.page} > {path}")
+        url = f"{self.RAW}/{asset.ref['repo']}/HEAD/README.md"
+        said = re.search(r"dedicated to the public domain under[^\n]{0,120}", net.get(url, DAY).decode("utf-8", "replace"))
+        return evidence(licenses.classify(said.group(0) if said else ""), url, stated_by=f"{asset.author or 'the uploader'} on OpenGameArt, as read by the mirror")
+
+    def origin(self, asset):
+        return {"mirror": f"https://github.com/zuujis-cc0/{asset.ref['repo']}", "entry": asset.ref["entry"], "files": list(asset.ref["files"].values())}
+
+    def thumb(self, asset):
+        if "files" in asset.ref:
+            return None if asset.kind == "model" else self._read(asset, next(iter(asset.ref["files"].values())))
+        for ext in ("png", "jpg", "gif"):
+            try:
+                return net.get(f"{self.RAW}/{asset.ref['repo']}/HEAD/previews/{urllib.parse.quote(asset.ref['entry'])}.{ext}", DAY)
+            except AssetError:
+                continue
+        raise AssetError("the pack has no picture; open it")
+
+    def fetch(self, asset, fmt, resolution):
+        return pack_files(self._opened(asset), fmt, list(asset.ref["all"]), lambda path: self._read(asset, path))
+
+
+# ---------- whole catalogs published as one JSON file ----------
+
+class Catalog(Source):
+    """Subclasses give load() -> [Asset] with the download link in ref."""
+    MAX_AGE = DAY
+
+    def __init__(self):
+        self._assets, self._loaded = {}, 0
+
+    def all(self):
+        if not self._assets or time.time() - self._loaded > self.MAX_AGE:
+            self._assets, self._loaded = {a.id: a for a in self.load()}, time.time()
+        return self._assets
+
+    def search(self, query, kind):
+        return [replace(a, score=score) for a in self.all().values() if kind in ("", a.kind) and (score := match(query, a.title, a.tags))]
+
+    def get(self, rest):
+        if a := self.all().get(f"{self.name}:{rest}"):
+            return a
+        raise AssetError(f"Unknown asset id: {self.name}:{rest}. Use an id from asset_search.")
+
+    def check_license(self, asset):
+        url = self.LICENSE
+        return evidence(licenses.classify(net.get(url, DAY).decode("utf-8", "replace")), url)
+
+    def origin(self, asset):
+        return {"file": asset.ref["url"]}
+
+    def thumb(self, asset):
+        return net.get(asset.ref["thumb"]) if asset.ref["thumb"] else None
+
+    def fetch(self, asset, fmt, resolution):
+        if asset.kind == "model" and fmt != "glb":
+            raise AssetError(f"{asset.title} comes as glb only.")
+        data = net.get(asset.ref["url"])
+        if asset.kind == "model" and data[:4] != b"glTF":
+            raise AssetError(f"{self.name} did not send a model for {asset.id}.")
+        if asset.ref.get("sha256", "") not in ("", hashlib.sha256(data).hexdigest()):
+            raise AssetError(f"Damaged download (checksum differs): {asset.id}")
+        return {f"{'color' if asset.kind == 'texture' else asset.kind}.{asset.ref['ext']}": data}
+
+
+class OpenAssets(Catalog):
+    name = "openassets"
+    label = "OpenAssets by Ant Games (openassets.antgames.ai), whole catalog: painted sprites, icons, backgrounds, models, music, sounds"
+    LICENSE = "https://openassets.antgames.ai/license.txt"
+    TYPES = {"sprite": "sprite", "portrait": "sprite", "icon": "ui", "ui": "ui", "background": "background", "tileset": "tileset", "model": "model",
+             "texture": "texture", "hdri": "hdri", "music": "audio", "sound": "audio", "ambience": "audio"}
+
+    def load(self):
+        out = []
+        for d in net.get_json("https://raw.githubusercontent.com/open-era/OpenAssets/main/catalog.json", DAY)["assets"]:
+            kind = self.TYPES.get(d["type"])
+            if not kind or not licenses.classify(d["license"])["license"]:
+                continue
+            size = f"{d['width']}x{d['height']}px" if d.get("width") else f"{d['triangles']:,} triangles" if d.get("triangles") else ""
+            out.append(Asset(f"openassets:{d['id']}", self.name, d["name"], kind, "Ant Games", d["page"], look="" if kind in ("model", "audio") else "painted",
+                             view="3d" if kind == "model" else "", pack=d["id"].split("/")[0], tags=" ".join([d["type"], d["genre"], *d["tags"], d["description"]]),
+                             formats=[d["format"]], detail=size, ref={"url": d["url"], "ext": d["format"], "sha256": d["sha256"],
+                                                                      "thumb": "" if kind == "audio" else d["preview"]}))
+        return out
+
+
+class Mint(Catalog):
+    name = "mint"
+    label = "Mint (mint.gg), over 8,500 models, all AI-made"
+    REPO = "https://raw.githubusercontent.com/mintdotgg/free-3d-models/main"
+    LICENSE = f"{REPO}/LICENSE"
+    LOOKS = {"low-poly": "lowpoly", "realistic": "realistic"}
+
+    def load(self):
+        return [Asset(f"mint:{d['slug']}", self.name, d["name"], "model", "Mint", d["url"], look=self.LOOKS.get(d["style"], ""), view="3d",
+                      tags=f"{d['categoryName']} {d['style']} {d.get('description') or ''}", formats=["glb"], detail=f"{d['triangles']:,} triangles", made="AI",
+                      ref={"url": d["glbUrl"], "ext": "glb", "thumb": d["imageUrl"]}) for d in net.get_json(f"{self.REPO}/catalog.json", DAY)]
+
+
+class Avatars(Catalog):
+    name = "avatars"
+    label = "Open Source Avatars (opensourceavatars.com), the CC0 collections: rigged characters (VRM, saved as glb)"
+    LICENSE = "https://raw.githubusercontent.com/ToxSam/open-source-avatars/main/data/projects.json"
+
+    def _projects(self):
+        return {p["id"]: p for p in net.get_json(self.LICENSE, DAY)}
+
+    def load(self):
+        out, base = [], self.LICENSE.rpartition("/")[0]
+        for p in self._projects().values():
+            if not licenses.classify(p["license"])["license"]:
+                continue
+            for d in net.get_json(f"{base}/{p['avatar_data_file']}", DAY):
+                try:
+                    net.check_url(d["model_file_url"])
+                except AssetError:
+                    continue
+                out.append(Asset(f"avatars:{d['id']}", self.name, d["name"], "model", p["creator_id"], "https://www.opensourceavatars.com", view="3d",
+                                 look="lowpoly", pack=p["name"], tags=f"character avatar person rigged vrm {p['description']} {d.get('description') or ''}",
+                                 formats=["glb"], detail="rigged", ref={"url": d["model_file_url"], "ext": "glb", "thumb": d.get("thumbnail_url") or "",
+                                                                       "project": p["id"]}))
+        return out
+
+    def check_license(self, asset):
+        return evidence(licenses.classify(self._projects()[asset.ref["project"]]["license"]), self.LICENSE)
+
+
+# ---------- Smithsonian: official API ----------
+
+class Smithsonian(Source):
+    name = "smithsonian"
+    label = "Smithsonian Open Access (3d.si.edu), 3D scans of museum objects, CC0 ones only, live"
+    API = "https://api.si.edu/openaccess/api/v1.0"
+
+    def _asset(self, row, score=0.0):
+        info = row["content"]["descriptiveNonRepeating"]
+        media = info.get("online_media", {}).get("media", [])
+        for m in media:
+            files = [r for r in m.get("resources", []) if r.get("url", "").endswith(".glb") and r["url"].startswith("https://3d-api.si.edu/")]
+            if not m["type"].startswith("3d") or not files or m.get("usage", {}).get("access") != "CC0":
+                continue
+            # The plain file first: not every engine reads Draco compression.
+            best = min(files, key=lambda r: ("draco" in r["url"].lower(), "thumb" in r["url"].lower(), r.get("category") != "Low resolution"))
+            picture = next((x["idsId"] for x in media if x["type"] == "Images" and x.get("idsId")), "")
+            return Asset(f"smithsonian:{row['url'].removeprefix('edanmdm:')}", self.name, row["title"], "model", info.get("data_source") or "Smithsonian Institution",
+                         info.get("record_link") or "https://3d.si.edu", look="realistic", view="3d", tags="museum scan history", formats=["glb"],
+                         detail="museum scan" + (", Draco-compressed" if "draco" in best["url"].lower() else ""), score=score,
+                         ref={"url": best["url"], "usage": m["usage"], "thumb": f"https://ids.si.edu/ids/deliveryService?id={picture}&max=512" if picture else ""})
+        return None
+
+    def search(self, query, kind):
+        if kind not in ("", "model") or not query.strip():
+            return []
+        q = urllib.parse.quote(f'{query.strip()} AND online_media_type:"3D Models"')
+        rows = net.get_json(f"{self.API}/search?q={q}&rows=40", DAY)["response"]["rows"]
+        return [a for r in rows if (a := self._asset(r, match(query, r["title"], "museum scan") * 0.8))]
+
+    def get(self, rest):
+        if not re.fullmatch(r"[\w.-]+", rest):
+            raise AssetError(f"Not a Smithsonian id: {rest}")
+        row = net.get_json(f"{self.API}/content/edanmdm:{rest}", DAY)["response"]
+        if a := self._asset(row):
+            return a
+        raise AssetError(f"smithsonian:{rest} has no CC0 model.")
+
+    def check_license(self, asset):
+        return evidence(licenses.classify(asset.ref["usage"]["access"]), asset.page)
+
+    origin, thumb = Catalog.origin, Catalog.thumb
+
+    def fetch(self, asset, fmt, resolution):
+        if fmt != "glb":
+            raise AssetError("Smithsonian models come as glb only.")
+        return {"model.glb": net.get(asset.ref["url"])}
+
+
+# ---------- zips the user already has ----------
+
+def nearest(roots, path):
+    """The closest folder above path that is one of roots."""
+    while (above := posixpath.dirname(path)) != path:  # "/" is its own parent
+        path = above
+        if path in roots:
+            return path
+    return ""
+
+
+class Library(Source):
+    name = "library"
+    label = "Optional: zips the user put in the library folder"
+
+    def zips(self):
+        return {p.relative_to(LIBRARY).as_posix()[:-4]: p for p in sorted(LIBRARY.rglob("*.zip"))}
+
+    @staticmethod
+    @lru_cache(maxsize=512)
+    def _scan(path, _mtime):
+        try:
+            with zipfile.ZipFile(path) as z:
+                names = [n for n in z.namelist() if not n.endswith("/")]
+                texts = [(n, read_member(z, n).decode("utf-8", "replace")) for n in license_files(names)]
+        except (zipfile.BadZipFile, OSError, RuntimeError, NotImplementedError) as e:  # the last two: a password, an unknown compression
+            raise AssetError(f"Can't open {path}: {e}") from e
+        # A bundle holds many packs, each in a folder with its own license file. Index and license them one by one.
+        roots = {posixpath.dirname(n) for n, _ in texts} | {""}
+        packs, index = {}, {}
+        for n in names:
+            packs.setdefault(nearest(roots, n), []).append(n)
+        for members in packs.values():
+            index |= index_files(members)
+        return names, index, [(posixpath.dirname(n), n, licenses.classify_file(posixpath.basename(n), t), "kenney.nl" in t.lower()) for n, t in texts]
+
+    def scan(self, path):
+        return self._scan(str(path), path.stat().st_mtime)
+
+    @staticmethod
+    def note_path(path):
+        return path.with_name(path.name + ".source.json")
+
+    def note(self, path):
+        side = self.note_path(path)
+        return json.loads(side.read_text(encoding="utf-8")) if side.exists() else {}
+
+    def _license_text(self, path, inner):
+        """-> (folder, the closest text above the asset that names a license), or ("", None). A readme that names none doesn't hide the one above it."""
+        texts = self.scan(path)[2]
+        folders = {t[0] for t in texts}
+        while True:
+            inner = nearest(folders, inner)
+            here = [t for t in texts if t[0] == inner and t[2]["reason"] != licenses.NOTHING]
+            if here:
+                return inner, min(here, key=lambda t: bool(t[2]["license"]))  # one that is not CC0 wins
+            if not inner:
+                return "", None
+
+    def pack_license(self, path, inner=""):
+        """The license file in the zip decides. A recorded note only fills in when the zip says nothing."""
+        _, text = self._license_text(path, inner)
+        if text:
+            return evidence(text[2], f"{path.name} > {text[1]}")
+        note = self.note(path)
+        if note.get("license"):
+            return evidence(licenses.classify(note["license"]), note["page"], stated_by=note["stated_by"])
+        return evidence({"license": None, "reason": "no license in the zip and none recorded; ask the user, then use library_note", "quote": ""}, path.name)
+
+    def about(self, path, inner=""):
+        root, text = self._license_text(path, inner)
+        kenney = bool(text and text[3])
+        name = posixpath.basename(root) or path.stem
+        title = re.sub(r"[-_]+", " ", re.sub(r"^kenney[-_]", "", name, flags=re.I)).strip()
+        return {"title": title, "author": "Kenney" if kenney else "unknown", "page": "https://kenney.nl/assets" if kenney else "",
+                "look": "", "view": "", "tile_px": 0, "tags": ""} | {k: v for k, v in self.note(path).items() if v}
+
+    def _asset(self, key, path, inner, entry, about, score=0.0):
+        kind, files = entry
+        look = about["look"] or ("lowpoly" if kind == "model" else "pixel" if "pixel" in f"{path.stem} {about['title']}".lower() else "")
+        return Asset(f"library:{key}:{inner}", self.name, posixpath.basename(inner), kind, about["author"], about["page"], look=look,
+                     view=about["view"] or ("3d" if kind == "model" else ""), tile_px=about["tile_px"] if kind == "tileset" else 0,
+                     pack=about["title"], tags=about["tags"], formats=formats_of(kind, files), score=score, ref={"zip": str(path), "files": files})
+
+    def search(self, query, kind):
+        out = []
+        for key, path in self.zips().items():
+            try:
+                index = self.scan(path)[1]
+            except AssetError:  # a damaged zip; asset_sources names it
+                continue
+            known = {}
+            for inner, (k, files) in index.items():
+                if kind not in ("", k):
+                    continue
+                folder = posixpath.dirname(inner)
+                if folder not in known:
+                    known[folder] = self.about(path, inner)
+                about = known[folder]
+                context = f"{about['title']} {about['tags']} {key} {folder}"
+                score = match(query, posixpath.basename(inner), context)
+                if score:
+                    out.append(self._asset(key, path, inner, (k, files), about, score))
+        return out
+
+    def get(self, rest):
+        key, _, inner = rest.partition(":")
+        path = self.zips().get(key)
+        if not path or inner not in self.scan(path)[1]:
+            raise AssetError(f"Not in the library: {rest}")
+        return self._asset(key, path, inner, self.scan(path)[1][inner], self.about(path, inner))
+
+    def check_license(self, asset):
+        return self.pack_license(Path(asset.ref["zip"]), next(iter(asset.ref["files"].values())))
+
+    def origin(self, asset):
+        path = Path(asset.ref["zip"])
+        with path.open("rb") as f:
+            return {"zip": path.name, "zip_sha256": hashlib.file_digest(f, "sha256").hexdigest()}
+
+    def _read(self, asset, name):
+        with zipfile.ZipFile(asset.ref["zip"]) as z:
+            try:
+                return read_member(z, name)
+            except KeyError as e:
+                raise AssetError(f"{name} is missing from {Path(asset.ref['zip']).name}.") from e
+
+    def thumb(self, asset):
+        return None if asset.kind == "model" else self._read(asset, next(iter(asset.ref["files"].values())))
+
+    def fetch(self, asset, fmt, resolution):
+        path = Path(asset.ref["zip"])
+        main = self._license_text(path, next(iter(asset.ref["files"].values())))
+
+        def read(name):
+            """A model can use files from another pack in the same zip, under another license."""
+            if self._license_text(path, name) != main and not (got := self.pack_license(path, name))["license"]:
+                raise AssetError(f"Blocked, nothing was added. The model uses {name}: {got['reason']}. Checked: {got['checked']}")
+            return self._read(asset, name)
+        return pack_files(asset, fmt, self.scan(path)[0], read)
+
+
+SOURCES = {s.name: s for s in (
+    PolyHaven(), AmbientCG(), PolyPizza(), OpenAssets(), Mint(), Avatars(), Smithsonian(), OpenGameArt(),
+    GitPacks("quaternius", "Quaternius (files from a GitHub copy, license from quaternius.com)"), GitPacks("kaykit", "KayKit (the author's GitHub)"),
+    GitPacks("superpowers", "Superpowers (the author's GitHub)"), GitPacks("github", "CC0 art repos on GitHub", MY_REPOS), Library())}
+
+
+def _split(some_id):
+    """-> (its source, the id as that source knows it)"""
+    source = SOURCES.get(re.split(r"[:/]", some_id, maxsplit=1)[0])
+    if not source:
+        raise AssetError(f"Unknown asset id: {some_id}. Use an id from asset_search.")
+    return source, some_id if isinstance(source, GitPacks) else some_id.split(":", 1)[-1]
+
+
+def find(asset_id):
+    source, inner = _split(asset_id)
+    return source, source.get(inner)
+
+
+def in_pack(pack_id, query="", kind=""):
+    source, inner = _split(pack_id)
+    if not hasattr(source, "in_pack"):
+        raise AssetError(f"Not a pack: {pack_id}.")
+    return [replace(a, score=score) for a in source.in_pack(inner) if kind in ("", a.kind) and (score := match(query, a.title, a.id.partition(":")[2]))]

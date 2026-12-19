@@ -1,0 +1,156 @@
+"""Every download goes through here: HTTPS, named hosts only, size capped, cached."""
+import hashlib
+import http.client
+import json
+import os
+import socket
+import tempfile
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from contextlib import contextmanager
+
+from . import CACHE, HOME, AssetError, keys
+
+if os.name == "nt":
+    import msvcrt
+else:
+    import fcntl
+
+# Poly Haven's API terms ask for a user agent that names the software.
+USER_AGENT = "game-assets-mcp (MCP server that finds CC0 game assets, used by AI agents)"
+ALLOWED = {
+    "api.polyhaven.com", "dl.polyhaven.org", "cdn.polyhaven.com", "polyhaven.com",
+    "ambientcg.com", "docs.ambientcg.com", "acg-media.struffelproductions.com", "acg-download.struffelproductions.com",
+    "api.github.com", "raw.githubusercontent.com", "quaternius.com", "api.poly.pizza", "static.poly.pizza",
+    "openassets.antgames.ai", "mint.gg", "cdn.mint.gg", "api.si.edu", "3d-api.si.edu", "ids.si.edu",
+    "arweave.net", "dweb.link", "gateway.pinata.cloud",
+}
+# These send every file from a subdomain named after its content.
+ALLOWED_PARENTS = (".arweave.net", ".ipfs.dweb.link")
+# robots.txt on both sites names and blocks AI agents (read 2026-12-19). Do not add them to ALLOWED.
+REFUSED = {"kenney.nl", "opengameart.org"}
+# host: (environment variable, header, key used when none is set)
+KEYED = {"api.poly.pizza": ("POLY_PIZZA_API", "x-auth-token", ""), "static.poly.pizza": ("POLY_PIZZA_API", "x-auth-token", ""),
+         "api.si.edu": ("SMITHSONIAN_API", "x-api-key", "DEMO_KEY")}
+MAX_BYTES = 400 * 1024 * 1024
+
+
+def check_url(url):
+    parts = urllib.parse.urlsplit(url)
+    host = (parts.hostname or "").lower()
+    if any(host == h or host.endswith("." + h) for h in REFUSED):
+        raise AssetError(f"{host} does not allow AI agents. A person can download the pack in a browser and put the zip in the library folder.")
+    if parts.scheme != "https" or not (host in ALLOWED or host.endswith(ALLOWED_PARENTS)):
+        raise AssetError(f"Refused to fetch from {host or url}: not an approved source.")
+
+
+class _Redirects(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        check_url(newurl)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def _connect(address, timeout, source_address=None):
+    """A site can have several addresses and one of them can be dead: 4 seconds each, not the system's 21."""
+    try:
+        sock = socket.create_connection(address, 4, source_address)
+    except TimeoutError:
+        sock = socket.create_connection(address, timeout, source_address)
+    sock.settimeout(timeout)
+    return sock
+
+
+class _Connection(http.client.HTTPSConnection):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._create_connection = _connect
+
+
+class _Https(urllib.request.HTTPSHandler):
+    def https_open(self, req):
+        return self.do_open(_Connection, req)
+
+
+_opener = urllib.request.build_opener(_Redirects, _Https)
+
+
+def write_atomic(path, data):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=path.parent)
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+        for wait in (0.05, 0.2, 0.5, 1, 0):
+            try:
+                os.replace(tmp, path)
+                break
+            except PermissionError:  # Windows: another agent's server has the file open right now
+                if not wait:
+                    raise
+                time.sleep(wait)
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+
+
+def _try_lock(file):
+    try:
+        if os.name == "nt":
+            file.seek(0)
+            msvcrt.locking(file.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return True
+    except OSError:
+        return False
+
+
+@contextmanager
+def locked(what):
+    """One change at a time to a game or a file: an agent can make several calls at once, and a second agent has its own server. The system frees it after a crash."""
+    path = HOME / "locks" / hashlib.sha256(str(what).encode()).hexdigest()[:16]
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a+b") as f:
+        end = time.monotonic() + 60
+        while not _try_lock(f):
+            if time.monotonic() > end:
+                raise AssetError(f"Another change to {what} is still running. Try again in a moment.")
+            time.sleep(0.05)
+        yield  # closing the file frees the lock
+
+
+def _cached(url):
+    return CACHE / "http" / hashlib.sha256(url.encode()).hexdigest()
+
+
+def get(url, max_age=None):
+    """Bytes at url. max_age: seconds a cached copy stays good; None keeps it for good."""
+    check_url(url)
+    path = _cached(url)
+    if path.exists() and (max_age is None or time.time() - path.stat().st_mtime < max_age):
+        return path.read_bytes()
+    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    if keyed := KEYED.get(urllib.parse.urlsplit(url).hostname):
+        name, header, default = keyed
+        request.add_unredirected_header(header, keys.get(name) or default)  # never sent on to another host
+    try:
+        with _opener.open(request, timeout=60) as r:
+            data, size = r.read(MAX_BYTES + 1), int(r.headers.get("Content-Length") or 0)
+    except (urllib.error.URLError, http.client.HTTPException, TimeoutError, ConnectionError) as e:
+        raise AssetError(f"Download failed: {url}: {e}") from e
+    if len(data) > MAX_BYTES:
+        raise AssetError(f"{url} is over {MAX_BYTES // 2**20} MB. Pick a lower resolution.")
+    if len(data) < size:
+        raise AssetError(f"Download cut off: {url}. Try again.")
+    write_atomic(path, data)
+    return data
+
+
+def get_json(url, max_age=None):
+    try:
+        return json.loads(get(url, max_age))
+    except ValueError as e:
+        _cached(url).unlink(missing_ok=True)
+        raise AssetError(f"{url} did not answer with data. Try again later.") from e
