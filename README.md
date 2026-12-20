@@ -63,10 +63,10 @@ Tell your AI what the game needs in plain words. These are the choices it unders
 | Also | a tile size for pixel art, like 16 or 32 px |
 
 **Themes that find a lot.** Other words work too, these are only a start.
-- 2D and 3D: medieval, fantasy, dungeon, village, knight, scifi, space, city, food, car, snow, nature, animal, cute, cartoon, rpg, platformer
-- 2D: castle, forest, desert, winter, cave, jungle, western, lava, ninja, robot, spaceship, modern, tank, dinosaur, shooter
-- 3D: cyberpunk, industrial, halloween, christmas
-- 3D, but few that aren't AI-made: robot, dinosaur, tank, farm, office, school, kitchen, train, racing, sport, temple, japanese
+- 2D and 3D: medieval, fantasy, dungeon, knight, scifi, space, spaceship, city, street, building, food, forest, nature, tree, rock, weapon, tank, cartoon, rpg, platformer
+- 2D: castle, village, desert, ice, cave, water, robot, alien, animal, monster, zombie, dragon, cute, shooter
+- 3D: industrial, furniture, plant, flower
+- 3D, but few that aren't AI-made: robot, animal, dinosaur, village, farm, winter, christmas, office, school, kitchen, train, boat, racing, sport, temple, japanese
 
 Many 3D results are AI-made, for common things like cars and animals even most of them. They are marked when the maker says so.
 

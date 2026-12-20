@@ -5,16 +5,16 @@ VIEWS = {"3d": "3D games", "topdown": "seen from above", "side": "platformers an
 KINDS = {"model": "3D models", "texture": "surfaces like wood, stone and grass", "hdri": "skies", "tileset": "tiles for building 2D maps", "sprite": "2D characters, items and props",
          "background": "2D backdrops", "ui": "buttons, icons and panels", "audio": "music and sounds", "font": "fonts"}
 
-# Each word found 40 or more results of that sort without an API key (December 2026); tests/test_live.py counts again.
-# Art whose maker says it is AI-made counts only in the last group, which has fewer than 40 others.
+# Each word found 30 or more results of that sort without an API key, counting 10 at most from one pack (December 2026); tests/test_live.py counts again.
+# Art whose maker says it is AI-made counts only in the last group, which has fewer than 30 others.
 THEMES = {
-    "2D and 3D": ("medieval", "fantasy", "dungeon", "village", "knight", "scifi", "space", "city", "food", "car", "snow", "nature", "animal", "cute", "cartoon",
-                  "rpg", "platformer"),
-    "2D": ("castle", "forest", "desert", "winter", "cave", "jungle", "western", "lava", "ninja", "robot", "spaceship", "modern", "tank", "dinosaur", "shooter"),
-    "3D": ("cyberpunk", "industrial", "halloween", "christmas"),
-    "3D, but few that aren't AI-made": ("robot", "dinosaur", "tank", "farm", "office", "school", "kitchen", "train", "racing", "sport", "temple", "japanese"),
+    "2D and 3D": ("medieval", "fantasy", "dungeon", "knight", "scifi", "space", "spaceship", "city", "street", "building", "food", "forest", "nature", "tree", "rock",
+                  "weapon", "tank", "cartoon", "rpg", "platformer"),
+    "2D": ("castle", "village", "desert", "ice", "cave", "water", "robot", "alien", "animal", "monster", "zombie", "dragon", "cute", "shooter"),
+    "3D": ("industrial", "furniture", "plant", "flower"),
+    "3D, but few that aren't AI-made": ("robot", "animal", "dinosaur", "village", "farm", "winter", "christmas", "office", "school", "kitchen", "train", "boat",
+                                        "racing", "sport", "temple", "japanese"),
 }
-
 AI_NOTE = "Many 3D results are AI-made, for common things like cars and animals even most of them. They are marked when the maker says so."
 
 PROMPTS = (

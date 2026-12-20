@@ -3,6 +3,7 @@ import asyncio
 import json
 import struct
 import sys
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -131,4 +132,5 @@ def test_a_listed_theme_finds_a_lot(where, word):
              if a.score >= 1 and (a.made != "AI" or "AI-made" in where)]
     for label, kinds in (("2D", FLAT), ("3D", ("model",))):
         if label in where:
-            assert sum(a.kind in kinds for a in found) >= 40, (word, label)
+            packs = Counter(a.pack or a.id for a in found if a.kind in kinds)
+            assert sum(min(n, 10) for n in packs.values()) >= 30, (word, label)  # one pack tagged with the word is not "a lot"
