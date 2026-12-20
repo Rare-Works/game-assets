@@ -267,11 +267,12 @@ def test_a_look_nobody_stated_hides_nothing(library, monkeypatch):
     assert "NOT SURE" not in search_library(monkeypatch, "statue", look="lowpoly")
 
 
-def test_a_label_on_a_pack_is_for_its_pictures():
+def test_what_a_label_on_a_pack_reaches():
     known = {"s:p": {"kind": "tileset", "look": "pixel", "view": "side"}, "s:p:own": {"kind": "ui"}}
     got = {kind: labels.apply(replace(made("a", kind), id="s:p:a"), known) for kind in ("sprite", "audio", "font", "model")}
     assert {kind: (a.kind, a.look, a.view) for kind, a in got.items()} == {
-        "sprite": ("tileset", "pixel", "side"), "audio": ("audio", "", ""), "font": ("font", "", ""), "model": ("model", "", "")}
+        "sprite": ("tileset", "pixel", "side"), "audio": ("audio", "", ""), "font": ("font", "", ""), "model": ("model", "pixel", "")}
+    assert got["model"].guessed == {"look"} and not got["sprite"].guessed                          # so it finds models, and never hides one
     assert labels.apply(replace(made("own", "sprite"), id="s:p:own"), known).kind == "ui"
 
 
@@ -292,11 +293,31 @@ def test_a_labeled_kind_decides_where_it_is_placed(library, game):
     assert {p.parent.name for p in (game / "public/assets").rglob("floor.png")} == {"ui"}
 
 
+def test_a_swap_stays_in_the_folder_of_its_own_slot(library, game):
+    project.set_style(game, {"engine": "web"})
+    library("a", {"License.txt": KENNEY, "art/hero.png": b"1", "art/town-tileset.png": b"2"})
+    for option, file in (("day", "hero.png"), ("night", "town-tileset.png")):
+        server.style_option(str(game), option, look="pixel", view="side")
+        project.place(game, f"library:a:art/{file}", f"{option}/floor")
+    data = project.load(game)
+    data["assets"]["night/floor"]["kind"] = "tileset"                                             # as 0.4.0 wrote it
+    project.save(game, data)
+    project.place(game, "library:a:art/hero.png", "night/floor", replace=True)
+    assert project.load(game)["assets"]["night/floor"]["kind"] == "tileset"
+
+
 def test_a_labeled_tileset_has_the_tile_size_of_its_pack():
     asset = next(a for a in sources.in_pack("superpowers/ninja-adventure") if a.kind == "sprite")
     server.asset_label([asset.id], kind="tileset")
     found = server.asset_search("", pack="superpowers/ninja-adventure", kind="tileset", tile_px=16, limit=80)
     assert asset.id in found and "NOT SURE" not in found
+
+
+def test_only_pictures_get_another_kind(library):
+    library("a", {"License.txt": KENNEY, "tree.glb": b"1", "wind.ogg": b"2"})
+    for file in ("tree", "wind.ogg"):
+        with pytest.raises(AssetError, match="Only pictures"):
+            server.asset_label([f"library:a:{file}"], kind="ui")
 
 
 def test_a_label_can_be_removed_after_its_art_is_gone():

@@ -139,12 +139,12 @@ def asset_label(ids: list[str], look: str = "", view: str = "", tile_px: int = 0
     (the part of an asset's id before the last colon). clear: remove the labels from these ids."""
     _check_labels(look, view, kind)
     changes = {k: v for k, v in {"look": look, "view": view, "tile_px": tile_px, "kind": kind}.items() if v}
-    if kind and kind not in labels.PICTURES:
-        raise AssetError(f"Only kinds of pictures can be labeled: {', '.join(labels.PICTURES)}. The file itself says what is a model, a sky or a sound.")
     if not ids or bool(changes) == clear:
         raise AssetError("Give ids, and either at least one of look, view, tile_px and kind, or clear=true.")
     for i in () if clear else ids:  # a label can outlive its art, like a zip that was removed
-        sources.check_id(i)
+        asset = sources.labelable(i)
+        if kind and (kind not in labels.PICTURES or asset and asset.kind not in labels.PICTURES):
+            raise AssetError(f"Only pictures can get another kind, and only one of these: {', '.join(labels.PICTURES)}. The file itself says what is a model, a sky or a sound.")
     labels.save(ids, changes)
     return f"{'Removed the labels from' if clear else 'Labeled'} {len(ids)}: {', '.join(ids)}. Labels change the order of a search, so start it again at page 1."
 

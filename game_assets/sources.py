@@ -1084,11 +1084,12 @@ def find(asset_id):
     return source, source.get(inner)
 
 
-def check_id(some_id):
-    """Raises unless this is an asset or a pack."""
+def labelable(some_id):
+    """-> the asset, or None for a pack that is not listed as an asset itself. Raises when it is neither."""
     source, inner = _split(some_id)
-    if not (isinstance(source, GitPacks) and source.pack(inner)) and not (isinstance(source, Library) and inner in source.zips()):
-        source.get(inner)
+    if isinstance(source, GitPacks) and source.pack(inner) or isinstance(source, Library) and inner in source.zips():
+        return None
+    return source.get(inner)
 
 
 def in_pack(pack_id, query=""):
