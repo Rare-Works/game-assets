@@ -5,17 +5,19 @@ VIEWS = {"3d": "3D games", "topdown": "seen from above", "side": "platformers an
 KINDS = {"model": "3D models", "texture": "surfaces like wood, stone and grass", "hdri": "skies", "tileset": "tiles for building 2D maps", "sprite": "2D characters, items and props",
          "background": "2D backdrops", "ui": "buttons, icons and panels", "audio": "music and sounds", "font": "fonts"}
 
-# Each word found 40 or more results of that sort when it was last measured (December 2026); tests/test_live.py measures again.
+# Each word found 40 or more results of that sort without an API key (December 2026); tests/test_live.py counts again.
+# Only the last group counts art whose maker says it is AI-made.
 THEMES = {
-    "2D and 3D": ("medieval", "fantasy", "dungeon", "castle", "village", "knight", "scifi", "space", "spaceship", "robot", "alien", "modern", "city", "farm", "food",
-                  "car", "tank", "forest", "desert", "winter", "snow", "nature", "animal", "dinosaur", "cute", "cartoon", "rpg", "platformer", "tower defense"),
-    "mostly 3D": ("viking", "cyberpunk", "industrial", "office", "school", "kitchen", "train", "racing", "sport", "temple", "japanese", "autumn", "halloween", "christmas"),
-    "mostly 2D": ("cave", "jungle", "western", "lava", "ninja", "magic", "shooter"),
+    "2D and 3D": ("medieval", "fantasy", "dungeon", "village", "knight", "scifi", "space", "city", "food", "car", "snow", "nature", "animal", "cute", "cartoon",
+                  "rpg", "platformer", "tower defense"),
+    "2D": ("castle", "forest", "desert", "winter", "cave", "jungle", "western", "lava", "ninja", "robot", "spaceship", "modern", "tank", "dinosaur", "shooter"),
+    "3D": ("cyberpunk", "industrial", "halloween", "christmas"),
+    "3D, but mostly AI-made models": ("robot", "dinosaur", "tank", "farm", "office", "school", "kitchen", "train", "racing", "sport", "temple", "japanese"),
 }
 
 PROMPTS = (
     "Find pixel art for a top-down medieval village: a tileset with 16px tiles, some houses and a few characters.",
-    "Find low-poly 3D models for a space game: a spaceship, some asteroids and a robot. Nothing AI-made.",
+    "Find low-poly 3D models for a space game: a spaceship, some planets and rocks.",
     "Find realistic textures for a forest floor, a stone wall and tree bark.",
     "Find music and sounds for a fantasy RPG: a town theme, a sword hit and footsteps.",
     "I don't know what look I want. Set up three different ones so I can switch between them in the game.",
@@ -27,5 +29,6 @@ def text():
         return [title, *(f"  {word}: {meaning}" for word, meaning in options.items())]
     return "\n".join([*rows("Looks", LOOKS), *rows("Views", VIEWS), *rows("Kinds", KINDS),
                       *rows("Themes that find a lot (other words work too, these are only a start)", {where: ", ".join(words) for where, words in THEMES.items()}),
-                      "Also: a tile size for pixel art (like 16 or 32 px), and nothing AI-made.",
+                      "Also: a tile size for pixel art, like 16 or 32 px.",
+                      "Where they go: look, view and tile size in project_style, which puts the art that fits first; kind in asset_search; themes are search words.",
                       "Things the user could say", *(f"  {p}" for p in PROMPTS)])

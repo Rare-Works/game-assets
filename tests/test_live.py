@@ -126,8 +126,9 @@ FLAT = ("sprite", "tileset", "background")
 
 @pytest.mark.parametrize("where, word", [(where, word) for where, words in choices.THEMES.items() for word in words])
 def test_a_listed_theme_finds_a_lot(where, word):
-    # Without the Smithsonian, which allows about 30 searches an hour without a key, and the user's own library.
-    found = [a for name, s in sources.SOURCES.items() if name not in ("smithsonian", "library") for a in s.search(word, "") if a.score >= 1]
+    # What everyone gets: no API key, and not the Smithsonian, which allows about 30 searches an hour without one.
+    found = [a for name, s in sources.SOURCES.items() if name not in ("polypizza", "smithsonian", "library") for a in s.search(word, "")
+             if a.score >= 1 and (a.made != "AI" or "AI-made" in where)]
     for label, kinds in (("2D", FLAT), ("3D", ("model",))):
         if label in where:
             assert sum(a.kind in kinds for a in found) >= 40, (word, label)

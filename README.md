@@ -60,21 +60,22 @@ Tell your AI what the game needs in plain words. These are the choices it unders
 | Look | **pixel** (pixel art), **lowpoly** (simple 3D shapes with flat colors), **realistic** (photo-like models and textures), **painted** (hand-painted 2D) |
 | View | **3d** (3D games), **topdown** (seen from above), **side** (platformers and side scrollers), **isometric** (from above at an angle), **front** (facing the player) |
 | Kind | **model** (3D models), **texture** (surfaces like wood, stone and grass), **hdri** (skies), **tileset** (tiles for building 2D maps), **sprite** (2D characters, items and props), **background** (2D backdrops), **ui** (buttons, icons and panels), **audio** (music and sounds), **font** (fonts) |
-| Also | a tile size for pixel art, like 16 or 32 px; nothing AI-made |
+| Also | a tile size for pixel art, like 16 or 32 px |
 
 **Themes that find a lot.** Other words work too, these are only a start.
-- 2D and 3D: medieval, fantasy, dungeon, castle, village, knight, scifi, space, spaceship, robot, alien, modern, city, farm, food, car, tank, forest, desert, winter, snow, nature, animal, dinosaur, cute, cartoon, rpg, platformer, tower defense
-- Mostly 3D: viking, cyberpunk, industrial, office, school, kitchen, train, racing, sport, temple, japanese, autumn, halloween, christmas
-- Mostly 2D: cave, jungle, western, lava, ninja, magic, shooter
+- 2D and 3D: medieval, fantasy, dungeon, village, knight, scifi, space, city, food, car, snow, nature, animal, cute, cartoon, rpg, platformer, tower defense
+- 2D: castle, forest, desert, winter, cave, jungle, western, lava, ninja, robot, spaceship, modern, tank, dinosaur, shooter
+- 3D: cyberpunk, industrial, halloween, christmas
+- 3D, but mostly AI-made models: robot, dinosaur, tank, farm, office, school, kitchen, train, racing, sport, temple, japanese
 
 **Prompts to copy:**
 - "Find pixel art for a top-down medieval village: a tileset with 16px tiles, some houses and a few characters."
-- "Find low-poly 3D models for a space game: a spaceship, some asteroids and a robot. Nothing AI-made."
+- "Find low-poly 3D models for a space game: a spaceship, some planets and rocks."
 - "Find realistic textures for a forest floor, a stone wall and tree bark."
 - "Find music and sounds for a fantasy RPG: a town theme, a sword hit and footsteps."
 - "I don't know what look I want. Set up three different ones so I can switch between them in the game."
 
-Not sure? Ask your AI "what can I ask for?" and it shows you this list. Found too much of the wrong thing? Say what was wrong ("too realistic", "only top-down") and it searches again.
+Not sure? Ask your AI "what can I ask for?" and it shows you this list. Found too much of the wrong thing? Say what was wrong ("too realistic", "that is seen from the side, I need it from above") and it searches again.
 
 ## How an agent uses it
 1. `project_style`: read or set the game's look, view, engine, tile size and reference pictures.
