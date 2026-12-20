@@ -346,12 +346,16 @@ def _check_free(root, data, slot, replace):
         _unchanged(root, data["assets"][slot], slot)
 
 
+def _check_made(data, asset):
+    if data["style"].get("no_ai") and asset.made == "AI":
+        raise AssetError(f"{asset.title} is AI-made, and this project's style says no AI-made art. Nothing was added.")
+
+
 def place(root, asset_id, slot, fmt="", resolution="1k", replace=False):
     data = load(root)
     _check_free(root, data, slot, replace)
     source, asset = sources.find(asset_id)
-    if data["style"].get("no_ai") and asset.made == "AI":
-        raise AssetError(f"{asset.title} is AI-made, and this project's style says no AI-made art. Nothing was added.")
+    _check_made(data, asset)
     proof = source.check_license(asset)
     if proof["license"] != "CC0-1.0":
         raise AssetError(f"Blocked, nothing was added. {asset.title}: {proof['reason']}. Checked: {proof['checked']}")
@@ -367,6 +371,7 @@ def place(root, asset_id, slot, fmt="", resolution="1k", replace=False):
     with net.locked(root):
         data = load(root)  # it can have changed during the download
         _check_free(root, data, slot, replace)
+        _check_made(data, asset)
         kind = labels.apply(asset, labels.load()).kind
         # The kind decides the folder. A picture swapped for another, or the same slot in another option, must stay where the game loads it.
         name = slot.rpartition("/")[2]

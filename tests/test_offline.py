@@ -356,6 +356,30 @@ def test_only_pictures_get_another_kind(library):
             server.asset_label([f"library:a:{file}"], kind="ui")
 
 
+def test_a_kind_read_from_a_folder_name_is_a_guess(library, monkeypatch):
+    library("a", {"License.txt": KENNEY, "backgrounds/ground.png": b"1", "ui/heart.png": b"2"})
+    assert "NOT SURE: kind" in search_library(monkeypatch, "ground", kind="texture")
+    server.asset_label(["library:a", "library:a:ui/heart.png"], kind="texture")
+    found = search_library(monkeypatch, "heart", kind="texture")
+    assert found.startswith("1 found") and found.count("ui/heart.png\n") == 1
+
+
+def test_no_ai_is_checked_again_after_the_download(library, game, monkeypatch):
+    project.set_style(game, {"engine": "web"})
+    library("a", {"License.txt": KENNEY, SHEET: b"one"})
+    source, asset = sources.find(f"library:a:{SHEET}")
+    monkeypatch.setattr(sources, "find", lambda asset_id: (source, replace(asset, made="AI")))
+    fetch = source.fetch
+
+    def turned_on_meanwhile(*args):
+        server.project_style(str(game), no_ai=True)
+        return fetch(*args)
+    monkeypatch.setattr(source, "fetch", turned_on_meanwhile)
+    with pytest.raises(AssetError, match="no AI-made art"):
+        project.place(game, f"library:a:{SHEET}", "ground")
+    assert not project.load(game)["assets"]
+
+
 def test_a_kind_label_asks_its_source_nothing_more(library, monkeypatch):
     library("a", {"License.txt": KENNEY, "art/ground.png": b"1"})
     server.asset_label(["library:a:art/ground.png"], kind="ui")

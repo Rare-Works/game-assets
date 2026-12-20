@@ -114,6 +114,9 @@ def kind_named(query):
     return kinds[0] if len(kinds) == 1 and all(w in _STOP or w in KINDS for w in words) else ""
 
 
+NAMED_KINDS = ("sprite", "tileset", "background", "ui")  # what kind_of reads from a file's name and folder, so it can be wrong
+
+
 def kind_of(path):
     low = path.lower()
     ext = low.rsplit(".", 1)[-1]
@@ -489,7 +492,7 @@ class GitPacks(Source):
     def _asset(self, p, key, score=0.0):
         kind, files = self.index(p)[key]
         view, guessed = view_in(kind, p["look"], p["view"])
-        if kind == "sprite" and p.get("kind") != "sprite":  # what every picture is whose name says nothing
+        if kind in NAMED_KINDS and kind != p.get("kind"):
             guessed.add("kind")
         return Asset(f"{p['id']}:{key}", self.name, posixpath.basename(key), kind, p["author"], p["page"], look=p["look"],
                      view=view, guessed=frozenset(guessed),
@@ -1016,7 +1019,7 @@ class Library(Source):
         look = about["look"] or ("lowpoly" if kind == "model" else "pixel" if "pixel" in f"{path.stem} {about['title']}".lower() else "")
         if not about["look"]:
             guessed.add("look")
-        if kind == "sprite":  # what every picture is whose name says nothing
+        if kind in NAMED_KINDS:
             guessed.add("kind")
         return Asset(f"library:{key}:{inner}", self.name, posixpath.basename(inner), kind, about["author"], about["page"], look=look,
                      view=view, guessed=frozenset(guessed), tile_px=about["tile_px"] if kind == "tileset" else 0, pack_tile_px=about["tile_px"],
@@ -1120,7 +1123,7 @@ def relabeled(known, kind, source_name):
                 out += [asset] if (asset := labelable(i)) else in_pack(i)
             except AssetError as e:  # its art can be gone, like a zip that was removed
                 failed[i] = str(e)
-    return [a for a in out if a.kind != kind and labels.apply(a, known).kind == kind], failed
+    return list({a.id: a for a in out if a.kind != kind and labels.apply(a, known).kind == kind}.values()), failed
 
 
 def in_pack(pack_id, query=""):
