@@ -330,6 +330,12 @@ def test_the_tile_size_of_a_pack_is_only_for_its_tilesets():
     assert all(not a.tile_px for a in sources.in_pack("superpowers/ninja-adventure") if a.kind != "tileset")
 
 
+def test_a_tile_size_label_on_a_pack_is_only_for_its_tilesets():
+    server.asset_label(["superpowers/ninja-adventure"], tile_px=32)
+    found = [labels.apply(a, labels.load()) for a in sources.in_pack("superpowers/ninja-adventure")]
+    assert {a.tile_px for a in found if a.kind != "tileset"} == {0} and {a.tile_px for a in found if a.kind == "tileset"} == {32}
+
+
 def test_nobody_is_told_to_label_triangles():
     found = server.asset_search("tree", kind="model", source="quaternius", max_triangles=1000)
     assert "triangle count can't be seen" in found and "asset_label" not in found

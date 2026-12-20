@@ -33,6 +33,7 @@ def apply(asset, known):
     pack = {}
     for n in range(1, len(parts)):
         pack |= known.get(":".join(parts[:n]), {})
+    pack_tile = pack.pop("tile_px", 0)  # like the size a pack states, it is only for its tilesets
     if is_picture(asset):
         guessed = asset.guessed - pack.keys()
     else:  # the agent may have looked at the pack's pictures only, so for a model its look is a guess
@@ -40,4 +41,6 @@ def apply(asset, known):
         guessed = asset.guessed | pack.keys()
     own = known.get(asset.id, {})
     got = replace(asset, **pack | own, guessed=guessed - own.keys())
-    return replace(got, tile_px=got.pack_tile_px) if got.kind == "tileset" and not got.tile_px else got
+    if got.kind == "tileset" and "tile_px" not in own and (pack_tile or not got.tile_px):
+        got = replace(got, tile_px=pack_tile or got.pack_tile_px, guessed=got.guessed - ({"tile_px"} if pack_tile else set()))
+    return got
