@@ -9,13 +9,13 @@ KINDS = {"model": "3D models", "texture": "surfaces like wood, stone and grass",
 # Art whose maker says it is AI-made counts only in the last group, which has fewer than 40 others.
 THEMES = {
     "2D and 3D": ("medieval", "fantasy", "dungeon", "village", "knight", "scifi", "space", "city", "food", "car", "snow", "nature", "animal", "cute", "cartoon",
-                  "rpg", "platformer", "tower defense"),
+                  "rpg", "platformer"),
     "2D": ("castle", "forest", "desert", "winter", "cave", "jungle", "western", "lava", "ninja", "robot", "spaceship", "modern", "tank", "dinosaur", "shooter"),
     "3D": ("cyberpunk", "industrial", "halloween", "christmas"),
     "3D, but few that aren't AI-made": ("robot", "dinosaur", "tank", "farm", "office", "school", "kitchen", "train", "racing", "sport", "temple", "japanese"),
 }
 
-AI_NOTE = "Many 3D results are AI-made, for common things like cars and animals even most of them. They are always marked."
+AI_NOTE = "Many 3D results are AI-made, for common things like cars and animals even most of them. They are marked when the maker says so."
 
 PROMPTS = (
     "Find pixel art for a top-down medieval village: a tileset with 16px tiles, some houses and a few characters.",
