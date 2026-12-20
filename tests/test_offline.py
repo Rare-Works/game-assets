@@ -356,6 +356,18 @@ def test_only_pictures_get_another_kind(library):
             server.asset_label([f"library:a:{file}"], kind="ui")
 
 
+def test_a_kind_label_asks_its_source_nothing_more(library, monkeypatch):
+    library("a", {"License.txt": KENNEY, "art/ground.png": b"1"})
+    server.asset_label(["library:a:art/ground.png"], kind="ui")
+    asked = []
+    search = sources.SOURCES["library"].search
+    monkeypatch.setattr(sources.SOURCES["library"], "search", lambda query, kind: asked.append(kind) or search(query, kind))
+    assert "art/ground.png" in search_library(monkeypatch, "ground", kind="ui") and asked == ["ui"]
+    server.asset_label(["library:a"], kind="background")
+    assert "art/ground.png" in search_library(monkeypatch, "ground", kind="ui")                 # its own label wins
+    assert search_library(monkeypatch, "", pack="library:a").startswith("1 found")
+
+
 def test_a_label_can_be_removed_after_its_art_is_gone():
     labels.save(["library:gone"], {"look": "pixel"})
     server.asset_label(["library:gone"], clear=True)
@@ -365,16 +377,10 @@ def test_a_label_can_be_removed_after_its_art_is_gone():
 def test_a_failed_source_keeps_what_was_found_and_is_always_named(library, monkeypatch):
     library("a", {"License.txt": KENNEY, "art/ground.png": b"1", "art/ground-tileset.png": b"2"})
     server.asset_label(["library:a:art/ground.png"], kind="tileset")
-    source, search = sources.SOURCES["library"], sources.SOURCES["library"].search
-
-    def flaky(query, kind):
-        if not kind:
-            raise AssetError("too slow")
-        return search(query, kind)
-    monkeypatch.setattr(source, "search", flaky)
+    labels.save(["library:gone"], {"kind": "tileset"})
     found = search_library(monkeypatch, "ground", kind="tileset")
-    assert "ground-tileset.png" in found and "library failed: too slow" in found
-    with pytest.raises(AssetError, match="library failed: too slow"):
+    assert "ground-tileset.png" in found and "art/ground.png" in found and "library failed: Not in the library: gone" in found
+    with pytest.raises(AssetError, match="library failed: Not in the library: gone"):
         server.asset_search("ground", kind="tileset", page=9)
 
 

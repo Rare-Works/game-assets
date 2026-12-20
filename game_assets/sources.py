@@ -1022,6 +1022,12 @@ class Library(Source):
                      view=view, guessed=frozenset(guessed), tile_px=about["tile_px"] if kind == "tileset" else 0, pack_tile_px=about["tile_px"],
                      pack=about["title"], tags=about["tags"], formats=formats_of(kind, files), score=score, ref={"zip": str(path), "files": files})
 
+    def in_pack(self, key):
+        path = self.zips().get(key)
+        if not path:
+            raise AssetError(f"Not in the library: {key}")
+        return [self.get(f"{key}:{inner}") for inner in self.scan(path)[1]]
+
     def search(self, query, kind):
         out = []
         for key, path in self.zips().items():
@@ -1103,6 +1109,15 @@ def labelable(some_id):
     if isinstance(source, GitPacks) and source.pack(inner) or isinstance(source, Library) and inner in source.zips():
         return None
     return source.get(inner)
+
+
+def relabeled(known, kind, source_name):
+    """What was labeled as this kind while its source thinks it is another: a search for the kind does not find it."""
+    out = []
+    for i, label in known.items():
+        if label.get("kind") == kind and re.split(r"[:/]", i)[0] == source_name:
+            out += [asset] if (asset := labelable(i)) else in_pack(i)
+    return [a for a in out if a.kind != kind and labels.apply(a, known).kind == kind]
 
 
 def in_pack(pack_id, query=""):

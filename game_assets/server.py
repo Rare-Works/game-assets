@@ -2,6 +2,7 @@
 import argparse
 import json
 import re
+from dataclasses import replace
 from concurrent.futures import ThreadPoolExecutor
 from functools import wraps
 
@@ -91,19 +92,19 @@ def asset_search(query: str, kind: str = "", project: str = "", source: str = ""
     if query.strip() and not sources.tokens(query):
         raise AssetError("Use plain English words; the names of the assets are in English.")
 
-    def ask(s, kind):
+    def ask(s, find):
         try:
-            return s.search(query, kind), ""
+            return find(), ""
         except Exception as e:  # one site that changed its answers must not stop the others
             return [], f"{s.name} failed: {e if isinstance(e, AssetError) else repr(e)}"
 
     def ask_with_labels(s):
-        got, problem = ask(s, kind)
-        if kind and any(label.get("kind") == kind and re.split(r"[:/]", i)[0] == s.name for i, label in known.items()):
-            # What was labeled as this kind, while its source thinks it is another, is only found by asking for every kind.
-            every_kind, other_problem = ask(s, "")
-            relabeled = {a.id: a for a in every_kind if a.kind != kind and labels.apply(a, known).kind == kind}
-            got, problem = [a for a in got if a.id not in relabeled] + list(relabeled.values()), problem or other_problem
+        got, problem = ask(s, lambda: s.search(query, kind))
+        if kind:
+            more, other_problem = ask(s, lambda: sources.relabeled(known, kind, s.name))
+            have = {a.id for a in got}
+            got += [replace(a, score=score) for a in more if a.id not in have and (score := sources.match(query, a.title, f"{a.pack} {a.tags} {a.id}"))]
+            problem = problem or other_problem and f"{other_problem}. A label may be on art that is gone: asset_label with clear=true removes it."
         return got, problem
 
     if pack:
