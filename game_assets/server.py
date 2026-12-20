@@ -92,15 +92,18 @@ def asset_search(query: str, kind: str = "", project: str = "", source: str = ""
     kind = kind or sources.kind_named(query)
 
     def ask(s):
-        # An asset labeled as another kind than its source thinks is only found by asking for every kind.
-        relabeled = any("kind" in label and re.split(r"[:/]", i)[0] == s.name for i, label in known.items())
         try:
-            return s.search(query, "" if relabeled else kind), ""
+            got = s.search(query, kind)
+            if kind and any(label.get("kind") == kind and re.split(r"[:/]", i)[0] == s.name for i, label in known.items()):
+                # What was labeled as this kind, while its source thinks it is another, is only found by asking for every kind.
+                relabeled = {a.id: a for a in s.search(query, "") if a.kind != kind and labels.apply(a, known).kind == kind}
+                got = [a for a in got if a.id not in relabeled] + list(relabeled.values())
+            return got, ""
         except Exception as e:  # one site that changed its answers must not stop the others
             return [], f"{s.name} failed: {e if isinstance(e, AssetError) else repr(e)}"
 
     if pack:
-        answers = [(sources.in_pack(pack, query, kind), "")]
+        answers = [(sources.in_pack(pack, query), "")]
     else:
         with ThreadPoolExecutor(12) as pool:
             answers = list(pool.map(ask, [sources.SOURCES[source]] if source else sources.SOURCES.values()))
@@ -127,7 +130,7 @@ def asset_search(query: str, kind: str = "", project: str = "", source: str = ""
 @tool
 def asset_label(ids: list[str], look: str = "", view: str = "", tile_px: int = 0, kind: str = "", clear: bool = False) -> str:
     """Save what art looks like, for art that doesn't state it or states it wrong. Every later search in every project on this computer uses it.
-    Only label what you have seen in asset_preview; leave out what you can't tell. ids: assets, or a whole pack when all of it is alike
+    Only label what you have seen in asset_preview; leave out what you can't tell. ids: assets, or a whole pack when all its pictures are alike
     (the part of an asset's id before the last colon). clear: remove the labels from these ids."""
     _check_labels(look, view, kind)
     changes = {k: v for k, v in {"look": look, "view": view, "tile_px": tile_px, "kind": kind}.items() if v}
@@ -136,7 +139,7 @@ def asset_label(ids: list[str], look: str = "", view: str = "", tile_px: int = 0
     for i in ids:
         sources.check_id(i)
     labels.save(ids, changes)
-    return f"{'Removed the labels from' if clear else 'Labeled'} {len(ids)}: " + ", ".join(ids)
+    return f"{'Removed the labels from' if clear else 'Labeled'} {len(ids)}: {', '.join(ids)}. Labels change the order of a search, so start it again at page 1."
 
 
 @tool

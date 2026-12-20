@@ -396,7 +396,7 @@ class PolyPizza(Source):
     def _asset(self, d, score=0.0, site=""):
         site = (d.get("Site") or site or "").lower()
         host = "psx.poly.pizza" if site == "psx" else "poly.pizza"
-        return Asset(f"polypizza:{d['ID']}", self.name, d["Title"], "model", d["Creator"]["Username"], f"https://{host}/m/{d['ID']}", look="lowpoly", view="3d",
+        return Asset(f"polypizza:{d['ID']}", self.name, d["Title"], "model", d["Creator"]["Username"], f"https://{host}/m/{d['ID']}", look="lowpoly", view="3d", guessed=frozenset({"look"}),
                      tags=" ".join(d.get("Tags") or []) + (" psx retro" if site == "psx" else ""), formats=["glb"],
                      triangles=d.get("Tri Count") or 0, detail=", ".join(x for x in ("animated" if d.get("Animated") else "", "PS1 style" if site == "psx" else "") if x),
                      score=score, ref={"data": d})
@@ -473,7 +473,8 @@ class GitPacks(Source):
 
     def _asset(self, p, key, score=0.0):
         kind, files = self.index(p)[key]
-        return Asset(f"{p['id']}:{key}", self.name, posixpath.basename(key), kind, p["author"], p["page"], look=p["look"], view=p["view"],
+        return Asset(f"{p['id']}:{key}", self.name, posixpath.basename(key), kind, p["author"], p["page"], look=p["look"],
+                     view="3d" if kind == "model" else p["view"], guessed=frozenset({"view"} if p["view"] == "3d" and kind != "model" else ()),
                      tile_px=p["tile_px"] if kind == "tileset" else 0, pack=p["title"], tags=p["tags"], formats=formats_of(kind, files),
                      made=p.get("made", ""), score=score, ref={"pack": p, "files": files})
 
@@ -816,7 +817,7 @@ class OpenAssets(Catalog):
                 continue
             size = f"{d['width']}x{d['height']}px" if d.get("width") else ""
             out.append(Asset(f"openassets:{d['id']}", self.name, d["name"], kind, "Ant Games", d["page"], look="" if kind in ("model", "audio") else "painted",
-                             view="3d" if kind == "model" else "", pack=d["id"].split("/")[0], tags=" ".join([d["type"], d["genre"], *d["tags"], d["description"]]),
+                             view="3d" if kind == "model" else "", guessed=frozenset({"look"}), pack=d["id"].split("/")[0], tags=" ".join([d["type"], d["genre"], *d["tags"], d["description"]]),
                              formats=[d["format"]], triangles=d.get("triangles") or 0, detail=size, ref={"url": d["url"], "ext": d["format"], "sha256": d["sha256"],
                                                                       "thumb": "" if kind == "audio" else d["preview"]}))
         return out
@@ -854,7 +855,7 @@ class Avatars(Catalog):
                 except AssetError:
                     continue
                 out.append(Asset(f"avatars:{d['id']}", self.name, d["name"], "model", p["creator_id"], "https://www.opensourceavatars.com", view="3d",
-                                 look="lowpoly", pack=p["name"], tags=f"character avatar person rigged vrm {p['description']} {d.get('description') or ''}",
+                                 look="lowpoly", guessed=frozenset({"look"}), pack=p["name"], tags=f"character avatar person rigged vrm {p['description']} {d.get('description') or ''}",
                                  formats=["glb"], detail="rigged", ref={"url": d["model_file_url"], "ext": "glb", "thumb": d.get("thumbnail_url") or "",
                                                                        "project": p["id"]}))
         return out
@@ -992,7 +993,7 @@ class Library(Source):
     def _asset(self, key, path, inner, entry, about, score=0.0):
         kind, files = entry
         look = about["look"] or ("lowpoly" if kind == "model" else "pixel" if "pixel" in f"{path.stem} {about['title']}".lower() else "")
-        return Asset(f"library:{key}:{inner}", self.name, posixpath.basename(inner), kind, about["author"], about["page"], look=look,
+        return Asset(f"library:{key}:{inner}", self.name, posixpath.basename(inner), kind, about["author"], about["page"], look=look, guessed=frozenset(() if about["look"] else {"look"}),
                      view=about["view"] or ("3d" if kind == "model" else ""), tile_px=about["tile_px"] if kind == "tileset" else 0,
                      pack=about["title"], tags=about["tags"], formats=formats_of(kind, files), score=score, ref={"zip": str(path), "files": files})
 
@@ -1080,8 +1081,8 @@ def check_id(some_id):
         source.get(inner)
 
 
-def in_pack(pack_id, query="", kind=""):
+def in_pack(pack_id, query=""):
     source, inner = _split(pack_id)
     if not hasattr(source, "in_pack"):
         raise AssetError(f"Not a pack: {pack_id}.")
-    return [replace(a, score=score) for a in source.in_pack(inner) if may_be(a, kind) and (score := match(query, a.title, a.id.partition(":")[2]))]
+    return [replace(a, score=score) for a in source.in_pack(inner) if (score := match(query, a.title, a.id.partition(":")[2]))]

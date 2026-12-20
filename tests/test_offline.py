@@ -260,6 +260,45 @@ def test_label_refuses(library, args):
     assert labels.load() == {}
 
 
+def test_a_look_nobody_stated_hides_nothing(library, monkeypatch):
+    library("a", {"License.txt": KENNEY, "statue.glb": b"1"})
+    assert "NOT SURE: look" in search_library(monkeypatch, "statue", look="realistic")
+    assert "NOT SURE" not in search_library(monkeypatch, "statue", look="lowpoly")
+
+
+def test_a_label_on_a_pack_is_for_its_pictures():
+    known = {"s:p": {"kind": "tileset", "look": "pixel", "view": "side"}, "s:p:own": {"kind": "ui"}}
+    got = {kind: labels.apply(replace(made("a", kind), id="s:p:a"), known) for kind in ("sprite", "audio", "font", "model")}
+    assert {kind: (a.kind, a.look, a.view) for kind, a in got.items()} == {
+        "sprite": ("tileset", "pixel", "side"), "audio": ("audio", "", ""), "font": ("font", "", ""), "model": ("model", "pixel", "")}
+    assert labels.apply(replace(made("own", "audio"), id="s:p:own"), known).kind == "ui"
+
+
+def test_models_in_a_2d_pack_are_3d():
+    pack = "superpowers/western-fps-2d"
+    found = server.asset_search("", pack=pack, kind="model", view="3d")
+    assert found.startswith("5 found") and "left out" not in found and "NOT SURE" not in found
+
+
+def test_a_kind_label_changes_only_what_it_is_on():
+    def search(**kw):
+        return re.findall(r"^\S+$", server.asset_search(source="opengameart", kind="tileset", limit=80, **kw), re.M)
+    before = search(query="forest")
+    sprite = next(a for a in sources.SOURCES["opengameart"].search("forest", "sprite") if a.kind == "sprite")
+    server.asset_label(["opengameart:tiny-town"], kind="tileset")
+    assert search(query="forest") == before
+    server.asset_label([sprite.id], kind="tileset")
+    after = search(query="forest")
+    assert after.index(sprite.id) < before.index(sprite.id) if sprite.id in before else sprite.id in after
+
+
+def test_a_relabeled_asset_is_found_inside_its_pack():
+    pack = "github/bitsycore/lightmask-2d"
+    asset = next(a for a in sources.in_pack(pack) if a.kind == "sprite")
+    server.asset_label([asset.id], kind="texture")
+    assert asset.id in server.asset_search("", pack=pack, kind="texture")
+
+
 def test_pages_reach_every_result(library, monkeypatch):
     library("a", {"License.txt": KENNEY, **{f"art/{word}-tree.png": b"1" for word in ("red", "blue", "green", "old", "big")}})
     pages = [search_library(monkeypatch, "tree", limit=2, page=n) for n in (1, 2, 3)]

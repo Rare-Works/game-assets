@@ -1,5 +1,5 @@
 """Labels the user's agent gave to art after looking at it, for every project on this computer.
-A label on a pack counts for everything in it; a label on one asset wins over its pack's."""
+A label on a pack counts for its pictures, and its look for the models too; a label on one asset wins over its pack's."""
 import json
 from dataclasses import replace
 
@@ -23,8 +23,10 @@ def save(ids, changes):
 
 def apply(asset, known):
     """The asset with its labels, which are no guess any more."""
+    from_pack = () if asset.kind in ("audio", "font") else ("look",) if asset.kind in ("model", "hdri") else FIELDS
     parts = asset.id.split(":")
     found = {}
-    for n in range(1, len(parts) + 1):
-        found |= known.get(":".join(parts[:n]), {})
+    for n in range(1, len(parts)):
+        found |= {k: v for k, v in known.get(":".join(parts[:n]), {}).items() if k in from_pack}
+    found |= known.get(asset.id, {})
     return replace(asset, **found, guessed=asset.guessed - found.keys()) if found else asset
