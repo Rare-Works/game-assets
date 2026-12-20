@@ -7,7 +7,7 @@ from functools import wraps
 from mcp.server.mcpserver import Image, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
-from . import CACHE, LIBRARY, AssetError, keys, licenses, net, preview, project as games, sources
+from . import CACHE, LIBRARY, AssetError, choices, keys, licenses, net, preview, project as games, sources
 
 INSTRUCTIONS = """Free CC0 game art, for any game project. Use it whenever a game needs tilesets, models, textures, skies, sprites, UI or sounds,
 above all for placeholders: the game gets a real look now, and the art is swapped later when someone makes or generates the final version.
@@ -19,6 +19,8 @@ Don't leave grey boxes or build stand-in art in code when something here fits.
    Prefer several assets from one pack or author over a mix. If nothing fits, say so; don't settle for a clash.
 4. asset_place puts it in a slot: a fixed name and path. Point the game code at that path.
 5. asset_finalize swaps in the final art at the same path, so no code changes. asset_audit lists the placeholders still left.
+
+The user doesn't know what to ask for, or asked for something vague like "nice art"? Call asset_choices and offer the ones that suit the game, as multiple choice if you can.
 
 Style not decided yet? Don't choose for the user. Build versions they can look at and pick from:
 a. project_style with the engine only, then style_option for 2 to 4 looks that really differ (theme, color, mood, not small changes).
@@ -94,6 +96,13 @@ def asset_search(query: str, kind: str = "", project: str = "", source: str = ""
     if not found:
         out.append("Try one plain word (tree, wall, sword), another kind, or no kind. source_find looks for more repos on GitHub.")
     return "\n".join(out)
+
+
+@tool
+def asset_choices() -> str:
+    """What the user can ask for: looks, views, kinds, themes that find a lot, and example prompts. Use it when they ask how to filter or what to say,
+    or when a request is too vague to search for."""
+    return choices.text()
 
 
 @tool

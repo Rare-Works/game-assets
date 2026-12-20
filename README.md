@@ -52,6 +52,33 @@ A key is sent only to the site it belongs to, over HTTPS. It is never logged, sh
 
 Then ask your agent something like "find a tileset and some props for this game".
 
+## What to ask for
+Tell your AI what the game needs in plain words. These are the choices it understands; mix them as you like.
+
+| | |
+|---|---|
+| Look | **pixel** (pixel art), **lowpoly** (simple 3D shapes with flat colors), **realistic** (photo-like models and textures), **painted** (hand-painted 2D) |
+| View | **3d** (3D games), **topdown** (seen from above), **side** (platformers and side scrollers), **isometric** (from above at an angle), **front** (facing the player) |
+| Kind | **model** (3D models), **texture** (surfaces like wood, stone and grass), **hdri** (skies), **tileset** (tiles for building 2D maps), **sprite** (2D characters, items and props), **background** (2D backdrops), **ui** (buttons, icons and panels), **audio** (music and sounds), **font** (fonts) |
+| Also | a tile size for pixel art, like 16 or 32 px |
+
+**Themes that find a lot.** Other words work too, these are only a start.
+- 2D and 3D: medieval, fantasy, dungeon, knight, scifi, space, spaceship, city, street, building, food, forest, nature, tree, rock, weapon, tank, cartoon, rpg, platformer
+- 2D: castle, village, desert, ice, cave, water, robot, alien, animal, monster, zombie, dragon, cute, shooter
+- 3D: industrial, furniture, plant, flower
+- 3D, but few that aren't AI-made: robot, animal, dinosaur, village, farm, winter, christmas, office, school, kitchen, train, boat, racing, sport, temple, japanese
+
+Many 3D results are AI-made, for common things like cars and animals even most of them. They are marked when the maker says so.
+
+**Prompts to copy:**
+- "Find pixel art for a top-down medieval village: a tileset with 16px tiles, some houses and a few characters."
+- "Find low-poly 3D models for a space game: a spaceship, some planets and rocks."
+- "Find realistic textures for a forest floor, a stone wall and tree bark."
+- "Find music and sounds for a fantasy RPG: a town theme, a sword hit and footsteps."
+- "I don't know what look I want. Set up three different ones so I can switch between them in the game."
+
+Not sure? Ask your AI "what can I ask for?" and it shows you this list. Found too much of the wrong thing? Say what was wrong ("too realistic", "that is seen from the side, I need it from above") and it searches again.
+
 ## How an agent uses it
 1. `project_style`: read or set the game's look, view, engine, tile size and reference pictures.
 2. `asset_search`: results that fit the style come first.

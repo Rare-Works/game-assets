@@ -3,6 +3,7 @@ import asyncio
 import json
 import struct
 import sys
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -10,7 +11,7 @@ import pytest
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
-from game_assets import AssetError, project, sources
+from game_assets import AssetError, choices, project, sources
 
 pytestmark = pytest.mark.live
 REPO = Path(__file__).resolve().parent.parent
@@ -47,7 +48,7 @@ def test_protocol(game):
     async def steps(call, s, hello):
         assert "placeholders" in hello.instructions
         tools = {t.name for t in (await s.list_tools()).tools}
-        assert tools == {"asset_search", "asset_preview", "project_style", "asset_place", "asset_finalize", "asset_audit", "asset_sources", "library_note",
+        assert tools == {"asset_search", "asset_choices", "asset_preview", "project_style", "asset_place", "asset_finalize", "asset_audit", "asset_sources", "library_note",
                          "style_option", "style_pick", "source_find", "source_add"}
         text, _, _ = await call("asset_search", query="barrel", kind="model", project=str(game), limit=10)
         assert "lowpoly" in text and "polyhaven:" not in text  # realistic ones sort after the low-poly ones
@@ -119,3 +120,17 @@ def test_models_render(game):
         text, images, _ = await call("asset_preview", ids=["quaternius/animals_pack:Fox", "superpowers/3d-warriors:bodies/1/model"])
         assert images and "no preview" not in text, text
     session(steps)
+
+
+FLAT = ("sprite", "tileset", "background")
+
+
+@pytest.mark.parametrize("where, word", [(where, word) for where, words in choices.THEMES.items() for word in words])
+def test_a_listed_theme_finds_a_lot(where, word):
+    # What everyone gets: no API key, and not the Smithsonian, which allows about 30 searches an hour without one.
+    found = [a for name, s in sources.SOURCES.items() if name not in ("polypizza", "smithsonian", "library") for a in s.search(word, "")
+             if a.score >= 1 and (a.made != "AI" or "AI-made" in where)]
+    for label, kinds in (("2D", FLAT), ("3D", ("model",))):
+        if label in where:
+            packs = Counter(a.pack or a.id for a in found if a.kind in kinds)
+            assert sum(min(n, 10) for n in packs.values()) >= 30, (word, label)  # one pack tagged with the word is not "a lot"
