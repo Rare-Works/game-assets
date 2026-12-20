@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from game_assets import AssetError, glb, keys, licenses, net, preview, project, server, sources
+from game_assets import AssetError, choices, glb, keys, licenses, net, preview, project, server, sources
 
 KENNEY = "Tiny Town (1.1)\nCreated/distributed by Kenney (www.kenney.nl)\nLicense: (Creative Commons Zero, CC0)\nhttp://creativecommons.org/publicdomain/zero/1.0/"
 
@@ -297,6 +297,17 @@ def test_plugin_and_package_agree():
     package = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
     assert (plugin["name"], plugin["version"]) == (package["project"]["name"], package["project"]["version"])
     assert not {"build-system", "tool"} & set(package)  # the Claude plugin directory refuses these beside a uv.lock
+
+
+def test_the_choices_are_real_and_the_readme_shows_them():
+    assert (tuple(choices.LOOKS), tuple(choices.VIEWS), tuple(choices.KINDS)) == (project.LOOKS, project.VIEWS, sources.KINDS)
+    readme = (Path(__file__).parent.parent / "README.md").read_text(encoding="utf-8")
+    told = server.asset_choices()
+    for options in (choices.LOOKS, choices.VIEWS, choices.KINDS):
+        for word, meaning in options.items():
+            assert f"**{word}** ({meaning})" in readme and f"{word}: {meaning}" in told
+    for line in (*(", ".join(words) for words in choices.THEMES.values()), *choices.PROMPTS):
+        assert line in readme and line in told
 
 
 def test_every_bundled_pack_is_listed_and_has_assets(monkeypatch):
