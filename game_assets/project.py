@@ -370,9 +370,9 @@ def place(root, asset_id, slot, fmt="", resolution="1k", replace=False):
         kind = labels.apply(asset, labels.load()).kind
         # The kind decides the folder. A picture swapped for another, or the same slot in another option, must stay where the game loads it.
         name = slot.rpartition("/")[2]
-        used = (data["assets"].get(slot) or next((e for k, e in data["assets"].items() if k.rpartition("/")[2] == name), {})).get("kind", kind)
-        if kind in labels.PICTURES and used in labels.PICTURES:
-            kind = used
+        used = data["assets"].get(slot) or next((e for k, e in data["assets"].items() if k.rpartition("/")[2] == name), None)
+        if used and used["kind"] in labels.PICTURES and labels.is_picture(asset) and not any(f.endswith(labels.FONT_EXT) for f in used["files"]):
+            kind = used["kind"]
         return *_place(root, data, slot, kind, files, entry), asset, proof
 
 

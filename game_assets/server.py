@@ -122,7 +122,10 @@ def asset_search(query: str, kind: str = "", project: str = "", source: str = ""
     out = [f"{len(found)} found" + (f", {start + 1} to {min(start + limit, len(found))} shown, page={page + 1} for more" if len(found) > start + limit else "")
            + (f", ordered for: {order.get('look', 'any look')}, {order.get('view', 'any view')}" if order else "")]
     if unsaid:
-        out.append(f"{len(unsaid)} of them are marked NOT SURE: they don't state what you filter by. Look at them with asset_preview and save what you see with asset_label.")
+        missing = {field for fields in unsaid.values() for field in fields}
+        out.append(f"{len(unsaid)} of them are marked NOT SURE: they don't state what you filter by."
+                   + (" Look at them with asset_preview and save what you see with asset_label." if missing - {"triangles"} else "")
+                   + (" A missing triangle count can't be seen or saved: tell the user it is unknown." if "triangles" in missing else ""))
     if left_out:
         out.append(f"{len(labeled) - len(found)} left out because they state something else: " + ", ".join(f"{why} {n}" for why, n in left_out.most_common()))
     out += [_line(a, unsaid.get(a.id, ())) for a in found[start:start + limit]]
@@ -143,8 +146,8 @@ def asset_label(ids: list[str], look: str = "", view: str = "", tile_px: int = 0
         raise AssetError("Give ids, and either at least one of look, view, tile_px and kind, or clear=true.")
     for i in () if clear else ids:  # a label can outlive its art, like a zip that was removed
         asset = sources.labelable(i)
-        if kind and (kind not in labels.PICTURES or asset and asset.kind not in labels.PICTURES):
-            raise AssetError(f"Only pictures can get another kind, and only one of these: {', '.join(labels.PICTURES)}. The file itself says what is a model, a sky or a sound.")
+        if kind and (kind not in labels.PICTURES or asset and not labels.is_picture(asset)):
+            raise AssetError(f"Only pictures can get another kind, and only one of these: {', '.join(labels.PICTURES)}. The file itself says what is a model, a sky, a sound or a font.")
     labels.save(ids, changes)
     return f"{'Removed the labels from' if clear else 'Labeled'} {len(ids)}: {', '.join(ids)}. Labels change the order of a search, so start it again at page 1."
 

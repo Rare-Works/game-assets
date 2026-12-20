@@ -269,7 +269,7 @@ def test_a_look_nobody_stated_hides_nothing(library, monkeypatch):
 
 def test_what_a_label_on_a_pack_reaches():
     known = {"s:p": {"kind": "tileset", "look": "pixel", "view": "side"}, "s:p:own": {"kind": "ui"}}
-    got = {kind: labels.apply(replace(made("a", kind), id="s:p:a"), known) for kind in ("sprite", "audio", "font", "model")}
+    got = {kind: labels.apply(replace(made("a", kind), id="s:p:a", formats=["ttf"] if kind == "font" else []), known) for kind in ("sprite", "audio", "font", "model")}
     assert {kind: (a.kind, a.look, a.view) for kind, a in got.items()} == {
         "sprite": ("tileset", "pixel", "side"), "audio": ("audio", "", ""), "font": ("font", "", ""), "model": ("model", "pixel", "")}
     assert got["model"].guessed == {"look"} and not got["sprite"].guessed                          # so it finds models, and never hides one
@@ -310,12 +310,42 @@ def test_a_labeled_tileset_has_the_tile_size_of_its_pack():
     asset = next(a for a in sources.in_pack("superpowers/ninja-adventure") if a.kind == "sprite")
     server.asset_label([asset.id], kind="tileset")
     found = server.asset_search("", pack="superpowers/ninja-adventure", kind="tileset", tile_px=16, limit=80)
-    assert asset.id in found and "NOT SURE" not in found
+    line = found[found.index(f"{asset.id}\n"):].splitlines()[1]
+    assert "16px tiles" in line and "NOT SURE" not in line
+
+
+def test_a_picture_with_an_unclear_name_is_found_as_any_kind_of_picture(library, monkeypatch):
+    library("a", {"License.txt": KENNEY, "art/ground.png": b"1", "wind.ogg": b"2"})
+    assert "NOT SURE: kind" in search_library(monkeypatch, "ground", kind="tileset")
+    assert "NOT SURE" not in search_library(monkeypatch, "ground", kind="sprite")
+    assert search_library(monkeypatch, "ground", kind="audio").startswith("0 found") and search_library(monkeypatch, "wind", kind="tileset").startswith("0 found")
+
+
+def test_a_3d_pack_says_nothing_sure_about_its_pictures():
+    found = server.asset_search("", pack="superpowers/3d-character", kind="sprite", look="painted")
+    assert found.startswith("6 found") and "left out" not in found
+
+
+def test_the_tile_size_of_a_pack_is_only_for_its_tilesets():
+    assert all(not a.tile_px for a in sources.in_pack("superpowers/ninja-adventure") if a.kind != "tileset")
+
+
+def test_nobody_is_told_to_label_triangles():
+    found = server.asset_search("tree", kind="model", source="quaternius", max_triangles=1000)
+    assert "triangle count can't be seen" in found and "asset_label" not in found
+
+
+def test_a_font_file_goes_to_the_fonts(library, game):
+    project.set_style(game, {"engine": "web"})
+    library("a", {"License.txt": KENNEY, "art/hero.png": b"1", "bold.ttf": b"2"})
+    project.place(game, "library:a:art/hero.png", "title")
+    project.place(game, "library:a:bold.ttf", "title", replace=True)
+    assert (game / "public/assets/fonts/title.ttf").exists()
 
 
 def test_only_pictures_get_another_kind(library):
-    library("a", {"License.txt": KENNEY, "tree.glb": b"1", "wind.ogg": b"2"})
-    for file in ("tree", "wind.ogg"):
+    library("a", {"License.txt": KENNEY, "tree.glb": b"1", "wind.ogg": b"2", "bold.ttf": b"3"})
+    for file in ("tree", "wind.ogg", "bold.ttf"):
         with pytest.raises(AssetError, match="Only pictures"):
             server.asset_label([f"library:a:{file}"], kind="ui")
 

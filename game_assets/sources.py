@@ -36,6 +36,7 @@ class Asset:
     look: str = ""      # realistic, lowpoly, pixel, painted; empty when unknown
     view: str = ""      # 3d, topdown, side, front; empty when unknown
     tile_px: int = 0
+    pack_tile_px: int = 0  # what its pack says, for art that turns out to be a tileset
     triangles: int = 0  # 0 when unknown
     guessed: frozenset = frozenset()  # which of kind, look, view and tile_px were read from a title, so they can be wrong
     pack: str = ""
@@ -92,10 +93,18 @@ def may_be(asset, kind):
     return kind in ("", asset.kind) or "kind" in asset.guessed and kind in labels.PICTURES
 
 
-def view_in(view, kind):
-    """-> (the view of one file in a pack with this view, whether that is a guess)
-    A model is 3d whatever its pack says, and a picture in a 3D pack does not say how it is seen."""
-    return ("3d", False) if kind == "model" else (view, view == "3d")
+def of_kind(found, kind):
+    """What is or may be this kind; the ones that only may be rank lower."""
+    return [a if kind in ("", a.kind) else replace(a, score=a.score * 0.8) for a in found if may_be(a, kind)]
+
+
+def view_in(kind, look, view):
+    """-> (the view of one file in a pack with this look and view, which of the two are guesses)
+    A model is 3d whatever its pack says. A 3D pack says nothing sure about the pictures in it, and a 2D pack nothing about its models."""
+    pack_3d = view == "3d" or look == "lowpoly"
+    if kind == "model":
+        return "3d", set() if pack_3d else {"look"}
+    return view, {"look", "view"} if pack_3d and kind != "texture" else set()
 
 
 def kind_named(query):
@@ -112,7 +121,7 @@ def kind_of(path):
         return "model"
     if ext in AUDIO_EXT:
         return "audio"
-    if ext in ("ttf", "otf"):
+    if ext in labels.FONT_EXT:
         return "font"
     if ext not in IMAGE_EXT:
         return ""
@@ -479,20 +488,22 @@ class GitPacks(Source):
 
     def _asset(self, p, key, score=0.0):
         kind, files = self.index(p)[key]
-        view, guessed = view_in(p["view"], kind)
+        view, guessed = view_in(kind, p["look"], p["view"])
+        if kind == "sprite" and p.get("kind") != "sprite":  # what every picture is whose name says nothing
+            guessed.add("kind")
         return Asset(f"{p['id']}:{key}", self.name, posixpath.basename(key), kind, p["author"], p["page"], look=p["look"],
-                     view=view, guessed=frozenset({"view"} if guessed else ()),
-                     tile_px=p["tile_px"] if kind in labels.PICTURES else 0, pack=p["title"], tags=p["tags"], formats=formats_of(kind, files),
+                     view=view, guessed=frozenset(guessed),
+                     tile_px=p["tile_px"] if kind == "tileset" else 0, pack_tile_px=p["tile_px"], pack=p["title"], tags=p["tags"], formats=formats_of(kind, files),
                      made=p.get("made", ""), score=score, ref={"pack": p, "files": files})
 
     def search(self, query, kind):
         out = []
         for p in self.packs:
-            for key, (k, _) in self.index(p).items():
-                score = match(query, posixpath.basename(key), f"{p['title']} {p['tags']} {posixpath.dirname(key)}") if kind in ("", k) else 0
+            for key in self.index(p):
+                score = match(query, posixpath.basename(key), f"{p['title']} {p['tags']} {posixpath.dirname(key)}")
                 if score:
                     out.append(self._asset(p, key, score))
-        return out
+        return of_kind(out, kind)
 
     def get(self, full_id):
         pack_id, _, key = full_id.partition(":")
@@ -684,7 +695,7 @@ class OpenGameArt(Source):
     def search(self, query, kind):
         found = [self._pack(e, score) for e, (_, title, author) in self._entries().items() if (score := match(query, title, f"{author} {e}"))]
         # A 2D pack can hold tiles, ui, backgrounds and fonts without its title saying so.
-        return [a if kind in ("", a.kind) else replace(a, score=a.score * 0.8) for a in found if may_be(a, kind)]
+        return of_kind(found, kind)
 
     def _files(self, pack):
         """{path inside the entry: sha256}"""
@@ -711,8 +722,8 @@ class OpenGameArt(Source):
             # A file name tells models, sounds and fonts apart, but not one kind of picture from another.
             sure = {"model": {"kind", "view"}, "audio": {"kind"}, "font": {"kind"}}.get(kind, {"kind"} - pack.guessed if kind == pack.kind else set())
             out.append(replace(pack, id=f"{pack.id}:{key}", title=posixpath.basename(key), pack=pack.title, kind=kind, formats=formats_of(kind, group),
-                               tile_px=pack.tile_px if kind in labels.PICTURES else 0, detail="",
-                               view=view_in(pack.view, kind)[0], guessed=(pack.guessed | {"kind", "view"}) - sure, ref=pack.ref | {"files": group, "all": files}))
+                               tile_px=pack.tile_px if kind == "tileset" else 0, pack_tile_px=pack.tile_px, detail="",
+                               view=view_in(kind, pack.look, pack.view)[0], guessed=(pack.guessed | {"kind", "view"}) - sure, ref=pack.ref | {"files": group, "all": files}))
         return out
 
     def get(self, rest):
@@ -1001,10 +1012,14 @@ class Library(Source):
 
     def _asset(self, key, path, inner, entry, about, score=0.0):
         kind, files = entry
-        view, guessed = view_in(about["view"], kind)
+        view, guessed = view_in(kind, about["look"], about["view"])
         look = about["look"] or ("lowpoly" if kind == "model" else "pixel" if "pixel" in f"{path.stem} {about['title']}".lower() else "")
-        return Asset(f"library:{key}:{inner}", self.name, posixpath.basename(inner), kind, about["author"], about["page"], look=look, guessed=frozenset((set() if about["look"] else {"look"}) | ({"view"} if guessed else set())),
-                     view=view, tile_px=about["tile_px"] if kind in labels.PICTURES else 0,
+        if not about["look"]:
+            guessed.add("look")
+        if kind == "sprite":  # what every picture is whose name says nothing
+            guessed.add("kind")
+        return Asset(f"library:{key}:{inner}", self.name, posixpath.basename(inner), kind, about["author"], about["page"], look=look,
+                     view=view, guessed=frozenset(guessed), tile_px=about["tile_px"] if kind == "tileset" else 0, pack_tile_px=about["tile_px"],
                      pack=about["title"], tags=about["tags"], formats=formats_of(kind, files), score=score, ref={"zip": str(path), "files": files})
 
     def search(self, query, kind):
@@ -1016,8 +1031,6 @@ class Library(Source):
                 continue
             known = {}
             for inner, (k, files) in index.items():
-                if kind not in ("", k):
-                    continue
                 folder = posixpath.dirname(inner)
                 if folder not in known:
                     known[folder] = self.about(path, inner)
@@ -1026,7 +1039,7 @@ class Library(Source):
                 score = match(query, posixpath.basename(inner), context)
                 if score:
                     out.append(self._asset(key, path, inner, (k, files), about, score))
-        return out
+        return of_kind(out, kind)
 
     def get(self, rest):
         key, _, inner = rest.partition(":")

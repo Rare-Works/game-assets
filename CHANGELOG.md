@@ -11,7 +11,7 @@ Version numbers follow [Semantic Versioning](https://semver.org): while it start
 ### Changed
 - Art that doesn't state what you filter by is never left out. It is shown and marked NOT SURE, and the results say how many were left out and why.
 - Poly Haven no longer stops at 40 results, and the Smithsonian gives up to 100.
-- OpenGameArt packs whose kind was only guessed from the title are found when you search for another kind, like a font.
+- Pictures whose kind was only guessed from a name are found when you search for another kind, like a tileset.
 
 ## 0.4.0 - 2026-12-20
 ### Added

@@ -5,7 +5,8 @@ from dataclasses import replace
 
 from . import LABELS, net
 
-PICTURES = ("sprite", "tileset", "background", "ui", "texture", "font")  # the kinds a file name can get wrong; a font can be a picture of letters
+PICTURES = ("sprite", "tileset", "background", "ui", "texture", "font")  # a font can be a picture of letters
+FONT_EXT = ("ttf", "otf")
 
 
 def load():
@@ -21,16 +22,22 @@ def save(ids, changes):
         net.write_atomic(LABELS, (json.dumps({i: known[i] for i in sorted(known) if known[i]}, indent=2, ensure_ascii=False) + "\n").encode())
 
 
+def is_picture(asset):
+    """Its file does not say which kind it is, unlike that of a model, a sound or a real font."""
+    return asset.kind in PICTURES and not set(FONT_EXT) & set(asset.formats)
+
+
 def apply(asset, known):
     """The asset with its labels, which are no guess any more."""
     parts = asset.id.split(":")
     pack = {}
     for n in range(1, len(parts)):
         pack |= known.get(":".join(parts[:n]), {})
-    if asset.kind in PICTURES and asset.kind != "font":
+    if is_picture(asset):
         guessed = asset.guessed - pack.keys()
     else:  # the agent may have looked at the pack's pictures only, so for a model its look is a guess
         pack = {k: v for k, v in pack.items() if k == "look" and asset.kind in ("model", "hdri")}
         guessed = asset.guessed | pack.keys()
     own = known.get(asset.id, {})
-    return replace(asset, **pack | own, guessed=guessed - own.keys())
+    got = replace(asset, **pack | own, guessed=guessed - own.keys())
+    return replace(got, tile_px=got.pack_tile_px) if got.kind == "tileset" and not got.tile_px else got
