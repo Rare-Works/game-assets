@@ -48,7 +48,7 @@ def test_protocol(game):
     async def steps(call, s, hello):
         assert "placeholders" in hello.instructions
         tools = {t.name for t in (await s.list_tools()).tools}
-        assert tools == {"asset_search", "asset_choices", "asset_preview", "project_style", "asset_place", "asset_finalize", "asset_audit", "asset_sources", "library_note",
+        assert tools == {"asset_search", "asset_choices", "asset_label", "asset_preview", "project_style", "asset_place", "asset_finalize", "asset_audit", "asset_sources", "library_note",
                          "style_option", "style_pick", "source_find", "source_add"}
         text, _, _ = await call("asset_search", query="barrel", kind="model", project=str(game), limit=10)
         assert "lowpoly" in text and "polyhaven:" not in text  # realistic ones sort after the low-poly ones
@@ -107,7 +107,7 @@ def test_every_pack_still_says_cc0(name):
 def test_opengameart_pack(game):
     async def steps(call, s, hello):
         text, _, _ = await call("asset_search", query="tiny town", kind="tileset", source="opengameart")
-        assert text.splitlines()[1] == "opengameart:tiny-town"
+        assert next(line for line in text.splitlines() if line.startswith("opengameart:")) == "opengameart:tiny-town"
         text, images, _ = await call("asset_preview", ids=["opengameart:tiny-town", "opengameart:tiny-town:kenney_tiny-town/Tilemap/tilemap_packed.png"])
         assert images and "no preview" not in text, text
         text, _, got = await call("asset_place", project=str(game), asset_id="opengameart:tiny-town", slot="x")

@@ -9,17 +9,19 @@ import datetime
 import hashlib
 import json
 import re
+from collections import Counter, deque
 from contextlib import contextmanager
 from functools import wraps
 from pathlib import Path
 
-from . import AssetError, net, sources
+from . import AssetError, labels, net, sources
 
 MANIFEST = "game-assets.json"
 CREDITS = "ASSET_CREDITS.md"
 UNDECIDED = "undecided"
 LOOKS = ("pixel", "lowpoly", "realistic", "painted")
 VIEWS = ("3d", "topdown", "side", "isometric", "front")
+FILTERS = ("only_matching", "no_ai", "max_triangles")
 ENGINES = {"web": "public/assets", "unity": "Assets/GameAssets", "godot": "assets", "unreal": "Content/GameAssets", "other": "assets"}
 FOLDERS = {"model": "models", "texture": "textures", "hdri": "hdris", "tileset": "tilesets", "sprite": "sprites", "background": "backgrounds",
            "ui": "ui", "audio": "audio", "font": "fonts"}
@@ -181,6 +183,9 @@ def pick(root, option):
 def set_style(root, changes):
     data = load(root)
     style = {"look": UNDECIDED, "view": UNDECIDED} | data["style"] | {k: v for k, v in changes.items() if v not in ("", 0, None)}
+    for k in FILTERS:
+        if changes.get(k) in (0, False):  # 0 and false turn a filter off; left out, it stays as it was
+            style.pop(k, None)
     _check_look(style)
     if style.get("engine") not in ENGINES:
         raise AssetError(f"engine must be one of: {', '.join(ENGINES)}")
@@ -208,6 +213,62 @@ def inside(root, relative):
 def sha(path):
     with path.open("rb") as f:
         return hashlib.file_digest(f, "sha256").hexdigest()
+
+
+def _unlike(asset, want):
+    """-> (what the asset states that the user did not want, what it does not state)"""
+    wrong, unsaid = [], []
+
+    def check(name, has, fits):
+        if not has or not fits and name in asset.guessed:
+            unsaid.append(name)
+        elif not fits:
+            wrong.append(name)
+    if want.get("kind"):
+        check("kind", asset.kind, asset.kind == want["kind"])
+    if want.get("look") and asset.kind not in ("audio", "font"):
+        check("look", asset.look, asset.look == want["look"])
+    if want.get("view") and asset.kind in ("model", "tileset", "sprite", "background"):
+        check("view", asset.view, asset.view == want["view"])
+    if want.get("tile_px") and "tileset" in (asset.kind, want.get("kind")):
+        check("tile_px", asset.tile_px, asset.tile_px == want["tile_px"])
+    if want.get("max_triangles") and asset.kind == "model":
+        check("triangles", asset.triangles, asset.triangles <= want["max_triangles"])
+    if want.get("no_ai") and asset.made == "AI":
+        wrong.append("AI-made")
+    return wrong, unsaid
+
+
+def sift(assets, want, style):
+    """-> (assets to show, in the order of rank, {id: what it does not state}, {why: how many were left out}); one asset can be left out for several reasons.
+    Only art that states something else is left out. While there are both, at least every fourth one is unlabeled and never two in a row,
+    so neither sort ends up behind hundreds of the other."""
+    fits, unlabeled, unsaid, left_out = deque(), deque(), {}, Counter()
+    kept = []
+    for a in assets:
+        wrong, missing = _unlike(a, want)
+        if wrong:
+            left_out.update(wrong)
+            continue
+        kept.append(a)
+        if missing:
+            unsaid[a.id] = missing
+    for place, a in enumerate(rank(kept, style)):
+        (unlabeled if a.id in unsaid else fits).append((place, a))
+    shown, in_a_row = [], 0
+    while fits and unlabeled:
+        fit_next = shown and not in_a_row or in_a_row < 3 and fits[0][0] < unlabeled[0][0]
+        in_a_row = in_a_row + 1 if fit_next else 0
+        shown.append((fits if in_a_row else unlabeled).popleft()[1])
+    return shown + [a for _, a in (*fits, *unlabeled)], unsaid, left_out
+
+
+def filters_of(style):
+    """The filters a project keeps for every search."""
+    kept = {k: style[k] for k in ("no_ai", "max_triangles") if style.get(k)}
+    if style.get("only_matching"):
+        kept |= {k: style[k] for k in ("look", "view", "tile_px") if style.get(k, UNDECIDED) != UNDECIDED}
+    return kept
 
 
 def rank(assets, style):
@@ -285,10 +346,16 @@ def _check_free(root, data, slot, replace):
         _unchanged(root, data["assets"][slot], slot)
 
 
+def _check_made(data, asset):
+    if data["style"].get("no_ai") and asset.made == "AI":
+        raise AssetError(f"{asset.title} is AI-made, and this project's style says no AI-made art. Nothing was added.")
+
+
 def place(root, asset_id, slot, fmt="", resolution="1k", replace=False):
     data = load(root)
     _check_free(root, data, slot, replace)
     source, asset = sources.find(asset_id)
+    _check_made(data, asset)
     proof = source.check_license(asset)
     if proof["license"] != "CC0-1.0":
         raise AssetError(f"Blocked, nothing was added. {asset.title}: {proof['reason']}. Checked: {proof['checked']}")
@@ -304,7 +371,14 @@ def place(root, asset_id, slot, fmt="", resolution="1k", replace=False):
     with net.locked(root):
         data = load(root)  # it can have changed during the download
         _check_free(root, data, slot, replace)
-        return *_place(root, data, slot, asset.kind, files, entry), asset, proof
+        _check_made(data, asset)
+        kind = labels.apply(asset, labels.load()).kind
+        # The kind decides the folder. A picture swapped for another, or the same slot in another option, must stay where the game loads it.
+        name = slot.rpartition("/")[2]
+        used = data["assets"].get(slot) or next((e for k, e in data["assets"].items() if k.rpartition("/")[2] == name), None)
+        if used and used["kind"] in labels.PICTURES and labels.is_picture(asset) and not any(f.endswith(labels.FONT_EXT) for f in used["files"]):
+            kind = used["kind"]
+        return *_place(root, data, slot, kind, files, entry), asset, proof
 
 
 @exclusive

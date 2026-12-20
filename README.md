@@ -61,6 +61,7 @@ Tell your AI what the game needs in plain words. These are the choices it unders
 | View | **3d** (3D games), **topdown** (seen from above), **side** (platformers and side scrollers), **isometric** (from above at an angle), **front** (facing the player) |
 | Kind | **model** (3D models), **texture** (surfaces like wood, stone and grass), **hdri** (skies), **tileset** (tiles for building 2D maps), **sprite** (2D characters, items and props), **background** (2D backdrops), **ui** (buttons, icons and panels), **audio** (music and sounds), **font** (fonts) |
 | Also | a tile size for pixel art, like 16 or 32 px |
+| Only | one look or view, nothing AI-made, or models up to a number of triangles. Say "for the whole game" to keep it |
 
 **Themes that find a lot.** Other words work too, these are only a start.
 - 2D and 3D: medieval, fantasy, dungeon, knight, scifi, space, spaceship, city, street, building, food, forest, nature, tree, rock, weapon, tank, cartoon, rpg, platformer
@@ -72,17 +73,20 @@ Many 3D results are AI-made, for common things like cars and animals even most o
 
 **Prompts to copy:**
 - "Find pixel art for a top-down medieval village: a tileset with 16px tiles, some houses and a few characters."
-- "Find low-poly 3D models for a space game: a spaceship, some planets and rocks."
+- "Find low-poly 3D models for a space game: a spaceship, some planets and rocks. Nothing AI-made."
 - "Find realistic textures for a forest floor, a stone wall and tree bark."
 - "Find music and sounds for a fantasy RPG: a town theme, a sword hit and footsteps."
 - "I don't know what look I want. Set up three different ones so I can switch between them in the game."
 
-Not sure? Ask your AI "what can I ask for?" and it shows you this list. Found too much of the wrong thing? Say what was wrong ("too realistic", "that is seen from the side, I need it from above") and it searches again.
+Not sure? Ask your AI "what can I ask for?" and it shows you this list. Found too much of the wrong thing? Say what was wrong ("only low-poly", "only from above", "nothing AI-made") and it searches again.
+
+**Nothing is left out for having no label.** A lot of free art doesn't say what look it has. It is shown anyway, marked NOT SURE. Your AI can look at it and label it, and every later search on your computer knows it.
 
 ## How an agent uses it
 1. `project_style`: read or set the game's look, view, engine, tile size and reference pictures.
-2. `asset_search`: results that fit the style come first.
+2. `asset_search`: results that fit the style come first. Filters leave out only art that states something else, and `page` reaches the rest.
 3. `asset_preview`: one picture of up to 16 candidates beside the game's own pictures.
+   `asset_label` saves what the agent saw, for one asset or a whole pack.
 4. `asset_place`: checks the license, then writes the files into a *slot*, a fixed name and path the game code uses.
 5. `asset_finalize`: puts the final art in the same slot. `asset_audit` lists the placeholders left and any file with no recorded source.
 

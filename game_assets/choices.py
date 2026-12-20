@@ -19,7 +19,7 @@ AI_NOTE = "Many 3D results are AI-made, for common things like cars and animals 
 
 PROMPTS = (
     "Find pixel art for a top-down medieval village: a tileset with 16px tiles, some houses and a few characters.",
-    "Find low-poly 3D models for a space game: a spaceship, some planets and rocks.",
+    "Find low-poly 3D models for a space game: a spaceship, some planets and rocks. Nothing AI-made.",
     "Find realistic textures for a forest floor, a stone wall and tree bark.",
     "Find music and sounds for a fantasy RPG: a town theme, a sword hit and footsteps.",
     "I don't know what look I want. Set up three different ones so I can switch between them in the game.",
@@ -33,5 +33,7 @@ def text():
                       *rows("Themes that find a lot (other words work too, these are only a start)", {where: ", ".join(words) for where, words in THEMES.items()}),
                       AI_NOTE,
                       "Also: a tile size for pixel art, like 16 or 32 px.",
-                      "Where they go: look, view and tile size in project_style, which puts the art that fits first; kind in asset_search; themes are search words.",
+                      "Only what you want: one look or view, nothing AI-made, or models up to a number of triangles. Art that doesn't say is shown and marked NOT SURE.",
+                      "Where they go: look, view, tile size and these filters in project_style for the whole game, or in asset_search for one search; kind in asset_search;\n"
+                      "themes are search words.",
                       "Things the user could say", *(f"  {p}" for p in PROMPTS)])
