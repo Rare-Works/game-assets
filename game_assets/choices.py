@@ -34,6 +34,7 @@ def text():
                       AI_NOTE,
                       "Also: a tile size for pixel art, like 16 or 32 px.",
                       "Only what you want: one look or view, nothing AI-made, or models up to a number of triangles. Art that doesn't say is shown and marked NOT SURE.",
+                      "Credit is fine: also art that asks only to be credited (CC-BY, OGA-BY), many more models. The tool writes the credit lines.",
                       "Where they go: look, view, tile size and these filters in project_style for the whole game, or in asset_search for one search; kind in asset_search;\n"
                       "themes are search words.",
                       "Things the user could say", *(f"  {p}" for p in PROMPTS)])

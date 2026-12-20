@@ -2,6 +2,7 @@
 check_license(asset) -> evidence dict, thumb(asset) -> image bytes or None, fetch(asset, fmt, resolution) -> {filename: bytes}."""
 import hashlib
 import io
+import itertools
 import json
 import posixpath
 import re
@@ -44,12 +45,13 @@ class Asset:
     formats: list = field(default_factory=list)
     detail: str = ""
     made: str = ""      # set when the maker says AI made it; stores like Steam ask
+    credit: str = ""    # a licenses.CREDIT license when the art asks for a credit line instead of being CC0
     score: float = 0
     ref: dict = field(default_factory=dict)
 
 
 def evidence(result, url, stated_by=""):
-    return {"license": result["license"], "reason": result["reason"], "quote": result["quote"], "checked": url, "stated_by": stated_by}
+    return {"license": result["license"], "credit": result.get("credit"), "reason": result["reason"], "quote": result["quote"], "checked": url, "stated_by": stated_by}
 
 
 class Source:
@@ -409,7 +411,7 @@ class PolyPizza(Source):
 
     @property
     def label(self):
-        return "Poly Pizza and PSX Pizza (poly.pizza), CC0 models on the whole site, live" + ("" if keys.get(self.KEY) else f", OFF: {self.NO_KEY}")
+        return "Poly Pizza and PSX Pizza (poly.pizza), CC0 and CC-BY models on the whole site, live" + ("" if keys.get(self.KEY) else f", OFF: {self.NO_KEY}")
 
     def _asset(self, d, score=0.0, site=""):
         site = (d.get("Site") or site or "").lower()
@@ -417,17 +419,17 @@ class PolyPizza(Source):
         return Asset(f"polypizza:{d['ID']}", self.name, d["Title"], "model", d["Creator"]["Username"], f"https://{host}/m/{d['ID']}", look="lowpoly", view="3d", guessed=frozenset({"look"}),
                      tags=" ".join(d.get("Tags") or []) + (" psx retro" if site == "psx" else ""), formats=["glb"],
                      triangles=d.get("Tri Count") or 0, detail=", ".join(x for x in ("animated" if d.get("Animated") else "", "PS1 style" if site == "psx" else "") if x),
-                     score=score, ref={"data": d})
+                     credit=licenses.classify(d["Licence"])["credit"] or "", score=score, ref={"data": d})
 
     def search(self, query, kind):
         if kind not in ("", "model") or not query.strip() or not keys.get(self.KEY):
             return []
         out = []
-        for site in ("", "psx"):
-            # License=1 is CC0. The names are case-sensitive; a wrong one is ignored without an error.
-            url = f"{self.API}/search/{urllib.parse.quote(query.strip(), safe='')}?License=1&Limit=32" + (f"&site={site}" if site else "")
+        # License=1 is CC0, 0 is CC-BY. The names are case-sensitive; a wrong one is ignored without an error.
+        for site, license in itertools.product(("", "psx"), (1, 0)):
+            url = f"{self.API}/search/{urllib.parse.quote(query.strip(), safe='')}?License={license}&Limit=32" + (f"&site={site}" if site else "")
             for d in net.get_json(url, DAY)["results"]:
-                if licenses.classify(d["Licence"])["license"]:
+                if (got := licenses.classify(d["Licence"]))["license"] or got["credit"]:
                     out.append(self._asset(d, max(match(query, d["Title"], " ".join(d.get("Tags") or [])), 0.5), site))
         return out
 

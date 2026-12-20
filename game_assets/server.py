@@ -34,7 +34,8 @@ c. The game loads from one base path, <asset_dir>/options/<option>/, and has a v
 d. Show a screenshot of every option and say which you would pick and why. The user picks; mixing parts of two is fine (asset_place with replace).
 e. style_pick: the winner moves to the normal paths and the others are removed. Then take the switch and the other looks' data out of the code.
 
-Only CC0 gets in, checked on every placement. Never copy art into a game around this tool, and never call a license CC0 without proof.
+Only CC0 gets in, checked on every placement, unless the user agrees to credit the makers: then project_style(credit=true) also lets in CC-BY and OGA-BY art,
+and the tool writes each credit line in ASSET_CREDITS.md for the game's credits screen. Never copy art into a game around this tool, and never call a license CC0 without proof.
 "AI-made" in a result means the maker says so. Tell the user before using one: stores like Steam ask for it, and some people don't want it.
 Nothing fits? source_find looks for more CC0 repos on GitHub, and source_add makes one searchable. Look at what is in a repo before adding it: a CC0 label
 on art that came from someone else is worth nothing. kenney.nl and opengameart.org block AI agents, so don't fetch from them;
@@ -63,19 +64,20 @@ def _check_labels(look, view, kind=""):
 
 
 def _line(a, unsaid=()):
-    facts = [a.kind, a.look, a.view, f"{a.tile_px}px tiles" if a.tile_px else "", f"{a.triangles:,} triangles" if a.triangles else "", a.detail, f"{a.made}-made" if a.made == "AI" else a.made, "/".join(a.formats) if a.kind == "model" else "",
+    facts = [a.kind, a.look, a.view, f"{a.tile_px}px tiles" if a.tile_px else "", f"{a.triangles:,} triangles" if a.triangles else "", a.detail, f"{a.made}-made" if a.made == "AI" else a.made, f"asks for credit ({a.credit})" if a.credit else "", "/".join(a.formats) if a.kind == "model" else "",
              f"NOT SURE: {', '.join(unsaid)}" if unsaid else ""]
     return f"{a.id}\n    {a.title}" + (f" ({a.pack})" if a.pack else "") + f" by {a.author} | " + ", ".join(f for f in facts if f)
 
 
 @tool
 def asset_search(query: str, kind: str = "", project: str = "", source: str = "", limit: int = 24, option: str = "",
-                 pack: str = "", look: str = "", view: str = "", tile_px: int = 0, no_ai: bool = False, max_triangles: int = 0, page: int = 1) -> str:
+                 pack: str = "", look: str = "", view: str = "", tile_px: int = 0, no_ai: bool = False, max_triangles: int = 0, credit: bool = False, page: int = 1) -> str:
     """Search free CC0 game assets: models, textures, skies (hdri), tilesets, sprites, backgrounds, ui, audio, fonts.
     kind: model, texture, hdri, tileset, sprite, background, ui, audio or font; empty for all. An empty query lists everything of that kind.
     project: full path of the game's folder; its style then decides the order. option: order for one of the looks being compared. source: one source only (see asset_sources).
     pack: look inside one pack. OpenGameArt results are packs: pass that id here, with an empty query to list everything in it.
     Filters, when the user wants only that: look, view, tile_px (tilesets), max_triangles (models), no_ai (leaves out what its maker says is AI-made).
+    credit: also show art that asks for a credit line (CC-BY, OGA-BY). Placing it needs project_style(credit=true).
     They leave out only art that states something else. Art that doesn't state it stays in, marked NOT SURE: see asset_label. page: 2 and up for the rest.
     Next: asset_preview the good ones before choosing."""
     _check_labels(look, view, kind)
@@ -85,7 +87,7 @@ def asset_search(query: str, kind: str = "", project: str = "", source: str = ""
         raise AssetError("option needs the project too.")
     style = games.style_for(games.load(games.root_of(project)), option) if project else {}
     kind = kind or sources.kind_named(query)
-    asked = {k: v for k, v in {"look": look, "view": view, "tile_px": tile_px, "no_ai": no_ai, "max_triangles": max_triangles}.items() if v}
+    asked = {k: v for k, v in {"look": look, "view": view, "tile_px": tile_px, "no_ai": no_ai, "max_triangles": max_triangles, "credit": credit}.items() if v}
     want = games.filters_of(style) | asked | {"kind": kind}
     known = labels.load()
     limit = max(1, min(limit, 80))
@@ -130,7 +132,8 @@ def asset_search(query: str, kind: str = "", project: str = "", source: str = ""
                    + (" Look at them with asset_preview and save what you see with asset_label." if missing - {"triangles"} else "")
                    + (" A missing triangle count can't be seen or saved: tell the user it is unknown." if "triangles" in missing else ""))
     if left_out:
-        out.append(f"{len(labeled) - len(found)} left out because they state something else: " + ", ".join(f"{why} {n}" for why, n in left_out.most_common()))
+        out.append(f"{len(labeled) - len(found)} left out because they state something else: " + ", ".join(f"{why} {n}" for why, n in left_out.most_common())
+                   + (". credit=true shows the ones that ask for credit." if "asks for credit" in left_out else ""))
     out += [_line(a, unsaid.get(a.id, ())) for a in found[start:start + limit]]
     out += problems
     if not found:
@@ -181,17 +184,18 @@ def asset_preview(ids: list[str], project: str = "") -> list:
 @tool
 def project_style(project: str, look: str = "", view: str = "", engine: str = "", tile_px: int = 0, asset_dir: str = "",
                   references: list[str] | None = None, notes: str = "", only_matching: bool | None = None, no_ai: bool | None = None,
-                  max_triangles: int | None = None) -> str:
+                  max_triangles: int | None = None, credit: bool | None = None) -> str:
     """Read a game's style, or set it by passing look, view and engine (later calls can change one value).
     look: pixel, lowpoly, realistic, painted or undecided. view: 3d, topdown, side, isometric, front or undecided.
     Still undecided? Set only the engine, then compare looks with style_option. engine: web, unity, godot, unreal or other.
     tile_px: tile size for pixel art. references: up to 4 pictures of the game, paths inside the project; they show up in asset_preview; [] clears them.
     notes: anything else that matters, like palette, era or mood. asset_dir: where assets go, if not the engine's default.
     Filters for every search in this project: only_matching (leave out art that states another look, view or tile size), no_ai (no art its maker says is AI-made;
-    asset_place refuses it too), max_triangles (for models). false or 0 turns one off."""
+    asset_place refuses it too), max_triangles (for models), credit (also use CC-BY and OGA-BY art, which asks for a credit line in the game:
+    only when the user agrees; asset_place writes each line in ASSET_CREDITS.md). false or 0 turns one off."""
     root = games.root_of(project)
     changes = {"look": look, "view": view, "engine": engine, "tile_px": tile_px, "asset_dir": asset_dir.strip("/"), "notes": notes, "references": None if references is None else references[:4],
-               "only_matching": only_matching, "no_ai": no_ai, "max_triangles": max_triangles}
+               "only_matching": only_matching, "no_ai": no_ai, "max_triangles": max_triangles, "credit": credit}
     if any(v not in ("", 0, None) for v in changes.values()) or any(changes[k] is not None for k in games.FILTERS):
         style = games.set_style(root, changes)
     else:
@@ -228,10 +232,12 @@ def asset_place(project: str, asset_id: str, slot: str, format: str = "", resolu
     """Check an asset's license, then put it in the game as a placeholder and record its source and license (game-assets.json, ASSET_CREDITS.md).
     slot: the name the game knows it by, like 'tree-oak'; the path comes from it and stays the same when the art is swapped.
     option: put it in one of the looks being compared (see style_option). format: glb (default, one file), fbx (default for Unity), obj. resolution: 1k, 2k or 4k for Poly Haven and ambientCG.
-    replace: swap one placeholder for another. Anything that is not clearly CC0 is refused."""
+    replace: swap one placeholder for another. Anything that is not clearly CC0 is refused, except credit-only art when project_style has credit=true."""
     files, gone, asset, proof = games.place(games.root_of(project), asset_id, f"{option}/{slot}" if option else slot, format.lower(), resolution, replace)
     out = [f"Placed {asset.title} by {asset.author} in slot {slot}:", *(f"  {f}" for f in files),
-           f"License: {proof['license']}, checked at {proof['checked']}" + (f" (stated by {proof['stated_by']})" if proof["stated_by"] else "")]
+           f"License: {proof['license'] or proof['credit']}, checked at {proof['checked']}" + (f" (stated by {proof['stated_by']})" if proof["stated_by"] else "")]
+    if proof["credit"]:
+        out.append("It asks for credit: the line is in ASSET_CREDITS.md under 'Credits the game must show'. Tell the user it must be shown in the game.")
     if gone:
         out += ["Removed with the old placeholder (check the code for these paths):", *(f"  {f}" for f in gone)]
     return "\n".join(out)
@@ -253,6 +259,8 @@ def asset_audit(project: str) -> str:
     for status in ("placeholder", "final"):
         slots = [f"  {s}: {a['title']} by {a['author']}, {a['license']}" for s, a in data["assets"].items() if a["status"] == status]
         out += [f"{status}: {len(slots)}", *slots]
+    if owed := sorted({a["credit"] for a in data["assets"].values() if a.get("credit")}):
+        out += [f"credits the game must show: {len(owed)}", *(f"  {line}" for line in owed)]
     return "\n".join(out + [f"problems: {len(problems)}", *(f"  {p}" for p in problems)])
 
 

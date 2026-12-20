@@ -14,14 +14,14 @@ from contextlib import contextmanager
 from functools import wraps
 from pathlib import Path
 
-from . import AssetError, labels, net, sources
+from . import AssetError, labels, licenses, net, sources
 
 MANIFEST = "game-assets.json"
 CREDITS = "ASSET_CREDITS.md"
 UNDECIDED = "undecided"
 LOOKS = ("pixel", "lowpoly", "realistic", "painted")
 VIEWS = ("3d", "topdown", "side", "isometric", "front")
-FILTERS = ("only_matching", "no_ai", "max_triangles")
+FILTERS = ("only_matching", "no_ai", "max_triangles", "credit")
 ENGINES = {"web": "public/assets", "unity": "Assets/GameAssets", "godot": "assets", "unreal": "Content/GameAssets", "other": "assets"}
 FOLDERS = {"model": "models", "texture": "textures", "hdri": "hdris", "tileset": "tilesets", "sprite": "sprites", "background": "backgrounds",
            "ui": "ui", "audio": "audio", "font": "fonts"}
@@ -53,6 +53,9 @@ def save(root, data):
         what = a["title"] + (f" ({a['pack']})" if a.get("pack") else "")
         cells = (slot, a["status"], what, a["author"], a["license"], a["source"])
         lines.append("| " + " | ".join(str(c).replace("|", "/").replace("\n", " ") for c in cells) + " |")
+    if owed := [a["credit"] for a in data["assets"].values() if a.get("credit")]:
+        lines += ["", "## Credits the game must show", "", "Their licenses ask for these lines in the game, for example on its credits screen.", "",
+                  *(f"- {line}" for line in sorted(set(owed)))]
     net.write_atomic(root / CREDITS, ("\n".join(lines) + "\n").encode())
 
 
@@ -236,6 +239,8 @@ def _unlike(asset, want):
         check("triangles", asset.triangles, asset.triangles <= want["max_triangles"])
     if want.get("no_ai") and asset.made == "AI":
         wrong.append("AI-made")
+    if asset.credit and not want.get("credit"):
+        wrong.append("asks for credit")
     return wrong, unsaid
 
 
@@ -265,7 +270,7 @@ def sift(assets, want, style):
 
 def filters_of(style):
     """The filters a project keeps for every search."""
-    kept = {k: style[k] for k in ("no_ai", "max_triangles") if style.get(k)}
+    kept = {k: style[k] for k in ("no_ai", "max_triangles", "credit") if style.get(k)}
     if style.get("only_matching"):
         kept |= {k: style[k] for k in ("look", "view", "tile_px") if style.get(k, UNDECIDED) != UNDECIDED}
     return kept
@@ -346,32 +351,39 @@ def _check_free(root, data, slot, replace):
         _unchanged(root, data["assets"][slot], slot)
 
 
-def _check_made(data, asset):
+def _check_allowed(data, asset, proof):
+    """Checked before the download and again before writing, in case the project's style changed in between."""
     if data["style"].get("no_ai") and asset.made == "AI":
         raise AssetError(f"{asset.title} is AI-made, and this project's style says no AI-made art. Nothing was added.")
+    if proof and proof["license"] != "CC0-1.0" and not (proof["credit"] and data["style"].get("credit")):
+        ask = " It asks only for credit: project_style(credit=true) allows that, if the user agrees to show the credit in the game." if proof["credit"] else ""
+        raise AssetError(f"Blocked, nothing was added. {asset.title}: {proof['reason']}. Checked: {proof['checked']}.{ask}")
 
 
 def place(root, asset_id, slot, fmt="", resolution="1k", replace=False):
     data = load(root)
     _check_free(root, data, slot, replace)
     source, asset = sources.find(asset_id)
-    _check_made(data, asset)
+    _check_allowed(data, asset, None)
     proof = source.check_license(asset)
-    if proof["license"] != "CC0-1.0":
-        raise AssetError(f"Blocked, nothing was added. {asset.title}: {proof['reason']}. Checked: {proof['checked']}")
+    _check_allowed(data, asset, proof)
+    if proof["credit"] and not (asset.author.strip() and asset.page):
+        raise AssetError(f"Blocked, nothing was added. {asset.title} asks for credit, but its author or page is unknown, so the credit can't be written.")
     if asset.kind == "model" and not fmt:
         fmt = "fbx" if data["style"].get("engine") == "unity" and "fbx" in asset.formats else "glb"
     files = source.fetch(asset, fmt, resolution)
-    entry = {"status": "placeholder", "title": asset.title, "made": asset.made, "pack": asset.pack, "author": asset.author, "license": proof["license"],
+    entry = {"status": "placeholder", "title": asset.title, "made": asset.made, "pack": asset.pack, "author": asset.author, "license": proof["license"] or proof["credit"],
              "source": asset.page or proof["checked"], "asset_id": asset.id, "origin": source.origin(asset),
              "license_check": {"checked": proof["checked"], "quote": proof["quote"], "stated_by": proof["stated_by"],
                                "date": datetime.date.today().isoformat()}}
+    if proof["credit"]:
+        entry["credit"] = licenses.credit_line(asset.title, asset.author, asset.page, proof["credit"])
     if asset.kind in ("texture", "hdri", "model") and asset.source in ("polyhaven", "ambientcg"):
         entry["resolution"] = resolution
     with net.locked(root):
         data = load(root)  # it can have changed during the download
         _check_free(root, data, slot, replace)
-        _check_made(data, asset)
+        _check_allowed(data, asset, proof)
         kind = labels.apply(asset, labels.load()).kind
         # The kind decides the folder. A picture swapped for another, or the same slot in another option, must stay where the game loads it.
         name = slot.rpartition("/")[2]
