@@ -1112,12 +1112,15 @@ def labelable(some_id):
 
 
 def relabeled(known, kind, source_name):
-    """What was labeled as this kind while its source thinks it is another: a search for the kind does not find it."""
-    out = []
+    """-> (what was labeled as this kind while its source thinks it is another, so a search for the kind does not find it, {id: why it can't be read})"""
+    out, failed = [], {}
     for i, label in known.items():
         if label.get("kind") == kind and re.split(r"[:/]", i)[0] == source_name:
-            out += [asset] if (asset := labelable(i)) else in_pack(i)
-    return [a for a in out if a.kind != kind and labels.apply(a, known).kind == kind]
+            try:
+                out += [asset] if (asset := labelable(i)) else in_pack(i)
+            except AssetError as e:  # its art can be gone, like a zip that was removed
+                failed[i] = str(e)
+    return [a for a in out if a.kind != kind and labels.apply(a, known).kind == kind], failed
 
 
 def in_pack(pack_id, query=""):

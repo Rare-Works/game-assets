@@ -379,8 +379,8 @@ def test_a_failed_source_keeps_what_was_found_and_is_always_named(library, monke
     server.asset_label(["library:a:art/ground.png"], kind="tileset")
     labels.save(["library:gone"], {"kind": "tileset"})
     found = search_library(monkeypatch, "ground", kind="tileset")
-    assert "ground-tileset.png" in found and "art/ground.png" in found and "library failed: Not in the library: gone" in found
-    with pytest.raises(AssetError, match="library failed: Not in the library: gone"):
+    assert "ground-tileset.png" in found and "art/ground.png" in found and "Labels on library:gone could not be read (Not in the library: gone)" in found
+    with pytest.raises(AssetError, match="Labels on library:gone could not be read"):
         server.asset_search("ground", kind="tileset", page=9)
 
 
