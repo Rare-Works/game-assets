@@ -367,7 +367,7 @@ def place(root, asset_id, slot, fmt="", resolution="1k", replace=False):
     _check_allowed(data, asset, None)
     proof = source.check_license(asset)
     _check_allowed(data, asset, proof)
-    if proof["credit"] and not (asset.author.strip() and asset.page):
+    if proof["credit"] and (asset.author.strip().lower() in ("", "unknown") or not asset.page):
         raise AssetError(f"Blocked, nothing was added. {asset.title} asks for credit, but its author or page is unknown, so the credit can't be written.")
     if asset.kind == "model" and not fmt:
         fmt = "fbx" if data["style"].get("engine") == "unity" and "fbx" in asset.formats else "glb"

@@ -993,7 +993,8 @@ class Library(Source):
             inner = nearest(folders, inner)
             here = [t for t in texts if t[0] == inner and t[2]["reason"] != licenses.NOTHING]
             if here:
-                return inner, min(here, key=lambda t: bool(t[2]["license"]))  # one that is not CC0 wins
+                # A refusal wins over a credit license, and that over CC0, so no text that says more is ever hidden.
+                return inner, min(here, key=lambda t: (bool(t[2]["license"]), bool(t[2].get("credit"))))
             if not inner:
                 return "", None
 
@@ -1025,7 +1026,8 @@ class Library(Source):
             guessed.add("kind")
         return Asset(f"library:{key}:{inner}", self.name, posixpath.basename(inner), kind, about["author"], about["page"], look=look,
                      view=view, guessed=frozenset(guessed), tile_px=about["tile_px"] if kind == "tileset" else 0, pack_tile_px=about["tile_px"],
-                     pack=about["title"], tags=about["tags"], formats=formats_of(kind, files), score=score, ref={"zip": str(path), "files": files})
+                     pack=about["title"], tags=about["tags"], formats=formats_of(kind, files), credit=self.pack_license(path, inner)["credit"] or "",
+                     score=score, ref={"zip": str(path), "files": files})
 
     def in_pack(self, key):
         path = self.zips().get(key)

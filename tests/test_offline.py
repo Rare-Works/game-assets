@@ -43,7 +43,10 @@ def test_everything_else_is_refused(text):
     ("Creative Commons Attribution 4.0 International", "CC-BY-4.0"), ("OGA-BY 3.0", "OGA-BY-3.0"), ("CC-BY 3.0. Attribution is required.", "CC-BY-3.0"),
     ("CC-BY-SA 3.0", None), ("CC BY-NC 4.0", None), ("https://creativecommons.org/licenses/by-sa/3.0/", None), ("Attribution-ShareAlike 4.0 (CC-BY 4.0 for the code)", None),
     ("CC-BY 3.0 or GPL 2.0", None), ("CC-BY 3.0 and CC-BY 4.0", None), ("CC-BY", None), ("OGA-BY 4.0", None), ("CC-BY 4.0, non-commercial use only", None),
-    ("CC0", None), ("CC0 or CC-BY 4.0", None), ("CC-BY 4.0. All rights reserved", None)])
+    ("CC0", None), ("CC0 or CC-BY 4.0", None), ("CC-BY 4.0. All rights reserved", None),
+    ("This work is not licensed under CC-BY 4.0", None), ("Not under OGA-BY 3.0", None), ("CC-BY 4.0 does not apply to the music", None),
+    ("CC-BY 4.0 for previews; https://creativecommons.org/licenses/sampling+/1.0/ for audio", None), ("CC BY 4.0 and Creative Commons Sampling Plus 1.0", None),
+    ("See https://creativecommons.org/licenses/by/3.0/legalcode", "CC-BY-3.0")])
 def test_credit_only_licenses(text, credit):
     got = licenses.classify(text)
     assert got["credit"] == credit and got["license"] == ("CC0-1.0" if text == "CC0" else None)
@@ -949,8 +952,10 @@ def test_opengameart_never_asks_for_a_file_outside_the_pack(monkeypatch):
 
 def credit_art(library, monkeypatch, author="Sam Lee", page="https://example.org/oak"):
     library("a", {"License.txt": b"Licensed under CC-BY 4.0", SHEET: b"one"})
-    source, asset = sources.find(f"library:a:{SHEET}")
-    monkeypatch.setattr(sources, "find", lambda asset_id: (source, replace(asset, title="Oak", author=author, page=page)))
+    server.library_note("a", author=author, page=page)
+    source = sources.SOURCES["library"]
+    find = sources.find
+    monkeypatch.setattr(sources, "find", lambda asset_id: (source, replace(find(asset_id)[1], title="Oak")))
     return source
 
 
@@ -974,7 +979,7 @@ def test_credit_art_needs_the_projects_yes_and_its_line_is_written(library, game
     assert project.filters_of(project.load(game)["style"]) == {}
 
 
-@pytest.mark.parametrize("author, page", [("", "https://example.org/oak"), ("Sam Lee", "")])
+@pytest.mark.parametrize("author, page", [("", "https://example.org/oak"), ("unknown", "https://example.org/oak"), ("Sam Lee", "")])
 def test_credit_art_with_no_author_or_page_is_refused(library, game, monkeypatch, author, page):
     credit_art(library, monkeypatch, author, page)
     server.project_style(str(game), credit=True)
@@ -997,10 +1002,16 @@ def test_credit_is_checked_again_after_the_download(library, game, monkeypatch):
     assert not project.load(game)["assets"]
 
 
+def test_a_stricter_license_file_beside_a_credit_one_still_blocks(library, game):
+    library("a", {"LICENSE": b"CC-BY 4.0", "LICENSE-ASSETS.txt": b"GPL 3.0", SHEET: b"one"})
+    server.library_note("a", author="Sam Lee", page="https://example.org/oak")
+    server.project_style(str(game), credit=True)
+    with pytest.raises(AssetError, match="Blocked"):
+        project.place(game, f"library:a:{SHEET}", "oak")
+
+
 def test_search_says_how_many_ask_for_credit(library, monkeypatch):
-    library("a", {"License.txt": KENNEY, "art/oak.png": b"1"})
-    found = sources.SOURCES["library"].search("oak", "")
-    monkeypatch.setattr(sources.SOURCES["library"], "search", lambda query, kind: [replace(a, credit="CC-BY-4.0") for a in found])
+    library("a", {"License.txt": b"Licensed under CC-BY 4.0", "art/oak.png": b"1"})
     hidden = search_library(monkeypatch, "oak")
     assert hidden.startswith("0 found") and "asks for credit 1. credit=true shows the ones that ask for credit." in hidden
     shown = search_library(monkeypatch, "oak", credit=True)
