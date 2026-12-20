@@ -66,7 +66,9 @@ Tell your AI what the game needs in plain words. These are the choices it unders
 - 2D and 3D: medieval, fantasy, dungeon, village, knight, scifi, space, city, food, car, snow, nature, animal, cute, cartoon, rpg, platformer, tower defense
 - 2D: castle, forest, desert, winter, cave, jungle, western, lava, ninja, robot, spaceship, modern, tank, dinosaur, shooter
 - 3D: cyberpunk, industrial, halloween, christmas
-- 3D, but mostly AI-made models: robot, dinosaur, tank, farm, office, school, kitchen, train, racing, sport, temple, japanese
+- 3D, but few that aren't AI-made: robot, dinosaur, tank, farm, office, school, kitchen, train, racing, sport, temple, japanese
+
+Many 3D results are AI-made, for common things like cars and animals even most of them. They are always marked.
 
 **Prompts to copy:**
 - "Find pixel art for a top-down medieval village: a tileset with 16px tiles, some houses and a few characters."

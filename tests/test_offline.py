@@ -306,7 +306,7 @@ def test_the_choices_are_real_and_the_readme_shows_them():
     for options in (choices.LOOKS, choices.VIEWS, choices.KINDS):
         for word, meaning in options.items():
             assert f"**{word}** ({meaning})" in readme and f"{word}: {meaning}" in told
-    for line in (*(", ".join(words) for words in choices.THEMES.values()), *choices.PROMPTS):
+    for line in (*(", ".join(words) for words in choices.THEMES.values()), choices.AI_NOTE, *choices.PROMPTS):
         assert line in readme and line in told
 
 
