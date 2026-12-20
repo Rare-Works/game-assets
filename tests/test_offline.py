@@ -271,7 +271,7 @@ def test_a_label_on_a_pack_is_for_its_pictures():
     known = {"s:p": {"kind": "tileset", "look": "pixel", "view": "side"}, "s:p:own": {"kind": "ui"}}
     got = {kind: labels.apply(replace(made("a", kind), id="s:p:a"), known) for kind in ("sprite", "audio", "font", "model")}
     assert {kind: (a.kind, a.look, a.view) for kind, a in got.items()} == {
-        "sprite": ("tileset", "pixel", "side"), "audio": ("audio", "", ""), "font": ("font", "", ""), "model": ("model", "pixel", "")}
+        "sprite": ("tileset", "pixel", "side"), "audio": ("audio", "", ""), "font": ("font", "", ""), "model": ("model", "", "")}
     assert labels.apply(replace(made("own", "sprite"), id="s:p:own"), known).kind == "ui"
 
 
@@ -284,6 +284,12 @@ def test_a_labeled_kind_decides_where_it_is_placed(library, game):
     server.asset_label(["library:a:art/ground.png"], kind="ui")
     project.place(game, "library:a:art/ground.png", "ground", replace=True)
     assert (game / "public/assets/tilesets/ground.png").exists()                                  # the game loads it from there
+    for option in ("day", "night"):
+        server.style_option(str(game), option, look="pixel", view="side")
+    project.place(game, "library:a:art/ground.png", "day/floor")
+    server.asset_label(["library:a:art/ground.png"], kind="background")
+    project.place(game, "library:a:art/ground.png", "night/floor")
+    assert {p.parent.name for p in (game / "public/assets").rglob("floor.png")} == {"ui"}
 
 
 def test_a_labeled_tileset_has_the_tile_size_of_its_pack():

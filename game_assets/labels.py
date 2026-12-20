@@ -1,11 +1,10 @@
 """Labels the user's agent gave to art after looking at it, for every project on this computer.
-A label on a pack counts for its pictures, and its look for the models too; a label on one asset wins over its pack's."""
+A label on a pack counts for its pictures only, since those are what the agent looked at; a label on one asset wins over its pack's."""
 import json
 from dataclasses import replace
 
 from . import LABELS, net
 
-FIELDS = ("kind", "look", "view", "tile_px")
 PICTURES = ("sprite", "tileset", "background", "ui", "texture", "font")  # the kinds a file name can get wrong; a font can be a picture of letters
 
 
@@ -24,11 +23,10 @@ def save(ids, changes):
 
 def apply(asset, known):
     """The asset with its labels, which are no guess any more."""
-    from_pack = () if asset.kind in ("audio", "font") else ("look",) if asset.kind in ("model", "hdri") else FIELDS
     parts = asset.id.split(":")
     found = {}
-    for n in range(1, len(parts)):
-        found |= {k: v for k, v in known.get(":".join(parts[:n]), {}).items() if k in from_pack}
+    for n in range(1, len(parts) if asset.kind in PICTURES and asset.kind != "font" else 0):
+        found |= known.get(":".join(parts[:n]), {})
     found |= known.get(asset.id, {})
     if asset.kind not in PICTURES:
         found.pop("kind", None)
