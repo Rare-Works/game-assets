@@ -91,29 +91,34 @@ def asset_search(query: str, kind: str = "", project: str = "", source: str = ""
     if query.strip() and not sources.tokens(query):
         raise AssetError("Use plain English words; the names of the assets are in English.")
 
-    def ask(s):
+    def ask(s, kind):
         try:
-            got = s.search(query, kind)
-            if kind and any(label.get("kind") == kind and re.split(r"[:/]", i)[0] == s.name for i, label in known.items()):
-                # What was labeled as this kind, while its source thinks it is another, is only found by asking for every kind.
-                relabeled = {a.id: a for a in s.search(query, "") if a.kind != kind and labels.apply(a, known).kind == kind}
-                got = [a for a in got if a.id not in relabeled] + list(relabeled.values())
-            return got, ""
+            return s.search(query, kind), ""
         except Exception as e:  # one site that changed its answers must not stop the others
             return [], f"{s.name} failed: {e if isinstance(e, AssetError) else repr(e)}"
+
+    def ask_with_labels(s):
+        got, problem = ask(s, kind)
+        if kind and any(label.get("kind") == kind and re.split(r"[:/]", i)[0] == s.name for i, label in known.items()):
+            # What was labeled as this kind, while its source thinks it is another, is only found by asking for every kind.
+            every_kind, other_problem = ask(s, "")
+            relabeled = {a.id: a for a in every_kind if a.kind != kind and labels.apply(a, known).kind == kind}
+            got, problem = [a for a in got if a.id not in relabeled] + list(relabeled.values()), problem or other_problem
+        return got, problem
 
     if pack:
         answers = [(sources.in_pack(pack, query), "")]
     else:
         with ThreadPoolExecutor(12) as pool:
-            answers = list(pool.map(ask, [sources.SOURCES[source]] if source else sources.SOURCES.values()))
+            answers = list(pool.map(ask_with_labels, [sources.SOURCES[source]] if source else sources.SOURCES.values()))
     labeled = [a for got, _ in answers for b in got if sources.may_be(a := labels.apply(b, known), kind)]
     order = style | asked
+    problems = [problem for _, problem in answers if problem]
     found, unsaid, left_out = games.sift(labeled, want, order)
     page = max(page, 1)
     start = (page - 1) * limit
     if page > 1 and start >= len(found):
-        raise AssetError(f"There is no page {page}: {len(found)} found, {limit} on a page.")
+        raise AssetError(f"There is no page {page}: {len(found)} found, {limit} on a page." + "".join(f"\n{p}" for p in problems))
     out = [f"{len(found)} found" + (f", {start + 1} to {min(start + limit, len(found))} shown, page={page + 1} for more" if len(found) > start + limit else "")
            + (f", ordered for: {order.get('look', 'any look')}, {order.get('view', 'any view')}" if order else "")]
     if unsaid:
@@ -121,7 +126,7 @@ def asset_search(query: str, kind: str = "", project: str = "", source: str = ""
     if left_out:
         out.append(f"{len(labeled) - len(found)} left out because they state something else: " + ", ".join(f"{why} {n}" for why, n in left_out.most_common()))
     out += [_line(a, unsaid.get(a.id, ())) for a in found[start:start + limit]]
-    out += [problem for _, problem in answers if problem]
+    out += problems
     if not found:
         out.append("Try one plain word (tree, wall, sword), another kind, or no kind. source_find looks for more repos on GitHub.")
     return "\n".join(out)
@@ -138,7 +143,7 @@ def asset_label(ids: list[str], look: str = "", view: str = "", tile_px: int = 0
         raise AssetError(f"Only kinds of pictures can be labeled: {', '.join(labels.PICTURES)}. The file itself says what is a model, a sky or a sound.")
     if not ids or bool(changes) == clear:
         raise AssetError("Give ids, and either at least one of look, view, tile_px and kind, or clear=true.")
-    for i in ids:
+    for i in () if clear else ids:  # a label can outlive its art, like a zip that was removed
         sources.check_id(i)
     labels.save(ids, changes)
     return f"{'Removed the labels from' if clear else 'Labeled'} {len(ids)}: {', '.join(ids)}. Labels change the order of a search, so start it again at page 1."

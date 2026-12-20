@@ -367,7 +367,10 @@ def place(root, asset_id, slot, fmt="", resolution="1k", replace=False):
     with net.locked(root):
         data = load(root)  # it can have changed during the download
         _check_free(root, data, slot, replace)
-        return *_place(root, data, slot, labels.apply(asset, labels.load()).kind, files, entry), asset, proof
+        old = data["assets"].get(slot, {})
+        # The kind decides the folder, so a label saved later must not move art the game already loads.
+        kind = old["kind"] if old.get("asset_id") == asset.id else labels.apply(asset, labels.load()).kind
+        return *_place(root, data, slot, kind, files, entry), asset, proof
 
 
 @exclusive

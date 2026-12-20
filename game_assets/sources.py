@@ -482,7 +482,7 @@ class GitPacks(Source):
         view, guessed = view_in(p["view"], kind)
         return Asset(f"{p['id']}:{key}", self.name, posixpath.basename(key), kind, p["author"], p["page"], look=p["look"],
                      view=view, guessed=frozenset({"view"} if guessed else ()),
-                     tile_px=p["tile_px"] if kind == "tileset" else 0, pack=p["title"], tags=p["tags"], formats=formats_of(kind, files),
+                     tile_px=p["tile_px"] if kind in labels.PICTURES else 0, pack=p["title"], tags=p["tags"], formats=formats_of(kind, files),
                      made=p.get("made", ""), score=score, ref={"pack": p, "files": files})
 
     def search(self, query, kind):
@@ -711,7 +711,7 @@ class OpenGameArt(Source):
             # A file name tells models, sounds and fonts apart, but not one kind of picture from another.
             sure = {"model": {"kind", "view"}, "audio": {"kind"}, "font": {"kind"}}.get(kind, {"kind"} - pack.guessed if kind == pack.kind else set())
             out.append(replace(pack, id=f"{pack.id}:{key}", title=posixpath.basename(key), pack=pack.title, kind=kind, formats=formats_of(kind, group),
-                               tile_px=pack.tile_px if kind == "tileset" else 0, detail="",
+                               tile_px=pack.tile_px if kind in labels.PICTURES else 0, detail="",
                                view=view_in(pack.view, kind)[0], guessed=(pack.guessed | {"kind", "view"}) - sure, ref=pack.ref | {"files": group, "all": files}))
         return out
 
@@ -1004,7 +1004,7 @@ class Library(Source):
         view, guessed = view_in(about["view"], kind)
         look = about["look"] or ("lowpoly" if kind == "model" else "pixel" if "pixel" in f"{path.stem} {about['title']}".lower() else "")
         return Asset(f"library:{key}:{inner}", self.name, posixpath.basename(inner), kind, about["author"], about["page"], look=look, guessed=frozenset((set() if about["look"] else {"look"}) | ({"view"} if guessed else set())),
-                     view=view, tile_px=about["tile_px"] if kind == "tileset" else 0,
+                     view=view, tile_px=about["tile_px"] if kind in labels.PICTURES else 0,
                      pack=about["title"], tags=about["tags"], formats=formats_of(kind, files), score=score, ref={"zip": str(path), "files": files})
 
     def search(self, query, kind):

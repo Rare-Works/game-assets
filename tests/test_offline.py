@@ -280,7 +280,39 @@ def test_a_labeled_kind_decides_where_it_is_placed(library, game):
     library("a", {"License.txt": KENNEY, "art/ground.png": b"2"})
     server.asset_label(["library:a:art/ground.png"], kind="tileset")
     project.place(game, "library:a:art/ground.png", "ground")
-    assert next(iter((game / "public/assets").rglob("ground.png"))).parent.name == "tilesets"
+    assert (game / "public/assets/tilesets/ground.png").exists()
+    server.asset_label(["library:a:art/ground.png"], kind="ui")
+    project.place(game, "library:a:art/ground.png", "ground", replace=True)
+    assert (game / "public/assets/tilesets/ground.png").exists()                                  # the game loads it from there
+
+
+def test_a_labeled_tileset_has_the_tile_size_of_its_pack():
+    asset = next(a for a in sources.in_pack("superpowers/ninja-adventure") if a.kind == "sprite")
+    server.asset_label([asset.id], kind="tileset")
+    found = server.asset_search("", pack="superpowers/ninja-adventure", kind="tileset", tile_px=16, limit=80)
+    assert asset.id in found and "NOT SURE" not in found
+
+
+def test_a_label_can_be_removed_after_its_art_is_gone():
+    labels.save(["library:gone"], {"look": "pixel"})
+    server.asset_label(["library:gone"], clear=True)
+    assert labels.load() == {}
+
+
+def test_a_failed_source_keeps_what_was_found_and_is_always_named(library, monkeypatch):
+    library("a", {"License.txt": KENNEY, "art/ground.png": b"1", "art/ground-tileset.png": b"2"})
+    server.asset_label(["library:a:art/ground.png"], kind="tileset")
+    source, search = sources.SOURCES["library"], sources.SOURCES["library"].search
+
+    def flaky(query, kind):
+        if not kind:
+            raise AssetError("too slow")
+        return search(query, kind)
+    monkeypatch.setattr(source, "search", flaky)
+    found = search_library(monkeypatch, "ground", kind="tileset")
+    assert "ground-tileset.png" in found and "library failed: too slow" in found
+    with pytest.raises(AssetError, match="library failed: too slow"):
+        server.asset_search("ground", kind="tileset", page=9)
 
 
 def test_models_in_a_2d_pack_are_3d():
