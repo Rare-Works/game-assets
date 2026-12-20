@@ -14,7 +14,7 @@ from dataclasses import dataclass, field, replace
 from functools import cache, lru_cache
 from pathlib import Path
 
-from . import LIBRARY, MY_REPOS, AssetError, glb, keys, licenses, net
+from . import LIBRARY, MY_REPOS, AssetError, glb, keys, labels, licenses, net
 
 DAY = 86400
 KINDS = ("model", "texture", "hdri", "tileset", "sprite", "background", "ui", "audio", "font")
@@ -89,7 +89,13 @@ def match(query, name, context):
 
 def may_be(asset, kind):
     """A kind that was only read from a title or file name does not rule out another kind of picture."""
-    return kind in ("", asset.kind) or "kind" in asset.guessed and kind in ("sprite", "tileset", "background", "ui", "font")
+    return kind in ("", asset.kind) or "kind" in asset.guessed and kind in labels.PICTURES
+
+
+def view_in(view, kind):
+    """-> (the view of one file in a pack with this view, whether that is a guess)
+    A model is 3d whatever its pack says, and a picture in a 3D pack does not say how it is seen."""
+    return ("3d", False) if kind == "model" else (view, view == "3d")
 
 
 def kind_named(query):
@@ -473,8 +479,9 @@ class GitPacks(Source):
 
     def _asset(self, p, key, score=0.0):
         kind, files = self.index(p)[key]
+        view, guessed = view_in(p["view"], kind)
         return Asset(f"{p['id']}:{key}", self.name, posixpath.basename(key), kind, p["author"], p["page"], look=p["look"],
-                     view="3d" if kind == "model" else p["view"], guessed=frozenset({"view"} if p["view"] == "3d" and kind != "model" else ()),
+                     view=view, guessed=frozenset({"view"} if guessed else ()),
                      tile_px=p["tile_px"] if kind == "tileset" else 0, pack=p["title"], tags=p["tags"], formats=formats_of(kind, files),
                      made=p.get("made", ""), score=score, ref={"pack": p, "files": files})
 
@@ -701,9 +708,11 @@ class OpenGameArt(Source):
         out = []
         for key, (kind, group) in index_files(list(files)).items():
             kind = pack.kind if kind == "sprite" and pack.kind in ("texture", "ui", "background") else kind
+            # A file name tells models, sounds and fonts apart, but not one kind of picture from another.
+            sure = {"model": {"kind", "view"}, "audio": {"kind"}, "font": {"kind"}}.get(kind, {"kind"} - pack.guessed if kind == pack.kind else set())
             out.append(replace(pack, id=f"{pack.id}:{key}", title=posixpath.basename(key), pack=pack.title, kind=kind, formats=formats_of(kind, group),
                                tile_px=pack.tile_px if kind == "tileset" else 0, detail="",
-                               guessed=pack.guessed - ({"kind"} if kind in ("model", "audio", "font") else set()), ref=pack.ref | {"files": group, "all": files}))
+                               view=view_in(pack.view, kind)[0], guessed=(pack.guessed | {"kind", "view"}) - sure, ref=pack.ref | {"files": group, "all": files}))
         return out
 
     def get(self, rest):
@@ -992,9 +1001,10 @@ class Library(Source):
 
     def _asset(self, key, path, inner, entry, about, score=0.0):
         kind, files = entry
+        view, guessed = view_in(about["view"], kind)
         look = about["look"] or ("lowpoly" if kind == "model" else "pixel" if "pixel" in f"{path.stem} {about['title']}".lower() else "")
-        return Asset(f"library:{key}:{inner}", self.name, posixpath.basename(inner), kind, about["author"], about["page"], look=look, guessed=frozenset(() if about["look"] else {"look"}),
-                     view=about["view"] or ("3d" if kind == "model" else ""), tile_px=about["tile_px"] if kind == "tileset" else 0,
+        return Asset(f"library:{key}:{inner}", self.name, posixpath.basename(inner), kind, about["author"], about["page"], look=look, guessed=frozenset((set() if about["look"] else {"look"}) | ({"view"} if guessed else set())),
+                     view=view, tile_px=about["tile_px"] if kind == "tileset" else 0,
                      pack=about["title"], tags=about["tags"], formats=formats_of(kind, files), score=score, ref={"zip": str(path), "files": files})
 
     def search(self, query, kind):

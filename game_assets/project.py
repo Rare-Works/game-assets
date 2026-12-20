@@ -14,7 +14,7 @@ from contextlib import contextmanager
 from functools import wraps
 from pathlib import Path
 
-from . import AssetError, net, sources
+from . import AssetError, labels, net, sources
 
 MANIFEST = "game-assets.json"
 CREDITS = "ASSET_CREDITS.md"
@@ -239,19 +239,21 @@ def _unlike(asset, want):
     return wrong, unsaid
 
 
-def sift(assets, want):
-    """-> (assets to show, {id: what it does not state}, {why: how many were left out}); one asset can be left out for several reasons. Only art that
-    states something else is left out. The order stays, but at least every fourth one is unlabeled while there are any, so they never end up behind hundreds of others."""
+def sift(assets, want, style):
+    """-> (assets to show, in the order of rank, {id: what it does not state}, {why: how many were left out}); one asset can be left out for several reasons. Only art that
+    states something else is left out. At least every fourth one is unlabeled while there are any, so they never end up behind hundreds of others."""
     fits, unlabeled, unsaid, left_out = deque(), deque(), {}, Counter()
-    for place, a in enumerate(assets):
+    kept = []
+    for a in assets:
         wrong, missing = _unlike(a, want)
         if wrong:
             left_out.update(wrong)
-        elif missing:
-            unlabeled.append((place, a))
+            continue
+        kept.append(a)
+        if missing:
             unsaid[a.id] = missing
-        else:
-            fits.append((place, a))
+    for place, a in enumerate(rank(kept, style)):
+        (unlabeled if a.id in unsaid else fits).append((place, a))
     shown, in_a_row = [], 0
     while fits and unlabeled:
         in_a_row = in_a_row + 1 if in_a_row < 3 and fits[0][0] < unlabeled[0][0] else 0
@@ -363,7 +365,7 @@ def place(root, asset_id, slot, fmt="", resolution="1k", replace=False):
     with net.locked(root):
         data = load(root)  # it can have changed during the download
         _check_free(root, data, slot, replace)
-        return *_place(root, data, slot, asset.kind, files, entry), asset, proof
+        return *_place(root, data, slot, labels.apply(asset, labels.load()).kind, files, entry), asset, proof
 
 
 @exclusive

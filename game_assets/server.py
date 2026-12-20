@@ -83,13 +83,13 @@ def asset_search(query: str, kind: str = "", project: str = "", source: str = ""
     if option and not project:
         raise AssetError("option needs the project too.")
     style = games.style_for(games.load(games.root_of(project)), option) if project else {}
+    kind = kind or sources.kind_named(query)
     asked = {k: v for k, v in {"look": look, "view": view, "tile_px": tile_px, "no_ai": no_ai, "max_triangles": max_triangles}.items() if v}
     want = games.filters_of(style) | asked | {"kind": kind}
     known = labels.load()
     limit = max(1, min(limit, 80))
     if query.strip() and not sources.tokens(query):
         raise AssetError("Use plain English words; the names of the assets are in English.")
-    kind = kind or sources.kind_named(query)
 
     def ask(s):
         try:
@@ -109,7 +109,7 @@ def asset_search(query: str, kind: str = "", project: str = "", source: str = ""
             answers = list(pool.map(ask, [sources.SOURCES[source]] if source else sources.SOURCES.values()))
     labeled = [a for got, _ in answers for b in got if sources.may_be(a := labels.apply(b, known), kind)]
     order = style | asked
-    found, unsaid, left_out = games.sift(games.rank(labeled, order), want)
+    found, unsaid, left_out = games.sift(labeled, want, order)
     page = max(page, 1)
     start = (page - 1) * limit
     if page > 1 and start >= len(found):
@@ -134,6 +134,8 @@ def asset_label(ids: list[str], look: str = "", view: str = "", tile_px: int = 0
     (the part of an asset's id before the last colon). clear: remove the labels from these ids."""
     _check_labels(look, view, kind)
     changes = {k: v for k, v in {"look": look, "view": view, "tile_px": tile_px, "kind": kind}.items() if v}
+    if kind and kind not in labels.PICTURES:
+        raise AssetError(f"Only kinds of pictures can be labeled: {', '.join(labels.PICTURES)}. The file itself says what is a model, a sky or a sound.")
     if not ids or bool(changes) == clear:
         raise AssetError("Give ids, and either at least one of look, view, tile_px and kind, or clear=true.")
     for i in ids:

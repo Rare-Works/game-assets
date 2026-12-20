@@ -6,6 +6,7 @@ from dataclasses import replace
 from . import LABELS, net
 
 FIELDS = ("kind", "look", "view", "tile_px")
+PICTURES = ("sprite", "tileset", "background", "ui", "texture", "font")  # the kinds a file name can get wrong; a font can be a picture of letters
 
 
 def load():
@@ -29,4 +30,6 @@ def apply(asset, known):
     for n in range(1, len(parts)):
         found |= {k: v for k, v in known.get(":".join(parts[:n]), {}).items() if k in from_pack}
     found |= known.get(asset.id, {})
+    if asset.kind not in PICTURES:
+        found.pop("kind", None)
     return replace(asset, **found, guessed=asset.guessed - found.keys()) if found else asset
