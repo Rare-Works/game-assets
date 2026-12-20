@@ -1,13 +1,14 @@
 """The MCP server. `game-assets` starts it; `game-assets key poly-pizza` saves an API key."""
 import argparse
 import json
+import re
 from concurrent.futures import ThreadPoolExecutor
 from functools import wraps
 
 from mcp.server.mcpserver import Image, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
-from . import CACHE, LIBRARY, AssetError, choices, keys, licenses, net, preview, project as games, sources
+from . import CACHE, LIBRARY, AssetError, choices, keys, labels, licenses, net, preview, project as games, sources
 
 INSTRUCTIONS = """Free CC0 game art, for any game project. Use it whenever a game needs tilesets, models, textures, skies, sprites, UI or sounds,
 above all for placeholders: the game gets a real look now, and the art is swapped later when someone makes or generates the final version.
@@ -15,6 +16,8 @@ Don't leave grey boxes or build stand-in art in code when something here fits.
 
 1. project_style: read the project's style. None yet? Look at the game (its docs, a screenshot, its art), set it, and tell the user in one line what you set.
 2. asset_search with the project path, so results that fit the style come first. Short plain words work best: "barrel", "grass".
+   The user wants only one look or view, nothing AI-made, or light models? Use the filters, or keep them in project_style for every search.
+   Art that doesn't state its look is never left out: look at it with asset_preview, then save what you see with asset_label.
 3. asset_preview on the best 4 to 12. LOOK at the sheet beside the game's own pictures and pick what fits: same look, view, pixel size, colors, level of detail.
    Prefer several assets from one pack or author over a mix. If nothing fits, say so; don't settle for a clash.
 4. asset_place puts it in a slot: a fixed name and path. Point the game code at that path.
@@ -52,34 +55,47 @@ def tool(fn):
     return fn
 
 
-def _line(a):
-    facts = [a.kind, a.look, a.view, f"{a.tile_px}px tiles" if a.tile_px else "", a.detail, f"{a.made}-made" if a.made == "AI" else a.made, "/".join(a.formats) if a.kind == "model" else ""]
+def _check_labels(look, view, kind=""):
+    for name, value, allowed in (("look", look, games.LOOKS), ("view", view, games.VIEWS), ("kind", kind, sources.KINDS)):
+        if value and value not in allowed:
+            raise AssetError(f"{name} must be one of: {', '.join(allowed)}")
+
+
+def _line(a, unsaid=()):
+    facts = [a.kind, a.look, a.view, f"{a.tile_px}px tiles" if a.tile_px else "", f"{a.triangles:,} triangles" if a.triangles else "", a.detail, f"{a.made}-made" if a.made == "AI" else a.made, "/".join(a.formats) if a.kind == "model" else "",
+             f"NOT SURE: {', '.join(unsaid)}" if unsaid else ""]
     return f"{a.id}\n    {a.title}" + (f" ({a.pack})" if a.pack else "") + f" by {a.author} | " + ", ".join(f for f in facts if f)
 
 
 @tool
 def asset_search(query: str, kind: str = "", project: str = "", source: str = "", limit: int = 24, option: str = "",
-                 pack: str = "") -> str:
+                 pack: str = "", look: str = "", view: str = "", tile_px: int = 0, no_ai: bool = False, max_triangles: int = 0, page: int = 1) -> str:
     """Search free CC0 game assets: models, textures, skies (hdri), tilesets, sprites, backgrounds, ui, audio, fonts.
     kind: model, texture, hdri, tileset, sprite, background, ui, audio or font; empty for all. An empty query lists everything of that kind.
     project: full path of the game's folder; its style then decides the order. option: order for one of the looks being compared. source: one source only (see asset_sources).
     pack: look inside one pack. OpenGameArt results are packs: pass that id here, with an empty query to list everything in it.
+    Filters, when the user wants only that: look, view, tile_px (tilesets), max_triangles (models), no_ai (leaves out what its maker says is AI-made).
+    They leave out only art that states something else. Art that doesn't state it stays in, marked NOT SURE: see asset_label. page: 2 and up for the rest.
     Next: asset_preview the good ones before choosing."""
-    if kind and kind not in sources.KINDS:
-        raise AssetError(f"kind must be one of: {', '.join(sources.KINDS)}")
+    _check_labels(look, view, kind)
     if source and source not in sources.SOURCES:
         raise AssetError(f"source must be one of: {', '.join(sources.SOURCES)}")
     if option and not project:
         raise AssetError("option needs the project too.")
     style = games.style_for(games.load(games.root_of(project)), option) if project else {}
+    asked = {k: v for k, v in {"look": look, "view": view, "tile_px": tile_px, "no_ai": no_ai, "max_triangles": max_triangles}.items() if v}
+    want = games.filters_of(style) | asked | {"kind": kind}
+    known = labels.load()
     limit = max(1, min(limit, 80))
     if query.strip() and not sources.tokens(query):
         raise AssetError("Use plain English words; the names of the assets are in English.")
     kind = kind or sources.kind_named(query)
 
     def ask(s):
+        # An asset labeled as another kind than its source thinks is only found by asking for every kind.
+        relabeled = any("kind" in label and re.split(r"[:/]", i)[0] == s.name for i, label in known.items())
         try:
-            return s.search(query, kind), ""
+            return s.search(query, "" if relabeled else kind), ""
         except Exception as e:  # one site that changed its answers must not stop the others
             return [], f"{s.name} failed: {e if isinstance(e, AssetError) else repr(e)}"
 
@@ -88,14 +104,39 @@ def asset_search(query: str, kind: str = "", project: str = "", source: str = ""
     else:
         with ThreadPoolExecutor(12) as pool:
             answers = list(pool.map(ask, [sources.SOURCES[source]] if source else sources.SOURCES.values()))
-    found = games.rank([a for got, _ in answers for a in got], style)
-    out = [f"{len(found)} found" + (f", best {limit} shown" if len(found) > limit else "")
-           + (f", ordered for: {style['look']}, {style['view']}" if style else "")]
-    out += [_line(a) for a in found[:limit]]
+    labeled = [a for got, _ in answers for b in got if sources.may_be(a := labels.apply(b, known), kind)]
+    order = style | asked
+    found, unsaid, left_out = games.sift(games.rank(labeled, order), want)
+    page = max(page, 1)
+    start = (page - 1) * limit
+    if page > 1 and start >= len(found):
+        raise AssetError(f"There is no page {page}: {len(found)} found, {limit} on a page.")
+    out = [f"{len(found)} found" + (f", {start + 1} to {min(start + limit, len(found))} shown, page={page + 1} for more" if len(found) > start + limit else "")
+           + (f", ordered for: {order.get('look', 'any look')}, {order.get('view', 'any view')}" if order else "")]
+    if unsaid:
+        out.append(f"{len(unsaid)} of them are marked NOT SURE: they don't state what you filter by. Look at them with asset_preview and save what you see with asset_label.")
+    if left_out:
+        out.append(f"{len(labeled) - len(found)} left out because they state something else: " + ", ".join(f"{why} {n}" for why, n in left_out.most_common()))
+    out += [_line(a, unsaid.get(a.id, ())) for a in found[start:start + limit]]
     out += [problem for _, problem in answers if problem]
     if not found:
         out.append("Try one plain word (tree, wall, sword), another kind, or no kind. source_find looks for more repos on GitHub.")
     return "\n".join(out)
+
+
+@tool
+def asset_label(ids: list[str], look: str = "", view: str = "", tile_px: int = 0, kind: str = "", clear: bool = False) -> str:
+    """Save what art looks like, for art that doesn't state it or states it wrong. Every later search in every project on this computer uses it.
+    Only label what you have seen in asset_preview; leave out what you can't tell. ids: assets, or a whole pack when all of it is alike
+    (the part of an asset's id before the last colon). clear: remove the labels from these ids."""
+    _check_labels(look, view, kind)
+    changes = {k: v for k, v in {"look": look, "view": view, "tile_px": tile_px, "kind": kind}.items() if v}
+    if not ids or bool(changes) == clear:
+        raise AssetError("Give ids, and either at least one of look, view, tile_px and kind, or clear=true.")
+    for i in ids:
+        sources.check_id(i)
+    labels.save(ids, changes)
+    return f"{'Removed the labels from' if clear else 'Labeled'} {len(ids)}: " + ", ".join(ids)
 
 
 @tool
@@ -123,15 +164,19 @@ def asset_preview(ids: list[str], project: str = "") -> list:
 
 @tool
 def project_style(project: str, look: str = "", view: str = "", engine: str = "", tile_px: int = 0, asset_dir: str = "",
-                  references: list[str] | None = None, notes: str = "") -> str:
+                  references: list[str] | None = None, notes: str = "", only_matching: bool | None = None, no_ai: bool | None = None,
+                  max_triangles: int | None = None) -> str:
     """Read a game's style, or set it by passing look, view and engine (later calls can change one value).
     look: pixel, lowpoly, realistic, painted or undecided. view: 3d, topdown, side, isometric, front or undecided.
     Still undecided? Set only the engine, then compare looks with style_option. engine: web, unity, godot, unreal or other.
     tile_px: tile size for pixel art. references: up to 4 pictures of the game, paths inside the project; they show up in asset_preview; [] clears them.
-    notes: anything else that matters, like palette, era or mood. asset_dir: where assets go, if not the engine's default."""
+    notes: anything else that matters, like palette, era or mood. asset_dir: where assets go, if not the engine's default.
+    Filters for every search in this project: only_matching (leave out art that states another look, view or tile size), no_ai (no art its maker says is AI-made;
+    asset_place refuses it too), max_triangles (for models). false or 0 turns one off."""
     root = games.root_of(project)
-    changes = {"look": look, "view": view, "engine": engine, "tile_px": tile_px, "asset_dir": asset_dir.strip("/"), "notes": notes, "references": None if references is None else references[:4]}
-    if any(v not in ("", 0, None) for v in changes.values()):
+    changes = {"look": look, "view": view, "engine": engine, "tile_px": tile_px, "asset_dir": asset_dir.strip("/"), "notes": notes, "references": None if references is None else references[:4],
+               "only_matching": only_matching, "no_ai": no_ai, "max_triangles": max_triangles}
+    if any(v not in ("", 0, None) for v in changes.values()) or any(changes[k] is not None for k in games.FILTERS):
         style = games.set_style(root, changes)
     else:
         style = games.load(root)["style"]
@@ -232,8 +277,7 @@ def source_add(repo: str, look: str = "", view: str = "", tile_px: int = 0, tags
     """Add a GitHub repo (owner/name) to this user's sources, for every project. Only with a CC0 license file. Read its README first: the art must be the owner's own,
     not collected from other sites. look, view, tile_px and tags help the search. kind: what its pictures are, like texture or ui, if not sprites.
     only: a regular expression for the paths to use, to leave out screenshots and the like. Adding a repo again updates it."""
-    if look and look not in games.LOOKS or view and view not in games.VIEWS or kind and kind not in sources.KINDS:
-        raise AssetError(f"look: {', '.join(games.LOOKS)}. view: {', '.join(games.VIEWS)}. kind: {', '.join(sources.KINDS)}.")
+    _check_labels(look, view, kind)
     pack, counts = sources.add_repo(repo, look, view, tile_px, tags, kind, only)
     return f"Added {pack['id']}: " + ", ".join(f"{n} {k}" for k, n in counts.items()) + ". The owner's license file says CC0."
 
@@ -248,8 +292,7 @@ def library_note(zip_name: str, look: str = "", view: str = "", tile_px: int = 0
     path = library.zips().get(zip_name)
     if not path:
         raise AssetError(f"No zip called {zip_name}. There are: {', '.join(library.zips()) or 'none yet'}.")
-    if look and look not in games.LOOKS or view and view not in games.VIEWS:
-        raise AssetError(f"look: {', '.join(games.LOOKS)}. view: {', '.join(games.VIEWS)}.")
+    _check_labels(look, view)
     if license:
         if not (page.startswith("https://") and stated_by.strip()):
             raise AssetError("A license needs the page it was read on (https link) and who read it (stated_by).")

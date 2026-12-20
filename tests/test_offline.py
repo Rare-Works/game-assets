@@ -4,17 +4,19 @@ import hashlib
 import io
 import json
 import os
+import re
 import struct
 import time
 import tomllib
 import urllib.response
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
-from game_assets import AssetError, choices, glb, keys, licenses, net, preview, project, server, sources
+from game_assets import AssetError, choices, glb, keys, labels, licenses, net, preview, project, server, sources
 
 KENNEY = "Tiny Town (1.1)\nCreated/distributed by Kenney (www.kenney.nl)\nLicense: (Creative Commons Zero, CC0)\nhttp://creativecommons.org/publicdomain/zero/1.0/"
 
@@ -82,6 +84,7 @@ def test_index_groups_formats_and_keeps_2d_art_in_mixed_packs():
 @pytest.fixture(autouse=True)
 def own_home(tmp_path, monkeypatch):
     monkeypatch.setattr(net, "HOME", tmp_path / "home")
+    monkeypatch.setattr(labels, "LABELS", tmp_path / "home" / "labels.json")
 
 
 @pytest.fixture
@@ -188,6 +191,88 @@ def test_rank_puts_the_matching_style_first():
         return sources.Asset(name, "s", name, "model", "", "", score=1.5, **k)
     got = project.rank([asset("real", look="realistic", view="3d"), asset("low", look="lowpoly", view="3d")], {"look": "lowpoly", "view": "3d"})
     assert [a.id for a in got] == ["low", "real"]
+
+
+def made(name, kind="model", **k):
+    return sources.Asset(f"s:{name}", "s", name, kind, "", "", score=1, **k)
+
+
+@pytest.mark.parametrize("asset, want, result", [
+    (made("a", look="pixel"), {"look": "pixel"}, "fits"), (made("a", look="lowpoly"), {"look": "pixel"}, "left out"), (made("a"), {"look": "pixel"}, "not sure"),
+    (made("a", look="lowpoly", guessed=frozenset({"look"})), {"look": "pixel"}, "not sure"),      # a guess never hides anything
+    (made("a", look="pixel", guessed=frozenset({"look"})), {"look": "pixel"}, "fits"),
+    (made("a", "audio"), {"look": "pixel", "view": "side"}, "fits"), (made("a", "texture", view="3d"), {"view": "side"}, "fits"),
+    (made("a", "sprite", view="side"), {"view": "topdown"}, "left out"), (made("a", "tileset", tile_px=32), {"tile_px": 16}, "left out"),
+    (made("a", "sprite"), {"tile_px": 16}, "fits"), (made("a", "sprite", guessed=frozenset({"kind"})), {"kind": "tileset", "tile_px": 16}, "not sure"), (made("a", triangles=900), {"max_triangles": 1000}, "fits"),
+    (made("a", triangles=1001), {"max_triangles": 1000}, "left out"), (made("a"), {"max_triangles": 1000}, "not sure"),
+    (made("a", made="AI"), {"no_ai": True}, "left out"), (made("a"), {"no_ai": True}, "fits"), (made("a", made="AI-written code"), {"no_ai": True}, "fits")])
+def test_only_art_that_states_something_else_is_left_out(asset, want, result):
+    shown, unsaid, left_out = project.sift([asset], want)
+    assert ("left out" if left_out else "not sure" if unsaid else "fits") == result and len(shown) == (result != "left out")
+
+
+def test_unlabeled_art_is_mixed_in_and_nothing_gets_lost():
+    fits, rest = [made(f"f{i}", look="pixel") for i in range(7)], [made(f"u{i}") for i in range(4)]
+    shown, unsaid, _ = project.sift([*fits, *rest], {"look": "pixel"})
+    assert [a.title for a in shown] == ["f0", "f1", "f2", "u0", "f3", "f4", "f5", "u1", "f6", "u2", "u3"] and len(unsaid) == 4
+    assert [a.title for a in project.sift([rest[0], *fits], {"look": "pixel"})[0]][:2] == ["u0", "f0"]       # the best match stays first
+
+
+def test_filters_kept_in_the_project(library, game, monkeypatch):
+    project.set_style(game, {"look": "pixel", "view": "topdown", "engine": "web"})
+    assert project.filters_of(project.load(game)["style"]) == {}
+    server.project_style(str(game), only_matching=True, no_ai=True, max_triangles=500)
+    assert project.filters_of(project.load(game)["style"]) == {"look": "pixel", "view": "topdown", "tile_px": 16, "no_ai": True, "max_triangles": 500}
+    library("a", {"License.txt": KENNEY, SHEET: b"one"})
+    found = sources.find(f"library:a:{SHEET}")
+    monkeypatch.setattr(sources, "find", lambda asset_id: (found[0], replace(found[1], made="AI")))
+    with pytest.raises(AssetError, match="no AI-made art"):
+        project.place(game, f"library:a:{SHEET}", "ground")
+    server.project_style(str(game), only_matching=False, no_ai=False, max_triangles=0)
+    assert project.filters_of(project.load(game)["style"]) == {}
+    project.place(game, f"library:a:{SHEET}", "ground")
+
+
+def search_library(monkeypatch, *args, **kwargs):
+    monkeypatch.setattr(sources, "SOURCES", {"library": sources.SOURCES["library"]})
+    return server.asset_search(*args, **kwargs)
+
+
+def test_a_label_is_used_by_every_later_search(library, monkeypatch):
+    library("a", {"License.txt": KENNEY, "art/hero.png": b"1", "art/ground.png": b"2"})
+    assert "NOT SURE: look" in search_library(monkeypatch, "hero", look="pixel")
+    server.asset_label(["library:a"], look="pixel")
+    server.asset_label(["library:a:art/ground.png"], look="painted", kind="tileset")
+    assert "NOT SURE" not in search_library(monkeypatch, "hero", look="pixel")
+    assert "1 left out because they state something else: look 1" in search_library(monkeypatch, "ground", look="pixel")                       # its own label wins over its pack's
+    assert "ground.png" in search_library(monkeypatch, "ground", kind="tileset")                  # found as the kind it was labeled
+    assert search_library(monkeypatch, "ground", kind="sprite").startswith("0 found")
+    server.asset_label(["library:a", "library:a:art/ground.png"], clear=True)
+    assert labels.load() == {} and "NOT SURE: look" in search_library(monkeypatch, "hero", look="pixel")
+
+
+@pytest.mark.parametrize("args", [{"ids": []}, {"ids": ["library:a"]}, {"ids": ["library:a"], "look": "nice"}, {"ids": ["library:a"], "look": "pixel", "clear": True},
+                                  {"ids": ["library:b"], "look": "pixel"}, {"ids": ["library"], "look": "pixel"}, {"ids": ["opengameart"], "look": "pixel"}])
+def test_label_refuses(library, args):
+    library("a", {"License.txt": KENNEY, SHEET: b"one"})
+    with pytest.raises(AssetError):
+        server.asset_label(**args)
+    assert labels.load() == {}
+
+
+def test_pages_reach_every_result(library, monkeypatch):
+    library("a", {"License.txt": KENNEY, **{f"art/{word}-tree.png": b"1" for word in ("red", "blue", "green", "old", "big")}})
+    pages = [search_library(monkeypatch, "tree", limit=2, page=n) for n in (1, 2, 3)]
+    assert "page=2 for more" in pages[0] and "for more" not in pages[2]
+    with pytest.raises(AssetError, match="no page 4"):
+        server.asset_search("tree", limit=2, page=4)
+    assert sorted(re.findall(r"art/(\w+)-tree", "".join(pages))) == ["big", "blue", "green", "old", "red"]
+
+
+def test_a_font_pack_that_does_not_say_font_is_still_found():
+    source = sources.SOURCES["opengameart"]
+    title = next(a.title for a in source.search("", "") if a.kind == "sprite" and "kind" in a.guessed)
+    assert any(a.title == title for a in source.search(title, "font")) and not any(a.title == title for a in source.search(title, "audio"))
 
 
 def test_rank_does_not_fill_the_list_with_numbered_copies():

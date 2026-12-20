@@ -36,6 +36,8 @@ class Asset:
     look: str = ""      # realistic, lowpoly, pixel, painted; empty when unknown
     view: str = ""      # 3d, topdown, side, front; empty when unknown
     tile_px: int = 0
+    triangles: int = 0  # 0 when unknown
+    guessed: frozenset = frozenset()  # which of kind, look, view and tile_px were read from a title, so they can be wrong
     pack: str = ""
     tags: str = ""
     formats: list = field(default_factory=list)
@@ -58,7 +60,7 @@ class Source:
 # ---------- word matching shared by the pack and library sources ----------
 
 _SAME = [{"tree", "pine", "oak", "birch", "palm"}, {"house", "building", "home", "cottage", "hut"}, {"enemy", "monster", "creature"},
-         {"rock", "stone", "boulder"}, {"person", "character", "human", "man", "woman", "npc"}, {"gun", "rifle", "pistol", "weapon"},
+         {"rock", "stone", "boulder"}, {"person", "character", "human", "man", "woman", "npc", "villager"}, {"gun", "rifle", "pistol", "weapon"},
          {"sword", "blade", "weapon"}, {"ui", "hud", "interface", "button"}, {"sound", "sfx", "audio"}, {"ground", "terrain", "floor"},
          {"medieval", "castle", "knight"}, {"scifi", "space"}]
 _STOP = {"a", "an", "the", "of", "for", "and", "with", "some", "asset", "pack", "tileset", "texture", "model", "sprite"}
@@ -83,6 +85,11 @@ def match(query, name, context):
     # "Barrel 01" before "Backyard Barrel Sauna".
     extra = sum(1 for w in name if w not in words and not w.isdigit())
     return score / len(words) - min(0.05 * extra, 0.3) if score else 0
+
+
+def may_be(asset, kind):
+    """A kind that was only read from a title or file name does not rule out another kind of picture."""
+    return kind in ("", asset.kind) or "kind" in asset.guessed and kind in ("sprite", "tileset", "background", "ui", "font")
 
 
 def kind_named(query):
@@ -238,10 +245,9 @@ class PolyHaven(Source):
     def _asset(self, slug, d, score=0.0):
         kind = self.CODE[d["type"]]
         size = " x ".join(f"{x / 1000:.1f}" for x in d["dimensions"]) + " m" if kind != "hdri" and d.get("dimensions") else ""
-        detail = ", ".join(x for x in (f"{d['polycount']:,} triangles" if d.get("polycount") else "", size) if x)
         return Asset(f"polyhaven:{slug}", self.name, d["name"], kind, ", ".join(d["authors"]), f"https://polyhaven.com/a/{slug}",
                      look="realistic", view="3d", tags=" ".join(d.get("tags", [])), formats=["fbx", "glb"] if kind == "model" else [],
-                     detail=detail, score=score, ref={"slug": slug})
+                     triangles=d.get("polycount") or 0, detail=size, score=score, ref={"slug": slug})
 
     def search(self, query, kind):
         out = []
@@ -250,12 +256,12 @@ class PolyHaven(Source):
                 continue
             known = self._all(k)
             if not query.strip():
-                top = sorted(known.items(), key=lambda x: -x[1].get("download_count", 0))[:40]
+                top = sorted(known.items(), key=lambda x: -x[1].get("download_count", 0))
                 out += [self._asset(s, d, 1) for s, d in top]
                 continue
             url = "https://api.polyhaven.com/search?" + urllib.parse.urlencode({"q": query, "t": self.TYPES[k]})
             # Its search compares meaning and always fills the list; under 0.5 the hits have nothing to do with the words.
-            out += [self._asset(h["slug"], known[h["slug"]], h["score"] * 3) for h in net.get_json(url, DAY)["results"][:40]
+            out += [self._asset(h["slug"], known[h["slug"]], h["score"] * 3) for h in net.get_json(url, DAY)["results"]
                     if h["slug"] in known and h["score"] >= 0.5]
         return out
 
@@ -319,7 +325,7 @@ class AmbientCG(Source):
             "Metalness": "metalness", "Opacity": "opacity"}
 
     def _find(self, **params):
-        params |= {"include": "downloadData,tagData,imageData,displayData", "limit": 30}
+        params |= {"include": "downloadData,tagData,imageData,displayData", "limit": 100}
         return net.get_json("https://ambientcg.com/api/v2/full_json?" + urllib.parse.urlencode(params), DAY)["foundAssets"]
 
     def _asset(self, d, score=0.0):
@@ -390,10 +396,9 @@ class PolyPizza(Source):
     def _asset(self, d, score=0.0, site=""):
         site = (d.get("Site") or site or "").lower()
         host = "psx.poly.pizza" if site == "psx" else "poly.pizza"
-        detail = f"{d['Tri Count']:,} triangles" if d.get("Tri Count") else ""
         return Asset(f"polypizza:{d['ID']}", self.name, d["Title"], "model", d["Creator"]["Username"], f"https://{host}/m/{d['ID']}", look="lowpoly", view="3d",
                      tags=" ".join(d.get("Tags") or []) + (" psx retro" if site == "psx" else ""), formats=["glb"],
-                     detail=", ".join(x for x in (detail, "animated" if d.get("Animated") else "", "PS1 style" if site == "psx" else "") if x),
+                     triangles=d.get("Tri Count") or 0, detail=", ".join(x for x in ("animated" if d.get("Animated") else "", "PS1 style" if site == "psx" else "") if x),
                      score=score, ref={"data": d})
 
     def search(self, query, kind):
@@ -662,15 +667,16 @@ class OpenGameArt(Source):
         group = re.sub(r"^(kenney|quaternius)-|-\d+$", "", repo)
         model = group == "3d-art"
         size = re.search(r"\b(8|16|24|32|48|64)(?:px| ?x ?\1\b)", title)
-        return Asset(f"opengameart:{entry}", self.name, title, self.KINDS.get(group) or guess(self.GUESS, "sprite"), author, f"https://opengameart.org/content/{entry}",
+        known_kind = self.KINDS.get(group)
+        return Asset(f"opengameart:{entry}", self.name, title, known_kind or guess(self.GUESS, "sprite"), author, f"https://opengameart.org/content/{entry}",
                      look=guess(self.LOOK), view="3d" if model else guess(self.VIEW), tile_px=int(size.group(1)) if size and not model else 0,
+                     guessed=frozenset({"look", "tile_px"} | ({"view"} if not model else set()) | ({"kind"} if not known_kind else set())),
                      detail="pack: open it with asset_search(pack=...)", score=score, ref={"repo": f"opengameart-{repo}", "entry": entry})
 
     def search(self, query, kind):
         found = [self._pack(e, score) for e, (_, title, author) in self._entries().items() if (score := match(query, title, f"{author} {e}"))]
-        # A 2D pack can hold tiles, ui and backgrounds without its title saying so.
-        mixed = kind in ("tileset", "ui", "background")
-        return [a if a.kind == kind or not kind else replace(a, score=a.score * 0.8) for a in found if kind in ("", a.kind) or mixed and a.kind == "sprite"]
+        # A 2D pack can hold tiles, ui, backgrounds and fonts without its title saying so.
+        return [a if kind in ("", a.kind) else replace(a, score=a.score * 0.8) for a in found if may_be(a, kind)]
 
     def _files(self, pack):
         """{path inside the entry: sha256}"""
@@ -695,7 +701,8 @@ class OpenGameArt(Source):
         for key, (kind, group) in index_files(list(files)).items():
             kind = pack.kind if kind == "sprite" and pack.kind in ("texture", "ui", "background") else kind
             out.append(replace(pack, id=f"{pack.id}:{key}", title=posixpath.basename(key), pack=pack.title, kind=kind, formats=formats_of(kind, group),
-                               tile_px=pack.tile_px if kind == "tileset" else 0, detail="", ref=pack.ref | {"files": group, "all": files}))
+                               tile_px=pack.tile_px if kind == "tileset" else 0, detail="",
+                               guessed=pack.guessed - ({"kind"} if kind in ("model", "audio", "font") else set()), ref=pack.ref | {"files": group, "all": files}))
         return out
 
     def get(self, rest):
@@ -807,10 +814,10 @@ class OpenAssets(Catalog):
             kind = self.TYPES.get(d["type"])
             if not kind or not licenses.classify(d["license"])["license"]:
                 continue
-            size = f"{d['width']}x{d['height']}px" if d.get("width") else f"{d['triangles']:,} triangles" if d.get("triangles") else ""
+            size = f"{d['width']}x{d['height']}px" if d.get("width") else ""
             out.append(Asset(f"openassets:{d['id']}", self.name, d["name"], kind, "Ant Games", d["page"], look="" if kind in ("model", "audio") else "painted",
                              view="3d" if kind == "model" else "", pack=d["id"].split("/")[0], tags=" ".join([d["type"], d["genre"], *d["tags"], d["description"]]),
-                             formats=[d["format"]], detail=size, ref={"url": d["url"], "ext": d["format"], "sha256": d["sha256"],
+                             formats=[d["format"]], triangles=d.get("triangles") or 0, detail=size, ref={"url": d["url"], "ext": d["format"], "sha256": d["sha256"],
                                                                       "thumb": "" if kind == "audio" else d["preview"]}))
         return out
 
@@ -824,7 +831,7 @@ class Mint(Catalog):
 
     def load(self):
         return [Asset(f"mint:{d['slug']}", self.name, d["name"], "model", "Mint", d["url"], look=self.LOOKS.get(d["style"], ""), view="3d",
-                      tags=f"{d['categoryName']} {d['style']} {d.get('description') or ''}", formats=["glb"], detail=f"{d['triangles']:,} triangles", made="AI",
+                      tags=f"{d['categoryName']} {d['style']} {d.get('description') or ''}", formats=["glb"], triangles=d["triangles"], made="AI",
                       ref={"url": d["glbUrl"], "ext": "glb", "thumb": d["imageUrl"]}) for d in net.get_json(f"{self.REPO}/catalog.json", DAY)]
 
 
@@ -883,7 +890,7 @@ class Smithsonian(Source):
         if kind not in ("", "model") or not query.strip():
             return []
         q = urllib.parse.quote(f'{query.strip()} AND online_media_type:"3D Models"')
-        rows = net.get_json(f"{self.API}/search?q={q}&rows=40", DAY)["response"]["rows"]
+        rows = net.get_json(f"{self.API}/search?q={q}&rows=100", DAY)["response"]["rows"]
         return [a for r in rows if (a := self._asset(r, match(query, r["title"], "museum scan") * 0.8))]
 
     def get(self, rest):
@@ -1066,8 +1073,15 @@ def find(asset_id):
     return source, source.get(inner)
 
 
+def check_id(some_id):
+    """Raises unless this is an asset or a pack."""
+    source, inner = _split(some_id)
+    if not (isinstance(source, GitPacks) and source.pack(inner)) and not (isinstance(source, Library) and inner in source.zips()):
+        source.get(inner)
+
+
 def in_pack(pack_id, query="", kind=""):
     source, inner = _split(pack_id)
     if not hasattr(source, "in_pack"):
         raise AssetError(f"Not a pack: {pack_id}.")
-    return [replace(a, score=score) for a in source.in_pack(inner) if kind in ("", a.kind) and (score := match(query, a.title, a.id.partition(":")[2]))]
+    return [replace(a, score=score) for a in source.in_pack(inner) if may_be(a, kind) and (score := match(query, a.title, a.id.partition(":")[2]))]
