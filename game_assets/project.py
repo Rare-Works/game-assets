@@ -240,8 +240,9 @@ def _unlike(asset, want):
 
 
 def sift(assets, want, style):
-    """-> (assets to show, in the order of rank, {id: what it does not state}, {why: how many were left out}); one asset can be left out for several reasons. Only art that
-    states something else is left out. At least every fourth one is unlabeled while there are any, so they never end up behind hundreds of others."""
+    """-> (assets to show, in the order of rank, {id: what it does not state}, {why: how many were left out}); one asset can be left out for several reasons.
+    Only art that states something else is left out. While there are both, at least every fourth one is unlabeled and never two in a row,
+    so neither sort ends up behind hundreds of the other."""
     fits, unlabeled, unsaid, left_out = deque(), deque(), {}, Counter()
     kept = []
     for a in assets:
@@ -256,7 +257,8 @@ def sift(assets, want, style):
         (unlabeled if a.id in unsaid else fits).append((place, a))
     shown, in_a_row = [], 0
     while fits and unlabeled:
-        in_a_row = in_a_row + 1 if in_a_row < 3 and fits[0][0] < unlabeled[0][0] else 0
+        fit_next = shown and not in_a_row or in_a_row < 3 and fits[0][0] < unlabeled[0][0]
+        in_a_row = in_a_row + 1 if fit_next else 0
         shown.append((fits if in_a_row else unlabeled).popleft()[1])
     return shown + [a for _, a in (*fits, *unlabeled)], unsaid, left_out
 

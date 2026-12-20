@@ -216,6 +216,7 @@ def test_unlabeled_art_is_mixed_in_and_nothing_gets_lost():
     shown, unsaid, _ = project.sift([*fits, *rest], {"look": "pixel"}, {})
     assert [a.title for a in shown] == ["f0", "f1", "f2", "u0", "f3", "f4", "f5", "u1", "f6", "u2", "u3"] and len(unsaid) == 4
     assert [a.title for a in project.sift([rest[0], *fits], {"look": "pixel"}, {})[0]][:2] == ["u0", "f0"]       # the best match stays first
+    assert [a.title for a in project.sift([*rest, *fits], {"look": "pixel"}, {})[0]][:4] == ["u0", "f0", "u1", "f1"]    # and matches don't end up behind the rest
 
 
 def test_filters_kept_in_the_project(library, game, monkeypatch):
