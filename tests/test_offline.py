@@ -46,7 +46,8 @@ def test_everything_else_is_refused(text):
     ("CC0", None), ("CC0 or CC-BY 4.0", None), ("CC-BY 4.0. All rights reserved", None),
     ("This work is not licensed under CC-BY 4.0", None), ("Not under OGA-BY 3.0", None), ("CC-BY 4.0 does not apply to the music", None),
     ("CC-BY 4.0 for previews; https://creativecommons.org/licenses/sampling+/1.0/ for audio", None), ("CC BY 4.0 and Creative Commons Sampling Plus 1.0", None),
-    ("See https://creativecommons.org/licenses/by/3.0/legalcode", "CC-BY-3.0")])
+    ("See https://creativecommons.org/licenses/by/3.0/legalcode", "CC-BY-3.0"), ("[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)", "CC-BY-4.0"),
+    ("Creative Commons Attribution (CC BY 4.0)", "CC-BY-4.0"), ("Creative Commons Attribution-ShareAlike 4.0", None)])
 def test_credit_only_licenses(text, credit):
     got = licenses.classify(text)
     assert got["credit"] == credit and got["license"] == ("CC0-1.0" if text == "CC0" else None)

@@ -31,8 +31,9 @@ _BY_NAME = r"(?:\b(?:cc|oga)[ -]by\b|creative commons attribution)"
 _NOT_BY = re.compile(rf"\b(?:not|isn't|never|no longer)\s+(?:\w+\s+){{0,3}}{_BY_NAME}"
                      rf"|{_BY_NAME}(?:[^.]|\.\d){{0,40}}\b(?:except|excluding|(?:does not|doesn't|do not|don't|is not|isn't|no longer|never|cannot|can't)"
                      r"\s+(?:\w+\s+){0,2}(?:apply|applies|applied|cover|covers|granted|available|valid|used))\b", re.I)
+_BY_BARE = re.compile(r"(?:cc|oga)[ -]by|creative commons attribution", re.I)  # the same license named again without its version
 # Every Creative Commons or OGA license named anywhere in the text, so a second one beside the credit license is seen.
-_ANY_CC = re.compile(r"creativecommons\.org/(?:licenses|publicdomain)/[^\s\"'<>]+|\b(?:cc|oga)[ -][a-z+]+(?:[ -][a-z+]+)*(?:[ -]?\d\.\d)?|creative commons(?: [a-z+]+){1,3}(?: \d\.\d)?", re.I)
+_ANY_CC = re.compile(r"creativecommons\.org/(?:licenses|publicdomain)/[^\s\"'<>()\[\]]+|\b(?:cc|oga)[ -][a-z+]+(?:[ -][a-z+]+)*(?:[ -]?\d\.\d)?|creative commons(?: [a-z+]+){1,3}(?: \d\.\d)?", re.I)
 
 NOTHING = "no license found"
 
@@ -48,8 +49,8 @@ def _credit(text, others):
     named = {prefix + next(g for g in m.groups() if g) for prefix, rx in _BY for m in rx.finditer(text)}
     if len(named) != 1 or _STRINGS.search(text) or _NOT_BY.search(text) or set(others) - set(_SAME):
         return None
-    if any(not any((by := rx.match(m.group(0))) and re.fullmatch(r"(?:/[\w.-]*)*", m.group(0)[by.end():]) for _, rx in _BY)
-           for m in _ANY_CC.finditer(text)):
+    if any(not (_BY_BARE.fullmatch(m.group(0)) or any((by := rx.match(m.group(0))) and re.fullmatch(r"(?:/[\w.-]*)*", m.group(0)[by.end():])
+                                                        for _, rx in _BY)) for m in _ANY_CC.finditer(text)):
         return None  # another license is named beside it
     return next(iter(named)) if next(iter(named)) in CREDIT else None
 
