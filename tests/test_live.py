@@ -170,6 +170,6 @@ def test_game_icons_credit_and_cc0(game):
 
 
 def test_kenney_3d_from_hugging_face(game):
-    placed, *_ = project.place(game, "kenney3d:castle-kit/tower-square", "tower")
+    placed, *_ = project.place(game, "kenney3d:castle-kit:tower-square", "tower")
     glb_ok(game / placed[0])
     assert project.load(game)["assets"]["tower"]["license"] == "CC0-1.0"

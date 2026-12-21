@@ -1222,20 +1222,27 @@ def kenney_3d(monkeypatch):
 
 def test_kenney_3d_from_search_to_placed(kenney_3d, game):
     files, asked = kenney_3d
-    assert [a.id for a in sources.SOURCES["kenney3d"].search("tower", "model")] == ["kenney3d:castle-kit/tower"]
+    assert [a.id for a in sources.SOURCES["kenney3d"].search("tower", "model")] == ["kenney3d:castle-kit:tower"]
     assert sources.SOURCES["kenney3d"].search("tower", "sprite") == []
-    assert [a.id for a in sources.in_pack("kenney3d:castle-kit")] == ["kenney3d:castle-kit/tower"]
-    placed, *_ = project.place(game, "kenney3d:castle-kit/tower", "tower")
+    assert [a.id for a in sources.in_pack("kenney3d:castle-kit")] == ["kenney3d:castle-kit:tower"]
+    placed, *_ = project.place(game, "kenney3d:castle-kit:tower", "tower")
     entry = project.load(game)["assets"]["tower"]
     assert entry["license"] == "CC0-1.0" and entry["origin"]["commit"] == "abc123" and "credit" not in entry
     assert all(u.startswith("https://huggingface.co/datasets/codepawl/kenney-glb/resolve/abc123/") for u in asked)
+
+
+def test_kenney_3d_kits_are_listed_and_take_a_label(kenney_3d):
+    assert server.asset_sources("kenney3d") == "castle-kit: Castle Kit by Kenney, 1 assets"
+    server.asset_label(["kenney3d:castle-kit"], look="pixel")
+    tower = labels.apply(sources.SOURCES["kenney3d"].get("castle-kit:tower"), labels.load())
+    assert tower.look == "pixel" and "look" in tower.guessed  # a model only takes a pack's look as a guess
 
 
 def test_kenney_3d_refuses_a_damaged_model(kenney_3d, game):
     files, _ = kenney_3d
     files["m.glb"] = files["m.glb"] + b"x"
     with pytest.raises(AssetError, match="checksum differs"):
-        project.place(game, "kenney3d:castle-kit/tower", "tower")
+        project.place(game, "kenney3d:castle-kit:tower", "tower")
 
 
 def test_kenney_3d_index_is_sane():
