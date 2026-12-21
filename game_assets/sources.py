@@ -902,7 +902,7 @@ class OpenGameArtBy(OpenGameArt):
 
 class Kenney3D(Source):
     """Every model of Kenney's 3D kits, from the copy codepawl keeps as a dataset on Hugging Face: plain GLB that needs no decoder.
-    kenney.nl itself blocks AI agents and is never contacted. A kit is a pack: in_pack() lists its models."""
+    kenney.nl itself blocks AI agents and is never contacted. A kit is a pack, kenney3d:<kit>, and a model is kenney3d:<kit>:<model>."""
     name = "kenney3d"
 
     @property
@@ -922,13 +922,21 @@ class Kenney3D(Source):
     def _kits(self):
         return {key.split("/")[0]: m[1] for key, m in self._models().items()}
 
+    @property
+    def packs(self):
+        return [{"id": f"{self.name}:{kit}", "title": title, "author": "Kenney"} for kit, title in sorted(self._kits().items())]
+
+    def index(self, pack):
+        kit = pack["id"].rpartition(":")[2]
+        return [k for k in self._models() if k.split("/")[0] == kit]
+
     def _url(self, path):
         dataset, commit = self._index()["dataset"].split("@")
         return f"https://huggingface.co/datasets/{dataset}/resolve/{commit}/{urllib.parse.quote(path)}"
 
     def _asset(self, key, score=0.0):
         title, kit, author, triangles, animated, rigged, glb_path, size, *_ = self._models()[key]
-        return Asset(f"{self.name}:{key}", self.name, title, "model", author, f"https://kenney.nl/assets/{key.split('/')[0]}", look="lowpoly", view="3d",
+        return Asset(f"{self.name}:{key.replace('/', ':', 1)}", self.name, title, "model", author, f"https://kenney.nl/assets/{key.split('/')[0]}", look="lowpoly", view="3d",
                      guessed=frozenset({"look"}), pack=kit, formats=["glb"], triangles=triangles, score=score,
                      detail=", ".join(x for x in ("animated" if animated else "", "rigged" if rigged else "", f"{size // 1024} KB") if x), ref={"key": key})
 
@@ -938,14 +946,15 @@ class Kenney3D(Source):
         return [self._asset(k, score) for k, m in self._models().items() if (score := match(query, m[0], f"{m[1]} {k}"))]
 
     def get(self, rest):
-        if rest not in self._models():
+        if (key := rest.replace(":", "/", 1)) not in self._models():
             raise AssetError(f"Unknown asset id: {self.name}:{rest}. Use an id from asset_search.")
-        return self._asset(rest)
+        return self._asset(key)
 
-    def in_pack(self, kit):
+    def in_pack(self, rest):
+        kit = rest.partition(":")[0]
         if kit not in self._kits():
             raise AssetError(f"Unknown kit: {self.name}:{kit}. asset_sources with kenney3d lists them.")
-        return [self._asset(k) for k in self._models() if k.split("/")[0] == kit]
+        return [self._asset(k) for k in self.index({"id": kit})]
 
     def _read(self, path, checksum):
         data = net.get(self._url(path))
@@ -1357,7 +1366,8 @@ def find(asset_id):
 def labelable(some_id):
     """-> the asset, or None for a pack that is not listed as an asset itself. Raises when it is neither."""
     source, inner = _split(some_id)
-    if isinstance(source, GitPacks) and source.pack(inner) or isinstance(source, Library) and inner in source.zips():
+    if isinstance(source, GitPacks) and source.pack(inner) or isinstance(source, Library) and inner in source.zips() \
+            or isinstance(source, Kenney3D) and inner in source._kits():
         return None
     return source.get(inner)
 
