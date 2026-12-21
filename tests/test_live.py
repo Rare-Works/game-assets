@@ -11,7 +11,7 @@ import pytest
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
-from game_assets import AssetError, choices, project, sources
+from game_assets import AssetError, choices, licenses, project, sources
 
 pytestmark = pytest.mark.live
 REPO = Path(__file__).resolve().parent.parent
@@ -145,3 +145,14 @@ def test_a_listed_theme_finds_a_lot(where, word):
         if label in where:
             packs = Counter(a.pack or a.id for a in found if a.kind in kinds)
             assert sum(min(n, 10) for n in packs.values()) >= 30, (word, label)  # one pack tagged with the word is not "a lot"
+
+
+def test_opengameart_by_picture_and_pack_from_hugging_face(game):
+    project.set_style(game, {"credit": True})
+    placed, *_ = project.place(game, "opengameart_by:12-pixel-art-asteroids:asteroids_8.png", "rocks")
+    assert (game / placed[0]).read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
+    entry = project.load(game)["assets"]["rocks"]
+    assert entry["license"] in licenses.CREDIT
+    assert entry["credit"].startswith('"12 Pixel Art Asteroids" by ')
+    inside = sources.SOURCES["opengameart_by"].in_pack("3d-industrial-warehouse")
+    assert any(a.kind == "model" for a in inside)

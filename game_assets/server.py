@@ -11,7 +11,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 
 from . import CACHE, LIBRARY, AssetError, choices, keys, labels, licenses, net, preview, project as games, sources
 
-INSTRUCTIONS = """Free CC0 game art, for any game project. Use it whenever a game needs tilesets, models, textures, skies, sprites, UI or sounds,
+INSTRUCTIONS = """Free game art (CC0, and credit-only CC-BY when the user allows it), for any game project. Use it whenever a game needs tilesets, models, textures, skies, sprites, UI or sounds,
 above all for placeholders: the game gets a real look now, and the art is swapped later when someone makes or generates the final version.
 Don't leave grey boxes or build stand-in art in code when something here fits.
 
@@ -39,7 +39,8 @@ and the tool writes each credit line in ASSET_CREDITS.md for the game's credits 
 "AI-made" in a result means the maker says so. Tell the user before using one: stores like Steam ask for it, and some people don't want it.
 Nothing fits? source_find looks for more CC0 repos on GitHub, and source_add makes one searchable. Look at what is in a repo before adding it: a CC0 label
 on art that came from someone else is worth nothing. kenney.nl and opengameart.org block AI agents, so don't fetch from them;
-the opengameart source reads a public mirror on GitHub instead. Its licenses are what each uploader stated, so look twice at art that resembles a known game.
+the opengameart source reads a public mirror on GitHub instead, and opengameart_by the CC-BY copies on Hugging Face. Their licenses are what each uploader stated,
+so look twice at art that resembles a known game.
 Never ask for an API key in the chat: the user saves it in their own terminal, as the message about the missing key says."""
 
 mcp = MCPServer("game-assets", instructions=INSTRUCTIONS)
@@ -72,10 +73,10 @@ def _line(a, unsaid=()):
 @tool
 def asset_search(query: str, kind: str = "", project: str = "", source: str = "", limit: int = 24, option: str = "",
                  pack: str = "", look: str = "", view: str = "", tile_px: int = 0, no_ai: bool = False, max_triangles: int = 0, credit: bool = False, page: int = 1) -> str:
-    """Search free CC0 game assets: models, textures, skies (hdri), tilesets, sprites, backgrounds, ui, audio, fonts.
+    """Search free game assets (CC0; credit-only CC-BY too with credit=true): models, textures, skies (hdri), tilesets, sprites, backgrounds, ui, audio, fonts.
     kind: model, texture, hdri, tileset, sprite, background, ui, audio or font; empty for all. An empty query lists everything of that kind.
     project: full path of the game's folder; its style then decides the order. option: order for one of the looks being compared. source: one source only (see asset_sources).
-    pack: look inside one pack. OpenGameArt results are packs: pass that id here, with an empty query to list everything in it.
+    pack: look inside one pack. OpenGameArt results (opengameart, opengameart_by) are packs: pass that id here, with an empty query to list everything in it.
     Filters, when the user wants only that: look, view, tile_px (tilesets), max_triangles (models), no_ai (leaves out what its maker says is AI-made).
     credit: also show art that asks for a credit line (CC-BY, OGA-BY). Placing it needs project_style(credit=true).
     They leave out only art that states something else. Art that doesn't state it stays in, marked NOT SURE: see asset_label. page: 2 and up for the rest.
@@ -311,6 +312,7 @@ def library_note(zip_name: str, look: str = "", view: str = "", tile_px: int = 0
                  license: str = "", stated_by: str = "") -> str:
     """Describe a zip in the library (name as asset_sources shows it). look, view, tile_px and tags make it easier to find: set them after a preview.
     license, page and stated_by are only for a zip with no license file inside: the user reads the license on the download page and says what it is.
+    CC0, or a credit-only license (CC-BY, OGA-BY 3.0) that a project can allow with project_style(credit=true).
     Never fill those in from a guess or from memory. A license file inside the zip always wins."""
     library = sources.SOURCES["library"]
     path = library.zips().get(zip_name)
@@ -320,14 +322,14 @@ def library_note(zip_name: str, look: str = "", view: str = "", tile_px: int = 0
     if license:
         if not (page.startswith("https://") and stated_by.strip()):
             raise AssetError("A license needs the page it was read on (https link) and who read it (stated_by).")
-        if not licenses.classify(license)["license"]:
-            raise AssetError(f"Only CC0 can be used. '{license}' is not CC0.")
+        if not ((got := licenses.classify(license))["license"] or got["credit"]):
+            raise AssetError(f"Only CC0 or a credit-only license (CC-BY, OGA-BY 3.0) can be used. '{license}' is neither.")
     changes = {k: v for k, v in {"look": look, "view": view, "tile_px": tile_px, "tags": tags, "author": author, "page": page,
                                                     "license": license, "stated_by": stated_by}.items() if v}
     with net.locked(library.note_path(path)):
         net.write_atomic(library.note_path(path), (json.dumps(library.note(path) | changes, indent=2, ensure_ascii=False) + "\n").encode())
     got = library.pack_license(path, next((t[1] for t in library.scan(path)[2]), ""))
-    return f"Saved. License: {got['license'] or 'BLOCKED, ' + got['reason']}"
+    return f"Saved. License: {got['license'] or got['credit'] or 'BLOCKED, ' + got['reason']}"
 
 
 def main():

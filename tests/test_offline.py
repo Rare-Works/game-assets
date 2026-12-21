@@ -956,7 +956,7 @@ def credit_art(library, monkeypatch, author="Sam Lee", page="https://example.org
     server.library_note("a", author=author, page=page)
     source = sources.SOURCES["library"]
     find = sources.find
-    monkeypatch.setattr(sources, "find", lambda asset_id: (source, replace(find(asset_id)[1], title="Oak")))
+    monkeypatch.setattr(sources, "find", lambda asset_id: (source, replace(find(asset_id)[1], pack="Oak")))
     return source
 
 
@@ -1017,3 +1017,132 @@ def test_search_says_how_many_ask_for_credit(library, monkeypatch):
     assert hidden.startswith("0 found") and "asks for credit 1. credit=true shows the ones that ask for credit." in hidden
     shown = search_library(monkeypatch, "oak", credit=True)
     assert shown.startswith("1 found") and "asks for credit (CC-BY-4.0)" in shown
+
+
+def zip_of(files, method=zipfile.ZIP_DEFLATED):
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", method) as z:
+        for name, data in files.items():
+            z.writestr(name, data)
+    return out.getvalue()
+
+
+@pytest.fixture
+def oga_by(monkeypatch):
+    """A fake dataset: one zip on 'Hugging Face' holding a picture and a pack zip, read only by range requests."""
+    source = sources.SOURCES["opengameart_by"]
+
+    def make(inner_license=b"", title="Hero Pack"):
+        pack = {"art/hero.png": b"hero"} | ({"art/LICENSE.txt": inner_license} if inner_license else {})
+        archive = zip_of({"cover.png": b"cover", "pack.zip": zip_of(pack)})
+        with zipfile.ZipFile(io.BytesIO(archive)) as z:
+            files = [[i.filename, "2D_Art_00.zip", i.header_offset, i.compress_size, i.file_size, i.compress_type, i.CRC] for i in z.infolist()]
+        index = {"datasets": ["OpenGameArt-CC-BY-3.0@abc123"], "entries": {"hero-pack": [0, "CC-BY 3.0", title, "Ann", "2d_art", "hero rpg", files]}}
+        asked = []
+
+        def get_range(url, start, size):
+            asked.append(url)
+            return archive[start:start + size]
+        monkeypatch.setattr(source, "_index", lambda: index)
+        monkeypatch.setattr(net, "get_range", get_range)
+        source._listing.cache_clear()
+        return files, asked
+    yield make
+    source._listing.cache_clear()
+
+
+def test_opengameart_by_from_search_to_credit_line(oga_by, game):
+    _, asked = oga_by()
+    found = server.asset_search("hero", source="opengameart_by", project=str(game))
+    assert found.startswith("0 found") and "asks for credit 1" in found
+    assert "opengameart_by:hero-pack\n" in server.asset_search("hero", source="opengameart_by", credit=True)
+    inside = server.asset_search("", pack="opengameart_by:hero-pack", credit=True)
+    assert "opengameart_by:hero-pack:cover.png" in inside and "opengameart_by:hero-pack:pack.zip/art/hero.png" in inside
+    server.project_style(str(game), credit=True)
+    project.place(game, "opengameart_by:hero-pack:pack.zip/art/hero.png", "hero")
+    entry = project.load(game)["assets"]["hero"]
+    assert entry["license"] == "CC-BY-3.0" and entry["origin"]["commit"] == "abc123"
+    assert entry["credit"] == '"Hero Pack" by Ann (https://opengameart.org/content/hero-pack), CC BY 3.0: https://creativecommons.org/licenses/by/3.0/'
+    assert "OpenGameArt-CC-BY-3.0" in entry["license_check"]["stated_by"]
+    assert {u for u in asked} == {"https://huggingface.co/datasets/nyuuzyou/OpenGameArt-CC-BY-3.0/resolve/abc123/2D_Art_00.zip"}
+
+
+@pytest.mark.parametrize("inside, allowed", [(b"", True), (b"CC-BY 3.0, credit Ann", True), (b"CC0", True), (b"GPL 3.0", False), (b"CC-BY 4.0", False)])
+def test_opengameart_by_a_license_in_the_pack_wins(oga_by, game, inside, allowed):
+    oga_by(inside)
+    server.project_style(str(game), credit=True)
+    if allowed:
+        project.place(game, "opengameart_by:hero-pack:pack.zip/art/hero.png", "hero")
+        assert project.load(game)["assets"]["hero"]["license"] == "CC-BY-3.0"
+    else:
+        with pytest.raises(AssetError, match="Blocked"):
+            project.place(game, "opengameart_by:hero-pack:pack.zip/art/hero.png", "hero")
+
+
+def test_opengameart_by_refuses_a_damaged_file(oga_by, game):
+    files, _ = oga_by()
+    files[0][6] ^= 1  # the cover's checksum
+    with pytest.raises(AssetError, match="checksum differs"):
+        sources.SOURCES["opengameart_by"].thumb(sources.SOURCES["opengameart_by"].get("hero-pack"))
+
+
+def test_opengameart_by_index_is_sane():
+    index = sources.SOURCES["opengameart_by"]._index()
+    assert len(index["entries"]) > 9000 and all("@" in d for d in index["datasets"])
+    assert {e[1] for e in index["entries"].values()} == {"CC-BY 3.0", "CC-BY 4.0", "OGA-BY 3.0"}
+    assert all(licenses.classify(license)["credit"] for license in ("CC-BY 3.0", "CC-BY 4.0", "OGA-BY 3.0"))
+
+
+def test_library_note_takes_a_credit_license_for_a_zip_with_none(library, game):
+    library("a", {SHEET: b"one"})
+    said = server.library_note("a", license="CC-BY 4.0", page="https://example.org/oak", stated_by="Alan", author="Sam Lee")
+    assert said == "Saved. License: CC-BY-4.0"
+    with pytest.raises(AssetError, match="Only CC0 or a credit-only license"):
+        server.library_note("a", license="CC-BY-SA 4.0", page="https://example.org/oak", stated_by="Alan")
+    server.project_style(str(game), credit=True)
+    project.place(game, f"library:a:{SHEET}", "oak")
+    assert project.load(game)["assets"]["oak"]["license"] == "CC-BY-4.0"
+
+
+def test_opengameart_by_never_unpacks_more_than_it_says(oga_by):
+    files, _ = oga_by()
+    files[1][4] = 10  # pack.zip claims to be 10 bytes
+    with pytest.raises(AssetError, match="checksum differs"):
+        sources.SOURCES["opengameart_by"].in_pack("hero-pack")
+    files[1][4] = sources.MAX_MEMBER + 1
+    with pytest.raises(AssetError, match="over"):
+        sources.SOURCES["opengameart_by"].in_pack("hero-pack")
+
+
+def test_index_builder_reads_entries_at_the_zips_commit(monkeypatch, tmp_path):
+    """Files and the credit details must come from one version of the dataset, so every read names its commit."""
+    import zstandard
+
+    from scripts import make_opengameart_by as builder
+    archive = zip_of({"rock.png": b"rock"})
+    entry = {"url": "https://opengameart.org/content/rock", "title": "Rock", "author": "Ann", "licenses": ["CC-BY 4.0"], "tags": ["rock"],
+             "files": [{"url": "https://opengameart.org/sites/default/files/rock.png", "name": "rock.png"}]}
+    entries = zstandard.ZstdCompressor().compress(json.dumps(entry).encode() + b"\n")
+    tree = [{"path": "2D_Art_00.zip", "size": len(archive)}, {"path": "2D_Art.jsonl.zst", "size": len(entries)}]
+    read = []
+
+    def get_json(url):
+        read.append(url)
+        return {"sha": "abc123"} if url.endswith("/OpenGameArt-CC-BY-4.0") else tree
+
+    def get_range(url, start, size):
+        read.append(url)
+        return archive[start:start + size]
+
+    def urlopen(request, timeout):
+        read.append(request.full_url)
+        return io.BytesIO(entries)
+    monkeypatch.setattr(builder, "DATASETS", ("OpenGameArt-CC-BY-4.0",))
+    monkeypatch.setattr(builder, "OUT", tmp_path / "index.json")
+    monkeypatch.setattr(builder, "get_json", get_json)
+    monkeypatch.setattr(builder.net, "get_range", get_range)
+    monkeypatch.setattr(builder.urllib.request, "urlopen", urlopen)
+    builder.main()
+    index = json.loads((tmp_path / "index.json").read_text(encoding="utf-8"))
+    assert index["datasets"] == ["OpenGameArt-CC-BY-4.0@abc123"] and index["entries"]["rock"][1:4] == ["CC-BY 4.0", "Rock", "Ann"]
+    assert all("abc123" in url for url in read[1:]), read

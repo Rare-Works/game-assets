@@ -1,6 +1,6 @@
 # game-assets
 
-An MCP server that lets an AI agent (Claude, Codex, Cursor and others) find free CC0 game art that fits your game, show it to you, and put it in the project as a placeholder. When the final art is ready it goes in at the same path, so no code changes. The license and source of every file are checked and written down.
+An MCP server that lets an AI agent (Claude, Codex, Cursor and others) find free game art that fits your game (CC0, and CC-BY when you agree to credit the makers), show it to you, and put it in the project as a placeholder. When the final art is ready it goes in at the same path, so no code changes. The license and source of every file are checked and written down.
 
 No art to download first and no account needed: it searches online sources and fetches only the files you place.
 
@@ -109,6 +109,7 @@ In the game's folder it writes `game-assets.json` (style, slots, file hashes, li
 | [KayKit](https://github.com/KayKit-Game-Assets), [Superpowers](https://github.com/sparklinlabs/superpowers-asset-packs) | low-poly packs; pixel-art packs | the repo's license file |
 | GitHub | 51 art repos kept by their makers: Duelyst, Kenney's starter kits, icons, fonts, sounds, buildings and more | the repo's license file or README |
 | [OpenGameArt](https://opengameart.org) | 14,000 packs its uploaders marked CC0, Kenney's 2D packs included: tilesets, sprites, music, sounds, models. Read from the [zuujis-cc0](https://github.com/zuujis-cc0/cc0-mirror) mirror on GitHub | the uploader's CC0 mark as the mirror recorded it; a text in the pack that names another license blocks it |
+| OpenGameArt CC-BY (`opengameart_by`) | about 10,000 entries under CC-BY 3.0, CC-BY 4.0 or OGA-BY 3.0: sprites, tilesets, music, sounds, models. Shown when you allow credit. Read from the [nyuuzyou copies](https://huggingface.co/nyuuzyou) on Hugging Face (April 2025), only the files you pick | the uploader's license as the copy recorded it; a text in the pack that refuses or names another license blocks it |
 | Library | optional: zips you already have, in `~/.game-assets/library` | the license file in the zip |
 
 `asset_sources` with a source name lists its packs. `source_find` searches GitHub for more CC0 repos, and `source_add` adds one for all your projects. GitHub packs are pinned to a commit and every file is checked against its checksum.
@@ -126,7 +127,7 @@ The tool does not judge taste. It lists what is there, and you and your agent de
 Share-alike (BY-SA), GPL, non-commercial (NC) and no-derivatives (ND) licenses are always refused: their terms reach too far or rule out normal game use. Anything unclear or mixed is refused too. A license check can only read what the owner wrote, so look twice at art that resembles a known brand or game. This is not legal advice.
 
 **Left out on purpose:**
-- The sites kenney.nl and opengameart.org block AI agents in their robots.txt, so the tool never contacts them. It reads a public GitHub mirror of the CC0 art instead. For a pack that isn't there, download the zip yourself and put it in the library folder.
+- The sites kenney.nl and opengameart.org block AI agents in their robots.txt, so the tool never contacts them. It reads a public GitHub mirror of the CC0 art and the Hugging Face copies of the CC-BY art instead. For a pack that isn't there, download the zip yourself and put it in the library folder.
 - Openverse, Freesound and Wikimedia Commons block agents too. itch.io and the Unity Asset Store have no public way to fetch assets.
 - [SFXMint](https://sfxmint.com) has 12,000 CC0 sounds and its own MCP server; its downloads need an account, so add that one beside this if you want it.
 
