@@ -120,6 +120,7 @@ In the game's folder it writes `game-assets.json` (style, slots, file hashes, li
 | [Mint](https://mint.gg/free-3d-models) | over 8,500 models, AI-made | the catalog's license file |
 | [Open Source Avatars](https://www.opensourceavatars.com) | rigged characters; the CC0 collections | the collection's record |
 | [Smithsonian](https://3d.si.edu) | 3D scans of museum objects; the CC0 ones | the object's record |
+| [Cleveland Museum of Art](https://www.clevelandart.org/open-access) | its CC0 images: paintings and prints (as backgrounds), textiles (as textures), photos of objects | the object's record, read again on every placement |
 | [Quaternius](https://quaternius.com) | 33 low-poly packs, files from `trebeljahr/quaternius-showcase` | the pack's page on quaternius.com |
 | [KayKit](https://github.com/KayKit-Game-Assets), [Superpowers](https://github.com/sparklinlabs/superpowers-asset-packs) | low-poly packs; pixel-art packs | the repo's license file |
 | Kenney 3D kits (`kenney3d`) | all 4,451 models of Kenney's 46 3D kits (castle, city, space, food, furniture, nature and more), as plain glb. Read from the [codepawl copy](https://huggingface.co/datasets/codepawl/kenney-glb) on Hugging Face, pinned to a commit, each file checked against its checksum | the copy's license file (Kenney, CC0 1.0) |
@@ -133,7 +134,7 @@ In the game's folder it writes `game-assets.json` (style, slots, file hashes, li
 
 ## What it runs, fetches and writes
 - It runs on your computer, and starts Blender only to draw a model that has no picture.
-- It sends your search words to Poly Haven, ambientCG, Poly Pizza, the Smithsonian and GitHub (`source_find`), and downloads lists, pictures and files from the sources above. Nothing else leaves your computer: no tracking, no project files, no accounts.
+- It sends your search words to Poly Haven, ambientCG, Poly Pizza, the Smithsonian, the Cleveland Museum of Art and GitHub (`source_find`), and downloads lists, pictures and files from the sources above. Nothing else leaves your computer: no tracking, no project files, no accounts.
 - It writes to the asset folder and the two record files in your game, and to `~/.game-assets`.
 
 ## What to expect

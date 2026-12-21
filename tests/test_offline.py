@@ -1254,3 +1254,56 @@ def test_kenney_3d_index_is_sane():
     index = sources.SOURCES["kenney3d"]._index()
     assert len(index["models"]) > 4000 and "@" in index["dataset"]
     assert all(m[6].startswith("engine/") and m[8][0] in ("sha1", "sha256") for m in index["models"].values())
+
+
+def cleveland_record(oid=1, status="CC0", kind="Painting"):
+    return {"id": oid, "title": "Castle on a Hill", "type": kind, "share_license_status": status, "url": f"https://clevelandart.org/art/{oid}",
+            "creators": [{"description": "Ann Painter (Dutch, 1600-1650)"}], "culture": ["Dutch"], "creation_date": "1620",
+            "images": {"web": {"url": f"https://openaccess-cdn.clevelandart.org/{oid}/web.jpg"}, "print": {"url": f"https://openaccess-cdn.clevelandart.org/{oid}/print.jpg"}}}
+
+
+@pytest.fixture
+def cleveland(monkeypatch):
+    records = {1: cleveland_record(), 2: cleveland_record(2, "Copyrighted"), 3: cleveland_record(3, kind="Tapestry")}
+
+    def get_json(url, max_age=None):
+        if "?q=" in url:
+            return {"data": list(records.values())}
+        return {"data": records[int(url.rsplit("/", 1)[1])]}
+    monkeypatch.setattr(net, "get_json", get_json)
+    monkeypatch.setattr(net, "get", lambda url, max_age=None: b"jpg " + url.encode())
+    return records
+
+
+def test_cleveland_license_is_read_fresh_past_the_cache(monkeypatch, tmp_path):
+    """With the real cache: a record cached as CC0 when it was found doesn't let a changed status through."""
+    monkeypatch.setattr(net, "CACHE", tmp_path)
+    record = cleveland_record()
+    answers = []
+
+    class Reply(io.BytesIO):
+        headers = {}
+        def __enter__(self): return self
+        def __exit__(self, *a): pass
+    monkeypatch.setattr(net._opener, "open", lambda request, timeout: answers.append(request.full_url) or
+                        Reply(json.dumps({"data": record}).encode() if "/api/" in request.full_url else b"jpg"))
+    asset = sources.SOURCES["cleveland"].get("1")  # caches the record while it says CC0
+    record["share_license_status"] = "Copyrighted"
+    assert sources.SOURCES["cleveland"].check_license(asset)["license"] is None
+    assert len(answers) == 2
+
+
+def test_cleveland_only_cc0_and_checked_again_on_placing(cleveland, game, monkeypatch):
+    asked = []
+    monkeypatch.setattr(net, "get_json", lambda url, max_age=None, get_json=net.get_json: asked.append(url) or get_json(url, max_age))
+    found = sources.SOURCES["cleveland"].search("castle", "")
+    assert "&limit=100" in asked[0] and "best 100" in sources.SOURCES["cleveland"].label
+    readme = (Path(__file__).parent.parent / "README.md").read_text(encoding="utf-8")
+    assert "Cleveland Museum of Art and GitHub" in readme.split("It sends your search words to")[1].split("\n")[0]  # where searches go
+    assert [(a.id, a.kind, a.author) for a in found] == [("cleveland:1", "background", "Ann Painter"), ("cleveland:3", "texture", "Ann Painter")]
+    project.set_style(game, {"engine": "web"})
+    project.place(game, "cleveland:1", "wall")
+    assert project.load(game)["assets"]["wall"]["license"] == "CC0-1.0"
+    cleveland[3]["share_license_status"] = "Copyrighted"  # changed since the search
+    with pytest.raises(AssetError, match="Blocked"):
+        project.place(game, "cleveland:3", "cloth")

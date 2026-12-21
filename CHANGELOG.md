@@ -1,6 +1,10 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.10.0 - 2026-12-21
+### Added
+- The Cleveland Museum of Art's CC0 images as the `cleveland` source (#13): paintings, prints and drawings as backgrounds, textiles as textures, photos of objects as sprites. Each object's own record says whether it is CC0, and it is read again when the art is placed.
+
 ## 0.9.2 - 2026-12-21
 ### Changed
 - Install from PyPI: the README, the one-click links and the message about a missing key use `uvx game-assets` instead of the GitHub address (#21). A demo GIF at the top of the README shows a search, a preview and a placement.

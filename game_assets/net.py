@@ -26,6 +26,7 @@ ALLOWED = {
     "api.github.com", "raw.githubusercontent.com", "quaternius.com", "api.poly.pizza", "static.poly.pizza",
     "openassets.antgames.ai", "mint.gg", "cdn.mint.gg", "api.si.edu", "3d-api.si.edu", "ids.si.edu",
     "arweave.net", "dweb.link", "gateway.pinata.cloud", "huggingface.co",
+    "openaccess-api.clevelandart.org", "openaccess-cdn.clevelandart.org",
 }
 # These send every file from a subdomain named after its content; Hugging Face sends its files from its own CDN.
 ALLOWED_PARENTS = (".arweave.net", ".ipfs.dweb.link", ".hf.co")

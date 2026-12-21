@@ -173,3 +173,11 @@ def test_kenney_3d_from_hugging_face(game):
     placed, *_ = project.place(game, "kenney3d:castle-kit:tower-square", "tower")
     glb_ok(game / placed[0])
     assert project.load(game)["assets"]["tower"]["license"] == "CC0-1.0"
+
+
+def test_cleveland_museum_image(game):
+    found = sources.SOURCES["cleveland"].search("castle", "background")
+    assert found
+    placed, *_ = project.place(game, found[0].id, "painting")
+    assert (game / placed[0]).read_bytes()[:3] == b"\xff\xd8\xff"
+    assert project.load(game)["assets"]["painting"]["license"] == "CC0-1.0"
