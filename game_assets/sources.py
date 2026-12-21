@@ -924,10 +924,11 @@ class Kenney3D(Source):
 
     @property
     def packs(self):
-        return [{"id": kit, "title": title, "author": "Kenney"} for kit, title in sorted(self._kits().items())]
+        return [{"id": f"{self.name}:{kit}", "title": title, "author": "Kenney"} for kit, title in sorted(self._kits().items())]
 
     def index(self, pack):
-        return [k for k in self._models() if k.split("/")[0] == pack["id"]]
+        kit = pack["id"].rpartition(":")[2]
+        return [k for k in self._models() if k.split("/")[0] == kit]
 
     def _url(self, path):
         dataset, commit = self._index()["dataset"].split("@")

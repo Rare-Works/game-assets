@@ -1232,7 +1232,8 @@ def test_kenney_3d_from_search_to_placed(kenney_3d, game):
 
 
 def test_kenney_3d_kits_are_listed_and_take_a_label(kenney_3d):
-    assert server.asset_sources("kenney3d") == "castle-kit: Castle Kit by Kenney, 1 assets"
+    assert server.asset_sources("kenney3d") == "kenney3d:castle-kit: Castle Kit by Kenney, 1 assets"
+    assert [a.id for a in sources.in_pack(sources.SOURCES["kenney3d"].packs[0]["id"])] == ["kenney3d:castle-kit:tower"]
     server.asset_label(["kenney3d:castle-kit"], look="pixel")
     tower = labels.apply(sources.SOURCES["kenney3d"].get("castle-kit:tower"), labels.load())
     assert tower.look == "pixel" and "look" in tower.guessed  # a model only takes a pack's look as a guess
