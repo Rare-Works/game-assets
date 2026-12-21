@@ -1,6 +1,6 @@
 """Rebuilds opengameart-by-index.json: OpenGameArt's CC-BY and OGA-BY entries as the nyuuzyou datasets on Hugging Face keep them,
 and where each of their files sits inside the datasets' zips. Pinned to each dataset's newest commit.
-Run: uv run --with zstandard python -m scripts.make_opengameart_by   (then run the tests).
+Run: uv run python -m scripts.make_opengameart_by   (then run the tests).
 Reads the zips' file lists and the entry lists, both at the same commit, a few MB in all."""
 import io
 import json

@@ -12,4 +12,4 @@ dependencies = ["keyring>=25", "mcp>=2.3,<3", "pillow>=11", "resvg-py>=0.5"]
 game-assets = "game_assets.server:main"
 
 [dependency-groups]
-dev = ["pytest>=8", "pytest-xdist>=3"]
+dev = ["pytest>=8", "pytest-xdist>=3", "zstandard>=0.23"]  # zstandard: scripts/make_opengameart_by.py

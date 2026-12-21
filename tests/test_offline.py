@@ -1112,3 +1112,37 @@ def test_opengameart_by_never_unpacks_more_than_it_says(oga_by):
     files[1][4] = sources.MAX_MEMBER + 1
     with pytest.raises(AssetError, match="over"):
         sources.SOURCES["opengameart_by"].in_pack("hero-pack")
+
+
+def test_index_builder_reads_entries_at_the_zips_commit(monkeypatch, tmp_path):
+    """Files and the credit details must come from one version of the dataset, so every read names its commit."""
+    import zstandard
+
+    from scripts import make_opengameart_by as builder
+    archive = zip_of({"rock.png": b"rock"})
+    entry = {"url": "https://opengameart.org/content/rock", "title": "Rock", "author": "Ann", "licenses": ["CC-BY 4.0"], "tags": ["rock"],
+             "files": [{"url": "https://opengameart.org/sites/default/files/rock.png", "name": "rock.png"}]}
+    entries = zstandard.ZstdCompressor().compress(json.dumps(entry).encode() + b"\n")
+    tree = [{"path": "2D_Art_00.zip", "size": len(archive)}, {"path": "2D_Art.jsonl.zst", "size": len(entries)}]
+    read = []
+
+    def get_json(url):
+        read.append(url)
+        return {"sha": "abc123"} if url.endswith("/OpenGameArt-CC-BY-4.0") else tree
+
+    def get_range(url, start, size):
+        read.append(url)
+        return archive[start:start + size]
+
+    def urlopen(request, timeout):
+        read.append(request.full_url)
+        return io.BytesIO(entries)
+    monkeypatch.setattr(builder, "DATASETS", ("OpenGameArt-CC-BY-4.0",))
+    monkeypatch.setattr(builder, "OUT", tmp_path / "index.json")
+    monkeypatch.setattr(builder, "get_json", get_json)
+    monkeypatch.setattr(builder.net, "get_range", get_range)
+    monkeypatch.setattr(builder.urllib.request, "urlopen", urlopen)
+    builder.main()
+    index = json.loads((tmp_path / "index.json").read_text(encoding="utf-8"))
+    assert index["datasets"] == ["OpenGameArt-CC-BY-4.0@abc123"] and index["entries"]["rock"][1:4] == ["CC-BY 4.0", "Rock", "Ann"]
+    assert all("abc123" in url for url in read[1:]), read
