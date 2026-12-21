@@ -422,6 +422,31 @@ def finalize(root, slot, path, author, license, source, title=""):
     return _place(root, data, slot, old["kind"], files, entry)[0]
 
 
+@exclusive
+def remove(root, slot):
+    """Takes a placeholder out of the game: its files and its record. Final art is the user's own and stays. -> [removed files]"""
+    data = load(root)
+    entry = data["assets"].get(slot)
+    if not entry:
+        raise AssetError(f"No slot called {slot}. Slots: {', '.join(data['assets']) or 'none'}.")
+    if entry["status"] == "final":
+        raise AssetError(f"Slot {slot} holds final art, which this tool doesn't delete. Remove it by hand if the user wants it gone.")
+    _unchanged(root, entry, slot)
+    gone = list(entry["files"])
+    del data["assets"][slot]
+    with all_or_nothing(root, gone):
+        for rel in gone:
+            inside(root, rel).unlink(missing_ok=True)
+        save(root, data)
+    for folder in sorted({inside(root, rel).parent for rel in gone}, key=lambda p: -len(p.parts)):  # a model's own folder, once empty
+        try:
+            if folder != root and folder.is_dir() and not any(folder.iterdir()):
+                folder.rmdir()
+        except OSError:  # only tidying: the placeholder and its record are already gone
+            pass
+    return gone
+
+
 def audit(root):
     data = load(root)
     problems, known = [], set()

@@ -1,6 +1,10 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.13.0 - 2026-12-21
+### Added
+- `asset_remove` takes a placeholder out of the game: its files, its record in game-assets.json and its credit line (#28). Final art, and a file changed by hand since it was placed, are never deleted.
+
 ## 0.12.0 - 2026-12-21
 ### Changed
 - Every tool input has its own description, and every tool says whether it only reads, deletes or replaces files, and whether it goes online (MCP tool annotations) (#26).

@@ -130,7 +130,8 @@ def get(url, max_age=None):
     """Bytes at url. max_age: seconds a cached copy stays good; None keeps it for good."""
     check_url(url)
     path = _cached(url)
-    if path.exists() and (max_age is None or time.time() - path.stat().st_mtime < max_age):
+    # max_age=0 never reads the cache: on Windows a file written a moment ago can look newer than time.time()
+    if path.exists() and (max_age is None or (max_age > 0 and time.time() - path.stat().st_mtime < max_age)):
         return path.read_bytes()
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     if keyed := KEYED.get(urllib.parse.urlsplit(url).hostname):
