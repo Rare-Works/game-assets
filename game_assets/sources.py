@@ -1022,7 +1022,7 @@ class Cleveland(Source):
     def check_license(self, asset):
         """Read again from the museum's record, not from the search result."""
         url = f"{self.API}{asset.ref['data']['id']}"
-        status = net.get_json(url)["data"].get("share_license_status") or "none"
+        status = net.get_json(url, max_age=0)["data"].get("share_license_status") or "none"  # never a cached copy
         return evidence(licenses.classify("CC0" if status == "CC0" else f"Share license status: {status}"), url, stated_by="The Cleveland Museum of Art, in the object's record")
 
     def thumb(self, asset):

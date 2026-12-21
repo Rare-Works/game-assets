@@ -1271,6 +1271,24 @@ def cleveland(monkeypatch):
     return records
 
 
+def test_cleveland_license_is_read_fresh_past_the_cache(monkeypatch, tmp_path):
+    """With the real cache: a record cached as CC0 when it was found doesn't let a changed status through."""
+    monkeypatch.setattr(net, "CACHE", tmp_path)
+    record = cleveland_record()
+    answers = []
+
+    class Reply(io.BytesIO):
+        headers = {}
+        def __enter__(self): return self
+        def __exit__(self, *a): pass
+    monkeypatch.setattr(net._opener, "open", lambda request, timeout: answers.append(request.full_url) or
+                        Reply(json.dumps({"data": record}).encode() if "/api/" in request.full_url else b"jpg"))
+    asset = sources.SOURCES["cleveland"].get("1")  # caches the record while it says CC0
+    record["share_license_status"] = "Copyrighted"
+    assert sources.SOURCES["cleveland"].check_license(asset)["license"] is None
+    assert len(answers) == 2
+
+
 def test_cleveland_only_cc0_and_checked_again_on_placing(cleveland, game):
     found = sources.SOURCES["cleveland"].search("castle", "")
     assert [(a.id, a.kind, a.author) for a in found] == [("cleveland:1", "background", "Ann Painter"), ("cleveland:3", "texture", "Ann Painter")]
