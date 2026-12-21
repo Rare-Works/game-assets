@@ -377,7 +377,7 @@ def place(root, asset_id, slot, fmt="", resolution="1k", replace=False):
              "license_check": {"checked": proof["checked"], "quote": proof["quote"], "stated_by": proof["stated_by"],
                                "date": datetime.date.today().isoformat()}}
     if proof["credit"]:
-        entry["credit"] = licenses.credit_line(asset.title, asset.author, asset.page, proof["credit"])
+        entry["credit"] = licenses.credit_line(asset.pack or asset.title, asset.author, asset.page, proof["credit"])
     if asset.kind in ("texture", "hdri", "model") and asset.source in ("polyhaven", "ambientcg"):
         entry["resolution"] = resolution
     with net.locked(root):

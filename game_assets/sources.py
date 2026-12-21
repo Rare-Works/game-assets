@@ -9,6 +9,7 @@ import re
 import time
 import urllib.parse
 import zipfile
+import zlib
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
@@ -716,7 +717,7 @@ class OpenGameArt(Source):
     def in_pack(self, rest):
         entry = rest.partition(":")[0]
         if entry not in self._entries():
-            raise AssetError(f"Unknown pack: opengameart:{entry}. Use an id from asset_search.")
+            raise AssetError(f"Unknown pack: {self.name}:{entry}. Use an id from asset_search.")
         pack = self._pack(entry)
         files = self._files(pack)
         if not files:
@@ -734,12 +735,12 @@ class OpenGameArt(Source):
     def get(self, rest):
         entry, _, key = rest.partition(":")
         if entry not in self._entries():
-            raise AssetError(f"Unknown asset id: opengameart:{rest}. Use an id from asset_search.")
+            raise AssetError(f"Unknown asset id: {self.name}:{rest}. Use an id from asset_search.")
         if not key:
             return self._pack(entry)
-        if a := next((a for a in self.in_pack(entry) if a.id == f"opengameart:{rest}"), None):
+        if a := next((a for a in self.in_pack(entry) if a.id == f"{self.name}:{rest}"), None):
             return a
-        raise AssetError(f"No {key} in opengameart:{entry}. List it with asset_search(pack=\"opengameart:{entry}\").")
+        raise AssetError(f"No {key} in {self.name}:{entry}. List it with asset_search(pack=\"{self.name}:{entry}\").")
 
     def _read(self, asset, path):
         if path not in asset.ref["all"]:
@@ -782,6 +783,119 @@ class OpenGameArt(Source):
 
     def fetch(self, asset, fmt, resolution):
         return pack_files(self._opened(asset), fmt, list(asset.ref["all"]), lambda path: self._read(asset, path))
+
+
+class OpenGameArtBy(OpenGameArt):
+    """OpenGameArt's CC-BY and OGA-BY entries, from the copies nyuuzyou keeps as datasets on Hugging Face (April 2025). The site is never contacted.
+    Each file is read out of the datasets' zips by range requests, so only what is asked for comes down. All of it asks for credit."""
+    name = "opengameart_by"
+    KINDS = {"3d_art": "model", "texture": "texture", "music": "audio", "sound_effect": "audio"}
+
+    @property
+    def label(self):
+        return f"OpenGameArt's CC-BY and OGA-BY art (asks for credit), {len(self._entries()):,} entries, from the nyuuzyou copies on Hugging Face"
+
+    @staticmethod
+    @lru_cache(maxsize=1)
+    def _index():
+        """{"datasets": ["name@commit"], "entries": {entry: [dataset, license, title, author, kind group, tags, [[file, zip, offset, packed, size, method, crc]]]}}"""
+        return json.loads((Path(__file__).parent / "opengameart-by-index.json").read_text(encoding="utf-8"))
+
+    def _entries(self):
+        return self._index()["entries"]
+
+    def _dataset(self, entry):
+        return self._index()["datasets"][self._entries()[entry][0]].split("@")
+
+    def _pack(self, entry, score=0.0):
+        _, license, title, author, group, tags, _ = self._entries()[entry]
+
+        def guess(table, default=""):
+            return next((name for name, rx in table if re.search(rx, f"{title} {tags}", re.I)), default)
+        model = group == "3d_art"
+        size = re.search(r"\b(8|16|24|32|48|64)(?:px| ?x ?\1\b)", f"{title} {tags}")
+        known_kind = self.KINDS.get(group)
+        return Asset(f"{self.name}:{entry}", self.name, title, known_kind or guess(self.GUESS, "sprite"), author, f"https://opengameart.org/content/{entry}",
+                     look=guess(self.LOOK), view="3d" if model else guess(self.VIEW), tile_px=int(size.group(1)) if size and not model else 0,
+                     guessed=frozenset({"look", "tile_px"} | ({"view"} if not model else set()) | ({"kind"} if not known_kind else set())),
+                     tags=tags, credit=licenses.classify(license)["credit"] or "", detail="pack: open it with asset_search(pack=...)", score=score,
+                     ref={"entry": entry})
+
+    def search(self, query, kind):
+        found = [self._pack(e, score) for e, row in self._entries().items() if (score := match(query, row[2], f"{row[3]} {row[5]} {e}"))]
+        return of_kind(found, kind)
+
+    def _member(self, entry, file):
+        """One file of the entry, read out of its dataset's zip and checked against the zip's checksum."""
+        dataset, commit = self._dataset(entry)
+        name, archive, offset, packed, size, method, crc = file
+        url = f"https://huggingface.co/datasets/nyuuzyou/{dataset}/resolve/{commit}/{urllib.parse.quote(archive)}"
+        head = net.get_range(url, offset, 30)
+        if head[:4] != b"PK\x03\x04":
+            raise AssetError(f"Damaged download: {name} is not where the index says.")
+        data = net.get_range(url, offset + 30 + int.from_bytes(head[26:28], "little") + int.from_bytes(head[28:30], "little"), packed)
+        if method not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
+            raise AssetError(f"{name} uses a compression this tool can't read.")
+        data = zlib.decompress(data, -15) if method == zipfile.ZIP_DEFLATED else data
+        if len(data) != size or zlib.crc32(data) != crc:
+            raise AssetError(f"Damaged download (checksum differs): {name}")
+        return data
+
+    @lru_cache(maxsize=64)
+    def _listing(self, entry):
+        """{path: (file, path inside it when the file is a zip)}: a zip in the entry is opened, its files listed under its name."""
+        out = {}
+        for file in self._entries()[entry][6]:
+            if not file[0].lower().endswith(".zip"):
+                out[file[0]] = (file, "")
+                continue
+            try:
+                with zipfile.ZipFile(io.BytesIO(self._member(entry, file))) as z:
+                    out |= {f"{file[0]}/{n}": (file, n) for n in z.namelist() if not n.endswith("/")}
+            except zipfile.BadZipFile as e:
+                raise AssetError(f"Can't open {file[0]} in {entry}: {e}") from e
+        return out
+
+    def _files(self, pack):
+        return {path: None for path in self._listing(pack.ref["entry"])}
+
+    def _read(self, asset, path):
+        listing = self._listing(asset.ref["entry"])
+        if path not in listing:
+            raise AssetError(f"{path} is missing from {asset.title}.")
+        file, inner = listing[path]
+        data = self._member(asset.ref["entry"], file)
+        if not inner:
+            return data
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            return read_member(z, inner)
+
+    def check_license(self, asset):
+        """The license the uploader chose, as the dataset recorded it. A text in the pack that refuses or names another license wins over it."""
+        entry = self._opened(asset).ref["entry"]
+        dataset, commit = self._dataset(entry)
+        stated = licenses.classify(self._entries()[entry][1])
+        for path in license_files(asset.ref["all"]):
+            got = licenses.classify_file(posixpath.basename(path), self._read(asset, path).decode("utf-8", "replace"))
+            if got["reason"] != licenses.NOTHING and not got["license"] and got["credit"] != stated["credit"]:
+                if got["credit"]:  # two credit licenses: which one holds is unclear
+                    got = got | {"credit": None, "reason": f"the pack says {got['credit']}, the uploader chose {stated['credit']}"}
+                return evidence(got, f"{asset.page} > {path}")
+        return evidence(stated, f"https://huggingface.co/datasets/nyuuzyou/{dataset}/tree/{commit}",
+                        stated_by=f"{asset.author or 'the uploader'} on OpenGameArt, as the nyuuzyou/{dataset} copy recorded it")
+
+    def origin(self, asset):
+        dataset, commit = self._dataset(asset.ref["entry"])
+        return {"dataset": f"https://huggingface.co/datasets/nyuuzyou/{dataset}", "commit": commit, "entry": asset.ref["entry"],
+                "files": list(asset.ref["files"].values())}
+
+    def thumb(self, asset):
+        if "files" in asset.ref:
+            return None if asset.kind == "model" else self._read(asset, next(iter(asset.ref["files"].values())))
+        entry = asset.ref["entry"]
+        if picture := next((f for f in self._entries()[entry][6] if f[0].lower().endswith(IMAGE_EXT) and f[4] < 20 * 2**20), None):
+            return self._member(entry, picture)
+        raise AssetError("the pack has no picture; open it")
 
 
 # ---------- whole catalogs published as one JSON file ----------
@@ -1092,7 +1206,7 @@ class Library(Source):
 
 
 SOURCES = {s.name: s for s in (
-    PolyHaven(), AmbientCG(), PolyPizza(), OpenAssets(), Mint(), Avatars(), Smithsonian(), OpenGameArt(),
+    PolyHaven(), AmbientCG(), PolyPizza(), OpenAssets(), Mint(), Avatars(), Smithsonian(), OpenGameArt(), OpenGameArtBy(),
     GitPacks("quaternius", "Quaternius (files from a GitHub copy, license from quaternius.com)"), GitPacks("kaykit", "KayKit (the author's GitHub)"),
     GitPacks("superpowers", "Superpowers (the author's GitHub)"), GitPacks("github", "CC0 art repos on GitHub", MY_REPOS), Library())}
 

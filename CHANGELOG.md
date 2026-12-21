@@ -1,6 +1,15 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.7.0 - 2026-12-20
+### Added
+- OpenGameArt's CC-BY and OGA-BY art, about 10,000 entries, as the `opengameart_by` source (#8). It comes from the copies nyuuzyou keeps on Hugging Face; the site itself is never contacted. Only the files you pick are downloaded, out of the copies' large zips, each checked against its checksum. Like all credit-only art it shows with `credit=true` or a project that allows credit.
+- `library_note` accepts a credit-only license for a zip with no license file inside.
+
+### Changed
+- The README, the agent instructions and the descriptions now say the tool finds CC-BY art too, not only CC0.
+- A credit line names the work (the pack's title), not the file picked from it.
+
 ## 0.6.0 - 2026-12-20
 ### Added
 - Credit-only art, when the user agrees: `project_style(credit=true)` lets in CC-BY (2.0 to 4.0) and OGA-BY 3.0 art (#5). Each placed asset's credit line goes in `ASSET_CREDITS.md` under "Credits the game must show", and `asset_audit` lists them.

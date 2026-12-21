@@ -25,10 +25,10 @@ ALLOWED = {
     "ambientcg.com", "docs.ambientcg.com", "acg-media.struffelproductions.com", "acg-download.struffelproductions.com",
     "api.github.com", "raw.githubusercontent.com", "quaternius.com", "api.poly.pizza", "static.poly.pizza",
     "openassets.antgames.ai", "mint.gg", "cdn.mint.gg", "api.si.edu", "3d-api.si.edu", "ids.si.edu",
-    "arweave.net", "dweb.link", "gateway.pinata.cloud",
+    "arweave.net", "dweb.link", "gateway.pinata.cloud", "huggingface.co",
 }
-# These send every file from a subdomain named after its content.
-ALLOWED_PARENTS = (".arweave.net", ".ipfs.dweb.link")
+# These send every file from a subdomain named after its content; Hugging Face sends its files from its own CDN.
+ALLOWED_PARENTS = (".arweave.net", ".ipfs.dweb.link", ".hf.co")
 # robots.txt on both sites names and blocks AI agents (read 2026-12-19). Do not add them to ALLOWED.
 REFUSED = {"kenney.nl", "opengameart.org"}
 # host: (environment variable, header, key used when none is set)
@@ -143,6 +143,28 @@ def get(url, max_age=None):
     if len(data) > MAX_BYTES:
         raise AssetError(f"{url} is over {MAX_BYTES // 2**20} MB. Pick a lower resolution.")
     if len(data) < size:
+        raise AssetError(f"Download cut off: {url}. Try again.")
+    write_atomic(path, data)
+    return data
+
+
+def get_range(url, start, size):
+    """size bytes of the file at url from start, by a range request: one file out of a zip of gigabytes. Kept for good, so url must name a fixed version."""
+    check_url(url)
+    if size > MAX_BYTES:
+        raise AssetError(f"{url} part is over {MAX_BYTES // 2**20} MB.")
+    path = _cached(f"{url}#{start}+{size}")
+    if path.exists():
+        return path.read_bytes()
+    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Range": f"bytes={start}-{start + size - 1}"})
+    try:
+        with _opener.open(request, timeout=60) as r:
+            if r.status != 206:
+                raise AssetError(f"{url} does not send part of a file.")
+            data = r.read(size + 1)
+    except (urllib.error.URLError, http.client.HTTPException, TimeoutError, ConnectionError) as e:
+        raise AssetError(f"Download failed: {url}: {e}") from e
+    if len(data) != size:
         raise AssetError(f"Download cut off: {url}. Try again.")
     write_atomic(path, data)
     return data
