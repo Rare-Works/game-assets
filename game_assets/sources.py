@@ -408,7 +408,7 @@ class PolyPizza(Source):
     KEY = "POLY_PIZZA_API"
     API = "https://api.poly.pizza/v1.1"
     NO_KEY = ("needs a free key. In the Claude Code plugin the user sets it with /plugin configure game-assets; otherwise they run this in their own terminal: "
-              "uvx --from git+https://github.com/Rare-Works/game-assets game-assets key poly-pizza")
+              "uvx game-assets key poly-pizza")
 
     @property
     def label(self):

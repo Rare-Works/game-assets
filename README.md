@@ -4,18 +4,20 @@ An MCP server that lets an AI agent (Claude, Codex, Cursor and others) find free
 
 No art to download first and no account needed: it searches online sources and fetches only the files you place.
 
+![An agent turns a grey-box dungeon into a tiled room: it searches free tilesets ordered for the game's style, previews four side by side, places Kenney's CC0 dungeon tiles at a fixed path with the license checked, and the room is drawn with them.](https://raw.githubusercontent.com/Rare-Works/game-assets/main/docs/demo.gif)
+
 <!-- mcp-name: io.github.Rare-Works/game-assets -->
 
 [![game-assets MCP server](https://glama.ai/mcp/servers/Rare-Works/game-assets/badges/card.svg)](https://glama.ai/mcp/servers/Rare-Works/game-assets)
 
 ## Set up
-Needs [uv](https://docs.astral.sh/uv/getting-started/installation/) and Python 3.12 or newer (`uv python install 3.12` if you have none).
+It's on [PyPI](https://pypi.org/project/game-assets/) and in the [official MCP Registry](https://registry.modelcontextprotocol.io/v0/servers?search=Rare-Works/game-assets). Needs [uv](https://docs.astral.sh/uv/getting-started/installation/) and Python 3.12 or newer (`uv python install 3.12` if you have none). `game-assets@latest` checks for a new version each time your client starts it.
 
-**One click:** [Install in Cursor](https://cursor.com/en/install-mcp?name=game-assets&config=eyJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyItLWZyb20iLCJnaXQraHR0cHM6Ly9naXRodWIuY29tL1JhcmUtV29ya3MvZ2FtZS1hc3NldHMiLCJnYW1lLWFzc2V0cyJdfQ%3D%3D) · [Install in VS Code](https://insiders.vscode.dev/redirect/mcp/install?name=game-assets&config=%7B%22command%22%3A%22uvx%22%2C%22args%22%3A%5B%22--from%22%2C%22git%2Bhttps%3A//github.com/Rare-Works/game-assets%22%2C%22game-assets%22%5D%7D)
+**One click:** [Install in Cursor](https://cursor.com/en/install-mcp?name=game-assets&config=eyJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyJnYW1lLWFzc2V0c0BsYXRlc3QiXX0%3D) · [Install in VS Code](https://insiders.vscode.dev/redirect/mcp/install?name=game-assets&config=%7B%22command%22%3A%22uvx%22%2C%22args%22%3A%5B%22game-assets%40latest%22%5D%7D)
 
 **Claude Code**, in one line:
 ```
-claude mcp add game-assets -- uvx --from git+https://github.com/Rare-Works/game-assets game-assets
+claude mcp add game-assets -- uvx game-assets@latest
 ```
 
 Or as a plugin, which also asks for the optional Poly Pizza key:
@@ -28,14 +30,14 @@ Or as a plugin, which also asks for the optional Poly Pizza key:
 ```toml
 [mcp_servers.game-assets]
 command = "uvx"
-args = ["--from", "git+https://github.com/Rare-Works/game-assets", "game-assets"]
+args = ["game-assets@latest"]
 startup_timeout_sec = 60
 tool_timeout_sec = 300
 ```
 
 **Cursor, Claude Desktop and other MCP clients:**
 ```json
-{"mcpServers": {"game-assets": {"command": "uvx", "args": ["--from", "git+https://github.com/Rare-Works/game-assets", "game-assets"]}}}
+{"mcpServers": {"game-assets": {"command": "uvx", "args": ["game-assets@latest"]}}}
 ```
 
 Optional: install [Blender](https://www.blender.org/download/) to get pictures of 3D models from sources that have none. Set `GAME_ASSETS_BLENDER` to its path if it isn't found.
@@ -52,8 +54,8 @@ Every source works without a key except one:
 
 Run this in your own terminal. It asks for the key without showing it, and saves it in your computer's password store (Windows Credential Manager, macOS Keychain, or the Secret Service on Linux). It works for every client:
 ```sh
-uvx --from git+https://github.com/Rare-Works/game-assets game-assets key poly-pizza
-uvx --from git+https://github.com/Rare-Works/game-assets game-assets key smithsonian
+uvx game-assets key poly-pizza
+uvx game-assets key smithsonian
 ```
 Run it again and press Enter to remove a key.
 

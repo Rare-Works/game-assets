@@ -1,6 +1,10 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.9.2 - 2026-12-21
+### Changed
+- Install from PyPI: the README, the one-click links and the message about a missing key use `uvx game-assets` instead of the GitHub address (#21). A demo GIF at the top of the README shows a search, a preview and a placement.
+
 ## 0.9.1 - 2026-12-21
 ### Added
 - Released on PyPI as `game-assets` and listed in the official MCP Registry as `io.github.Rare-Works/game-assets` (#19). A published GitHub release now publishes both, signed in through GitHub's OIDC token, so no password or API token is stored.
