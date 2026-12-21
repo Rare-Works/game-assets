@@ -157,7 +157,7 @@ uv run python -m scripts.make_packs   # rebuild the pack list; needs the GitHub 
 ```
 Everything it keeps lives in `~/.game-assets` (move it with `GAME_ASSETS_HOME`). `cache/` in there is safe to delete.
 
-To suggest a source, open an issue with a link to the art and to the maker's CC0 statement.
+To suggest a source, open an issue with a link to the art and to the maker's CC0 statement. Want to change the code? See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Credits
 All the artists above, who gave their work away. The preview camera setup comes from [jbcom/game-asset-mcp](https://github.com/jbcom/game-asset-mcp) (MIT). The code here is under the [MIT license](LICENSE); the art it finds is CC0, or CC-BY and OGA-BY when you allow credit.
