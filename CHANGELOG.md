@@ -1,6 +1,16 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.14.0 - 2026-12-21
+### Added
+- `effect`, a new kind: fire, smoke, sparks, explosions and magic, as animated sheets and single particle images (#33). About 660 CC0 effects from sources the tool already searches, and about 100 more that ask for credit.
+  An effect is still a sprite or a texture, so `kind="sprite"` shows it too. It is read from the asset's own name, folder or pack, so it is marked NOT SURE, and `asset_label(kind="effect")` settles it either way. Placed effects go in `effects/`.
+- `voice`, a new kind: spoken lines, grunts, screams, shouts, taunts, laughs and announcers (#34). About 120 CC0 voice clips and packs, and about 50 more that ask for credit. A voice is still a sound, so `kind="audio"` shows it too. Placed voices go in `voice/`, and a sound swapped into a voice slot stays there, so the game plays it from the same path.
+- A frame list named like its sprite sheet (`spritesheet.txt` beside `spritesheet.png`) goes along when the sheet is placed, like json, plist and xml frame data already did. The Zuujis effects come with theirs.
+
+### Fixed
+- The live tests expect `asset_remove` among the tools (missed in 0.13.0; the live tests don't run in CI).
+
 ## 0.13.0 - 2026-12-21
 ### Added
 - `asset_remove` takes a placeholder out of the game: its files, its record in game-assets.json and its credit line (#28). Final art, and a file changed by hand since it was placed, are never deleted.
