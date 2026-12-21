@@ -116,16 +116,26 @@ def is_picture(asset):
 def apply(asset, known):
     """The asset with its labels, which are no guess any more."""
     if isinstance(known, Known):
-        return _apply(asset, _layered(asset.id, known))
+        return _apply(asset, _layered(asset, known))
     return _apply(asset, known)
 
 
-def _layered(asset_id, known):
+def _fits(asset, field, value, on_pack):
+    """Whether a label counts for this asset, by the rules _apply keeps: a pack's labels count only for what they can describe."""
+    picture = is_picture(asset)
+    if field == "kind":
+        return value in LABEL_KINDS if picture else asset.kind == "model" and value in MODEL_LABEL_KINDS
+    if on_pack and not picture:
+        return field == "look" and asset.kind in ("model", "hdri")
+    return True
+
+
+def _layered(asset, known):
     """The labels on the asset and its packs, in one pass so a kind and its pack's tile size meet: a field the user labeled
-    at any level drops the shared label on that field at every level, so the user's own always win."""
-    parts = asset_id.split(":")
+    at any level, with a label that counts for this asset, drops the shared label on that field at every level, so the user's own always win."""
+    parts = asset.id.split(":")
     levels = [":".join(parts[:n]) for n in range(1, len(parts) + 1)]
-    theirs = {f for level in levels for f in known.mine.get(level, {})}
+    theirs = {f for level in levels for f, v in known.mine.get(level, {}).items() if _fits(asset, f, v, level != asset.id)}
     return {level: {f: v for f, v in known.shared.get(level, {}).items() if f not in theirs} | known.mine.get(level, {})
             for level in levels}
 

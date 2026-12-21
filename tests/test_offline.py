@@ -556,6 +556,15 @@ def test_own_labels_win_over_shared_ones_at_every_level(library, monkeypatch):
     assert (hero.look, hero.view) == ("pixel", "side") and not {"look", "view"} & hero.guessed
 
 
+def test_an_own_pack_label_that_cant_fit_an_asset_leaves_its_shared_label(library, monkeypatch):
+    library("a", {"License.txt": KENNEY, "art/ground.png": b"1", "chars/moves.glb": b"glTF"})
+    monkeypatch.setattr(labels, "shared", lambda: {"library:a:chars/moves": {"kind": "animation"}})
+    labels.save(["library:a"], {"kind": "tileset"})                   # the user's label on the pack: for its pictures
+    moves = labels.apply(sources.find("library:a:chars/moves")[1], labels.load())
+    ground = labels.apply(sources.find("library:a:art/ground.png")[1], labels.load())
+    assert (moves.kind, moves.narrow) == ("model", "animation") and ground.kind == "tileset"
+
+
 def test_a_shared_pack_tile_size_holds_when_the_user_makes_a_picture_a_tileset(library, monkeypatch):
     library("a", {"License.txt": KENNEY, "art/ground.png": b"1"})
     monkeypatch.setattr(labels, "shared", lambda: {"library:a": {"tile_px": 32}})
