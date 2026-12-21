@@ -418,6 +418,12 @@ def test_a_repo_added_as_effects_holds_effects(monkeypatch, tmp_path):
     assert {a.title: (a.kind, a.narrow, "kind" in a.guessed) for a in found} == {"burn.png": ("sprite", "effect", False), "hero.png": ("sprite", "effect", False)}
 
 
+def test_source_find_keeps_effect_and_voice_as_kinds():
+    effects = [e[0] for _, e in sources.find_sites("effect")]
+    assert "Effekseer sample effects" in effects and "BudgetPixel Sound Effects" not in effects
+    assert sources.find_sites("voice") == []                                                    # no site in the catalog offers voices
+
+
 def test_a_frame_list_is_kept_beside_a_picture_of_any_case():
     from scripts.make_packs import useful
     pack = {"root": "", "license_file": "LICENSE"}
@@ -437,10 +443,11 @@ def test_only_an_effects_own_name_folder_or_pack_makes_it_one():
 
 def test_voices_are_found_by_their_words_and_stay_sounds(library, monkeypatch, game):
     project.set_style(game, {"engine": "web"})
-    library("a", {"License.txt": KENNEY, "voice/hello.ogg": b"1", "sfx/knight_grunt.ogg": b"2", "music/song_with_vocals.ogg": b"3", "sfx/door.ogg": b"4"})
+    library("a", {"License.txt": KENNEY, "voice/hello.ogg": b"1", "sfx/knight_grunt.ogg": b"2", "music/song_with_vocals.ogg": b"3", "sfx/door.ogg": b"4",
+                  "music/yellow_flowers.ogg": b"5"})
     found = search_library(monkeypatch, "", kind="voice")
     assert found.startswith("2 found") and "voice (audio)" in found and "NOT SURE" not in found   # a sound can't be labeled, so no guess to settle
-    assert "vocals" not in found and "door" not in found
+    assert "vocals" not in found and "door" not in found and "yellow" not in found
     assert "voice (audio)" in search_library(monkeypatch, "grunt", kind="audio")                    # a voice is still a sound
     project.place(game, "library:a:sfx/knight_grunt.ogg", "hit")
     assert (game / "public/assets/voice/hit.ogg").exists() and project.load(game)["assets"]["hit"]["kind"] == "voice"

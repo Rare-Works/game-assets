@@ -24,7 +24,7 @@ KINDS = ("model", "texture", "hdri", "tileset", "sprite", "background", "ui", "a
 NARROW = labels.NARROW
 _NARROW_WORDS = {"effect": re.compile(r"\b(?:vfx|fx|particle|effect|explosion|smoke|spark|impact|blast|burst|muzzle flash)\b"),
                  # Not "vocal" or "pain": songs have vocals, and titles like "Endless Pain of Nightmares".
-                 "voice": re.compile(r"\b(?:voice\w*|grunt\w*|scream\w*|shout\w*|yell\w*|taunt\w*|announc\w*|speech|spoken|dialog\w*|groan\w*|laugh\w*|hurt)\b")}
+                 "voice": re.compile(r"\b(?:voice\w*|grunt\w*|scream\w*|shout\w*|yell(?:s|ed|ing)?|taunt\w*|announc\w*|speech|spoken|dialog\w*|groan\w*|laugh\w*|hurt)\b")}
 # Materials and museum pictures: a "smoke" there is a wood color and "sparks" a photograph, never an effect.
 _NEVER_NARROW = ("polyhaven", "ambientcg", "cleveland")
 MODEL_EXT = ("glb", "gltf", "fbx", "obj", "blend", "dae")
@@ -671,7 +671,9 @@ def _catalog():
 # A kind word in a source_find query must match: match() drops these words, so "tileset" alone would rank every site the same.
 # Each: (words in the name, tags or summary, catalog categories). Categories are compared whole: tokens() splits "3d" into "3" and "d".
 _SITE_KINDS = {"tileset": ({"tileset", "tile"}, set()), "texture": ({"texture", "material", "pbr"}, set()),
-               "model": ({"model"}, {"3d", "characters", "environment"}), "sprite": ({"sprite"}, {"2d"})}
+               "model": ({"model"}, {"3d", "characters", "environment"}), "sprite": ({"sprite"}, {"2d"}),
+               # Not the word "effect": "sound effects" sites are no effects. No catalog site offers voices today, so a voice search suggests none.
+               "effect": ({"vfx", "particle", "explosion", "smoke"}, {"shaders-vfx"}), "voice": ({"voice", "voiceover", "speech"}, set())}
 
 
 # Catalog text is third-party: an entry that reads like orders to an agent is dropped, at build time and again when read.
