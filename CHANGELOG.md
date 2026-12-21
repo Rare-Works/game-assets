@@ -1,6 +1,10 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.9.1 - 2026-12-21
+### Added
+- Released on PyPI as `game-assets` and listed in the official MCP Registry as `io.github.Rare-Works/game-assets` (#19). A published GitHub release now publishes both, signed in through GitHub's OIDC token, so no password or API token is stored.
+
 ## 0.9.0 - 2026-12-21
 ### Added
 - Kenney's 3D kits: all 4,451 models of his 46 kits as the `kenney3d` source, from the plain-glb copy codepawl keeps on Hugging Face (#12). kenney.nl itself is never contacted. Pinned to the copy's commit, each model checked against its checksum, and a kit opens as a pack.
