@@ -16,6 +16,7 @@ OUT = Path(sources.__file__).parent
 
 SUPERPOWERS = "sparklinlabs/superpowers-asset-packs"
 QUATERNIUS = "trebeljahr/quaternius-showcase"
+GAME_ICONS = "game-icons/icons"
 # folder, title, look, view, tile size, search words (judged by eye from the previews, 2026-12-19)
 SUPERPOWERS_PACKS = [
     ("3d-character", "3D Character", "lowpoly", "3d", 0, "character boy street city"),
@@ -132,6 +133,27 @@ def opengameart(pool):
     print(f"OpenGameArt mirror: {len(out):,} of {len(plan['assets']):,} entries")
 
 
+def game_icons(ref):
+    """One pack per artist folder. license.txt gives every icon CC-BY 3.0 unless it marks the artist CC0; folders it names no artist for are left out."""
+    with urllib.request.urlopen(f"https://raw.githubusercontent.com/{GAME_ICONS}/{ref}/license.txt", timeout=30) as r:
+        text = r.read().decode("utf-8")
+    artists = re.findall(r"^- ([^,\n]+?)(?:,[^\n]*?)?( - CC0)?\s*$", text, re.M)
+    folders = [f["path"] for f in github(f"repos/{GAME_ICONS}/git/trees/{ref}")["tree"] if f["type"] == "tree"]
+    packs = []
+    for folder in folders:
+        key = re.sub(r"[^a-z0-9]", "", folder)
+        name, cc0 = next(((n, c) for n, c in artists if re.sub(r"[^a-z0-9]", "", n.lower()) == key), None) or \
+            next(((n, c) for n, c in artists if key.startswith(re.sub(r"[^a-z0-9]", "", n.lower()))), (None, None))
+        if not name:
+            continue
+        line = rf"(?m)^- {re.escape(name)}\b[^\n]*CC0" if cc0 else r"Icons provided under the Creative Commons 3\.0 BY[\w-]*"  # with any -SA, -NC or -ND after it
+        packs.append({"id": f"gameicons/{folder}", "source": "gameicons", "title": f"game-icons.net icons by {name}", "author": name, "repo": GAME_ICONS,
+                      "ref": ref, "root": f"{folder}/", "license_file": "license.txt", "license_line": line, "page": "https://game-icons.net",
+                      "look": "", "view": "", "tile_px": 0, "kind": "ui", "only": r"\.svg$", "tags": "icon game rpg fantasy vector white black"}
+                     | ({} if cc0 else {"credit": "CC-BY-3.0"}))
+    return packs
+
+
 def write_lines(name, data):
     """One entry per line, so a change shows up as a readable diff."""
     def lines(d):
@@ -166,6 +188,8 @@ def main():
         packs.append({"id": f"quaternius/{pack}", "source": "quaternius", "title": title, "author": "Quaternius", "repo": QUATERNIUS, "ref": ref,
                       "root": f"public/glb/{folders.get(pack, pack)}/", "license_page": page, "page": page, "look": "lowpoly", "view": "3d",
                       "tile_px": 0, "tags": "stylized"})
+
+    packs += game_icons(head(GAME_ICONS))
 
     def repo_pack(item):
         repo, about = item

@@ -1,6 +1,11 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.8.0 - 2026-12-21
+### Added
+- game-icons.net: over 4,000 SVG icons as the `gameicons` source, one pack per artist, read from its GitHub repo and pinned to a commit (#10). Each artist's license comes from the repo's license file: CC-BY 3.0, or CC0 for the two artists it marks so. The CC-BY ones show when a project allows credit.
+- License texts that say "Creative Commons 3.0 BY" are read as CC-BY 3.0; "BY-SA", "BY-NC" and "BY-ND" are still refused wherever they appear.
+
 ## 0.7.0 - 2026-12-20
 ### Added
 - OpenGameArt's CC-BY and OGA-BY art, about 10,000 entries, as the `opengameart_by` source (#8). It comes from the copies nyuuzyou keeps on Hugging Face; the site itself is never contacted. Only the files you pick are downloaded, out of the copies' large zips, each checked against its checksum. Like all credit-only art it shows with `credit=true` or a project that allows credit.

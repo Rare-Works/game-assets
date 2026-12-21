@@ -500,7 +500,7 @@ class GitPacks(Source):
         return Asset(f"{p['id']}:{key}", self.name, posixpath.basename(key), kind, p["author"], p["page"], look=p["look"],
                      view=view, guessed=frozenset(guessed),
                      tile_px=p["tile_px"] if kind == "tileset" else 0, pack_tile_px=p["tile_px"], pack=p["title"], tags=p["tags"], formats=formats_of(kind, files),
-                     made=p.get("made", ""), score=score, ref={"pack": p, "files": files})
+                     made=p.get("made", ""), credit=p.get("credit", ""), score=score, ref={"pack": p, "files": files})
 
     def search(self, query, kind):
         out = []
@@ -559,7 +559,7 @@ class GitPacks(Source):
             for text in texts:
                 if path.startswith(posixpath.dirname(text) + "/"):
                     got = licenses.classify_file(posixpath.basename(text), self._read(p, text).decode("utf-8", "replace"))
-                    if got["reason"] not in ("CC0", licenses.NOTHING):
+                    if got["reason"] not in ("CC0", licenses.NOTHING) and not (got["credit"] and got["credit"] == p.get("credit")):
                         raise AssetError(f"Blocked, nothing was added. {path}: {got['reason']}. Checked: {text}")
             return self._read(p, path)
         return pack_files(asset, fmt, pack_paths(p), read)
@@ -1210,7 +1210,8 @@ class Library(Source):
 SOURCES = {s.name: s for s in (
     PolyHaven(), AmbientCG(), PolyPizza(), OpenAssets(), Mint(), Avatars(), Smithsonian(), OpenGameArt(), OpenGameArtBy(),
     GitPacks("quaternius", "Quaternius (files from a GitHub copy, license from quaternius.com)"), GitPacks("kaykit", "KayKit (the author's GitHub)"),
-    GitPacks("superpowers", "Superpowers (the author's GitHub)"), GitPacks("github", "CC0 art repos on GitHub", MY_REPOS), Library())}
+    GitPacks("superpowers", "Superpowers (the author's GitHub)"),
+    GitPacks("gameicons", "game-icons.net (its GitHub): over 4,000 SVG icons, one pack per artist, most ask for credit (CC-BY 3.0)"), GitPacks("github", "CC0 art repos on GitHub", MY_REPOS), Library())}
 
 
 def _split(some_id):

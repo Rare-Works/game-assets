@@ -156,3 +156,14 @@ def test_opengameart_by_picture_and_pack_from_hugging_face(game):
     assert entry["credit"].startswith('"12 Pixel Art Asteroids" by ')
     inside = sources.SOURCES["opengameart_by"].in_pack("3d-industrial-warehouse")
     assert any(a.kind == "model" for a in inside)
+
+
+def test_game_icons_credit_and_cc0(game):
+    with pytest.raises(AssetError, match="asks only for credit"):
+        project.place(game, "gameicons/lorc:crossed-swords.svg", "swords")
+    project.place(game, "gameicons/zeromancer:" + next(a.id.split(":", 1)[1] for a in sources.SOURCES["gameicons"].in_pack("gameicons/zeromancer")), "cc0")
+    assert project.load(game)["assets"]["cc0"]["license"] == "CC0-1.0"
+    project.set_style(game, {"credit": True})
+    placed, *_ = project.place(game, "gameicons/lorc:crossed-swords.svg", "swords")
+    assert (game / placed[0]).read_bytes().lstrip().startswith(b"<svg")
+    assert project.load(game)["assets"]["swords"]["credit"].startswith('"game-icons.net icons by Lorc" by Lorc (https://game-icons.net), CC BY 3.0')
