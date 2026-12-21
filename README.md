@@ -4,10 +4,19 @@ An MCP server that lets an AI agent (Claude, Codex, Cursor and others) find free
 
 No art to download first and no account needed: it searches online sources and fetches only the files you place.
 
+[![game-assets MCP server](https://glama.ai/mcp/servers/Rare-Works/game-assets/badges/card.svg)](https://glama.ai/mcp/servers/Rare-Works/game-assets)
+
 ## Set up
 Needs [uv](https://docs.astral.sh/uv/getting-started/installation/) and Python 3.12 or newer (`uv python install 3.12` if you have none).
 
-**Claude Code**, as a plugin:
+**One click:** [Install in Cursor](https://cursor.com/en/install-mcp?name=game-assets&config=eyJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyItLWZyb20iLCJnaXQraHR0cHM6Ly9naXRodWIuY29tL1JhcmUtV29ya3MvZ2FtZS1hc3NldHMiLCJnYW1lLWFzc2V0cyJdfQ%3D%3D) · [Install in VS Code](https://insiders.vscode.dev/redirect/mcp/install?name=game-assets&config=%7B%22command%22%3A%22uvx%22%2C%22args%22%3A%5B%22--from%22%2C%22git%2Bhttps%3A//github.com/Rare-Works/game-assets%22%2C%22game-assets%22%5D%7D)
+
+**Claude Code**, in one line:
+```
+claude mcp add game-assets -- uvx --from git+https://github.com/Rare-Works/game-assets game-assets
+```
+
+Or as a plugin, which also asks for the optional Poly Pizza key:
 ```
 /plugin marketplace add Rare-Works/game-assets
 /plugin install game-assets@rare-works
@@ -28,6 +37,8 @@ tool_timeout_sec = 300
 ```
 
 Optional: install [Blender](https://www.blender.org/download/) to get pictures of 3D models from sources that have none. Set `GAME_ASSETS_BLENDER` to its path if it isn't found.
+
+**Try it before installing:** its [Glama listing](https://glama.ai/mcp/servers/Rare-Works/game-assets) shows every tool and its quality score, and you can run it online there with the [MCP Inspector](https://glama.ai/mcp/inspector).
 
 ## API keys
 Every source works without a key except one:
