@@ -1329,6 +1329,9 @@ def test_source_find_kind_words_built_in_repos_and_github_down(monkeypatch):
         "c": ["Superpowers", "https://github.com/sparklinlabs/superpowers-asset-packs", "CC0", "", "2d", "tileset", "2026-11-18", "Already searched."]}}
     monkeypatch.setattr(sources, "_catalog", lambda: catalog)
     assert [e[0] for _, e in sources.find_sites("tileset")] == ["Cave Tiles"]  # a kind word must match, and a bundled repo is left out
+    assert [e[0] for _, e in sources.find_sites("weapons models")] == ["Gun Models"]
+    catalog["entries"]["d"] = ["City Pack", "https://city.example.org", "CC0", "", "3d", "city props", "2026-11-18", "Buildings and props."]
+    assert [e[0] for _, e in sources.find_sites("city models")] == ["City Pack"]  # its category says 3d, though no word says model
     assert "sparklinlabs/superpowers-asset-packs" in sources.searched_repos()
 
     def down(query):

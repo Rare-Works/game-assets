@@ -635,7 +635,9 @@ def _catalog():
 
 
 # A kind word in a source_find query must match: match() drops these words, so "tileset" alone would rank every site the same.
-_SITE_KINDS = {"tileset": {"tileset", "tile"}, "texture": {"texture", "material", "pbr"}, "model": {"model", "3d"}, "sprite": {"sprite", "2d"}}
+# Each: (words in the name, tags or summary, catalog categories). Categories are compared whole: tokens() splits "3d" into "3" and "d".
+_SITE_KINDS = {"tileset": ({"tileset", "tile"}, set()), "texture": ({"texture", "material", "pbr"}, set()),
+               "model": ({"model"}, {"3d", "characters", "environment"}), "sprite": ({"sprite"}, {"2d"})}
 
 
 def searched_repos():
@@ -652,7 +654,7 @@ def find_sites(query):
         host, words = url.hostname or "", set(tokens(f"{e[0]} {e[4]} {e[5]} {e[7]}"))
         if any(host == h or host.endswith("." + h) for h in SEARCHED_HOSTS) or (host == "github.com" and url.path.strip("/").lower() in repos):
             continue
-        if all(k & words for k in kinds) and (score := match(query, e[0], f"{e[4]} {e[5]} {e[7]}")):
+        if all(k_words & words or e[4] in k_categories for k_words, k_categories in kinds) and (score := match(query, e[0], f"{e[4]} {e[5]} {e[7]}")):
             out.append((score, e))
     return sorted(out, key=lambda x: -x[0])
 
