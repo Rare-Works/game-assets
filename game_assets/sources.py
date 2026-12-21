@@ -829,6 +829,8 @@ class OpenGameArtBy(OpenGameArt):
         """One file of the entry, read out of its dataset's zip and checked against the zip's checksum."""
         dataset, commit = self._dataset(entry)
         name, archive, offset, packed, size, method, crc = file
+        if size > MAX_MEMBER:
+            raise AssetError(f"{name} is over {MAX_MEMBER // 2**20} MB.")
         url = f"https://huggingface.co/datasets/nyuuzyou/{dataset}/resolve/{commit}/{urllib.parse.quote(archive)}"
         head = net.get_range(url, offset, 30)
         if head[:4] != b"PK\x03\x04":
@@ -836,7 +838,7 @@ class OpenGameArtBy(OpenGameArt):
         data = net.get_range(url, offset + 30 + int.from_bytes(head[26:28], "little") + int.from_bytes(head[28:30], "little"), packed)
         if method not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
             raise AssetError(f"{name} uses a compression this tool can't read.")
-        data = zlib.decompress(data, -15) if method == zipfile.ZIP_DEFLATED else data
+        data = zlib.decompressobj(-15).decompress(data, size + 1) if method == zipfile.ZIP_DEFLATED else data  # never more than it says
         if len(data) != size or zlib.crc32(data) != crc:
             raise AssetError(f"Damaged download (checksum differs): {name}")
         return data

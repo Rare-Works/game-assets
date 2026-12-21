@@ -1091,3 +1091,24 @@ def test_opengameart_by_index_is_sane():
     assert len(index["entries"]) > 9000 and all("@" in d for d in index["datasets"])
     assert {e[1] for e in index["entries"].values()} == {"CC-BY 3.0", "CC-BY 4.0", "OGA-BY 3.0"}
     assert all(licenses.classify(license)["credit"] for license in ("CC-BY 3.0", "CC-BY 4.0", "OGA-BY 3.0"))
+
+
+def test_library_note_takes_a_credit_license_for_a_zip_with_none(library, game):
+    library("a", {SHEET: b"one"})
+    said = server.library_note("a", license="CC-BY 4.0", page="https://example.org/oak", stated_by="Alan", author="Sam Lee")
+    assert said == "Saved. License: CC-BY-4.0"
+    with pytest.raises(AssetError, match="Only CC0 or a credit-only license"):
+        server.library_note("a", license="CC-BY-SA 4.0", page="https://example.org/oak", stated_by="Alan")
+    server.project_style(str(game), credit=True)
+    project.place(game, f"library:a:{SHEET}", "oak")
+    assert project.load(game)["assets"]["oak"]["license"] == "CC-BY-4.0"
+
+
+def test_opengameart_by_never_unpacks_more_than_it_says(oga_by):
+    files, _ = oga_by()
+    files[1][4] = 10  # pack.zip claims to be 10 bytes
+    with pytest.raises(AssetError, match="checksum differs"):
+        sources.SOURCES["opengameart_by"].in_pack("hero-pack")
+    files[1][4] = sources.MAX_MEMBER + 1
+    with pytest.raises(AssetError, match="over"):
+        sources.SOURCES["opengameart_by"].in_pack("hero-pack")

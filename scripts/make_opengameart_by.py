@@ -1,6 +1,7 @@
 """Rebuilds opengameart-by-index.json: OpenGameArt's CC-BY and OGA-BY entries as the nyuuzyou datasets on Hugging Face keep them,
 and where each of their files sits inside the datasets' zips. Pinned to each dataset's newest commit.
-Run: uv run python -m scripts.make_opengameart_by   (then run the tests). Reads the zips' file lists only, a few MB, and about 110 pages of entries."""
+Run: uv run --with zstandard python -m scripts.make_opengameart_by   (then run the tests).
+Reads the zips' file lists and the entry lists, both at the same commit, a few MB in all."""
 import io
 import json
 import time
@@ -9,6 +10,8 @@ import urllib.parse
 import urllib.request
 import zipfile
 from pathlib import Path
+
+import zstandard
 
 from game_assets import net, sources
 
@@ -59,13 +62,16 @@ class Remote(io.RawIOBase):
         return data
 
 
-def members(dataset, sha):
+def url_of(dataset, sha, path):
+    return f"https://huggingface.co/datasets/nyuuzyou/{dataset}/resolve/{sha}/{urllib.parse.quote(path)}"
+
+
+def members(dataset, sha, tree):
     """{file name: [archive, offset, packed size, size, method, crc]} for every zip of the dataset."""
-    out, archives = {}, []
-    for f in get_json(f"https://huggingface.co/api/datasets/nyuuzyou/{dataset}/tree/{sha}"):
+    out = {}
+    for f in tree:
         if f["path"].endswith(".zip"):
-            archives.append(f["path"])
-            url = f"https://huggingface.co/datasets/nyuuzyou/{dataset}/resolve/{sha}/{urllib.parse.quote(f['path'])}"
+            url = url_of(dataset, sha, f["path"])
             with zipfile.ZipFile(Remote(url, f["size"])) as z:
                 for i in z.infolist():
                     if not i.is_dir():
@@ -73,25 +79,24 @@ def members(dataset, sha):
     return out
 
 
-def rows(dataset):
-    url = f"https://datasets-server.huggingface.co/splits?dataset=nyuuzyou/{dataset}"
-    for split in [s["split"] for s in get_json(url)["splits"] if s["split"] not in SKIP]:
-        offset = 0
-        while True:
-            page = get_json(f"https://datasets-server.huggingface.co/rows?dataset=nyuuzyou/{dataset}&config=default&split={split}&offset={offset}&length=100")
-            yield from (r["row"] | {"split": split} for r in page["rows"])
-            offset += 100
-            if offset >= page["num_rows_total"]:
-                break
+def rows(dataset, sha, tree):
+    """The entries, from the dataset's own entry lists at the same commit as its zips."""
+    for f in tree:
+        split = f["path"].removesuffix(".jsonl.zst").lower()
+        if f["path"].endswith(".jsonl.zst") and split not in SKIP:
+            with urllib.request.urlopen(urllib.request.Request(url_of(dataset, sha, f["path"]), headers={"User-Agent": net.USER_AGENT}), timeout=60) as r:
+                text = io.TextIOWrapper(zstandard.ZstdDecompressor().stream_reader(io.BytesIO(r.read())), encoding="utf-8")
+                yield from (json.loads(line) | {"split": split} for line in text if line.strip())
 
 
 def main():
     datasets, entries, missing = [], {}, 0
     for dataset in DATASETS:
         sha = get_json(f"https://huggingface.co/api/datasets/nyuuzyou/{dataset}")["sha"]
-        inside = members(dataset, sha)
+        tree = get_json(f"https://huggingface.co/api/datasets/nyuuzyou/{dataset}/tree/{sha}")
+        inside = members(dataset, sha, tree)
         datasets.append(f"{dataset}@{sha}")
-        for row in rows(dataset):
+        for row in rows(dataset, sha, tree):
             if len(row["licenses"]) != 1 or not row["url"].startswith("https://opengameart.org/content/"):
                 continue
             files = []

@@ -329,7 +329,7 @@ def library_note(zip_name: str, look: str = "", view: str = "", tile_px: int = 0
     with net.locked(library.note_path(path)):
         net.write_atomic(library.note_path(path), (json.dumps(library.note(path) | changes, indent=2, ensure_ascii=False) + "\n").encode())
     got = library.pack_license(path, next((t[1] for t in library.scan(path)[2]), ""))
-    return f"Saved. License: {got['license'] or 'BLOCKED, ' + got['reason']}"
+    return f"Saved. License: {got['license'] or got['credit'] or 'BLOCKED, ' + got['reason']}"
 
 
 def main():
