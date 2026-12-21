@@ -1,6 +1,12 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.16.0 - 2026-12-21
+### Added
+- Shared labels (#6): `game_assets/labels/<source>.json` holds looks, views, kinds and tile sizes that users' agents saw and the maintainers reviewed. Every copy of the tool reads them from the repo's main once a day, with the copy in the package when offline. A merged label counts as known, not NOT SURE; the user's own labels still win, and only known fields and values are used.
+- `asset_label` says when labels on public art could be shared, and gives the lines to add in a pull request ([CONTRIBUTING.md](CONTRIBUTING.md#sharing-labels)). Nothing is sent by the tool. Clearing your own label says when a shared one still applies.
+- A labels check: tests keep the files valid; on a pull request that adds labels, `scripts/check_labels.py` checks the art still exists and makes a preview sheet of each new label for the reviewer; once a week it lists labels whose art is gone in an issue.
+
 ## 0.15.0 - 2026-12-21
 ### Added
 - `animation`, a new kind: files of clips for 3D characters (#35). Quaternius' Universal Animation Library 1 (46 clips) and 2 (43 clips) and KayKit's character animations (a glb with 30 clips, and single clips as FBX), all CC0.

@@ -1,1 +1,2 @@
 include game_assets/*.json
+include game_assets/labels/*.json

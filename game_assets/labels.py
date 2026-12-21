@@ -1,9 +1,13 @@
-"""Labels the user's agent gave to art after looking at it, for every project on this computer.
-A label on a pack counts for everything in it that can have one; a label on one asset wins over its pack's."""
+"""Labels the user's agent gave to art after looking at it, for every project on this computer, and the shared labels
+everyone's agents gave and the repo's reviewers merged (game_assets/labels/<source>.json, read from the repo once a day).
+A label on a pack counts for everything in it that can have one; a label on one asset wins over its pack's; the user's own win over shared ones."""
 import json
+import re
+import time
 from dataclasses import replace
+from pathlib import Path
 
-from . import LABELS, net
+from . import LABELS, AssetError, choices, net
 
 PICTURES = ("sprite", "tileset", "background", "ui", "texture", "font")  # a font can be a picture of letters
 FONT_EXT = ("ttf", "otf")
@@ -12,16 +16,87 @@ FONT_EXT = ("ttf", "otf")
 NARROW = {"effect": ("sprite", "texture"), "voice": ("audio",), "animation": ("model",)}
 LABEL_KINDS = (*PICTURES, "effect")  # what asset_label can call a picture
 MODEL_LABEL_KINDS = ("model", "animation")  # and a model
+FIELDS = ("look", "view", "kind", "tile_px")
+
+SHARED = Path(__file__).parent / "labels"  # the copy that comes with the package, used when the repo can't be reached
+SHARED_URL = "https://raw.githubusercontent.com/Rare-Works/game-assets/main/game_assets/labels/"
+SHARED_LIST = "https://api.github.com/repos/Rare-Works/game-assets/contents/game_assets/labels?ref=main"
+DAY = 24 * 3600
+_memo = [0.0, {}]
+
+
+def source_of(some_id):
+    return re.split(r"[:/]", some_id, maxsplit=1)[0]
+
+
+def problems(entry):
+    """What is wrong with one id's labels, if anything: the fields asset_label can save, with the values it allows."""
+    if not isinstance(entry, dict) or not entry:
+        return ["not a set of labels"]
+    allowed = {"look": choices.LOOKS, "view": choices.VIEWS, "kind": (*LABEL_KINDS, *MODEL_LABEL_KINDS)}
+    out = [f"unknown field {k}" for k in entry if k not in FIELDS]
+    out += [f"{k} {entry[k]!r} is not one of {', '.join(v)}" for k, v in allowed.items() if k in entry and entry[k] not in v]
+    if "tile_px" in entry and not (type(entry["tile_px"]) is int and 1 <= entry["tile_px"] <= 512):
+        out.append("tile_px must be a whole number from 1 to 512")
+    return out
+
+
+def _read_shared(name, data):
+    entries = json.loads(data)
+    return {i: e for i, e in entries.items() if source_of(i) == name.removesuffix(".json") and not problems(e)}
+
+
+def shared():
+    """{id: labels} merged by the repo's reviewers, as main has them today; the package's copy when offline. Only labels that make sense are used."""
+    if time.time() - _memo[0] < 3600:
+        return _memo[1]
+    names = {p.name for p in SHARED.glob("*.json")}
+    try:
+        names |= {f["name"] for f in net.get_json(SHARED_LIST, DAY) if f["name"].endswith(".json")}
+    except (AssetError, OSError, ValueError, KeyError, TypeError):
+        pass
+    out = {}
+    for name in sorted(names):
+        try:
+            out |= _read_shared(name, net.get(SHARED_URL + name, DAY))
+        except (AssetError, OSError, ValueError, AttributeError):
+            if (SHARED / name).exists():
+                out |= _read_shared(name, (SHARED / name).read_bytes())
+    _memo[:] = [time.time(), out]
+    return out
+
+
+def mine():
+    """The labels saved on this computer."""
+    return json.loads(LABELS.read_text(encoding="utf-8")) if LABELS.exists() else {}
 
 
 def load():
-    return json.loads(LABELS.read_text(encoding="utf-8")) if LABELS.exists() else {}
+    """Shared labels, with this computer's own on top."""
+    known = {i: dict(e) for i, e in shared().items()}
+    for i, e in mine().items():
+        known[i] = known.get(i, {}) | e
+    return known
+
+
+def to_share(ids):
+    """{file name: {id: labels}}: this computer's labels on ids everyone can find, where they add to or differ from the shared ones."""
+    from . import sources  # sources imports this module
+    own, common, out = mine(), shared(), {}
+    for i in ids:
+        source = sources.SOURCES.get(source_of(i))
+        if not own.get(i) or not source or source.name == "library" or own[i].items() <= common.get(i, {}).items():
+            continue
+        if source.name == "github" and not any(i == p["id"] or i.startswith(f"{p['id']}:") for p in source._bundled):
+            continue  # a repo this user added: nobody else has it
+        out.setdefault(f"{source.name}.json", {})[i] = common.get(i, {}) | own[i]
+    return out
 
 
 def save(ids, changes):
     """An empty change removes the labels."""
     with net.locked(LABELS):
-        known = load()
+        known = mine()
         for i in ids:
             known[i] = known.get(i, {}) | changes if changes else {}
         net.write_atomic(LABELS, (json.dumps({i: known[i] for i in sorted(known) if known[i]}, indent=2, ensure_ascii=False) + "\n").encode())

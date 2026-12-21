@@ -96,10 +96,14 @@ def test_index_groups_formats_and_keeps_2d_art_in_mixed_packs():
         "hud/heart.png": ("ui", ["png"])}
 
 
+SHARED = labels.shared  # the real one, for the tests of shared labels
+
+
 @pytest.fixture(autouse=True)
 def own_home(tmp_path, monkeypatch):
     monkeypatch.setattr(net, "HOME", tmp_path / "home")
     monkeypatch.setattr(labels, "LABELS", tmp_path / "home" / "labels.json")
+    monkeypatch.setattr(labels, "shared", lambda: {})  # each test says which shared labels there are
 
 
 @pytest.fixture
@@ -507,6 +511,75 @@ def test_models_can_be_labeled_animations_and_back(library, monkeypatch):
     for i, kind in (("library:a", "model"), ("library:a:art/sky.png", "animation"), ("library:a:chars/hero", "effect")):
         with pytest.raises(AssetError, match="Only pictures and models"):
             server.asset_label([i], kind=kind)
+
+
+def shared_files_in(monkeypatch, tmp_path, bundled, online=None):
+    """Shared label files: bundled ones in the package, online ones on the repo's main (None: the repo can't be reached)."""
+    folder = tmp_path / "shared"
+    folder.mkdir()
+    for name, entries in bundled.items():
+        (folder / name).write_text(json.dumps(entries), encoding="utf-8")
+    monkeypatch.setattr(labels, "SHARED", folder)
+    monkeypatch.setattr(labels, "_memo", [0.0, {}])
+
+    def get(url, max_age=None):
+        assert max_age == labels.DAY
+        if online is None:
+            raise AssetError("offline")
+        if url == labels.SHARED_LIST:
+            return json.dumps([{"name": n} for n in online] + [{"name": "README.md"}]).encode()
+        return json.dumps(online[url.removeprefix(labels.SHARED_URL)]).encode()
+    monkeypatch.setattr(net, "get", get)
+    monkeypatch.setattr(net, "get_json", lambda url, max_age=None: json.loads(get(url, max_age)))
+    monkeypatch.setattr(labels, "shared", SHARED)
+
+
+def test_shared_labels_come_from_the_repo_or_the_package(monkeypatch, tmp_path):
+    shared_files_in(monkeypatch, tmp_path, {"kaykit.json": {"kaykit/a:x": {"look": "lowpoly"}}},
+                    {"kaykit.json": {"kaykit/a:x": {"look": "pixel"}}, "opengameart.json": {"opengameart:p": {"view": "side"}, "kaykit/b": {"view": "side"},
+                                                                                         "opengameart:q": {"look": "shiny"}}})
+    # main wins over the package's copy; a label filed under another source, or with a value the tool doesn't know, is not used
+    assert labels.shared() == {"kaykit/a:x": {"look": "pixel"}, "opengameart:p": {"view": "side"}}
+
+
+def test_shared_labels_offline_use_the_package_and_own_labels_win(monkeypatch, tmp_path):
+    shared_files_in(monkeypatch, tmp_path, {"opengameart.json": {"opengameart:p": {"look": "pixel", "view": "side"}}})
+    assert labels.load() == {"opengameart:p": {"look": "pixel", "view": "side"}}
+    labels.save(["opengameart:p"], {"view": "topdown"})
+    assert labels.mine() == {"opengameart:p": {"view": "topdown"}} and labels.load() == {"opengameart:p": {"look": "pixel", "view": "topdown"}}
+
+
+def test_a_shared_label_counts_as_known(library, monkeypatch):
+    library("a", {"License.txt": KENNEY, "art/hero.png": b"1"})
+    monkeypatch.setattr(labels, "shared", lambda: {"library:a": {"look": "pixel"}})
+    assert "NOT SURE" not in search_library(monkeypatch, "hero", look="pixel") and "pixel" in search_library(monkeypatch, "hero", look="pixel")
+
+
+def test_asset_label_offers_what_to_share(monkeypatch):
+    oga = "opengameart:some-pack"
+    monkeypatch.setattr(sources, "labelable", lambda i: None)
+    monkeypatch.setattr(labels, "shared", lambda: {oga: {"look": "pixel"}})
+    said = server.asset_label([oga], look="pixel")
+    assert "pull request" not in said                                                 # nothing new to share
+    said = server.asset_label([oga, "library:a"], view="side")
+    assert f'game_assets/labels/opengameart.json: {{"{oga}": {{"look": "pixel", "view": "side"}}}}' in said and "library:a" not in said.split("pull request")[1]
+    said = server.asset_label([oga], clear=True)
+    assert "Shared labels still apply to opengameart:some-pack" in said
+
+
+def test_the_shared_label_files_are_valid():
+    """What CI checks on every pull request that adds labels; that the art is still there is checked by scripts/check_labels.py."""
+    seen = {}
+    for path in sorted(labels.SHARED.glob("*.json")):
+        text = path.read_text(encoding="utf-8")
+        entries = json.loads(text, object_pairs_hook=lambda pairs: dict(pairs) if len({k for k, _ in pairs}) == len(pairs) else pytest.fail(f"{path.name}: an id twice"))
+        assert path.stem in sources.SOURCES and path.stem != "library", f"{path.name}: not a source everyone has"
+        assert text == json.dumps(dict(sorted(entries.items())), indent=2, ensure_ascii=False) + "\n", f"{path.name}: write it sorted, two spaces, like the others"
+        for i, entry in entries.items():
+            assert labels.source_of(i) == path.stem, f"{path.name}: {i} belongs in {labels.source_of(i)}.json"
+            assert not labels.problems(entry), f"{path.name}: {i}: {labels.problems(entry)}"
+            assert i not in seen, f"{i} is in {seen.get(i)} too"
+            seen[i] = path.name
 
 
 def test_only_an_effects_own_name_folder_or_pack_makes_it_one():

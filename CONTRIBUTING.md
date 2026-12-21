@@ -42,4 +42,14 @@ To try your branch in a client, point it at your copy: `claude mcp add game-asse
 - Every PR gets an automatic review (Greptile) and the tests on Windows, macOS and Linux. Your first PR waits for a maintainer to start the checks.
 - We squash-merge, so the PR title becomes the commit message: say what changes for the user.
 
+## Sharing labels
+You don't need to write code to help. Lots of free art doesn't say whether it is pixel art or painted, top-down or side view, or how big its tiles are. When your agent looks at some and labels it with `asset_label`, the reply gives the lines to add here, so everyone's searches know it too.
+
+- Labels go in `game_assets/labels/<source>.json`, one file per source (`opengameart.json`, `kaykit.json`, ...). Each line is an asset id, or a pack id for a whole pack, with the labels: `look` (pixel, lowpoly, realistic, painted), `view` (3d, topdown, side, isometric, front), `kind` and `tile_px`.
+- Keep the file sorted by id, with two spaces of indent, like the rest. The tests say exactly what is off.
+- Only label what you saw. A pack label covers every picture in it, so use it only when they are all alike.
+- The PR's checks make a preview sheet for every new label (the **label-sheets** download on the check's page). A maintainer looks at them, and once merged a label counts as known for everyone.
+- Labels only change how results are ordered and filtered. The license is still checked every time art is placed, whatever the labels say.
+- Once a week a check lists labels whose art has disappeared, in an issue, so they can be removed.
+
 By contributing you agree your code is released under the project's [MIT license](LICENSE).
