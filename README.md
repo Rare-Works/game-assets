@@ -4,10 +4,23 @@ An MCP server that lets an AI agent (Claude, Codex, Cursor and others) find free
 
 No art to download first and no account needed: it searches online sources and fetches only the files you place.
 
-## Set up
-Needs [uv](https://docs.astral.sh/uv/getting-started/installation/) and Python 3.12 or newer (`uv python install 3.12` if you have none).
+![An agent turns a grey-box dungeon into a tiled room: it searches free tilesets ordered for the game's style, previews four side by side, places Kenney's CC0 dungeon tiles at a fixed path with the license checked, and the room is drawn with them.](https://raw.githubusercontent.com/Rare-Works/game-assets/main/docs/demo.gif)
 
-**Claude Code**, as a plugin:
+<!-- mcp-name: io.github.Rare-Works/game-assets -->
+
+[![game-assets MCP server](https://glama.ai/mcp/servers/Rare-Works/game-assets/badges/card.svg)](https://glama.ai/mcp/servers/Rare-Works/game-assets)
+
+## Set up
+It's on [PyPI](https://pypi.org/project/game-assets/) and in the [official MCP Registry](https://registry.modelcontextprotocol.io/v0/servers?search=Rare-Works/game-assets). Needs [uv](https://docs.astral.sh/uv/getting-started/installation/) and Python 3.12 or newer (`uv python install 3.12` if you have none). `game-assets@latest` checks for a new version each time your client starts it.
+
+**One click:** [Install in Cursor](https://cursor.com/en/install-mcp?name=game-assets&config=eyJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyJnYW1lLWFzc2V0c0BsYXRlc3QiXX0%3D) · [Install in VS Code](https://insiders.vscode.dev/redirect/mcp/install?name=game-assets&config=%7B%22command%22%3A%22uvx%22%2C%22args%22%3A%5B%22game-assets%40latest%22%5D%7D)
+
+**Claude Code**, in one line:
+```
+claude mcp add game-assets -- uvx game-assets@latest
+```
+
+Or as a plugin, which also asks for the optional Poly Pizza key:
 ```
 /plugin marketplace add Rare-Works/game-assets
 /plugin install game-assets@rare-works
@@ -17,17 +30,19 @@ Needs [uv](https://docs.astral.sh/uv/getting-started/installation/) and Python 3
 ```toml
 [mcp_servers.game-assets]
 command = "uvx"
-args = ["--from", "git+https://github.com/Rare-Works/game-assets", "game-assets"]
+args = ["game-assets@latest"]
 startup_timeout_sec = 60
 tool_timeout_sec = 300
 ```
 
 **Cursor, Claude Desktop and other MCP clients:**
 ```json
-{"mcpServers": {"game-assets": {"command": "uvx", "args": ["--from", "git+https://github.com/Rare-Works/game-assets", "game-assets"]}}}
+{"mcpServers": {"game-assets": {"command": "uvx", "args": ["game-assets@latest"]}}}
 ```
 
 Optional: install [Blender](https://www.blender.org/download/) to get pictures of 3D models from sources that have none. Set `GAME_ASSETS_BLENDER` to its path if it isn't found.
+
+**Try it before installing:** its [Glama listing](https://glama.ai/mcp/servers/Rare-Works/game-assets) shows every tool and its quality score, and you can run it online there with the [MCP Inspector](https://glama.ai/mcp/inspector).
 
 ## API keys
 Every source works without a key except one:
@@ -39,8 +54,8 @@ Every source works without a key except one:
 
 Run this in your own terminal. It asks for the key without showing it, and saves it in your computer's password store (Windows Credential Manager, macOS Keychain, or the Secret Service on Linux). It works for every client:
 ```sh
-uvx --from git+https://github.com/Rare-Works/game-assets game-assets key poly-pizza
-uvx --from git+https://github.com/Rare-Works/game-assets game-assets key smithsonian
+uvx game-assets key poly-pizza
+uvx game-assets key smithsonian
 ```
 Run it again and press Enter to remove a key.
 
@@ -119,7 +134,7 @@ In the game's folder it writes `game-assets.json` (style, slots, file hashes, li
 
 ## What it runs, fetches and writes
 - It runs on your computer, and starts Blender only to draw a model that has no picture.
-- It sends your search words to Poly Haven, ambientCG, Poly Pizza, the Smithsonian and GitHub (`source_find`), and downloads lists, pictures and files from the sources above. Nothing else leaves your computer: no tracking, no project files, no accounts.
+- It sends your search words to Poly Haven, ambientCG, Poly Pizza, the Smithsonian, the Cleveland Museum of Art and GitHub (`source_find`), and downloads lists, pictures and files from the sources above. Nothing else leaves your computer: no tracking, no project files, no accounts.
 - It writes to the asset folder and the two record files in your game, and to `~/.game-assets`.
 
 ## What to expect

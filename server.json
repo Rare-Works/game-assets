@@ -1,0 +1,16 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.Rare-Works/game-assets",
+  "title": "Game Assets",
+  "description": "Find free CC0 and CC-BY game art that fits your game, preview it, and place it with its license",
+  "repository": {"url": "https://github.com/Rare-Works/game-assets", "source": "github"},
+  "version": "0.11.0",
+  "packages": [
+    {
+      "registryType": "pypi",
+      "identifier": "game-assets",
+      "version": "0.11.0",
+      "transport": {"type": "stdio"}
+    }
+  ]
+}

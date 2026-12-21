@@ -267,7 +267,7 @@ def asset_audit(project: str) -> str:
 
 @tool
 def asset_sources(source: str = "") -> str:
-    """The sources searched, and the zips in the library with the license found in each. source: quaternius, kaykit, superpowers or github lists its packs."""
+    """The sources searched, and the zips in the library with the license found in each. source: quaternius, kaykit, superpowers, github or kenney3d lists its packs."""
     if source:
         packs = getattr(sources.SOURCES.get(source), "packs", None)
         if not packs:

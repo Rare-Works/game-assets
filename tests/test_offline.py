@@ -599,6 +599,10 @@ def test_plugin_and_package_agree():
     package = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
     assert (plugin["name"], plugin["version"]) == (package["project"]["name"], package["project"]["version"])
     assert not {"build-system", "tool"} & set(package)  # the Claude plugin directory refuses these beside a uv.lock
+    registry = json.loads((root / "server.json").read_text(encoding="utf-8"))
+    assert registry["version"] == registry["packages"][0]["version"] == package["project"]["version"]
+    assert registry["packages"][0]["identifier"] == package["project"]["name"] and len(registry["description"]) <= 100
+    assert f"mcp-name: {registry['name']} -->" in (root / "README.md").read_text(encoding="utf-8")  # how the MCP Registry checks the PyPI package is ours
 
 
 def test_the_choices_are_real_and_the_readme_shows_them():
@@ -1222,20 +1226,28 @@ def kenney_3d(monkeypatch):
 
 def test_kenney_3d_from_search_to_placed(kenney_3d, game):
     files, asked = kenney_3d
-    assert [a.id for a in sources.SOURCES["kenney3d"].search("tower", "model")] == ["kenney3d:castle-kit/tower"]
+    assert [a.id for a in sources.SOURCES["kenney3d"].search("tower", "model")] == ["kenney3d:castle-kit:tower"]
     assert sources.SOURCES["kenney3d"].search("tower", "sprite") == []
-    assert [a.id for a in sources.in_pack("kenney3d:castle-kit")] == ["kenney3d:castle-kit/tower"]
-    placed, *_ = project.place(game, "kenney3d:castle-kit/tower", "tower")
+    assert [a.id for a in sources.in_pack("kenney3d:castle-kit")] == ["kenney3d:castle-kit:tower"]
+    placed, *_ = project.place(game, "kenney3d:castle-kit:tower", "tower")
     entry = project.load(game)["assets"]["tower"]
     assert entry["license"] == "CC0-1.0" and entry["origin"]["commit"] == "abc123" and "credit" not in entry
     assert all(u.startswith("https://huggingface.co/datasets/codepawl/kenney-glb/resolve/abc123/") for u in asked)
+
+
+def test_kenney_3d_kits_are_listed_and_take_a_label(kenney_3d):
+    assert server.asset_sources("kenney3d") == "kenney3d:castle-kit: Castle Kit by Kenney, 1 assets"
+    assert [a.id for a in sources.in_pack(sources.SOURCES["kenney3d"].packs[0]["id"])] == ["kenney3d:castle-kit:tower"]
+    server.asset_label(["kenney3d:castle-kit"], look="pixel")
+    tower = labels.apply(sources.SOURCES["kenney3d"].get("castle-kit:tower"), labels.load())
+    assert tower.look == "pixel" and "look" in tower.guessed  # a model only takes a pack's look as a guess
 
 
 def test_kenney_3d_refuses_a_damaged_model(kenney_3d, game):
     files, _ = kenney_3d
     files["m.glb"] = files["m.glb"] + b"x"
     with pytest.raises(AssetError, match="checksum differs"):
-        project.place(game, "kenney3d:castle-kit/tower", "tower")
+        project.place(game, "kenney3d:castle-kit:tower", "tower")
 
 
 def test_kenney_3d_index_is_sane():
@@ -1263,8 +1275,31 @@ def cleveland(monkeypatch):
     return records
 
 
-def test_cleveland_only_cc0_and_checked_again_on_placing(cleveland, game):
+def test_cleveland_license_is_read_fresh_past_the_cache(monkeypatch, tmp_path):
+    """With the real cache: a record cached as CC0 when it was found doesn't let a changed status through."""
+    monkeypatch.setattr(net, "CACHE", tmp_path)
+    record = cleveland_record()
+    answers = []
+
+    class Reply(io.BytesIO):
+        headers = {}
+        def __enter__(self): return self
+        def __exit__(self, *a): pass
+    monkeypatch.setattr(net._opener, "open", lambda request, timeout: answers.append(request.full_url) or
+                        Reply(json.dumps({"data": record}).encode() if "/api/" in request.full_url else b"jpg"))
+    asset = sources.SOURCES["cleveland"].get("1")  # caches the record while it says CC0
+    record["share_license_status"] = "Copyrighted"
+    assert sources.SOURCES["cleveland"].check_license(asset)["license"] is None
+    assert len(answers) == 2
+
+
+def test_cleveland_only_cc0_and_checked_again_on_placing(cleveland, game, monkeypatch):
+    asked = []
+    monkeypatch.setattr(net, "get_json", lambda url, max_age=None, get_json=net.get_json: asked.append(url) or get_json(url, max_age))
     found = sources.SOURCES["cleveland"].search("castle", "")
+    assert "&limit=100" in asked[0] and "best 100" in sources.SOURCES["cleveland"].label
+    readme = (Path(__file__).parent.parent / "README.md").read_text(encoding="utf-8")
+    assert "Cleveland Museum of Art and GitHub" in readme.split("It sends your search words to")[1].split("\n")[0]  # where searches go
     assert [(a.id, a.kind, a.author) for a in found] == [("cleveland:1", "background", "Ann Painter"), ("cleveland:3", "texture", "Ann Painter")]
     project.set_style(game, {"engine": "web"})
     project.place(game, "cleveland:1", "wall")
