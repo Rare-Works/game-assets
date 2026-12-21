@@ -74,7 +74,7 @@ Tell your AI what the game needs in plain words. These are the choices it unders
 |---|---|
 | Look | **pixel** (pixel art), **lowpoly** (simple 3D shapes with flat colors), **realistic** (photo-like models and textures), **painted** (hand-painted 2D) |
 | View | **3d** (3D games), **topdown** (seen from above), **side** (platformers and side scrollers), **isometric** (from above at an angle), **front** (facing the player) |
-| Kind | **model** (3D models), **texture** (surfaces like wood, stone and grass), **hdri** (skies), **tileset** (tiles for building 2D maps), **sprite** (2D characters, items and props), **background** (2D backdrops), **ui** (buttons, icons and panels), **audio** (music and sounds), **font** (fonts), **effect** (fire, smoke, sparks and explosions: animated sheets and particles), **voice** (spoken lines, grunts, shouts, taunts and announcers) |
+| Kind | **model** (3D models), **texture** (surfaces like wood, stone and grass), **hdri** (skies), **tileset** (tiles for building 2D maps), **sprite** (2D characters, items and props), **background** (2D backdrops), **ui** (buttons, icons and panels), **audio** (music and sounds), **font** (fonts), **effect** (fire, smoke, sparks and explosions: animated sheets and particles), **voice** (spoken lines, grunts, shouts, taunts and announcers), **animation** (clips for 3D characters, like walk, run, jump and attack) |
 | Also | a tile size for pixel art, like 16 or 32 px |
 | Only | one look or view, nothing AI-made, or models up to a number of triangles. Say "for the whole game" to keep it |
 | Credit is fine | also art that only asks to be credited (CC-BY, OGA-BY). The tool writes every credit line for your credits screen |
@@ -154,6 +154,7 @@ Share-alike (BY-SA), GPL, non-commercial (NC) and no-derivatives (ND) licenses a
 uv run pytest                    # no network
 uv run pytest -m live -n 8       # real sources, through a real MCP client; Poly Pizza's tests need its key
 uv run python -m scripts.make_packs   # rebuild the pack list; needs the GitHub CLI
+uv run python -m scripts.make_animations   # rebuild the clip list of the animation libraries
 ```
 Everything it keeps lives in `~/.game-assets` (move it with `GAME_ASSETS_HOME`). `cache/` in there is safe to delete.
 

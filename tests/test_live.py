@@ -181,6 +181,15 @@ def test_voices_are_their_own_kind():
     assert int(found.split()[0]) >= 30 and "voice (audio)" in found
 
 
+def test_animations_by_clip_and_the_skeleton_they_fit(game):
+    found = server.asset_search("jump", kind="animation", limit=20)
+    assert "Universal Animation Library 2" in found and "clips for 'jump'" in found
+    ual2 = "opengameart:universal-animation-library-2:universal_animation_library_2standard/Universal Animation Library 2 [Standard]/"
+    project.place(game, ual2 + "Female Mannequin/Unreal-Godot/Mannequin_F", "mannequin")
+    project.place(game, ual2 + "Unreal-Godot/UAL2_Standard", "moves")
+    assert project.load(game)["assets"]["moves"]["kind"] == "animation" and project.fits(game, "moves")[-1] == "Placed characters with the same skeleton: mannequin."
+
+
 def test_kenney_3d_from_hugging_face(game):
     placed, *_ = project.place(game, "kenney3d:castle-kit:tower-square", "tower")
     glb_ok(game / placed[0])

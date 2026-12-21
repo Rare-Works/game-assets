@@ -9,12 +9,13 @@ import datetime
 import hashlib
 import json
 import re
+import struct
 from collections import Counter, deque
 from contextlib import contextmanager
 from functools import wraps
 from pathlib import Path
 
-from . import AssetError, labels, licenses, net, sources
+from . import AssetError, glb, labels, licenses, net, sources
 
 MANIFEST = "game-assets.json"
 CREDITS = "ASSET_CREDITS.md"
@@ -24,7 +25,7 @@ VIEWS = ("3d", "topdown", "side", "isometric", "front")
 FILTERS = ("only_matching", "no_ai", "max_triangles", "credit")
 ENGINES = {"web": "public/assets", "unity": "Assets/GameAssets", "godot": "assets", "unreal": "Content/GameAssets", "other": "assets"}
 FOLDERS = {"model": "models", "texture": "textures", "hdri": "hdris", "tileset": "tilesets", "sprite": "sprites", "background": "backgrounds",
-           "ui": "ui", "audio": "audio", "font": "fonts", "effect": "effects", "voice": "voice"}
+           "ui": "ui", "audio": "audio", "font": "fonts", "effect": "effects", "voice": "voice", "animation": "animations"}
 TRACKED = {"glb", "gltf", "fbx", "obj", "png", "jpg", "jpeg", "webp", "hdr", "exr", "ogg", "wav", "mp3", "m4a", "svg", "ttf", "otf"}
 _SLOT = re.compile(r"[a-z0-9]+(?:[-_][a-z0-9]+)*")
 
@@ -378,6 +379,9 @@ def place(root, asset_id, slot, fmt="", resolution="1k", replace=False):
              "source": asset.page or proof["checked"], "asset_id": asset.id, "origin": source.origin(asset),
              "license_check": {"checked": proof["checked"], "quote": proof["quote"], "stated_by": proof["stated_by"],
                                "date": datetime.date.today().isoformat()}}
+    model = next((c for f, c in files.items() if f.endswith(".glb")), None)
+    if model and (clips := _clips(model)):
+        entry["clips"] = clips  # the names the game code plays them by
     if proof["credit"]:
         entry["credit"] = licenses.credit_line(asset.pack or asset.title, asset.author, asset.page, proof["credit"])
     if asset.kind in ("texture", "hdri", "model") and asset.source in ("polyhaven", "ambientcg"):
@@ -425,6 +429,63 @@ def finalize(root, slot, path, author, license, source, title=""):
     entry = {"status": "final", "title": title or new.stem, "pack": "", "author": author, "license": license, "source": source,
              "replaced": {"title": old["title"], "asset_id": old.get("asset_id", "")}}
     return _place(root, data, slot, old["kind"], files, entry)[0]
+
+
+FITS = 0.9  # share of an animation's bones a character must have for its clips to play
+
+
+def _clips(data):
+    try:
+        return [c[0] for c in glb.motion(data)["clips"]]
+    except (AssetError, ValueError, KeyError, IndexError, TypeError, struct.error):
+        return []
+
+
+def _motion(root, entry):
+    """What the slot's .glb holds (clips, body, bones), or None when it has no .glb that can be read."""
+    for rel in entry["files"]:
+        if rel.endswith(".glb"):
+            try:
+                return glb.motion(inside(root, rel).read_bytes())
+            except (AssetError, OSError, ValueError, KeyError, IndexError, TypeError, struct.error):
+                return None
+    return None
+
+
+def fits(root, slot):
+    """Lines that say which of the game's characters an animation's clips fit, or which of its animations fit a character.
+    Clips play only on a skeleton with the same bones; anything else needs retargeting in the engine or in Blender."""
+    data = load(root)
+    entry = data["assets"][slot]
+    mine = _motion(root, entry)
+    if entry["kind"] == "animation" and not mine:
+        return ["Its skeleton can't be read from this format, so the tool can't say which characters it fits. The glb version can be checked."]
+    if not mine or not mine["joints"]:
+        return []
+    animation = entry["kind"] == "animation"
+    out = []
+    if animation:
+        names = [c[0] for c in mine["clips"]]
+        out.append(f"{len(names)} clips: {', '.join(names)}")
+    others = [(k, m) for k, e in data["assets"].items()
+              if k != slot and e["kind"] == ("model" if animation else "animation") and (m := _motion(root, e)) and m["joints"] and (animation or m["clips"])]
+    if not others:
+        return out
+    me = set(mine["joints"])
+
+    def share(clips, character):
+        """How many of the bones the clips move the character has."""
+        return len(clips & character) / len(clips)
+    score = sorted(((share(me, set(m["joints"])) if animation else share(set(m["joints"]), me), k) for k, m in others), reverse=True)
+    good = [k for s, k in score if s >= FITS]
+    what = "characters" if animation else "animations"
+    if good:
+        out.append(f"Placed {what} with the same skeleton: {', '.join(good)}.")
+    else:
+        best, closest = score[0]
+        out.append(f"None of the placed {what} has the same skeleton (closest: {closest}, {best:.0%} of the bones). The clips won't play on "
+                   f"{'them' if animation else 'it'} without retargeting in the engine or in Blender; or pick {'a character' if animation else 'animations'} made for this skeleton.")
+    return out
 
 
 @exclusive

@@ -4,7 +4,8 @@ LOOKS = {"pixel": "pixel art", "lowpoly": "simple 3D shapes with flat colors", "
 VIEWS = {"3d": "3D games", "topdown": "seen from above", "side": "platformers and side scrollers", "isometric": "from above at an angle", "front": "facing the player"}
 KINDS = {"model": "3D models", "texture": "surfaces like wood, stone and grass", "hdri": "skies", "tileset": "tiles for building 2D maps", "sprite": "2D characters, items and props",
          "background": "2D backdrops", "ui": "buttons, icons and panels", "audio": "music and sounds", "font": "fonts",
-         "effect": "fire, smoke, sparks and explosions: animated sheets and particles", "voice": "spoken lines, grunts, shouts, taunts and announcers"}
+         "effect": "fire, smoke, sparks and explosions: animated sheets and particles", "voice": "spoken lines, grunts, shouts, taunts and announcers",
+         "animation": "clips for 3D characters, like walk, run, jump and attack"}
 
 # Each word found 30 or more results of that sort without an API key, counting 10 at most from one pack (December 2026); tests/test_live.py counts again.
 # Art whose maker says it is AI-made counts only in the last group, which has fewer than 30 others.

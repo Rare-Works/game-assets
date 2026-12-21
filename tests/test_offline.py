@@ -431,6 +431,71 @@ def test_a_frame_list_is_kept_beside_a_picture_of_any_case():
     assert useful(pack, "a/sheet.txt", tree) and useful(pack, "B/BIG.txt", {"b/big.png"}) and not useful(pack, "c/notes.txt", tree)
 
 
+def rigged(bones, clips=(), mesh=True):
+    """A small .glb with a skeleton, clips of so many seconds, and a body or not."""
+    doc = {"asset": {"version": "2.0"}, "nodes": [{"name": b} for b in bones], "skins": [{"joints": list(range(len(bones)))}],
+           "accessors": [{"max": [seconds]} for _, seconds in clips],
+           "animations": [{"name": name, "samplers": [{"input": n, "output": n}], "channels": []} for n, (name, _) in enumerate(clips)]}
+    if mesh:
+        doc["meshes"] = [{"primitives": []}]
+    return glb.pack(json.dumps(doc).encode(), lambda rel: b"")
+
+
+def test_glb_motion_reads_clips_body_and_bones():
+    data = rigged(["hips", "head", "hips"], [("Run", 0.8), ("Jump", 1.25)], mesh=False)
+    assert glb.motion(data) == {"clips": [["Run", 0.8], ["Jump", 1.25]], "mesh": False, "joints": ["head", "hips"]}
+    with pytest.raises(AssetError, match="glTF 2"):
+        glb.motion(b"not a glb at all")
+
+
+def test_a_model_is_an_animation_by_its_file_or_else_by_its_words(monkeypatch):
+    model = sources.Asset("library:a:moves.glb", "library", "Universal Animation Library", "model", "x", "", formats=["glb"])
+    monkeypatch.setattr(sources, "_animations", lambda: {model.id: {"clips": [["Run", 1], ["Jump", 1]], "mesh": False, "joints": ["hips"]},
+                                                          "library:a:Mannequin": {"clips": [], "mesh": True, "joints": ["hips"]}})
+    got = sources.narrowed(model)
+    assert got.narrow == "animation" and "kind" not in got.guessed and "2 clips: Run, Jump" in got.detail        # read from the file: no guess
+    assert not sources.narrowed(replace(model, id="library:a:Mannequin")).narrow                                     # a body without clips
+    guess = sources.narrowed(replace(model, id="library:a:other.glb", title="Knight animations"))
+    assert guess.narrow == "animation" and "kind" in guess.guessed
+    assert not sources.may_be(guess, "sprite") and sources.may_be(guess, "model") and sources.may_be(guess, "animation")
+    assert not sources.narrowed(replace(model, id="library:a:k.glb", title="Knight")).narrow
+
+
+def test_a_clip_name_finds_the_library_it_is_in(monkeypatch):
+    moves = sources.Asset("library:a:moves.glb", "library", "moves", "model", "x", "", formats=["glb"])
+    monkeypatch.setattr(sources, "_animations", lambda: {moves.id: {"clips": [["Jump_Start", 1], ["Run", 1], ["Walk", 1], ["Idle", 1], ["Swim", 1]],
+                                                                    "mesh": True, "joints": ["hips"]}})
+    monkeypatch.setattr(sources, "find", lambda i: (None, moves))
+    [hit] = sources.clip_hits("jump")
+    assert hit.narrow == "animation" and "clips for 'jump': Jump_Start" in hit.detail and sources.clip_hits("dance") == []
+
+
+def test_placed_animations_say_which_characters_they_fit(library, game):
+    project.set_style(game, {"engine": "godot"})
+    body = ["hips", "spine", "head", "arm.L", "arm.R"]
+    library("a", {"License.txt": KENNEY, "chars/hero.glb": rigged(body), "chars/robot.glb": rigged(["base", "joint1"]),
+                  "animations/moves.glb": rigged(body, [("Run", 1), ("Jump", 1)], mesh=False)})
+    project.place(game, "library:a:chars/hero", "hero")
+    project.place(game, "library:a:chars/robot", "robot")
+    project.place(game, "library:a:animations/moves", "moves")
+    assert (game / "assets/animations/moves.glb").exists() and project.load(game)["assets"]["moves"]["clips"] == ["Run", "Jump"]
+    assert project.fits(game, "moves") == ["2 clips: Run, Jump", "Placed characters with the same skeleton: hero."]
+    assert project.fits(game, "hero") == ["Placed animations with the same skeleton: moves."]
+    assert project.fits(game, "robot")[0].startswith("None of the placed animations has the same skeleton (closest: moves, 0% of the bones)")
+    assert server.asset_place(str(game), "library:a:chars/hero", "hero", replace=True).endswith("Placed animations with the same skeleton: moves.")  # asset_place says it too
+
+
+def test_models_can_be_labeled_animations_and_back(library, monkeypatch):
+    library("a", {"License.txt": KENNEY, "chars/hero.glb": rigged(["hips"]), "art/sky.png": b"1"})
+    server.asset_label(["library:a:chars/hero"], kind="animation")
+    assert "animation (model)" in search_library(monkeypatch, "hero", kind="animation")
+    server.asset_label(["library:a:chars/hero"], kind="model")
+    assert search_library(monkeypatch, "hero", kind="animation").startswith("0 found")
+    for i, kind in (("library:a", "model"), ("library:a:art/sky.png", "animation"), ("library:a:chars/hero", "effect")):
+        with pytest.raises(AssetError, match="Only pictures and models"):
+            server.asset_label([i], kind=kind)
+
+
 def test_only_an_effects_own_name_folder_or_pack_makes_it_one():
     plain = sources.Asset("library:a:art/boat.png", "library", "Red paddle steamboat", "sprite", "x", "", tags="a steamboat with smoke")
     assert not sources.narrowed(plain).narrow                                                  # a description says nothing about the picture

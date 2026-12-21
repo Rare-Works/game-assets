@@ -1,6 +1,13 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.15.0 - 2026-12-21
+### Added
+- `animation`, a new kind: files of clips for 3D characters (#35). Quaternius' Universal Animation Library 1 (46 clips) and 2 (43 clips) and KayKit's character animations (a glb with 30 clips, and single clips as FBX), all CC0.
+  The clip names of each glTF library come with the tool (animations-index.json, made by `scripts/make_animations.py`), so `asset_search("jump", kind="animation")` finds the libraries that hold a jump and names those clips. An animation is still a model, so `kind="model"` shows it too.
+  A model is an animation when its file holds clips without a body of its own, or many clips beside the mannequin that shows them. A model the tool hasn't read is judged by its words and marked NOT SURE; `asset_label(kind="animation")` or `kind="model"` settles it.
+- Placing an animation lists its clips (also saved in game-assets.json as `clips`, the names the game plays them by) and says which of the game's characters have its skeleton. Placing a rigged character says which of the game's animations fit it. Clips play only on a skeleton with the same bones; the tool says so when nothing placed matches. Placed animations go in `animations/`.
+
 ## 0.14.0 - 2026-12-21
 ### Added
 - `effect`, a new kind: fire, smoke, sparks, explosions and magic, as animated sheets and single particle images (#33). About 660 CC0 effects from sources the tool already searches, and about 100 more that ask for credit.
