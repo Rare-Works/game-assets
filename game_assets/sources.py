@@ -19,10 +19,12 @@ from pathlib import Path
 from . import LIBRARY, MY_REPOS, AssetError, glb, keys, labels, licenses, net
 
 DAY = 86400
-KINDS = ("model", "texture", "hdri", "tileset", "sprite", "background", "ui", "audio", "font", "effect")
-# A narrower kind: one of the kinds above that its words single out. An effect is still a sprite or a texture.
+KINDS = ("model", "texture", "hdri", "tileset", "sprite", "background", "ui", "audio", "font", "effect", "voice")
+# A narrower kind: one of the kinds above that its words single out. An effect is still a sprite or a texture, a voice still a sound.
 NARROW = labels.NARROW
-_NARROW_WORDS = {"effect": re.compile(r"\b(?:vfx|fx|particle|effect|explosion|smoke|spark|impact|blast|burst|muzzle flash)\b")}
+_NARROW_WORDS = {"effect": re.compile(r"\b(?:vfx|fx|particle|effect|explosion|smoke|spark|impact|blast|burst|muzzle flash)\b"),
+                 # Not "vocal" or "pain": songs have vocals, and titles like "Endless Pain of Nightmares".
+                 "voice": re.compile(r"\b(?:voice\w*|grunt\w*|scream\w*|shout\w*|yell(?:s|ed|ing)?|taunt\w*|announc\w*|speech|spoken|dialog\w*|groan\w*|laugh\w*|hurt)\b")}
 # Materials and museum pictures: a "smoke" there is a wood color and "sparks" a photograph, never an effect.
 _NEVER_NARROW = ("polyhaven", "ambientcg", "cleveland")
 MODEL_EXT = ("glb", "gltf", "fbx", "obj", "blend", "dae")
@@ -73,7 +75,7 @@ _SAME = [{"tree", "pine", "oak", "birch", "palm"}, {"house", "building", "home",
          {"rock", "stone", "boulder"}, {"person", "character", "human", "man", "woman", "npc", "villager"}, {"gun", "rifle", "pistol", "weapon"},
          {"sword", "blade", "weapon"}, {"ui", "hud", "interface", "button"}, {"sound", "sfx", "audio"}, {"ground", "terrain", "floor"},
          {"medieval", "castle", "knight"}, {"scifi", "space"}]
-_STOP = {"a", "an", "the", "of", "for", "and", "with", "some", "asset", "pack", "tileset", "texture", "model", "sprite", "effect"}
+_STOP = {"a", "an", "the", "of", "for", "and", "with", "some", "asset", "pack", "tileset", "texture", "model", "sprite", "effect", "voice"}
 
 
 @lru_cache(maxsize=200_000)
@@ -105,7 +107,8 @@ def narrowed(asset):
     words = " ".join(tokens(f"{asset.title} {asset.pack} {asset.id.partition(':')[2]}"))
     for narrow, kinds in NARROW.items():
         if asset.kind in kinds and asset.source not in _NEVER_NARROW and _NARROW_WORDS[narrow].search(words):
-            return replace(asset, narrow=narrow, guessed=asset.guessed | {"kind"})
+            # Only a picture can be labeled another kind, so only for a picture is it a guess the agent can settle.
+            return replace(asset, narrow=narrow, guessed=asset.guessed | ({"kind"} if asset.kind in labels.PICTURES else set()))
     return asset
 
 
@@ -668,7 +671,9 @@ def _catalog():
 # A kind word in a source_find query must match: match() drops these words, so "tileset" alone would rank every site the same.
 # Each: (words in the name, tags or summary, catalog categories). Categories are compared whole: tokens() splits "3d" into "3" and "d".
 _SITE_KINDS = {"tileset": ({"tileset", "tile"}, set()), "texture": ({"texture", "material", "pbr"}, set()),
-               "model": ({"model"}, {"3d", "characters", "environment"}), "sprite": ({"sprite"}, {"2d"})}
+               "model": ({"model"}, {"3d", "characters", "environment"}), "sprite": ({"sprite"}, {"2d"}),
+               # Not the word "effect": "sound effects" sites are no effects. No catalog site offers voices today, so a voice search suggests none.
+               "effect": ({"vfx", "particle", "explosion", "smoke"}, {"shaders-vfx"}), "voice": ({"voice", "voiceover", "speech"}, set())}
 
 
 # Catalog text is third-party: an entry that reads like orders to an agent is dropped, at build time and again when read.

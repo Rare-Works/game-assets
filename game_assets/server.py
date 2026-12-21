@@ -14,7 +14,7 @@ from pydantic import Field
 
 from . import CACHE, LIBRARY, AssetError, choices, keys, labels, licenses, net, preview, project as games, sources
 
-INSTRUCTIONS = """Free game art (CC0, and credit-only CC-BY when the user allows it), for any game project. Use it whenever a game needs tilesets, models, textures, skies, sprites, effects, UI or sounds,
+INSTRUCTIONS = """Free game art (CC0, and credit-only CC-BY when the user allows it), for any game project. Use it whenever a game needs tilesets, models, textures, skies, sprites, effects, UI, sounds or voices,
 above all for placeholders: the game gets a real look now, and the art is swapped later when someone makes or generates the final version.
 Don't leave grey boxes or build stand-in art in code when something here fits.
 
@@ -74,7 +74,7 @@ Project = Annotated[str, _about("Full path of the game's folder. game-assets.jso
 Look = Annotated[str, _about("pixel, lowpoly, realistic, painted or undecided. Empty: not given.")]
 View = Annotated[str, _about("3d, topdown, side, isometric, front or undecided. Empty: not given.")]
 TilePx = Annotated[int, _about("Tile size of pixel art in pixels, like 16. 0: not given.")]
-Kind = Annotated[str, _about("model, texture, hdri, tileset, sprite, background, ui, audio, font or effect. Empty: not given.")]
+Kind = Annotated[str, _about("model, texture, hdri, tileset, sprite, background, ui, audio, font, effect or voice. Empty: not given.")]
 Option = Annotated[str, _about("Name of one of the looks being compared while the style is undecided, like 'medieval' (see style_option). Empty: the normal style.")]
 Slot = Annotated[str, _about("The name the game knows the art by, like 'tree-oak'. Its file path comes from it and stays the same when the art is swapped.")]
 Ids = Annotated[list[str], _about("Asset ids exactly as asset_search shows them, like 'polyhaven:rock_01'.")]
@@ -104,7 +104,7 @@ def asset_search(query: Annotated[str, _about("Short plain words, like 'barrel' 
                  credit: Annotated[bool, _about("Also show art that asks for a credit line (CC-BY, OGA-BY).")] = False,
                  page: Annotated[int, _about("2 and up for the next results.")] = 1) -> str:
     """Search free game assets (CC0; credit-only CC-BY too with credit=true): models, textures, skies (hdri), tilesets, sprites, backgrounds, ui, audio, fonts.
-    kind: model, texture, hdri, tileset, sprite, background, ui, audio, font or effect (fire, smoke, sparks, explosions: sheets and particles); empty for all. An empty query lists everything of that kind.
+    kind: model, texture, hdri, tileset, sprite, background, ui, audio, font, effect (fire, smoke, sparks, explosions: sheets and particles) or voice (spoken lines, grunts, shouts, announcers); empty for all. An empty query lists everything of that kind.
     project: full path of the game's folder; its style then decides the order. option: order for one of the looks being compared. source: one source only (see asset_sources).
     pack: look inside one pack. OpenGameArt results (opengameart, opengameart_by) are packs: pass that id here, with an empty query to list everything in it.
     Filters, when the user wants only that: look, view, tile_px (tilesets), max_triangles (models), no_ai (leaves out what its maker says is AI-made).
@@ -132,7 +132,7 @@ def asset_search(query: Annotated[str, _about("Short plain words, like 'barrel' 
             return nothing or [], f"{s.name} failed: {e if isinstance(e, AssetError) else repr(e)}"
 
     def ask_with_labels(s):
-        # An effect is a sprite or a texture: ask for both, and a pack that is both comes once.
+        # An effect is a sprite or a texture, a voice a sound: ask for those, and a pack that is two of them comes once.
         got, problem = ask(s, lambda: list({a.id: a for k in sources.base_kinds(kind) for a in s.search(query, k)}.values()))
         if kind:
             (more, failed), other_problem = ask(s, lambda: sources.relabeled(known, kind, s.name), ([], {}))

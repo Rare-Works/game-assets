@@ -176,6 +176,11 @@ def test_effects_are_their_own_kind():
     assert "effect (" not in server.asset_search("veneer", kind="texture", source="polyhaven")
 
 
+def test_voices_are_their_own_kind():
+    found = server.asset_search("", kind="voice", limit=80)
+    assert int(found.split()[0]) >= 30 and "voice (audio)" in found
+
+
 def test_kenney_3d_from_hugging_face(game):
     placed, *_ = project.place(game, "kenney3d:castle-kit:tower-square", "tower")
     glb_ok(game / placed[0])
