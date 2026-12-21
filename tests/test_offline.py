@@ -1345,3 +1345,14 @@ def test_catalog_index_is_sane():
     catalog = sources._catalog()
     assert catalog["version"].startswith("v") and len(catalog["entries"]) > 100
     assert all(e[1].startswith("http") and e[2] for e in catalog["entries"].values())
+
+
+def test_every_tool_input_is_described_and_every_tool_says_what_it_changes():
+    import asyncio
+    tools = asyncio.run(server.mcp.list_tools())
+    assert len(tools) == 14
+    for t in tools:
+        assert t.description and all(p.get("description") for p in t.input_schema.get("properties", {}).values()), t.name
+        assert t.annotations.read_only_hint is not None and t.annotations.open_world_hint is not None, t.name
+    hints = {t.name: t.annotations for t in tools}
+    assert hints["asset_audit"].read_only_hint and hints["style_pick"].destructive_hint and hints["asset_place"].open_world_hint

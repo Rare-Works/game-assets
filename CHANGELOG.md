@@ -1,6 +1,11 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.12.0 - 2026-12-21
+### Changed
+- Every tool input has its own description, and every tool says whether it only reads, deletes or replaces files, and whether it goes online (MCP tool annotations) (#26).
+  The tool descriptions say when to use each tool and which one to use instead. Agents pick and fill in the tools with less guessing.
+
 ## 0.11.0 - 2026-12-21
 ### Added
 - `source_find` also suggests sites with free art from the Free Game Dev Assets catalog (TMHSDigital, CC0 data): 176 CC0 and CC-BY sites, each with its license as the catalog read it and the date (#14). The tool doesn't download from them; the user puts a downloaded zip in the library folder. Sites the tool already searches are left out.
