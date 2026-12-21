@@ -380,6 +380,44 @@ def test_a_kind_read_from_a_folder_name_is_a_guess(library, monkeypatch):
     assert found.startswith("1 found") and found.count("ui/heart.png\n") == 1
 
 
+def test_effects_are_found_by_their_words_and_stay_sprites(library, monkeypatch):
+    library("a", {"License.txt": KENNEY, "fx/burn.png": b"1", "art/smoke-puff.png": b"2", "art/hero.png": b"3", "sounds/blast.ogg": b"4"})
+    found = search_library(monkeypatch, "", kind="effect")
+    assert found.startswith("2 found") and "hero" not in found and "blast" not in found
+    assert found.count("effect (sprite)") == 2 and found.count("NOT SURE: kind") == 2       # read from a name, so a guess
+    assert "effect (sprite)" in search_library(monkeypatch, "burn", kind="sprite")              # an effect is still a sprite
+    assert search_library(monkeypatch, "effect").startswith("2 found")                          # the word alone asks for the kind
+
+
+def test_a_label_settles_what_is_an_effect(library, monkeypatch):
+    library("a", {"License.txt": KENNEY, "fx/burn.png": b"1", "art/hero.png": b"2"})
+    server.asset_label(["library:a:art/hero.png"], kind="effect")
+    server.asset_label(["library:a:fx/burn.png"], kind="sprite")
+    found = search_library(monkeypatch, "", kind="effect")
+    assert found.startswith("1 found") and "art/hero.png" in found and "NOT SURE" not in found
+    assert "effect" not in search_library(monkeypatch, "burn", kind="sprite").split("|", 1)[1]
+
+
+def test_an_effect_is_placed_in_effects_with_its_frame_list(library, game):
+    project.set_style(game, {"engine": "web"})
+    library("a", {"License.txt": KENNEY, "effects/fire/spritesheet.png": b"1", "effects/fire/spritesheet.txt": b"frame_00.png = 0 0 64 64", "art/hero.png": b"2"})
+    project.place(game, "library:a:effects/fire/spritesheet.png", "fire")
+    folder = game / "public/assets/effects/fire"
+    assert sorted(p.name for p in folder.iterdir()) == ["sprite.png", "sprite.txt"] and project.load(game)["assets"]["fire"]["kind"] == "effect"
+    project.place(game, "library:a:art/hero.png", "fire", replace=True)                         # the game loads it from there
+    assert (game / "public/assets/effects/fire.png").exists()
+
+
+def test_only_an_effects_own_name_folder_or_pack_makes_it_one():
+    plain = sources.Asset("library:a:art/boat.png", "library", "Red paddle steamboat", "sprite", "x", "", tags="a steamboat with smoke")
+    assert not sources.narrowed(plain).narrow                                                  # a description says nothing about the picture
+    assert sources.narrowed(replace(plain, title="Muzzle flash")).narrow == "effect"
+    assert not sources.narrowed(replace(plain, title="USB flash drive")).narrow
+    assert not sources.narrowed(replace(plain, id="cleveland:1", source="cleveland", title="Sparks")).narrow
+    assert not sources.narrowed(replace(plain, id="polyhaven:smoke_veneer", source="polyhaven", kind="texture", title="Smoke veneer")).narrow
+    assert not sources.narrowed(replace(plain, kind="model", title="Explosion")).narrow
+
+
 def test_no_ai_is_checked_again_after_the_download(library, game, monkeypatch):
     project.set_style(game, {"engine": "web"})
     library("a", {"License.txt": KENNEY, SHEET: b"one"})
