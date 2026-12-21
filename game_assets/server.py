@@ -14,7 +14,7 @@ from pydantic import Field
 
 from . import CACHE, LIBRARY, AssetError, choices, keys, labels, licenses, net, preview, project as games, sources
 
-INSTRUCTIONS = """Free game art (CC0, and credit-only CC-BY when the user allows it), for any game project. Use it whenever a game needs tilesets, models, textures, skies, sprites, effects, UI, sounds or voices,
+INSTRUCTIONS = """Free game art (CC0, and credit-only CC-BY when the user allows it), for any game project. Use it whenever a game needs tilesets, models, textures, skies, sprites, effects, UI, sounds, voices or animations,
 above all for placeholders: the game gets a real look now, and the art is swapped later when someone makes or generates the final version.
 Don't leave grey boxes or build stand-in art in code when something here fits.
 
@@ -74,7 +74,7 @@ Project = Annotated[str, _about("Full path of the game's folder. game-assets.jso
 Look = Annotated[str, _about("pixel, lowpoly, realistic, painted or undecided. Empty: not given.")]
 View = Annotated[str, _about("3d, topdown, side, isometric, front or undecided. Empty: not given.")]
 TilePx = Annotated[int, _about("Tile size of pixel art in pixels, like 16. 0: not given.")]
-Kind = Annotated[str, _about("model, texture, hdri, tileset, sprite, background, ui, audio, font, effect or voice. Empty: not given.")]
+Kind = Annotated[str, _about("model, texture, hdri, tileset, sprite, background, ui, audio, font, effect, voice or animation. Empty: not given.")]
 Option = Annotated[str, _about("Name of one of the looks being compared while the style is undecided, like 'medieval' (see style_option). Empty: the normal style.")]
 Slot = Annotated[str, _about("The name the game knows the art by, like 'tree-oak'. Its file path comes from it and stays the same when the art is swapped.")]
 Ids = Annotated[list[str], _about("Asset ids exactly as asset_search shows them, like 'polyhaven:rock_01'.")]
@@ -104,7 +104,7 @@ def asset_search(query: Annotated[str, _about("Short plain words, like 'barrel' 
                  credit: Annotated[bool, _about("Also show art that asks for a credit line (CC-BY, OGA-BY).")] = False,
                  page: Annotated[int, _about("2 and up for the next results.")] = 1) -> str:
     """Search free game assets (CC0; credit-only CC-BY too with credit=true): models, textures, skies (hdri), tilesets, sprites, backgrounds, ui, audio, fonts.
-    kind: model, texture, hdri, tileset, sprite, background, ui, audio, font, effect (fire, smoke, sparks, explosions: sheets and particles) or voice (spoken lines, grunts, shouts, announcers); empty for all. An empty query lists everything of that kind.
+    kind: model, texture, hdri, tileset, sprite, background, ui, audio, font, effect (fire, smoke, sparks, explosions: sheets and particles) voice (spoken lines, grunts, shouts, announcers) or animation (clips for 3D characters: search a clip like "jump"); empty for all. An empty query lists everything of that kind.
     project: full path of the game's folder; its style then decides the order. option: order for one of the looks being compared. source: one source only (see asset_sources).
     pack: look inside one pack. OpenGameArt results (opengameart, opengameart_by) are packs: pass that id here, with an empty query to list everything in it.
     Filters, when the user wants only that: look, view, tile_px (tilesets), max_triangles (models), no_ai (leaves out what its maker says is AI-made).
@@ -148,7 +148,15 @@ def asset_search(query: Annotated[str, _about("Short plain words, like 'barrel' 
     else:
         with ThreadPoolExecutor(12) as pool:
             answers = list(pool.map(ask_with_labels, [sources.SOURCES[source]] if source else sources.SOURCES.values()))
-    labeled = [a for got, _ in answers for b in got if sources.may_be(a := labels.apply(sources.narrowed(b), known), kind)]
+    if kind in ("animation", "model", "") and query.strip():  # "jump" finds the libraries that hold a jump
+        answers.append((sources.clip_hits(query, source, pack), ""))
+    labeled = {}  # an animation can be found both by its name and by a clip in it
+    for got, _ in answers:
+        for b in got:
+            a = labels.apply(sources.narrowed(b), known)
+            if sources.may_be(a, kind) and (a.id not in labeled or a.score > labeled[a.id].score):
+                labeled[a.id] = a
+    labeled = list(labeled.values())
     order = style | asked
     problems = [problem for _, problem in answers if problem]
     found, unsaid, left_out = games.sift(labeled, want, order)
@@ -176,7 +184,7 @@ def asset_search(query: Annotated[str, _about("Short plain words, like 'barrel' 
 @tool(idempotent=True, online=True)
 def asset_label(ids: Annotated[list[str], _about("Asset ids from asset_search, or a pack id (the part of an asset id before the last colon) when all its pictures are alike.")],
                 look: Look = "", view: View = "", tile_px: TilePx = 0,
-                kind: Annotated[str, _about("Only for pictures that are another kind: sprite, tileset, texture, background, ui or effect. Empty: unchanged.")] = "",
+                kind: Annotated[str, _about("Only for pictures and models that are another kind: sprite, tileset, texture, background, ui or effect; animation or model. Empty: unchanged.")] = "",
                 clear: Annotated[bool, _about("Remove the saved labels from these ids instead.")] = False) -> str:
     """Save what art looks like, for art that doesn't state it or states it wrong. Every later search in every project on this computer uses it.
     Use it after asset_preview, for results marked NOT SURE or labeled wrong. Only label what you saw; leave out what you can't tell.
@@ -187,8 +195,11 @@ def asset_label(ids: Annotated[list[str], _about("Asset ids from asset_search, o
         raise AssetError("Give ids, and either at least one of look, view, tile_px and kind, or clear=true.")
     for i in () if clear else ids:  # a label can outlive its art, like a zip that was removed
         asset = sources.labelable(i)
-        if kind and (kind not in labels.LABEL_KINDS or asset and not labels.is_picture(asset)):
-            raise AssetError(f"Only pictures can get another kind, and only one of these: {', '.join(labels.LABEL_KINDS)}. The file itself says what is a model, a sky, a sound or a font.")
+        picture = not asset or labels.is_picture(asset)
+        model = asset and asset.kind == "model" or not asset and kind == "animation"  # a whole pack can be animations, never "models" over its pictures
+        if kind and not (kind in labels.LABEL_KINDS and picture or kind in labels.MODEL_LABEL_KINDS and model):
+            raise AssetError(f"Only pictures and models can get another kind: a picture one of {', '.join(labels.LABEL_KINDS)}, a model animation or model. "
+                             "The file itself says what is a sky, a sound or a font.")
     labels.save(ids, changes)
     return f"{'Removed the labels from' if clear else 'Labeled'} {len(ids)}: {', '.join(ids)}. Labels change the order of a search, so start it again at page 1."
 
@@ -283,6 +294,7 @@ def asset_place(project: Project, asset_id: Annotated[str, _about("An id from as
         out.append("It asks for credit: the line is in ASSET_CREDITS.md under 'Credits the game must show'. Tell the user it must be shown in the game.")
     if gone:
         out += ["Removed with the old placeholder (check the code for these paths):", *(f"  {f}" for f in gone)]
+    out += games.fits(games.root_of(project), f"{option}/{slot}" if option else slot)
     return "\n".join(out)
 
 

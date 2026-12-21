@@ -1,0 +1,1032 @@
+{
+ "opengameart:kaykit-character-animations:kaykit_character_animations_1.0/Models/Case": {
+  "clips": [],
+  "mesh": true,
+  "joints": []
+ },
+ "opengameart:kaykit-character-animations:kaykit_character_animations_1.0/Models/Pencil": {
+  "clips": [],
+  "mesh": true,
+  "joints": []
+ },
+ "opengameart:kaykit-character-animations:kaykit_character_animations_1.0/Models/PrototypePete": {
+  "clips": [],
+  "mesh": true,
+  "joints": []
+ },
+ "opengameart:kaykit-character-animations:kaykit_character_animations_1.2/Animations/KayKit_AnimatedCharacter_v1.2": {
+  "clips": [
+   [
+    "Attack(1h)",
+    0.83
+   ],
+   [
+    "AttackCombo",
+    1.6
+   ],
+   [
+    "AttackSpinning",
+    0.8
+   ],
+   [
+    "BasePose",
+    0
+   ],
+   [
+    "Block",
+    1.43
+   ],
+   [
+    "Cheer",
+    1.53
+   ],
+   [
+    "Climbing",
+    1.6
+   ],
+   [
+    "Dance",
+    1.67
+   ],
+   [
+    "DashBack",
+    0.8
+   ],
+   [
+    "DashFront",
+    0.73
+   ],
+   [
+    "DashLeft",
+    1
+   ],
+   [
+    "DashRight",
+    1
+   ],
+   [
+    "Defeat",
+    0.77
+   ],
+   [
+    "HeavyAttack",
+    1.07
+   ],
+   [
+    "Hop",
+    0.8
+   ],
+   [
+    "Idle",
+    1.33
+   ],
+   [
+    "Interact",
+    1.43
+   ],
+   [
+    "Jump",
+    1.3
+   ],
+   [
+    "LayingDownIdle",
+    1.33
+   ],
+   [
+    "PickUp",
+    0.57
+   ],
+   [
+    "Roll",
+    1.1
+   ],
+   [
+    "Run",
+    0.8
+   ],
+   [
+    "Shoot(1h)",
+    1.13
+   ],
+   [
+    "Shoot(2h)",
+    0.77
+   ],
+   [
+    "Shoot(2h)Bow",
+    1
+   ],
+   [
+    "Shooting(1h)",
+    1.8
+   ],
+   [
+    "Shooting(2h)",
+    1.57
+   ],
+   [
+    "Throw",
+    1.13
+   ],
+   [
+    "Walk",
+    1.07
+   ],
+   [
+    "Wave",
+    1.5
+   ]
+  ],
+  "mesh": true,
+  "joints": [
+   "Body",
+   "Head",
+   "armLeft",
+   "armRight",
+   "handSlotLeft",
+   "handSlotRight"
+  ]
+ },
+ "opengameart:kaykit-character-animations:kaykit_character_animations_1.2/Models/Case": {
+  "clips": [],
+  "mesh": true,
+  "joints": []
+ },
+ "opengameart:kaykit-character-animations:kaykit_character_animations_1.2/Models/Pencil": {
+  "clips": [],
+  "mesh": true,
+  "joints": []
+ },
+ "opengameart:kaykit-character-animations:kaykit_character_animations_1.2/Models/PrototypePete": {
+  "clips": [],
+  "mesh": true,
+  "joints": []
+ },
+ "opengameart:simple-3d-rigged-character-with-animation:simple_char/simple_char/simple_char": {
+  "clips": [
+   [
+    "idle",
+    0.83
+   ],
+   [
+    "jump",
+    0.83
+   ],
+   [
+    "walk",
+    0.83
+   ]
+  ],
+  "mesh": true,
+  "joints": [
+   "H.L",
+   "H.R",
+   "LEG.L",
+   "LEG.R",
+   "S.L",
+   "S.R",
+   "head",
+   "pelv",
+   "torso"
+  ]
+ },
+ "opengameart:ultimate-3d-car-assets-pack-w-interiors-and-animations:cars20withanimation_0/cars1": {
+  "clips": [
+   [
+    "MoveCar",
+    5
+   ],
+   [
+    "MoveCar",
+    5
+   ]
+  ],
+  "mesh": true,
+  "joints": []
+ },
+ "opengameart:ultimate-3d-car-assets-pack-w-interiors-and-animations:cars20withanimation_0/cars10": {
+  "clips": [
+   [
+    "MoveCar",
+    5
+   ],
+   [
+    "MoveCar",
+    5
+   ]
+  ],
+  "mesh": true,
+  "joints": []
+ },
+ "opengameart:ultimate-3d-car-assets-pack-w-interiors-and-animations:cars20withanimation_0/cars11": {
+  "clips": [
+   [
+    "MoveCar",
+    5
+   ],
+   [
+    "MoveCar",
+    5
+   ]
+  ],
+  "mesh": true,
+  "joints": []
+ },
+ "opengameart:ultimate-3d-car-assets-pack-w-interiors-and-animations:cars20withanimation_0/cars12": {
+  "clips": [
+   [
+    "MoveCar",
+    5
+   ],
+   [
+    "MoveCar",
+    5
+   ]
+  ],
+  "mesh": true,
+  "joints": []
+ },
+ "opengameart:ultimate-3d-car-assets-pack-w-interiors-and-animations:cars20withanimation_0/cars13": {
+  "clips": [
+   [
+    "MoveCar",
+    5
+   ],
+   [
+    "MoveCar",
+    5
+   ]
+  ],
+  "mesh": true,
+  "joints": []
+ },
+ "opengameart:ultimate-3d-car-assets-pack-w-interiors-and-animations:cars20withanimation_0/cars14": {
+  "clips": [
+   [
+    "MoveCar",
+    5
+   ],
+   [
+    "MoveCar",
+    5
+   ]
+  ],
+  "mesh": true,
+  "joints": []
+ },
+ "opengameart:ultimate-3d-car-assets-pack-w-interiors-and-animations:cars20withanimation_0/cars15": {
+  "clips": [
+   [
+    "MoveCar",
+    5
+   ],
+   [
+    "MoveCar",
+    5
+   ]
+  ],
+  "mesh": true,
+  "joints": []
+ },
+ "opengameart:ultimate-3d-car-assets-pack-w-interiors-and-animations:cars20withanimation_0/cars16": {
+  "clips": [
+   [
+    "MoveCar",
+    5
+   ],
+   [
+    "MoveCar",
+    5
+   ]
+  ],
+  "mesh": true,
+  "joints": []
+ },
+ "opengameart:ultimate-3d-car-assets-pack-w-interiors-and-animations:cars20withanimation_0/cars17": {
+  "clips": [
+   [
+    "MoveCar",
+    5
+   ],
+   [
+    "MoveCar",
+    5
+   ]
+  ],
+  "mesh": true,
+  "joints": []
+ },
+ "opengameart:ultimate-3d-car-assets-pack-w-interiors-and-animations:cars20withanimation_0/cars18": {
+  "clips": [
+   [
+    "MoveCar",
+    5
+   ],
+   [
+    "MoveCar",
+    5
+   ]
+  ],
+  "mesh": true,
+  "joints": []
+ },
+ "opengameart:ultimate-3d-car-assets-pack-w-interiors-and-animations:cars20withanimation_0/cars19": {
+  "clips": [
+   [
+    "MoveCar",
+    5
+   ],
+   [
+    "MoveCar",
+    5
+   ]
+  ],
+  "mesh": true,
+  "joints": []
+ },
+ "opengameart:ultimate-3d-car-assets-pack-w-interiors-and-animations:cars20withanimation_0/cars2": {
+  "clips": [
+   [
+    "MoveCar",
+    5
+   ],
+   [
+    "MoveCar",
+    5
+   ]
+  ],
+  "mesh": true,
+  "joints": []
+ },
+ "opengameart:ultimate-3d-car-assets-pack-w-interiors-and-animations:cars20withanimation_0/cars20": {
+  "clips": [
+   [
+    "MoveCar",
+    5
+   ],
+   [
+    "MoveCar",
+    5
+   ]
+  ],
+  "mesh": true,
+  "joints": []
+ },
+ "opengameart:ultimate-3d-car-assets-pack-w-interiors-and-animations:cars20withanimation_0/cars3": {
+  "clips": [
+   [
+    "MoveCar",
+    5
+   ],
+   [
+    "MoveCar",
+    5
+   ]
+  ],
+  "mesh": true,
+  "joints": []
+ },
+ "opengameart:ultimate-3d-car-assets-pack-w-interiors-and-animations:cars20withanimation_0/cars4": {
+  "clips": [
+   [
+    "MoveCar",
+    5
+   ],
+   [
+    "MoveCar",
+    5
+   ]
+  ],
+  "mesh": true,
+  "joints": []
+ },
+ "opengameart:ultimate-3d-car-assets-pack-w-interiors-and-animations:cars20withanimation_0/cars5": {
+  "clips": [
+   [
+    "MoveCar",
+    5
+   ],
+   [
+    "MoveCar",
+    5
+   ]
+  ],
+  "mesh": true,
+  "joints": []
+ },
+ "opengameart:ultimate-3d-car-assets-pack-w-interiors-and-animations:cars20withanimation_0/cars6": {
+  "clips": [
+   [
+    "MoveCar",
+    5
+   ],
+   [
+    "MoveCar",
+    5
+   ]
+  ],
+  "mesh": true,
+  "joints": []
+ },
+ "opengameart:ultimate-3d-car-assets-pack-w-interiors-and-animations:cars20withanimation_0/cars7": {
+  "clips": [
+   [
+    "MoveCar",
+    5
+   ],
+   [
+    "MoveCar",
+    5
+   ]
+  ],
+  "mesh": true,
+  "joints": []
+ },
+ "opengameart:ultimate-3d-car-assets-pack-w-interiors-and-animations:cars20withanimation_0/cars8": {
+  "clips": [
+   [
+    "MoveCar",
+    5
+   ],
+   [
+    "MoveCar",
+    5
+   ]
+  ],
+  "mesh": true,
+  "joints": []
+ },
+ "opengameart:ultimate-3d-car-assets-pack-w-interiors-and-animations:cars20withanimation_0/cars9": {
+  "clips": [
+   [
+    "MoveCar",
+    5
+   ],
+   [
+    "MoveCar",
+    5
+   ]
+  ],
+  "mesh": true,
+  "joints": []
+ },
+ "opengameart:universal-animation-library-2:universal_animation_library_2standard/Universal Animation Library 2 [Standard]/Female Mannequin/Unreal-Godot/Mannequin_F": {
+  "clips": [],
+  "mesh": true,
+  "joints": [
+   "Head",
+   "ball_l",
+   "ball_leaf_l",
+   "ball_leaf_r",
+   "ball_r",
+   "calf_l",
+   "calf_r",
+   "clavicle_l",
+   "clavicle_r",
+   "foot_l",
+   "foot_r",
+   "hand_l",
+   "hand_r",
+   "index_01_l",
+   "index_01_r",
+   "index_02_l",
+   "index_02_r",
+   "index_03_l",
+   "index_03_r",
+   "index_04_leaf_l",
+   "index_04_leaf_r",
+   "lowerarm_l",
+   "lowerarm_r",
+   "middle_01_l",
+   "middle_01_r",
+   "middle_02_l",
+   "middle_02_r",
+   "middle_03_l",
+   "middle_03_r",
+   "middle_04_leaf_l",
+   "middle_04_leaf_r",
+   "neck_01",
+   "pelvis",
+   "pinky_01_l",
+   "pinky_01_r",
+   "pinky_02_l",
+   "pinky_02_r",
+   "pinky_03_l",
+   "pinky_03_r",
+   "pinky_04_leaf_l",
+   "pinky_04_leaf_r",
+   "ring_01_l",
+   "ring_01_r",
+   "ring_02_l",
+   "ring_02_r",
+   "ring_03_l",
+   "ring_03_r",
+   "ring_04_leaf_l",
+   "ring_04_leaf_r",
+   "root",
+   "spine_01",
+   "spine_02",
+   "spine_03",
+   "thigh_l",
+   "thigh_r",
+   "thumb_01_l",
+   "thumb_01_r",
+   "thumb_02_l",
+   "thumb_02_r",
+   "thumb_03_l",
+   "thumb_03_r",
+   "thumb_04_leaf_l",
+   "thumb_04_leaf_r",
+   "upperarm_l",
+   "upperarm_r"
+  ]
+ },
+ "opengameart:universal-animation-library-2:universal_animation_library_2standard/Universal Animation Library 2 [Standard]/Unreal-Godot/UAL2_Standard": {
+  "clips": [
+   [
+    "A_TPose",
+    2.5
+   ],
+   [
+    "Chest_Open",
+    1.37
+   ],
+   [
+    "ClimbUp_1m_RM",
+    0.67
+   ],
+   [
+    "Consume",
+    1.33
+   ],
+   [
+    "Farm_Harvest",
+    2.5
+   ],
+   [
+    "Farm_PlantSeed",
+    2.77
+   ],
+   [
+    "Farm_Watering",
+    3.8
+   ],
+   [
+    "Hit_Knockback",
+    0.83
+   ],
+   [
+    "Hit_Knockback_RM",
+    0.83
+   ],
+   [
+    "Idle_FoldArms_Loop",
+    2.5
+   ],
+   [
+    "Idle_Lantern_Loop",
+    2.5
+   ],
+   [
+    "Idle_No_Loop",
+    2.5
+   ],
+   [
+    "Idle_Rail_Call",
+    2.5
+   ],
+   [
+    "Idle_Rail_Loop",
+    2.5
+   ],
+   [
+    "Idle_Shield_Break",
+    1.07
+   ],
+   [
+    "Idle_Shield_Loop",
+    2.5
+   ],
+   [
+    "Idle_TalkingPhone_Loop",
+    2.93
+   ],
+   [
+    "LayToIdle",
+    1.53
+   ],
+   [
+    "Melee_Hook",
+    0.47
+   ],
+   [
+    "Melee_Hook_Rec",
+    0.6
+   ],
+   [
+    "NinjaJump_Idle_Loop",
+    2
+   ],
+   [
+    "NinjaJump_Land",
+    1.27
+   ],
+   [
+    "NinjaJump_Start",
+    0.97
+   ],
+   [
+    "OverhandThrow",
+    1.33
+   ],
+   [
+    "Shield_Dash_RM",
+    1.1
+   ],
+   [
+    "Shield_OneShot",
+    0.83
+   ],
+   [
+    "Slide_Exit",
+    0.5
+   ],
+   [
+    "Slide_Loop",
+    2
+   ],
+   [
+    "Slide_Start",
+    0.83
+   ],
+   [
+    "Sword_Block",
+    1.23
+   ],
+   [
+    "Sword_Dash_RM",
+    1.57
+   ],
+   [
+    "Sword_Regular_A",
+    0.43
+   ],
+   [
+    "Sword_Regular_A_Rec",
+    0.97
+   ],
+   [
+    "Sword_Regular_B",
+    0.53
+   ],
+   [
+    "Sword_Regular_B_Rec",
+    1.03
+   ],
+   [
+    "Sword_Regular_C",
+    2
+   ],
+   [
+    "Sword_Regular_Combo",
+    3
+   ],
+   [
+    "TreeChopping_Loop",
+    0.97
+   ],
+   [
+    "Walk_Carry_Loop",
+    2
+   ],
+   [
+    "Yes",
+    2.5
+   ],
+   [
+    "Zombie_Idle_Loop",
+    1.33
+   ],
+   [
+    "Zombie_Scratch",
+    1.8
+   ],
+   [
+    "Zombie_Walk_Fwd_Loop",
+    1.33
+   ]
+  ],
+  "mesh": true,
+  "joints": [
+   "Head",
+   "ball_l",
+   "ball_leaf_l",
+   "ball_leaf_r",
+   "ball_r",
+   "calf_l",
+   "calf_r",
+   "clavicle_l",
+   "clavicle_r",
+   "foot_l",
+   "foot_r",
+   "hand_l",
+   "hand_r",
+   "index_01_l",
+   "index_01_r",
+   "index_02_l",
+   "index_02_r",
+   "index_03_l",
+   "index_03_r",
+   "index_04_leaf_l",
+   "index_04_leaf_r",
+   "lowerarm_l",
+   "lowerarm_r",
+   "middle_01_l",
+   "middle_01_r",
+   "middle_02_l",
+   "middle_02_r",
+   "middle_03_l",
+   "middle_03_r",
+   "middle_04_leaf_l",
+   "middle_04_leaf_r",
+   "neck_01",
+   "pelvis",
+   "pinky_01_l",
+   "pinky_01_r",
+   "pinky_02_l",
+   "pinky_02_r",
+   "pinky_03_l",
+   "pinky_03_r",
+   "pinky_04_leaf_l",
+   "pinky_04_leaf_r",
+   "ring_01_l",
+   "ring_01_r",
+   "ring_02_l",
+   "ring_02_r",
+   "ring_03_l",
+   "ring_03_r",
+   "ring_04_leaf_l",
+   "ring_04_leaf_r",
+   "root",
+   "spine_01",
+   "spine_02",
+   "spine_03",
+   "thigh_l",
+   "thigh_r",
+   "thumb_01_l",
+   "thumb_01_r",
+   "thumb_02_l",
+   "thumb_02_r",
+   "thumb_03_l",
+   "thumb_03_r",
+   "thumb_04_leaf_l",
+   "thumb_04_leaf_r",
+   "upperarm_l",
+   "upperarm_r"
+  ]
+ },
+ "opengameart:universal-animation-library:universal_animation_librarystandard/Animation Library[Standard]/Godot/AnimationLibrary_Godot_Standard": {
+  "clips": [
+   [
+    "A_TPose",
+    0.17
+   ],
+   [
+    "Crouch_Fwd_Loop",
+    2
+   ],
+   [
+    "Crouch_Idle_Loop",
+    2.93
+   ],
+   [
+    "Dance_Loop",
+    1
+   ],
+   [
+    "Death01",
+    2.4
+   ],
+   [
+    "Driving_Loop",
+    1.67
+   ],
+   [
+    "Fixing_Kneeling",
+    5.2
+   ],
+   [
+    "Hit_Chest",
+    0.33
+   ],
+   [
+    "Hit_Head",
+    0.43
+   ],
+   [
+    "Idle_Loop",
+    2.5
+   ],
+   [
+    "Idle_Talking_Loop",
+    2.93
+   ],
+   [
+    "Idle_Torch_Loop",
+    1.27
+   ],
+   [
+    "Interact",
+    2
+   ],
+   [
+    "Jog_Fwd_Loop",
+    0.93
+   ],
+   [
+    "Jump_Land",
+    1.27
+   ],
+   [
+    "Jump_Loop",
+    2.5
+   ],
+   [
+    "Jump_Start",
+    1.33
+   ],
+   [
+    "PickUp_Table",
+    0.83
+   ],
+   [
+    "Pistol_Aim_Down",
+    0.17
+   ],
+   [
+    "Pistol_Aim_Neutral",
+    0.17
+   ],
+   [
+    "Pistol_Aim_Up",
+    0.17
+   ],
+   [
+    "Pistol_Idle_Loop",
+    1.67
+   ],
+   [
+    "Pistol_Reload",
+    1.67
+   ],
+   [
+    "Pistol_Shoot",
+    0.63
+   ],
+   [
+    "Punch_Cross",
+    1
+   ],
+   [
+    "Punch_Enter",
+    0.87
+   ],
+   [
+    "Punch_Jab",
+    0.87
+   ],
+   [
+    "Push_Loop",
+    2.67
+   ],
+   [
+    "Roll",
+    1.47
+   ],
+   [
+    "Roll_RM",
+    1.47
+   ],
+   [
+    "Sitting_Enter",
+    1.3
+   ],
+   [
+    "Sitting_Exit",
+    1.03
+   ],
+   [
+    "Sitting_Idle_Loop",
+    1.67
+   ],
+   [
+    "Sitting_Talking_Loop",
+    2.93
+   ],
+   [
+    "Spell_Simple_Enter",
+    0.53
+   ],
+   [
+    "Spell_Simple_Exit",
+    0.43
+   ],
+   [
+    "Spell_Simple_Idle_Loop",
+    2.1
+   ],
+   [
+    "Spell_Simple_Shoot",
+    0.5
+   ],
+   [
+    "Sprint_Loop",
+    0.67
+   ],
+   [
+    "Swim_Fwd_Loop",
+    1.33
+   ],
+   [
+    "Swim_Idle_Loop",
+    3.33
+   ],
+   [
+    "Sword_Attack",
+    1.53
+   ],
+   [
+    "Sword_Attack_RM",
+    1.53
+   ],
+   [
+    "Sword_Idle",
+    1.67
+   ],
+   [
+    "Walk_Formal_Loop",
+    1.33
+   ],
+   [
+    "Walk_Loop",
+    1.33
+   ]
+  ],
+  "mesh": true,
+  "joints": [
+   "DEF-f_index.01.L",
+   "DEF-f_index.01.R",
+   "DEF-f_index.02.L",
+   "DEF-f_index.02.R",
+   "DEF-f_index.03.L",
+   "DEF-f_index.03.R",
+   "DEF-f_middle.01.L",
+   "DEF-f_middle.01.R",
+   "DEF-f_middle.02.L",
+   "DEF-f_middle.02.R",
+   "DEF-f_middle.03.L",
+   "DEF-f_middle.03.R",
+   "DEF-f_pinky.01.L",
+   "DEF-f_pinky.01.R",
+   "DEF-f_pinky.02.L",
+   "DEF-f_pinky.02.R",
+   "DEF-f_pinky.03.L",
+   "DEF-f_pinky.03.R",
+   "DEF-f_ring.01.L",
+   "DEF-f_ring.01.R",
+   "DEF-f_ring.02.L",
+   "DEF-f_ring.02.R",
+   "DEF-f_ring.03.L",
+   "DEF-f_ring.03.R",
+   "DEF-foot.L",
+   "DEF-foot.R",
+   "DEF-forearm.L",
+   "DEF-forearm.R",
+   "DEF-hand.L",
+   "DEF-hand.R",
+   "DEF-head",
+   "DEF-hips",
+   "DEF-neck",
+   "DEF-shin.L",
+   "DEF-shin.R",
+   "DEF-shoulder.L",
+   "DEF-shoulder.R",
+   "DEF-spine.001",
+   "DEF-spine.002",
+   "DEF-spine.003",
+   "DEF-thigh.L",
+   "DEF-thigh.R",
+   "DEF-thumb.01.L",
+   "DEF-thumb.01.R",
+   "DEF-thumb.02.L",
+   "DEF-thumb.02.R",
+   "DEF-thumb.03.L",
+   "DEF-thumb.03.R",
+   "DEF-toe.L",
+   "DEF-toe.R",
+   "DEF-upper_arm.L",
+   "DEF-upper_arm.R",
+   "root"
+  ]
+ }
+}

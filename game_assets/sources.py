@@ -19,12 +19,14 @@ from pathlib import Path
 from . import LIBRARY, MY_REPOS, AssetError, glb, keys, labels, licenses, net
 
 DAY = 86400
-KINDS = ("model", "texture", "hdri", "tileset", "sprite", "background", "ui", "audio", "font", "effect", "voice")
-# A narrower kind: one of the kinds above that its words single out. An effect is still a sprite or a texture, a voice still a sound.
+KINDS = ("model", "texture", "hdri", "tileset", "sprite", "background", "ui", "audio", "font", "effect", "voice", "animation")
+# A narrower kind: one of the kinds above that its words single out. An effect is still a sprite or a texture, a voice still a sound, an animation still a model.
 NARROW = labels.NARROW
 _NARROW_WORDS = {"effect": re.compile(r"\b(?:vfx|fx|particle|effect|explosion|smoke|spark|impact|blast|burst|muzzle flash)\b"),
                  # Not "vocal" or "pain": songs have vocals, and titles like "Endless Pain of Nightmares".
-                 "voice": re.compile(r"\b(?:voice\w*|grunt\w*|scream\w*|shout\w*|yell(?:s|ed|ing)?|taunt\w*|announc\w*|speech|spoken|dialog\w*|groan\w*|laugh\w*|hurt)\b")}
+                 "voice": re.compile(r"\b(?:voice\w*|grunt\w*|scream\w*|shout\w*|yell(?:s|ed|ing)?|taunt\w*|announc\w*|speech|spoken|dialog\w*|groan\w*|laugh\w*|hurt)\b"),
+                 "animation": re.compile(r"\b(?:animation|anim|mocap)\b")}
+ANIMATION_WORDS = _NARROW_WORDS["animation"]
 # Materials and museum pictures: a "smoke" there is a wood color and "sparks" a photograph, never an effect.
 _NEVER_NARROW = ("polyhaven", "ambientcg", "cleveland")
 MODEL_EXT = ("glb", "gltf", "fbx", "obj", "blend", "dae")
@@ -75,7 +77,7 @@ _SAME = [{"tree", "pine", "oak", "birch", "palm"}, {"house", "building", "home",
          {"rock", "stone", "boulder"}, {"person", "character", "human", "man", "woman", "npc", "villager"}, {"gun", "rifle", "pistol", "weapon"},
          {"sword", "blade", "weapon"}, {"ui", "hud", "interface", "button"}, {"sound", "sfx", "audio"}, {"ground", "terrain", "floor"},
          {"medieval", "castle", "knight"}, {"scifi", "space"}]
-_STOP = {"a", "an", "the", "of", "for", "and", "with", "some", "asset", "pack", "tileset", "texture", "model", "sprite", "effect", "voice"}
+_STOP = {"a", "an", "the", "of", "for", "and", "with", "some", "asset", "pack", "tileset", "texture", "model", "sprite", "effect", "voice", "animation"}
 
 
 @lru_cache(maxsize=200_000)
@@ -99,17 +101,59 @@ def match(query, name, context):
     return score / len(words) - min(0.05 * extra, 0.3) if score else 0
 
 
+@cache
+def _animations():
+    """{asset id: {"clips": [[name, seconds]], "mesh": bool, "joints": [bone names]}} for the glTF models whose words say animation; see scripts/make_animations.py."""
+    return json.loads((Path(__file__).parent / "animations-index.json").read_text(encoding="utf-8"))
+
+
+def is_animation(motion):
+    """Clips to play on characters: no body of its own, or many clips beside the mannequin that shows them."""
+    return bool(motion["clips"]) and (not motion["mesh"] or len(motion["clips"]) >= 5)
+
+
+def words_of(asset):
+    return " ".join(tokens(f"{asset.title} {asset.pack} {asset.id.partition(':')[2]}"))
+
+
+def _with_clips(asset, motion):
+    names = [c[0] for c in motion["clips"]]
+    clips = f"{len(names)} clips: {', '.join(names[:8])}{', ...' if len(names) > 8 else ''}"
+    return replace(asset, narrow="animation", guessed=asset.guessed - {"kind"}, detail="; ".join(d for d in (asset.detail, clips) if d),
+                   tags=f"{asset.tags} {' '.join(names)}")
+
+
 def narrowed(asset):
     """The asset with the narrower kind its name, folder or pack says it is. Read from words, so it is a guess until labeled.
-    Not from tags: a description like 'a steamboat with smoke' says nothing about what the picture is."""
+    Not from tags: a description like 'a steamboat with smoke' says nothing about what the picture is.
+    A model whose file was read (animations-index.json) is no guess: it is an animation or it isn't."""
     if asset.narrow:  # its pack says so
         return asset
-    words = " ".join(tokens(f"{asset.title} {asset.pack} {asset.id.partition(':')[2]}"))
+    if asset.kind == "model" and (motion := _animations().get(asset.id)):
+        return _with_clips(asset, motion) if is_animation(motion) else asset
+    words = words_of(asset)
     for narrow, kinds in NARROW.items():
         if asset.kind in kinds and asset.source not in _NEVER_NARROW and _NARROW_WORDS[narrow].search(words):
-            # Only a picture can be labeled another kind, so only for a picture is it a guess the agent can settle.
-            return replace(asset, narrow=narrow, guessed=asset.guessed | ({"kind"} if asset.kind in labels.PICTURES else set()))
+            # Only pictures and models can be labeled another kind, so only for those is it a guess the agent can settle.
+            return replace(asset, narrow=narrow, guessed=asset.guessed | ({"kind"} if asset.kind in (*labels.PICTURES, "model") else set()))
     return asset
+
+
+def clip_hits(query, source="", pack=""):
+    """Animations with a clip of that name, like 'jump': their file names don't say which clips are inside.
+    Only those of one source or pack when asked, and those are picked before anything is fetched."""
+    out = []
+    for asset_id, motion in _animations().items():
+        if source and re.split(r"[:/]", asset_id, maxsplit=1)[0] != source or pack and not asset_id.startswith(f"{pack}:"):
+            continue
+        hits = [c[0] for c in motion["clips"] if match(query, c[0], "")]
+        if is_animation(motion) and hits:
+            try:
+                asset = narrowed(find(asset_id)[1])
+                out.append(replace(asset, score=max(match(query, c, "") for c in hits), detail=f"{asset.detail}; clips for '{query}': {', '.join(hits)}"))
+            except AssetError:  # gone from its source since the index was made
+                pass
+    return out
 
 
 def is_kind(asset, kind):
@@ -125,7 +169,8 @@ def may_be(asset, kind):
     """A kind that was only read from a title or file name does not rule out another kind of picture."""
     if kind in NARROW:
         return asset.narrow == kind
-    return kind in ("", asset.kind) or "kind" in asset.guessed and kind in labels.PICTURES
+    # An animation's guessed kind is animation or model, never a picture.
+    return kind in ("", asset.kind) or "kind" in asset.guessed and kind in labels.PICTURES and asset.narrow != "animation"
 
 
 def of_kind(found, kind):

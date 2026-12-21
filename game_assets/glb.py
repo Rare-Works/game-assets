@@ -50,3 +50,26 @@ def pack(gltf_bytes, load):
     total = 12 + 8 + len(text) + 8 + len(blob)
     return (struct.pack("<4sII", b"glTF", 2, total) + struct.pack("<I4s", len(text), b"JSON") + text
             + struct.pack("<I4s", len(blob), b"BIN\0") + bytes(blob))
+
+
+def document(data):
+    """The JSON part of a .glb."""
+    magic, version, _ = struct.unpack_from("<4sII", data)
+    if magic != b"glTF" or version != 2:
+        raise AssetError("Not a glTF 2 .glb file.")
+    size, kind = struct.unpack_from("<I4s", data, 12)
+    if kind != b"JSON":
+        raise AssetError("The .glb has no JSON part first.")
+    return json.loads(data[20:20 + size])
+
+
+def motion(data):
+    """-> {"clips": [[name, seconds]], "mesh": whether it has a body, "joints": the bone names its skins use}, read from a .glb."""
+    doc = document(data)
+    accessors, nodes = doc.get("accessors", []), doc.get("nodes", [])
+    clips = []
+    for n, anim in enumerate(doc.get("animations", [])):
+        ends = [accessors[s["input"]].get("max", [0])[0] for s in anim.get("samplers", []) if s.get("input") is not None]
+        clips.append([anim.get("name") or f"clip {n + 1}", round(max(ends, default=0), 2)])
+    joints = sorted({nodes[j].get("name", "") for skin in doc.get("skins", []) for j in skin.get("joints", [])} - {""})
+    return {"clips": clips, "mesh": bool(doc.get("meshes")), "joints": joints}
