@@ -439,8 +439,11 @@ def remove(root, slot):
             inside(root, rel).unlink(missing_ok=True)
         save(root, data)
     for folder in sorted({inside(root, rel).parent for rel in gone}, key=lambda p: -len(p.parts)):  # a model's own folder, once empty
-        if folder != root and folder.is_dir() and not any(folder.iterdir()):
-            folder.rmdir()
+        try:
+            if folder != root and folder.is_dir() and not any(folder.iterdir()):
+                folder.rmdir()
+        except OSError:  # only tidying: the placeholder and its record are already gone
+            pass
     return gone
 
 

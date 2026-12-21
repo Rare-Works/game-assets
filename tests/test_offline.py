@@ -1388,3 +1388,13 @@ def test_asset_remove_takes_out_a_placeholder_and_keeps_final_art(library, game,
         project.remove(game, "gem")
     with pytest.raises(AssetError, match="No slot called nope"):
         project.remove(game, "nope")
+
+
+def test_asset_remove_still_succeeds_when_an_empty_folder_cant_be_removed(library, game, monkeypatch):
+    library("hud", {"LICENSE": "CC0", "ui/heart.png": b"heart"})
+    project.place(game, "library:hud:ui/heart.png", "heart")
+
+    def locked(self):
+        raise PermissionError(13, "in use", str(self))
+    monkeypatch.setattr(type(game), "rmdir", locked)
+    assert project.remove(game, "heart") == ["public/assets/ui/heart.png"] and "heart" not in project.load(game)["assets"]
