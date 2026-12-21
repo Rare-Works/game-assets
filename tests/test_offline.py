@@ -556,6 +556,14 @@ def test_own_labels_win_over_shared_ones_at_every_level(library, monkeypatch):
     assert (hero.look, hero.view) == ("pixel", "side") and not {"look", "view"} & hero.guessed
 
 
+def test_a_shared_pack_tile_size_holds_when_the_user_makes_a_picture_a_tileset(library, monkeypatch):
+    library("a", {"License.txt": KENNEY, "art/ground.png": b"1"})
+    monkeypatch.setattr(labels, "shared", lambda: {"library:a": {"tile_px": 32}})
+    labels.save(["library:a:art/ground.png"], {"kind": "tileset"})
+    ground = labels.apply(sources.find("library:a:art/ground.png")[1], labels.load())
+    assert (ground.kind, ground.tile_px) == ("tileset", 32) and "tile_px" not in ground.guessed
+
+
 def test_a_shared_kind_that_cant_fit_the_art_is_left_out(library, monkeypatch):
     library("a", {"License.txt": KENNEY, "art/hero.png": b"1", "chars/hero.glb": b"glTF"})
     monkeypatch.setattr(labels, "shared", lambda: {"library:a:art/hero.png": {"kind": "animation", "look": "pixel"},
@@ -568,6 +576,9 @@ def test_a_shared_kind_that_cant_fit_the_art_is_left_out(library, monkeypatch):
 def test_the_labels_check_tells_gone_art_from_a_failed_request(monkeypatch):
     from scripts import check_labels
     errors = {"opengameart:gone": AssetError("Unknown pack: opengameart:gone. Use an id from asset_search."),
+              "opengameart:ph": AssetError("Poly Haven has no asset called rock."),
+              "opengameart:acg": AssetError("ambientCG has no texture or HDRI called Rock1."),
+              "opengameart:file": AssetError('No a.png in opengameart:p. List it with asset_search(pack="opengameart:p").'),
               "opengameart:moved": AssetError("The mirror no longer has moved."),
               "opengameart:dead": AssetError("Download failed: https://x/y: HTTP Error 404: Not Found"),
               "opengameart:busy": AssetError("Download failed: https://x/y: HTTP Error 503: Service Unavailable"),
@@ -583,7 +594,8 @@ def test_the_labels_check_tells_gone_art_from_a_failed_request(monkeypatch):
     monkeypatch.setattr(sources, "in_pack", lambda i: inside[i])
     said = {i: check_labels.gone(i) for i in [*errors, *inside]}
     assert [i for i, why in said.items() if why and not why.startswith("could not check")] == \
-           ["opengameart:gone", "opengameart:moved", "opengameart:dead", "opengameart:p"]   # p: listed, but its files are gone
+           ["opengameart:gone", "opengameart:ph", "opengameart:acg", "opengameart:file", "opengameart:moved", "opengameart:dead",
+            "opengameart:p"]   # p: listed, but its files are gone
     assert said["opengameart:busy"].startswith("could not check") and said["opengameart:q"] == ""
 
 

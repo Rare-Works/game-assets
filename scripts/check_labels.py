@@ -20,7 +20,8 @@ def files():
 
 
 # What the sources say when art is really gone. Any other failure (a timeout, a rate limit, a server error) proves nothing.
-GONE = re.compile(r"^(?:Unknown |Not a |The mirror no longer has )|^Download failed: .*\b(?:404|410)\b")
+GONE = re.compile(r"^(?:Unknown |Not a |The mirror no longer has )|^Download failed: .*\b(?:404|410)\b"
+                  r"| has no (?:asset|texture or HDRI) called |^No \S+ in \S+:")
 
 
 def is_pack(some_id, asset):
@@ -58,7 +59,7 @@ def pictures(some_id):
     asset = sources.labelable(some_id)
     if not is_pack(some_id, asset):
         return [sources.find(some_id)]
-    inside = [a for a in sources.in_pack(some_id) if labels.is_picture(a) or a.kind == "model"]
+    inside = [a for a in sources.in_pack(some_id) if a.kind in (*labels.PICTURES, "model")]  # fonts too: the sheet shows a sample
     return [sources.find(a.id) for a in inside[:16]]
 
 
