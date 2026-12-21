@@ -1307,3 +1307,41 @@ def test_cleveland_only_cc0_and_checked_again_on_placing(cleveland, game, monkey
     cleveland[3]["share_license_status"] = "Copyrighted"  # changed since the search
     with pytest.raises(AssetError, match="Blocked"):
         project.place(game, "cleveland:3", "cloth")
+
+
+def test_source_find_suggests_catalog_sites_not_already_searched(monkeypatch):
+    catalog = {"version": "v2026.12.21", "entries": {
+        "a": ["Dungeon Tiles", "https://someone.itch.io/dungeon", "CC0", "https://someone.itch.io/dungeon", "2d", "dungeon tileset", "2026-11-18", "16px dungeon tiles."],
+        "b": ["Poly Haven Models", "https://polyhaven.com/models", "CC0", "https://polyhaven.com/license", "3d", "dungeon", "2026-11-18", "Already searched."],
+        "c": ["Space Music", "https://music.example.org", "CC-BY-4.0", "https://music.example.org", "audio", "space", "2026-10-01", "Music."]}}
+    monkeypatch.setattr(sources, "_catalog", lambda: catalog)
+    monkeypatch.setattr(sources, "find_repos", lambda query: [])
+    assert [e[0] for _, e in sources.find_sites("dungeon")] == ["Dungeon Tiles"]
+    out = server.source_find("dungeon")
+    assert "GitHub repos: none found." in out and "Dungeon Tiles (CC0, read 2026-11-18): https://someone.itch.io/dungeon" in out
+    assert "polyhaven" not in out and "library folder" in out
+
+
+def test_source_find_kind_words_built_in_repos_and_github_down(monkeypatch):
+    catalog = {"version": "v2026.12.21", "entries": {
+        "a": ["Gun Models", "https://guns.example.org", "CC0", "https://guns.example.org", "3d", "weapons", "2026-11-18", "Guns."],
+        "b": ["Cave Tiles", "https://caves.example.org", "CC0", "https://caves.example.org", "2d", "tiles cave", "2026-11-18", "Cave tileset."],
+        "c": ["Superpowers", "https://github.com/sparklinlabs/superpowers-asset-packs", "CC0", "", "2d", "tileset", "2026-11-18", "Already searched."]}}
+    monkeypatch.setattr(sources, "_catalog", lambda: catalog)
+    assert [e[0] for _, e in sources.find_sites("tileset")] == ["Cave Tiles"]  # a kind word must match, and a bundled repo is left out
+    assert [e[0] for _, e in sources.find_sites("weapons models")] == ["Gun Models"]
+    catalog["entries"]["d"] = ["City Pack", "https://city.example.org", "CC0", "", "3d", "city props", "2026-11-18", "Buildings and props."]
+    assert [e[0] for _, e in sources.find_sites("city models")] == ["City Pack"]  # its category says 3d, though no word says model
+    assert "sparklinlabs/superpowers-asset-packs" in sources.searched_repos()
+
+    def down(query):
+        raise AssetError("Download failed: https://api.github.com/search: HTTP Error 403: rate limit exceeded")
+    monkeypatch.setattr(sources, "find_repos", down)
+    out = server.source_find("tileset")
+    assert "GitHub repos: the search failed" in out and "Cave Tiles (CC0" in out
+
+
+def test_catalog_index_is_sane():
+    catalog = sources._catalog()
+    assert catalog["version"].startswith("v") and len(catalog["entries"]) > 100
+    assert all(e[1].startswith("http") and e[2] for e in catalog["entries"].values())

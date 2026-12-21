@@ -1,0 +1,1765 @@
+{
+"version": "v2026.12.21",
+"entries": {
+"ox72-dungeon-tileset": [
+"0x72 16×16 Dungeon Tileset",
+"https://0x72.itch.io/16x16-dungeon-tileset",
+"CC0",
+"https://0x72.itch.io/16x16-dungeon-tileset",
+"2d",
+"dungeon itch",
+"2026-11-18",
+"Classic CC0 16×16 dungeon tiles (Robert / 0x72). Explicit commercial + modify + redistribute OK; credit appreciated, not required. Author also points to Dungeon Tileset II as a newer sibling."
+],
+"ox72-dungeontileset-ii": [
+"0x72 Dungeon Tileset II",
+"https://0x72.itch.io/dungeontileset-ii",
+"CC0",
+"https://0x72.itch.io/dungeontileset-ii",
+"2d",
+"dungeon itch 16x16",
+"2026-11-18",
+"Robert / 0x72’s newer 16×16 dungeon set (recolored vs vol. I). Characters, walls, props — CC0 commercial + modify OK."
+],
+"3dmodelscc0-city": [
+"3dmodelscc0 City Environment Pack",
+"https://3dmodelscc0.itch.io/city-environment-pack",
+"CC0",
+"https://3dmodelscc0.itch.io/city-environment-pack",
+"3d",
+"city",
+"2026-10-23",
+"Eleven city props (ATM, dumpster, bench, street light, traffic cone, and similar). Listing body is CC0. Original 3DModelsCC0 site is described as shut down. This entry is this pack only."
+],
+"3dmodelscc0-guns": [
+"3dmodelscc0 Guns and Explosives Pack",
+"https://3dmodelscc0.itch.io/free-cc0-guns-explosives-pack",
+"CC0",
+"https://3dmodelscc0.itch.io/free-cc0-guns-explosives-pack",
+"3d",
+"weapons",
+"2026-10-23",
+"Nineteen firearms and explosives (AK-47, M4A1, grenades, mines, and similar). Listing body is CC0. This entry is this pack only. Distinct from 3dmodelscc0-melee-weapons."
+],
+"3dmodelscc0-melee-weapons": [
+"3dmodelscc0 Melee Weapons Pack",
+"https://3dmodelscc0.itch.io/free-cc0-melee-weapons-pack",
+"CC0",
+"https://3dmodelscc0.itch.io/free-cc0-melee-weapons-pack",
+"3d",
+"weapons",
+"2026-10-23",
+"One CC0 melee-weapons zip from the 3dmodelscc0 itch account. Original 3DModelsCC0 site is described on the listing as shut down. This entry is this pack only. City and guns have sibling cards. Do not inherit CC0 onto …"
+],
+"3dtexel": [
+"3DTexel",
+"https://3dtexel.com/free-library/",
+"CC0",
+"https://3dtexel.com/free-library/",
+"3d",
+"pbr seamless stylized decals",
+"2026-09-29",
+"Handmade CC0 library of about 1,650 assets: roughly 1,080 seamless PBR materials in 4K (some up to 8K), about 240 of them stylized or hand-painted, plus 49 HDRIs (up to 16K), 286 decals, 130 IES light profiles, 61 3D …"
+],
+"3dtexel-decals": [
+"3DTexel decals (human CC0)",
+"https://3dtexel.com/decals/",
+"CC0",
+"https://3dtexel.com/decals/",
+"shaders-vfx",
+"pbr",
+"2026-08-29",
+"Handcrafted 4K decals (graffiti, cracks, impacts). This entry is the human CC0 library only. The same site sells premium assets and runs AI generators under a different license. Not featured."
+],
+"threedtextures-me": [
+"3DTextures.me",
+"https://3dtextures.me",
+"CC0",
+"https://3dtextures.me",
+"3d",
+"pbr seamless concrete metal brick",
+"2026-08-24",
+"Seamless PBR materials aimed at Blender, Unreal, Unity, and Godot. The F.A.Q. / Textures License page applies CC0 and states the textures no longer belong to the author, including commercial use, with no credit requir…"
+],
+"subspaceaudio-5-chiptunes": [
+"5 Chiptunes (Action), SubspaceAudio",
+"https://opengameart.org/content/5-chiptunes-action",
+"CC0",
+"https://subspaceaudio.itch.io/indie-game-music-loops",
+"audio",
+"chiptune 8-bit retro looping platformer",
+"2026-09-23",
+"Five looping chiptune tracks by Juhani Junkala (SubspaceAudio), CC0: Title Screen, Level 1, Level 2, Level 3 and Ending. A complete small soundtrack for a retro platformer or shooter, and the catalog's first chiptune …"
+],
+"tallbeard-abstraction-music-loop-bundle": [
+"Abstraction Music Loop Bundle",
+"https://tallbeard.itch.io/music-loop-bundle",
+"CC0",
+"https://tallbeard.itch.io/music-loop-bundle",
+"audio",
+"itch",
+"2026-08-29",
+"200+ loops from Tallbeard / Abstraction. itch LICENSE field is CC-0 (public domain). Author text names shipping a game you sell, including ads, microtransactions, or direct sales. Credit is optional as \"Abstraction\". …"
+],
+"accad-mocap": [
+"ACCAD Open Motion Project",
+"https://accad.osu.edu/research/motion-lab/mocap-system-and-data",
+"CC-BY-3.0",
+"https://accad.osu.edu/research/motion-lab/mocap-system-and-data",
+"animation",
+"academic locomotion",
+"2026-08-24",
+"Ohio State ACCAD free mocap samples (walk/run/gestures/dance/breakdance, etc.) in BVH/C3D/FBX. Strong locomotion source when CMU isn’t enough — expect cleanup/retarget before engine use."
+],
+"adventure-kid-irs": [
+"Adventure Kid Reverb IRs (AKRT)",
+"https://www.adventurekid.se/akrt/free-reverb-impulse-responses/",
+"CC-BY-4.0",
+"https://www.adventurekid.se/akrt/free-reverb-impulse-responses/",
+"audio",
+"impulse-response",
+"2026-08-29",
+"Spring and space convolution IRs from Adventure Kid Research and Technology. This page is CC-BY-4.0. Credit if you redistribute the IRs. Not featured: games are not named, and the author says the grant is this page only."
+],
+"ambientcg": [
+"ambientCG",
+"https://ambientcg.com",
+"CC0",
+"https://ambientcg.com",
+"3d",
+"pbr seamless concrete metal brick",
+"2026-08-24",
+"1500+ seamless CC0 PBR materials. Standard first stop for environment texturing."
+],
+"avramania-free-collection": [
+"Avramania Free Collection",
+"https://avramania.itch.io/free-collection",
+"CC0",
+"https://avramania.itch.io/free-collection",
+"3d",
+"low-poly medieval ai-generated models",
+"2026-11-05",
+"203 free low-poly medieval 3D models in one download, taken from nine packs and released as CC0 by the indie studio Avramania. The download comes as glTF (.glb) and FBX. The models were built in Blender with AI tools:…"
+],
+"barnabe-wild-lowpoly-rigged": [
+"Barnabe Wild Low-poly Rigged Character",
+"https://barnabe-wild.itch.io/low-poly-rigged-character",
+"CC0",
+"https://barnabe-wild.itch.io/low-poly-rigged-character",
+"characters",
+"low-poly psx itch",
+"2026-08-24",
+"Single CC0 low-poly humanoid with IK helpers and an editable texture — quick PS1-style player/NPC stand-in."
+],
+"bigsoundbank": [
+"BigSoundBank",
+"https://bigsoundbank.com/",
+"CC0",
+"https://bigsoundbank.com/licenses.html",
+"audio",
+"field-recording",
+"2026-08-24",
+"3,500+ field/foley SFX library (La Sonothèque). Files marked Free and Royalty Free are offered under a CC0 1.0 / public-domain dedication — commercial OK, no permission needed. Credit/donation appreciated, not required."
+],
+"bit-bonanza": [
+"Bit Bonanza",
+"https://v3x3d.itch.io/bit-bonanza",
+"CC0",
+"https://v3x3d.itch.io/bit-bonanza",
+"2d",
+"1-bit 10x10 rpg itch",
+"2026-11-18",
+"VEXED’s CC0 10×10 1-bit fantasy items and entities (food, weapons, critters). Micro-grid pack — do not mix with 16×16 tilesets without scaling."
+],
+"blender-studio-critter": [
+"Blender Studio Critter",
+"https://studio.blender.org/characters/critter/",
+"CC-BY-4.0",
+"https://studio.blender.org/characters/critter/",
+"characters",
+"creature rig",
+"2026-08-29",
+"Creature rig from Blender Studio (Singularity). Closes the non-Quaternius creature-rig gap. Same CC-BY-4.0 grant as Rain. Login required to download. Requires Blender 5.0+."
+],
+"blender-studio-critter-evolved": [
+"Blender Studio Critter Evolved",
+"https://studio.blender.org/characters/critter-evolved/",
+"CC-BY-4.0",
+"https://studio.blender.org/characters/critter-evolved/",
+"characters",
+"creature rig",
+"2026-08-29",
+"Evolved Critter rig from Blender Studio (Singularity). Used for the final shot of that open movie. Same CC-BY-4.0 grant as Critter. Login required to download. Requires Blender 5.0+."
+],
+"blender-ellie-poses": [
+"Blender Studio Ellie Pose Library",
+"https://www.blender.org/download/demo-files/#assets",
+"CC-BY",
+"https://www.blender.org/download/demo-files/",
+"animation",
+"humanoid",
+"2026-08-24",
+"Humanoid pose library from Blender Studio. The verified card on the demo-files listing is Ellie Pose Library v2.0.0 (Asset Bundles section, 24 MB, CC-BY). That listing mixes CC0 and CC-BY cards on one page; this entry…"
+],
+"blender-human-base-meshes": [
+"Blender Studio Human Base Meshes",
+"https://www.blender.org/download/demo-files/#assets",
+"CC0",
+"https://www.blender.org/download/demo-files/#assets",
+"characters",
+"topology",
+"2026-08-24",
+"Production topology humanoid scaffolds from Blender Studio. The verified card on the demo-files listing is Human Base Meshes v1.4.1 (Asset Bundles section, 49 MB, CC0). That listing mixes CC0 and CC-BY cards on one pa…"
+],
+"blender-studio-one": [
+"Blender Studio One",
+"https://studio.blender.org/characters/one/",
+"CC-BY-4.0",
+"https://studio.blender.org/characters/one/",
+"characters",
+"humanoid rig",
+"2026-08-29",
+"Stylized humanoid rig from Blender Studio (Singularity). Umbrella / friend-shaped lad. Same CC-BY-4.0 grant as Rain. Login required to download. Requires Blender 5.0+."
+],
+"blender-studio-rain": [
+"Blender Studio Rain",
+"https://studio.blender.org/characters/rain/",
+"CC-BY-4.0",
+"https://studio.blender.org/characters/rain/",
+"characters",
+"humanoid rig",
+"2026-08-29",
+"Production humanoid character rig from Blender Studio (Rain v3 on the live card). Non-Quaternius CC-BY-4.0 humanoid. Free download on the character page (64.4 MB on 2026-08-29). Publisher Demeter Dzadik / Blender Studio."
+],
+"blender-studio-space-creatures": [
+"Blender Studio Space Creatures",
+"https://studio.blender.org/characters/space-creatures/",
+"CC-BY-4.0",
+"https://studio.blender.org/characters/space-creatures/",
+"characters",
+"creature rig",
+"2026-08-29",
+"Small set of named creature rigs from Blender Studio (Singularity). Same CC-BY-4.0 grant as Critter. Login required to download. Requires Blender 5.0+."
+],
+"budgetpixel-sfx": [
+"BudgetPixel Sound Effects",
+"https://budgetpixel.com/sfx",
+"CC-BY-4.0",
+"https://budgetpixel.com/audio-license",
+"audio",
+"ai-generated ui impact",
+"2026-10-04",
+"A library of about 2,600 AI-generated sound effects (UI clicks, impacts, whooshes, ambiences and foley) from BudgetPixel, an AI image, video and audio generation platform. Every sound downloads as WAV or MP3 without a…"
+],
+"cgbookcase": [
+"cgbookcase",
+"https://www.cgbookcase.com",
+"CC0",
+"https://www.cgbookcase.com",
+"3d",
+"pbr seamless photogrammetry concrete metal brick",
+"2026-08-24",
+"566 CC0 PBR texture sets (photogrammetry, procedural, and approximated), including 4K/8K rocks, brick, fabric, and manhole-cover decals. Complements ambientCG when you need extra photoscanned surfaces. Run by Dorian Z…"
+],
+"charge-materials": [
+"Charge Material Asset Library",
+"https://studio.blender.org/projects/charge/gallery/?asset=7249",
+"CC-BY-4.0",
+"https://studio.blender.org/terms-and-conditions/",
+"3d",
+"bake-out blender",
+"2026-10-04",
+"Procedural materials freebie from Blender Studio's Charge gallery, by Simon Thommes, shipped as a Blender asset library (charge_asset_library-materials.zip, 176.7 MB). The asset's own detail panel lists the licence as…"
+],
+"gustavo-saraiva-city-parallax": [
+"City Parallax Pixel Art (Gustavo Saraiva)",
+"https://opengameart.org/content/city-parallax-pixel-art",
+"CC0",
+"https://opengameart.org/content/city-parallax-pixel-art",
+"2d",
+"parallax background layers city platformer side-scroller",
+"2026-09-23",
+"A tiny pixel-art city background in four parallax layers at 240x135, CC0. 240x135 is exactly an eighth of 1920x1080, so it scales cleanly to full HD at 8x."
+],
+"congusbongus-footsteps-surfaces": [
+"Congusbongus Footsteps on Surfaces",
+"https://opengameart.org/content/footsteps-on-different-surfaces",
+"CC-BY-3.0",
+"https://freesound.org/people/swuing/sounds/38876/",
+"audio",
+"foley",
+"2026-09-24",
+"Footsteps with many variations per surface: boots on concrete, grass (or dirt and leaves), gravel, metal, polished floor, water and wood, plus a dog, bones and a mech step. CC BY 3.0, and each surface is derived from …"
+],
+"effekseer-samples": [
+"Effekseer sample effects",
+"https://effekseer.github.io/en/contribute.html",
+"CC0",
+"https://effekseer.github.io/en/contribute.html",
+"shaders-vfx",
+"vfx",
+"2026-08-29",
+"User-contributed particle effects for the Effekseer tool. Sample page says they are free to use in games or movies and that these listed effects are CC-0. The Effekseer tool is MIT. That is a different grant."
+],
+"eric-skiff-resistor-anthems": [
+"Eric Skiff, Resistor Anthems",
+"https://ericskiff.com/music/",
+"CC-BY-4.0",
+"http://EricSkiff.com/music",
+"audio",
+"chiptune 8-bit retro",
+"2026-09-23",
+"An 18-track album of melodic 8-bit music, CC-BY 4.0, released by the composer \"for use in your games, videos, and projects\". Against the CC0 subspaceaudio-5-chiptunes, the trade is a credit line for more than three ti…"
+],
+"esa-worldcover": [
+"ESA WorldCover",
+"https://esa-worldcover.org/en/data-access",
+"CC-BY-4.0",
+"https://esa-worldcover.org/en/data-access",
+"environment",
+"sentinel",
+"2026-08-24",
+"10 m global land-cover maps (2020/2021) + annual Sentinel composites. Good for biome masks, foliage density, and procedural biome painting — not a heightmap."
+],
+"etopo-2022": [
+"ETOPO 2022 (NOAA)",
+"https://www.ncei.noaa.gov/products/etopo-global-relief-model",
+"CC0",
+"https://www.ncei.noaa.gov/products/etopo-global-relief-model",
+"environment",
+"15-arc-second",
+"2026-08-24",
+"NOAA global relief model integrating topo + bathy (15″ / 30″ / 60″; ice-surface and bedrock). Handy single grid for planet views and tsunami-style water sims. Not for navigation."
+],
+"filmmusic-ende": [
+"FilmMusic / Sascha Ende (ENDE.APP)",
+"https://ende.app/en/standard-license",
+"CC-BY-4.0",
+"https://ende.app/en/standard-license",
+"audio",
+"cinematic",
+"2026-11-03",
+"Royalty-free music (formerly FilmMusic.io; now ENDE.APP). Standard grant is CC BY 4.0 (share/remix/commercial, including games) with author’s “Attribution Optional” upgrade — no ND clause. Do not reupload tracks as st…"
+],
+"oga-fps-arms-rigged": [
+"FPS Arms, rigged (OpenGameArt)",
+"https://opengameart.org/content/fps-arms-rigged-only",
+"CC0",
+"https://opengameart.org/content/fps-arms-rigged-only",
+"characters",
+"first-person fps fingers opengameart",
+"2026-09-23",
+"A pair of first-person arms with a full hand rig, released as CC0 by the OpenGameArt user para in 2015. This is the catalog's only rigged first-person arms source: every other rigged character here is a full body seen…"
+],
+"game-icons-net": [
+"Game-Icons.net",
+"https://game-icons.net",
+"CC-BY-3.0",
+"https://game-icons.net",
+"2d",
+"vector",
+"2026-11-18",
+"4000+ monochrome SVG icons (weapons, spells, status, UI). Infinitely scalable; CC-BY-3.0 on the site. A few GitHub contributors (e.g. Viscious Speed, Zeromancer) are CC0 — check the author folder."
+],
+"gameart2d-freebies": [
+"GameArt2D freebies",
+"https://www.gameart2d.com/freebies.html",
+"CC0",
+"https://www.gameart2d.com/freebies.html",
+"2d",
+"side-scroller",
+"2026-08-29",
+"HD side-scroller characters, tilesets, backgrounds, and GUI on the Freebies page. License page splits two grants: Freebies are CC0 / public domain (games named). Paid assets are a different license with a redistributi…"
+],
+"gboxmikefozzy-footsteps": [
+"GboxMikeFozzy Footsteps (OGA)",
+"https://opengameart.org/content/footsteps-0",
+"CC0",
+"https://opengameart.org/content/footsteps-0",
+"audio",
+"field-recording",
+"2026-08-24",
+"Small CC0 footstep set recorded in a subway and cleaned in Audacity. Handy starter loops when you need real footsteps without a huge library."
+],
+"gdquest-3d-mannequin": [
+"GDQuest Open 3D Mannequin",
+"https://github.com/gdquest-demos/godot-3d-mannequin",
+"CC-BY-4.0",
+"https://github.com/gdquest-demos/godot-3d-mannequin",
+"characters",
+"godot",
+"2026-08-24",
+"Open mannequin mesh plus a third-person controller sample for Godot. Good placeholder humanoid while art is unfinished; art is CC-BY-4.0 (code MIT)."
+],
+"gebco": [
+"GEBCO Grid",
+"https://www.gebco.net/data-products/gridded-bathymetry-data",
+"public-domain",
+"https://www.gebco.net/data-products/gridded-bathymetry/terms-of-use",
+"environment",
+"ocean terrain 15-arc-second",
+"2026-08-24",
+"Global ocean + land terrain model (~15″). Best free bathymetry source for undersea levels, coastal games, and planet-scale heightmaps. Not for navigation."
+],
+"sylly-gem-match-3": [
+"Gem Match 3 Set (Sylly)",
+"https://opengameart.org/content/gem-match-3-set",
+"CC0",
+"https://opengameart.org/content/gem-match-3-set",
+"2d",
+"match-3 gems jewels vector casual mobile",
+"2026-09-23",
+"Four gem shapes in six colours for a match-3 game, by Andrew Tidey (Sylly), CC0, with a vector source. Static pieces: pair with your own tweens for swaps and pops."
+],
+"ggbotnet-fonts-cc0": [
+"GGBotNet Fonts CC0 (All-in-1)",
+"https://ggbot.itch.io/ggbotnet-fonts-cc0",
+"CC0",
+"https://ggbot.itch.io/ggbotnet-fonts-cc0",
+"fonts",
+"retro",
+"2026-08-29",
+"Forty-five GGBotNet faces in one zip under CC0 1.0. Distinct from the same account's SIL OFL collection. Do not inherit ggbotnet-psx-cars onto fonts, and do not inherit this zip onto OFL faces."
+],
+"ggbotnet-psx-cars": [
+"GGBotNet PSX Style Cars",
+"https://ggbot.itch.io/psx-style-cars",
+"CC0",
+"https://ggbot.itch.io/psx-style-cars",
+"3d",
+"psx cars low-poly",
+"2026-08-29",
+"Low-poly PS1-look cars (station wagon, sedan, hatch, van, police/taxi, wreck, 1920s) plus car foley. Different aesthetic from kenney-car-kit. itch Asset license is CC0. Creator page is ggbot.itch.io, not ggbotnet.itch…"
+],
+"glitch-archive": [
+"Glitch (CC0 asset release)",
+"https://github.com/tinyspeck/glitch-items",
+"CC0",
+"https://github.com/tinyspeck/glitch-items",
+"2d",
+"hand-drawn vector environment",
+"2026-08-29",
+"10k+ drawings, sprites, and backgrounds from the shuttered MMO Glitch. Tiny Speck dedicated the art to the public domain under CC0. This entry is the items repo; sibling Tiny Speck repos (locations, avatars, etc.) are…"
+],
+"incompetech": [
+"Incompetech (Kevin MacLeod)",
+"https://incompetech.com",
+"CC-BY-4.0",
+"https://incompetech.com/music/royalty-free/faq.html",
+"audio",
+"loops",
+"2026-08-24",
+"Large library of tracks by Kevin MacLeod under CC BY 4.0. Commercial use including games is expected if you credit. Paid no-attribution \"Standard License\" exists for ads and other credit-impossible formats. The site h…"
+],
+"ansimuz-industrial-parallax": [
+"Industrial Parallax Background (ansimuz)",
+"https://opengameart.org/content/industrial-parallax-background",
+"CC0",
+"https://opengameart.org/content/industrial-parallax-background",
+"2d",
+"parallax background layers industrial platformer side-scroller",
+"2026-09-23",
+"A night-time industrial skyline split into four seamless, looping layers for a scrolling side-view game, by Luis Zuno (ansimuz), CC0. The catalog's first background supplied as separate layers: move each at its own sp…"
+],
+"jangafx-free-vdb": [
+"JangaFX free EmberGen VDBs",
+"https://jangafx.com/software/embergen/download/free-vdb-animations/",
+"CC0",
+"https://jangafx.com/software/embergen/download/free-vdb-animations/",
+"shaders-vfx",
+"explosion smoke vfx",
+"2026-08-29",
+"Volumetric explosion, smoke, fire, tornado, and cloud sequences exported from EmberGen. The download page licenses these free VDBs as CC0. Not featured: multi-gigabyte MediaFire zips, EmberGen product promo, and janga…"
+],
+"kaykit": [
+"KayKit (Kay Lousberg)",
+"https://kaylousberg.itch.io",
+"CC0",
+"https://kaylousberg.itch.io/kaykit-adventurers",
+"3d",
+"low-poly atlas animation",
+"2026-08-24",
+"CC0 character and modular environment packs. Models share a single 1024x1024 gradient atlas; downsample to 128x128 for mobile/web without losing the look. Not a multi-material PBR workflow. The itch profile mixes free…"
+],
+"kaykit-adventurers": [
+"KayKit Adventurers Character Pack",
+"https://kaylousberg.itch.io/kaykit-adventurers",
+"CC0",
+"https://kaylousberg.itch.io/kaykit-adventurers",
+"characters",
+"low-poly stylized",
+"2026-11-18",
+"Stylized low-poly dungeon adventurers (5 base + extras on higher itch tiers), rigged/animated, with 25+ weapons/accessories. CC0 — personal/commercial, no attribution. Expand motion with kaykit-character-animations."
+],
+"kaykit-block-bits": [
+"KayKit Block Bits",
+"https://kaylousberg.itch.io/block-bits",
+"CC0",
+"https://kaylousberg.itch.io/block-bits",
+"3d",
+"low-poly",
+"2026-08-25",
+"32+ CC0 blocky environment pieces for dioramas, platformers, and mining games. Original Kay Lousberg work, not a GTA V extract."
+],
+"kaykit-character-animations": [
+"KayKit Character Animations",
+"https://kaylousberg.itch.io/kaykit-character-animations",
+"CC0",
+"https://kaylousberg.itch.io/kaykit-character-animations",
+"animation",
+"low-poly",
+"2026-08-24",
+"CC0 humanoid clips for KayKit characters (also retargetable onto other humanoids). Split by Rig_Medium and Rig_Large. Mixamo alternative for stylized kits. 161 animations across general, movement, melee, ranged, sim, …"
+],
+"kaykit-dungeon-pack": [
+"KayKit Dungeon Pack",
+"https://kaylousberg.itch.io/kaykit-dungeon-pack",
+"CC0",
+"https://kaylousberg.itch.io/kaykit-dungeon-pack",
+"3d",
+"dungeon",
+"2026-08-25",
+"200+ CC0 modular dungeon walls, floors, and props (pack 1.1, rebranded from Dungeon Remastered). Original Kay Lousberg work. Use this URL, not the legacy dungeon page."
+],
+"kaykit-furniture-bits": [
+"KayKit Furniture Bits",
+"https://kaylousberg.itch.io/furniture-bits",
+"CC0",
+"https://kaylousberg.itch.io/furniture-bits",
+"3d",
+"stylized",
+"2026-11-18",
+"50+ CC0 stylized low-poly furniture pieces for room decoration and life-sim interiors. Single gradient atlas; personal/commercial, no attribution."
+],
+"kaykit-halloween-bits": [
+"KayKit Halloween Bits",
+"https://kaylousberg.itch.io/halloween-bits",
+"CC0",
+"https://kaylousberg.itch.io/halloween-bits",
+"3d",
+"low-poly",
+"2026-08-25",
+"60+ CC0 cemetery and Halloween props. Original Kay Lousberg work, not a GTA V graveyard extract."
+],
+"kaykit-holiday-bits": [
+"KayKit Holiday Bits",
+"https://kaylousberg.itch.io/holiday-bits",
+"CC0",
+"https://kaylousberg.itch.io/holiday-bits",
+"3d",
+"low-poly",
+"2026-08-25",
+"55+ CC0 holiday props (tree, presents, snowman, train). Original Kay Lousberg work, not a GTA V extract."
+],
+"kaykit-platformer": [
+"KayKit Platformer Pack",
+"https://kaylousberg.itch.io/kaykit-platformer",
+"CC0",
+"https://kaylousberg.itch.io/kaykit-platformer",
+"3d",
+"platformer",
+"2026-08-25",
+"120+ unique CC0 platformer tiles, pickups, and obstacles (370 models including recolours). Original Kay Lousberg work, not a GTA V extract."
+],
+"kaykit-prototype-bits": [
+"KayKit Prototype Bits",
+"https://kaylousberg.itch.io/prototype-bits",
+"CC0",
+"https://kaylousberg.itch.io/prototype-bits",
+"3d",
+"low-poly atlas models",
+"2026-11-18",
+"64+ CC0 greybox/prototype meshes (incl. a character compatible with KayKit Character Animations). Single 1024×1024 gradient atlas — downsample to 128×128 for mobile/web."
+],
+"kaykit-resource-bits": [
+"KayKit Resource Bits",
+"https://kaylousberg.itch.io/resource-bits",
+"CC0",
+"https://kaylousberg.itch.io/resource-bits",
+"3d",
+"low-poly atlas crafting models",
+"2026-11-18",
+"75+ CC0 low-poly crafting/resource pickups: wood, stone, iron, copper, silver, gold, textiles, fuel, etc. Same 1024→128 gradient-atlas pipeline as other KayKit Bits packs."
+],
+"kaykit-restaurant-bits": [
+"KayKit Restaurant Bits",
+"https://kaylousberg.itch.io/restaurant-bits",
+"CC0",
+"https://kaylousberg.itch.io/restaurant-bits",
+"3d",
+"restaurant food",
+"2026-08-25",
+"140+ CC0 kitchen and restaurant props, including food in raw/cooked/chopped states. Original Kay Lousberg work, not a GTA V interior extract."
+],
+"kaykit-skeletons": [
+"KayKit Skeletons Character Pack",
+"https://kaylousberg.itch.io/kaykit-skeletons",
+"CC0",
+"https://kaylousberg.itch.io/kaykit-skeletons",
+"characters",
+"low-poly enemies",
+"2026-08-25",
+"Four stylized low-poly skeletons (two more on the paid extra tier), rigged and animated, plus 10+ weapons and accessories. Built to take KayKit Character Animations on the same Rig_Medium / Rig_Large split as Adventur…"
+],
+"kenney": [
+"Kenney",
+"https://kenney.nl",
+"CC0",
+"https://kenney.nl/assets/city-kit-roads",
+"3d",
+"low-poly modular beginner-friendly models ui audio",
+"2026-08-25",
+"Thousands of modular low-poly 3D kits, 2D sheets, UI, and audio packs. Per-pack pages carry a Creative Commons CC0 license field. Consistent grid sizing makes prototyping fast across engines. Preferred over anonymous …"
+],
+"kenney-1-bit-pack": [
+"Kenney 1-Bit Pack",
+"https://kenney.nl/assets/1-bit-pack",
+"CC0",
+"https://kenney.nl/assets/1-bit-pack",
+"2d",
+"1-bit rpg",
+"2026-11-18",
+"1078 CC0 16×16 1-bit tiles — roguelike/RPG walls, floors, props, and UI-ish glyphs for monochrome prototypes."
+],
+"kenney-animated-characters": [
+"Kenney Animated Characters",
+"https://kenney.nl/assets?series=Animated+Characters",
+"CC0",
+"https://kenney.nl/assets?series=Animated+Characters",
+"characters",
+"low-poly zombie",
+"2026-09-26",
+"Kenney's \"Animated Characters\" series: three small packs of rigged, animated low-poly humanoids with swappable PNG skins. Protagonists (2020; skater, cyborg, criminal), Retro (2022) and Survivors (2019; zombie and sur…"
+],
+"kenney-boardgame-pack": [
+"Kenney Board Game Pack",
+"https://kenney.nl/assets/boardgame-pack",
+"CC0",
+"https://kenney.nl/assets/boardgame-pack",
+"2d",
+"board-game mobile",
+"2026-09-23",
+"CC0 board-game kit: playing cards and backs, poker chips, dice, and pieces in seven colours, with a dozen matching sounds. From 2014, and not pixel art: it ships SVG sources alongside the PNGs."
+],
+"kenney-car-kit": [
+"Kenney Car Kit",
+"https://kenney.nl/assets/car-kit",
+"CC0",
+"https://kenney.nl/assets/car-kit",
+"3d",
+"cars transport",
+"2026-11-18",
+"CC0 low-poly cars/kart racers (45 files) for traffic, racing prototypes, and city filler without branded vehicle packs."
+],
+"kenney-castle-kit": [
+"Kenney Castle Kit",
+"https://kenney.nl/assets/castle-kit",
+"CC0",
+"https://kenney.nl/assets/castle-kit",
+"3d",
+"castle medieval",
+"2026-08-25",
+"75 CC0 castle pieces (v2.0 remake). Original Kenney work, not a GTA V extract."
+],
+"kenney-city-kit-commercial": [
+"Kenney City Kit (Commercial)",
+"https://kenney.nl/assets/city-kit-commercial",
+"CC0",
+"https://kenney.nl/assets/city-kit-commercial",
+"3d",
+"city",
+"2026-08-25",
+"50 CC0 modular commercial buildings and skyscrapers (v2.1). Original Kenney work. This is not a GTA V downtown extract and not a FiveM drop-in ydr pack."
+],
+"kenney-city-kit-industrial": [
+"Kenney City Kit (Industrial)",
+"https://kenney.nl/assets/city-kit-industrial",
+"CC0",
+"https://kenney.nl/assets/city-kit-industrial",
+"3d",
+"city factory",
+"2026-08-25",
+"25 CC0 modular factories and warehouses (v1.0, 2025). Original Kenney work. This is not a GTA V industrial extract and not a FiveM drop-in ydr pack."
+],
+"kenney-city-kit-roads": [
+"Kenney City Kit (Roads)",
+"https://kenney.nl/assets/city-kit-roads",
+"CC0",
+"https://kenney.nl/assets/city-kit-roads",
+"3d",
+"city roads",
+"2026-08-25",
+"90 CC0 modular road pieces (v2.1 adds signs and traffic lights). Original Kenney work for city dressing. This is not a GTA V road extract and not a FiveM drop-in ydr pack."
+],
+"kenney-city-kit-suburban": [
+"Kenney City Kit (Suburban)",
+"https://kenney.nl/assets/city-kit-suburban",
+"CC0",
+"https://kenney.nl/assets/city-kit-suburban",
+"3d",
+"city",
+"2026-08-25",
+"40 CC0 modular suburban houses and street buildings (v2.0 remake). Original Kenney work. This is not a GTA V residential extract and not a FiveM drop-in ydr pack."
+],
+"kenney-cursor-pack": [
+"Kenney Cursor Pack",
+"https://kenney.nl/assets/cursor-pack",
+"CC0",
+"https://kenney.nl/assets/cursor-pack",
+"2d",
+"interface",
+"2026-11-18",
+"180 CC0 mouse/pointer cursors for desktop-style HUDs, editors, and strategy UIs."
+],
+"kenney-factory-kit": [
+"Kenney Factory Kit",
+"https://kenney.nl/assets/factory-kit",
+"CC0",
+"https://kenney.nl/assets/factory-kit",
+"3d",
+"factory industrial",
+"2026-08-25",
+"140 CC0 conveyor belts, machines, and warehouse props (v3.0 remake). Interior dressing, not building shells. Original Kenney work, not a GTA V factory extract."
+],
+"kenney-fantasy-town-kit": [
+"Kenney Fantasy Town Kit",
+"https://kenney.nl/assets/fantasy-town-kit",
+"CC0",
+"https://kenney.nl/assets/fantasy-town-kit",
+"3d",
+"medieval town",
+"2026-08-25",
+"160 CC0 modular medieval town pieces (v2.0 remake). Original Kenney work. Stylized fantasy, not a GTA V map extract."
+],
+"kenney-fonts": [
+"Kenney Fonts",
+"https://kenney.nl/assets/kenney-fonts",
+"CC0",
+"https://kenney.nl/assets/kenney-fonts",
+"fonts",
+"ui",
+"2026-09-26",
+"Twelve CC0 TrueType fonts from Kenney: pixel faces (Pixel, Mini, High, each with a Square variant, plus Mini Square Mono) and display faces (Future, Future Narrow, Blocks, Rocket). They match the lettering in many Ken…"
+],
+"kenney-food-kit": [
+"Kenney Food Kit",
+"https://kenney.nl/assets/food-kit",
+"CC0",
+"https://kenney.nl/assets/food-kit",
+"3d",
+"food",
+"2026-08-25",
+"200 CC0 food and kitchen props (v2.0 remake). Original Kenney work for shop and restaurant dressing. This is not a GTA V food extract."
+],
+"kenney-furniture-kit": [
+"Kenney Furniture Kit",
+"https://kenney.nl/assets/furniture-kit",
+"CC0",
+"https://kenney.nl/assets/furniture-kit",
+"3d",
+"low-poly",
+"2026-12-07",
+"140 CC0 interior props (tables, chairs, beds, etc.) for room dressing and life-sim prototypes."
+],
+"kenney-graveyard-kit": [
+"Kenney Graveyard Kit",
+"https://kenney.nl/assets/graveyard-kit",
+"CC0",
+"https://kenney.nl/assets/graveyard-kit",
+"3d",
+"low-poly",
+"2026-08-25",
+"90 CC0 cemetery props (v5.0 remake, includes animation). Original Kenney work. This is not a GTA V graveyard extract."
+],
+"kenney-impact-sounds": [
+"Kenney Impact Sounds",
+"https://kenney.nl/assets/impact-sounds",
+"CC0",
+"https://kenney.nl/assets/impact-sounds",
+"audio",
+"impact",
+"2026-11-18",
+"130 CC0 impact/foley hits — punches, thuds, and physical impacts for prototyping combat and UI punch-up."
+],
+"kenney-input-prompts": [
+"Kenney Input Prompts",
+"https://kenney.nl/assets/input-prompts",
+"CC0",
+"https://kenney.nl/assets/input-prompts",
+"2d",
+"gamepad keyboard hud steam-deck quest",
+"2026-11-18",
+"1500+ CC0 64×64 (plus vector) button glyphs: Xbox 360–Series, PlayStation 1–5, Steam Deck / Controller / Frame, Valve Index, Switch + Switch 2, Wii / Wii U / GameCube, Meta Quest 1–3, Playdate, keyboard/mouse, touch, …"
+],
+"kenney-interface-sounds": [
+"Kenney Interface Sounds",
+"https://kenney.nl/assets/interface-sounds",
+"CC0",
+"https://kenney.nl/assets/interface-sounds",
+"audio",
+"interface click",
+"2026-10-23",
+"100 CC0 interface/button clicks — broader UI kit than UI Audio for dense menus and HUD feedback."
+],
+"kenney-light-masks": [
+"Kenney Light Masks",
+"https://kenney.nl/assets/light-masks",
+"CC0",
+"https://kenney.nl/assets/light-masks",
+"shaders-vfx",
+"shader vfx",
+"2026-11-18",
+"150 CC0 light cookies / gobo-style masks for spotlights, 2D darkness overlays, and shader-driven lighting without stock photo laundry."
+],
+"kenney-micro-roguelike": [
+"Kenney Micro Roguelike",
+"https://kenney.nl/assets/micro-roguelike",
+"CC0",
+"https://kenney.nl/assets/micro-roguelike",
+"2d",
+"1-bit 8x8 rpg top-down",
+"2026-09-22",
+"320 CC0 8x8 1-bit tiles: dungeon and overworld terrain, creatures, items, and UI glyphs drawn orthographically from above. This is the catalog’s clearest true top-down tileset, as opposed to the 3/4 overworld style th…"
+],
+"kenney-mini-arena": [
+"Kenney Mini Arena",
+"https://kenney.nl/assets/mini-arena",
+"CC0",
+"https://kenney.nl/assets/mini-arena",
+"3d",
+"mini",
+"2026-08-25",
+"20 CC0 miniature arena pieces (v1.1). Original Kenney work, not a GTA V extract."
+],
+"kenney-mini-dungeon": [
+"Kenney Mini Dungeon",
+"https://kenney.nl/assets/mini-dungeon",
+"CC0",
+"https://kenney.nl/assets/mini-dungeon",
+"3d",
+"dungeon mini",
+"2026-08-25",
+"30 CC0 miniature dungeon pieces (v2.0). Original Kenney work, not a GTA V interior extract. Distinct from the larger Modular Dungeon Kit."
+],
+"kenney-mini-forest": [
+"Kenney Mini Forest",
+"https://kenney.nl/assets/mini-forest",
+"CC0",
+"https://kenney.nl/assets/mini-forest",
+"3d",
+"mini",
+"2026-08-25",
+"20 CC0 miniature forest camp pieces (v1.0, 2026). Original Kenney work, not a GTA V woodland extract."
+],
+"kenney-mini-skate": [
+"Kenney Mini Skate",
+"https://kenney.nl/assets/mini-skate",
+"CC0",
+"https://kenney.nl/assets/mini-skate",
+"3d",
+"low-poly",
+"2026-08-25",
+"20 CC0 skate-park pieces (v1.2). Original Kenney work, not a GTA V skatepark extract."
+],
+"kenney-modular-cave-kit": [
+"Kenney Modular Cave Kit",
+"https://kenney.nl/assets/modular-cave-kit",
+"CC0",
+"https://kenney.nl/assets/modular-cave-kit",
+"3d",
+"cave",
+"2026-08-25",
+"40 CC0 modular cave tiles (v1.0, 2026). Original Kenney work, not a GTA V cave extract."
+],
+"kenney-modular-dungeon-kit": [
+"Kenney Modular Dungeon Kit",
+"https://kenney.nl/assets/modular-dungeon-kit",
+"CC0",
+"https://kenney.nl/assets/modular-dungeon-kit",
+"3d",
+"dungeon",
+"2026-08-25",
+"40 CC0 modular dungeon tiles (v2.1). Original Kenney work, not a GTA V interior extract."
+],
+"kenney-modular-space-kit": [
+"Kenney Modular Space Kit",
+"https://kenney.nl/assets/modular-space-kit",
+"CC0",
+"https://kenney.nl/assets/modular-space-kit",
+"3d",
+"sci-fi",
+"2026-08-25",
+"40 CC0 modular sci-fi station tiles (v1.0, 2026). Original Kenney work. This is not a GTA V interior extract."
+],
+"kenney-music-jingles": [
+"Kenney Music Jingles",
+"https://kenney.nl/assets/music-jingles",
+"CC0",
+"https://kenney.nl/assets/music-jingles",
+"audio",
+"ui",
+"2026-08-24",
+"85 short CC0 musical stingers: level complete, game over, item pickup, menu confirm, and similar one-shot cues. This is the catalog's first music source that needs no attribution at all. Every other music entry here i…"
+],
+"kenney-nature-kit": [
+"Kenney Nature Kit",
+"https://kenney.nl/assets/nature-kit",
+"CC0",
+"https://kenney.nl/assets/nature-kit",
+"3d",
+"trees rocks nature",
+"2026-11-18",
+"330 CC0 nature props — trees, rocks, foliage — for outdoor blockouts without paid botanicals."
+],
+"kenney-particle-pack": [
+"Kenney Particle Pack",
+"https://kenney.nl/assets/particle-pack",
+"CC0",
+"https://kenney.nl/assets/particle-pack",
+"shaders-vfx",
+"shader vfx",
+"2026-11-18",
+"80 CC0 512×512 particle / shader sprites (sparks, glows, soft blobs) for GPUParticles and canvas FX without hunting per-file licenses."
+],
+"kenney-pirate-kit": [
+"Kenney Pirate Kit",
+"https://kenney.nl/assets/pirate-kit",
+"CC0",
+"https://kenney.nl/assets/pirate-kit",
+"3d",
+"pirate",
+"2026-08-25",
+"70 CC0 ships, islands, and fortress pieces (v2.1 adds walls). Original Kenney work, not a GTA V dock extract."
+],
+"kenney-pixel-platformer": [
+"Kenney Pixel Platformer",
+"https://kenney.nl/assets/pixel-platformer",
+"CC0",
+"https://kenney.nl/assets/pixel-platformer",
+"2d",
+"pixel",
+"2026-11-18",
+"200 CC0 18×18 pixel tiles/sprites for platformer prototypes — terrain, characters, and backgrounds without LPC share-alike baggage."
+],
+"kenney-pixel-vehicle-pack": [
+"Kenney Pixel Vehicle Pack",
+"https://kenney.nl/assets/pixel-vehicle-pack",
+"CC0",
+"https://kenney.nl/assets/pixel-vehicle-pack",
+"2d",
+"vehicles cars pixel",
+"2026-11-18",
+"50 CC0 pixel car/vehicle sprites, drawn side-on. Fills the catalog’s 2D vehicles gap for side-view racers and street fillers."
+],
+"kenney-platformer-kit": [
+"Kenney Platformer Kit",
+"https://kenney.nl/assets/platformer-kit",
+"CC0",
+"https://kenney.nl/assets/platformer-kit",
+"3d",
+"platformer",
+"2026-08-25",
+"150 CC0 3D platformer tiles and characters (v4.1). Original Kenney work, not a GTA V extract."
+],
+"kenney-playing-cards-pack": [
+"Kenney Playing Cards Pack",
+"https://kenney.nl/assets/playing-cards-pack",
+"CC0",
+"https://kenney.nl/assets/playing-cards-pack",
+"2d",
+"pixel board-game mobile",
+"2026-09-23",
+"A full deck of pixel-art playing cards in three sizes, CC0, from 2020. Enough for solitaire, poker, blackjack or any card game with a standard deck."
+],
+"kenney-puzzle-pack-2": [
+"Kenney Puzzle Pack 2",
+"https://kenney.nl/assets/puzzle-pack-2",
+"CC0",
+"https://kenney.nl/assets/puzzle-pack-2",
+"2d",
+"casual breakout brick mobile",
+"2026-09-23",
+"About 800 CC0 sprites for casual puzzle games: coloured tiles and back tiles, balls, paddles, pipes, coins and particle bursts. Built for brick-breaker, pipe-connection and tile-clearing games. The catalog's first ded…"
+],
+"kenney-racing-kit": [
+"Kenney Racing Kit",
+"https://kenney.nl/assets/racing-kit",
+"CC0",
+"https://kenney.nl/assets/racing-kit",
+"3d",
+"cars",
+"2026-08-25",
+"110 CC0 race-track tiles and vehicles (v1.0). Original Kenney work. Not a GTA V vehicle or track extract."
+],
+"kenney-retro-fantasy-kit": [
+"Kenney Retro Fantasy Kit",
+"https://kenney.nl/assets/retro-fantasy-kit",
+"CC0",
+"https://kenney.nl/assets/retro-fantasy-kit",
+"3d",
+"medieval retro",
+"2026-08-25",
+"100 CC0 retro medieval town pieces (v2.0). Original Kenney work, not a GTA V extract."
+],
+"kenney-retro-urban-kit": [
+"Kenney Retro Urban Kit",
+"https://kenney.nl/assets/retro-urban-kit",
+"CC0",
+"https://kenney.nl/assets/retro-urban-kit",
+"3d",
+"retro",
+"2026-08-25",
+"120 CC0 retro city buildings (v2.0). Original Kenney work. Not a GTA V Los Santos extract."
+],
+"kenney-roguelike-characters": [
+"Kenney Roguelike Characters",
+"https://kenney.nl/assets/roguelike-characters",
+"CC0",
+"https://kenney.nl/assets/roguelike-characters",
+"2d",
+"rpg roguelike overworld",
+"2026-09-22",
+"450 CC0 character sprites in the same 3/4 overworld style as the Roguelike/RPG pack: townsfolk, adventurers, monsters, and equipment variants. The companion cast for that tileset, and a second CC0 answer to \"where do …"
+],
+"kenney-roguelike-rpg-pack": [
+"Kenney Roguelike/RPG Pack",
+"https://kenney.nl/assets/roguelike-rpg-pack",
+"CC0",
+"https://kenney.nl/assets/roguelike-rpg-pack",
+"2d",
+"16x16 rpg roguelike ui overworld",
+"2026-09-22",
+"1700 CC0 16x16 tiles covering an entire RPG: overworld terrain, town buildings, interiors, furniture, items, and a matching UI panel and button set. The largest single 2D tile pack in this catalog and the one that get…"
+],
+"kenney-rpg-audio": [
+"Kenney RPG Audio",
+"https://kenney.nl/assets/rpg-audio",
+"CC0",
+"https://kenney.nl/assets/rpg-audio",
+"audio",
+"rpg weapons",
+"2026-11-18",
+"50 CC0 RPG foley clips tagged footstep / weapon / foley — quick gap-filler for stylized movement and combat SFX without Mixamo-tier ToS."
+],
+"kenney-sci-fi-sounds": [
+"Kenney Sci-fi Sounds",
+"https://kenney.nl/assets/sci-fi-sounds",
+"CC0",
+"https://kenney.nl/assets/sci-fi-sounds",
+"audio",
+"sci-fi space engine",
+"2026-10-23",
+"70 CC0 sci-fi/space/engine SFX — lasers, thrusters, UI blips for space/FPS kits."
+],
+"kenney-smoke-particles": [
+"Kenney Smoke Particles",
+"https://kenney.nl/assets/smoke-particles",
+"CC0",
+"https://kenney.nl/assets/smoke-particles",
+"shaders-vfx",
+"smoke explosion vfx",
+"2026-11-18",
+"70 CC0 smoke / explosion particle frames for billboards, flipbooks, and soft particle systems — classic Kenney blockout VFX."
+],
+"kenney-tiny-battle": [
+"Kenney Tiny Battle",
+"https://kenney.nl/assets/tiny-battle",
+"CC0",
+"https://kenney.nl/assets/tiny-battle",
+"2d",
+"16x16 top-down",
+"2026-09-22",
+"190 CC0 16x16 tiles for turn-based strategy maps: terrain, roads, rivers, bridges, buildings, and coloured unit markers for several factions. Overhead wargame layout in the Advance Wars mould, which no other catalog e…"
+],
+"kenney-tiny-dungeon": [
+"Kenney Tiny Dungeon",
+"https://kenney.nl/assets/tiny-dungeon",
+"CC0",
+"https://kenney.nl/assets/tiny-dungeon",
+"2d",
+"dungeon roguelike",
+"2026-11-18",
+"130 CC0 16×16 dungeon/sewer tiles (Tiny series) — compact RPG floors, walls, and props without LPC share-alike."
+],
+"kenney-tiny-town": [
+"Kenney Tiny Town",
+"https://kenney.nl/assets/tiny-town",
+"CC0",
+"https://kenney.nl/assets/tiny-town",
+"2d",
+"16x16 town overworld rpg",
+"2026-09-22",
+"130 CC0 16x16 tiles for an RPG overworld town: houses, roofs, fences, trees, paths, and a handful of villagers. Drawn in 3/4 view, so buildings show a front facade above an overhead ground plane."
+],
+"kenney-tower-defense-kit": [
+"Kenney Tower Defense Kit",
+"https://kenney.nl/assets/tower-defense-kit",
+"CC0",
+"https://kenney.nl/assets/tower-defense-kit",
+"3d",
+"castle",
+"2026-08-25",
+"160 CC0 castle defense tiles (v2.1 remake). Original Kenney work, not a GTA V extract."
+],
+"kenney-train-kit": [
+"Kenney Train Kit",
+"https://kenney.nl/assets/train-kit",
+"CC0",
+"https://kenney.nl/assets/train-kit",
+"3d",
+"transport",
+"2026-08-25",
+"100 CC0 trains, trams, and track pieces (v1.1 adds tracks). Original Kenney work. Not branded rolling stock and not a GTA V train extract."
+],
+"kenney-ui-audio": [
+"Kenney UI Audio",
+"https://kenney.nl/assets/ui-audio",
+"CC0",
+"https://kenney.nl/assets/ui-audio",
+"audio",
+"click button",
+"2026-12-07",
+"50 CC0 UI clicks/switches — menus, toggles, confirm/cancel without hunting Freesound."
+],
+"kenney-ui-pack": [
+"Kenney UI Pack",
+"https://kenney.nl/assets/ui-pack",
+"CC0",
+"https://kenney.nl/assets/ui-pack",
+"2d",
+"button",
+"2026-11-18",
+"430 CC0 2D UI pieces (buttons, panels, sliders, interface chrome) — fast HUD scaffolding without CraftPix-style freebie caveats."
+],
+"kenney-watercraft-kit": [
+"Kenney Watercraft Kit",
+"https://kenney.nl/assets/watercraft-kit",
+"CC0",
+"https://kenney.nl/assets/watercraft-kit",
+"3d",
+"transport",
+"2026-08-25",
+"45 CC0 boats and watercraft (v2.1 remake). Original Kenney work. Not a GTA V boat extract."
+],
+"luizmelo-evil-wizard": [
+"LuizMelo Evil Wizard",
+"https://luizmelo.itch.io/evil-wizard",
+"CC0",
+"https://luizmelo.itch.io/evil-wizard",
+"2d",
+"pixel platformer",
+"2026-08-24",
+"CC0 2D animated boss/enemy wizard (idle/move/attack/hit/death). Quick boss kit for pixel action games."
+],
+"luizmelo-martial-hero": [
+"LuizMelo Martial Hero",
+"https://luizmelo.itch.io/martial-hero",
+"CC0",
+"https://luizmelo.itch.io/martial-hero",
+"2d",
+"pixel platformer",
+"2026-08-24",
+"CC0 2D animated hero sheets (idle/run/jump/fall/attacks/hit/death). Solid free player starter for pixel fighters/platformers."
+],
+"luizmelo-monsters-creatures-fantasy": [
+"LuizMelo Monsters Creatures Fantasy",
+"https://luizmelo.itch.io/monsters-creatures-fantasy",
+"CC0",
+"https://luizmelo.itch.io/monsters-creatures-fantasy",
+"2d",
+"pixel platformer spritesheet",
+"2026-08-24",
+"CC0 2D animated enemy pack (Skeleton, Mushroom, Goblin, Flying Eye) with idle/walk/attack/hit/death sheets. Ready for side-view action/platformers."
+],
+"makehuman": [
+"MakeHuman Community",
+"http://www.makehumancommunity.org",
+"CC0",
+"https://static.makehumancommunity.org/about/license.html",
+"characters",
+"character-creator",
+"2026-11-18",
+"Humanoid generator. Core assets and exported models are CC0 — commercial closed-source games OK, no attribution. App source is AGPL (don’t ship the app as a networked service without compliance). Prefer mpfb for Blend…"
+],
+"monogram": [
+"Monogram",
+"https://datagoblin.itch.io/monogram",
+"CC0",
+"https://datagoblin.itch.io/monogram",
+"fonts",
+"retro",
+"2026-09-26",
+"Compact monospace bitmap font by datagoblin, legible at small sizes, released CC0. Offered as TrueType, as a bitmap sheet with JSON metrics, and as a PICO-8 custom font. An extended version adds more glyphs and an ita…"
+],
+"mpfb": [
+"MPFB (MakeHuman for Blender)",
+"https://static.makehumancommunity.org/mpfb.html",
+"CC0",
+"https://static.makehumancommunity.org/about/license.html",
+"characters",
+"blender",
+"2026-11-18",
+"Blender-native MakeHuman character generator. Core assets / exports are CC0 (commercial closed-source games OK, no attribution). Addon source code is GPL — don’t ship the addon itself into a proprietary product; expor…"
+],
+"nasa-3d-resources": [
+"NASA 3D Resources",
+"https://science.nasa.gov/3d-resources/",
+"public-domain",
+"https://www.nasa.gov/nasa-brand-center/images-and-media/",
+"3d",
+"government space models",
+"2026-11-18",
+"US federal 3D models (spacecraft, planetary props). NASA media used in 3D models (meshes/textures) is generally not copyrighted in the US; commercial use OK if you don’t imply NASA endorsement and skip marked third-pa…"
+],
+"nasadem": [
+"NASADEM (LP DAAC)",
+"https://www.earthdata.nasa.gov/data/catalog/lpcloud-nasadem-hgt-001",
+"CC0",
+"https://www.earthdata.nasa.gov/data/catalog/lpcloud-nasadem-hgt-001",
+"environment",
+"srtm",
+"2026-08-24",
+"~30 m global land DEM reprocessed from SRTM (+ ASTER/AW3D30 void fills). Strong default heightmap for continents when you want clearer voids than raw SRTM. Free Earthdata login for download."
+],
+"nls-finland-elevation-model": [
+"National Land Survey of Finland Elevation Model 2 m",
+"https://www.maanmittauslaitos.fi/en/maps-and-spatial-data/datasets-and-interfaces/product-descriptions/elevation-model-2-m",
+"CC-BY-4.0",
+"https://www.maanmittauslaitos.fi/en/maps-and-spatial-data/datasets-and-interfaces/product-descriptions/elevation-model-2-m",
+"environment",
+"terrain government lidar-derived",
+"2026-10-04",
+"Finnish national 2 m elevation grid from the National Land Survey (Maanmittauslaitos), released as open data under CC BY 4.0. Good for realistic northern lake, forest and fell terrain at a resolution far above the glo…"
+],
+"natural-earth": [
+"Natural Earth",
+"https://www.naturalearthdata.com/",
+"public-domain",
+"https://www.naturalearthdata.com/",
+"environment",
+"vector raster",
+"2026-08-24",
+"Public-domain vector + raster map data at 1:10m / 1:50m / 1:110m (coastlines, admin, physical). Ideal for stylized world maps, UI globes, and low-detail terrain masks — not high-res heightfields."
+],
+"ninja-adventure": [
+"Ninja Adventure",
+"https://pixel-boy.itch.io/ninja-adventure-asset-pack",
+"CC0",
+"https://pixel-boy.itch.io/ninja-adventure-asset-pack",
+"2d",
+"16x16 top-down rpg itch godot 4-directional audio",
+"2026-11-18",
+"Pixel-Boy + AAA CC0 16×16 top-down ninja town pack: 50+ characters, 30+ monsters, bosses, tiles (incl. floor autotile), UI, VFX, 100+ SFX, 37 music tracks, fonts, WIP Godot example."
+],
+"open-hdri": [
+"Open HDRI",
+"https://openhdri.org",
+"CC0",
+"https://openhdri.org",
+"environment",
+"exr",
+"2026-08-29",
+"Second CC0 HDRI publisher besides Poly Haven. Real-world captured unclipped linear 32-bit EXRs (library claims up to 29K). Author Grzegorz Wronkowski also runs HDRMaps; this catalog uses the Open HDRI CC0 grant, not a…"
+],
+"openpeeps": [
+"Open Peeps",
+"https://www.openpeeps.com/",
+"CC0",
+"https://www.openpeeps.com/",
+"2d",
+"vector",
+"2026-11-18",
+"Hand-drawn mix-and-match people illustrations (Pablo Stanley) under CC0 — commercial OK for UI empty-states, marketing, storyboards, and light narrative art. Not a sprite/tileset pipeline."
+],
+"osa-100avatars": [
+"Open Source Avatars (100Avatars CC0)",
+"https://www.opensourceavatars.com/",
+"CC0",
+"https://www.opensourceavatars.com/",
+"characters",
+"web",
+"2026-08-25",
+"Curated VRM avatar registry. The original 100Avatars series (R1–R3) is CC0 and meant for games/VR without attribution. Prefer those collections over mixed community packs."
+],
+"openclipart": [
+"Openclipart",
+"https://openclipart.org",
+"CC0",
+"https://openclipart.org",
+"2d",
+"svg",
+"2026-08-24",
+"Large SVG clipart library (FAQ: 180,000+ files) that the site places under CC0 1.0 on every upload. Unlimited commercial use is stated on the FAQ. Attribution is not required. The caveat is provenance, not the license…"
+],
+"paleto-vol01": [
+"Paleto Vol.01 (The Classics)",
+"https://paleto.itch.io/paleto-vol01",
+"CC0",
+"https://lospec.com/palette-list/deep-sea",
+"2d",
+"fantasy horror ocean retro",
+"2026-11-18",
+"Four CC0 16-color pixel palettes (Fantasy RPG, Horror Dark, Deep Sea, Retro 8-bit) with ASE/PNG/HTML exports — fills the catalog’s active palette gap when lospec stays needs-review."
+],
+"playpug-simple-vector-ui": [
+"PlayPug Simple Vector UI Pack",
+"https://playpug.itch.io/simple-vector-ui-pack",
+"CC0",
+"https://playpug.itch.io/simple-vector-ui-pack",
+"2d",
+"vector",
+"2026-08-29",
+"9-slice buttons, panels, sliders, and HUD chrome in a few flat/vector styles. Body text on the itch listing is CC0 for personal and commercial projects. Not featured: paid $4.90 SKU, free demo is PNG-only, SVG is a pr…"
+],
+"poly-haven": [
+"Poly Haven",
+"https://polyhaven.com",
+"CC0",
+"https://polyhaven.com",
+"environment",
+"pbr concrete metal brick models",
+"2026-11-18",
+"Photometrically oriented CC0 HDRIs (up to 8K), seamless PBR textures, and environment models. Top safe pick for IBL/sky lighting versus unmoderated aggregators."
+],
+"pulselite-ui-sfx": [
+"PulseLite UI SFX (free sample)",
+"https://bigshadex.itch.io/pulselite-ui-sfx-free",
+"CC-BY-4.0",
+"https://bigshadex.itch.io/pulselite-ui-sfx-free",
+"audio",
+"ui menu procedural godot",
+"2026-10-21",
+"Twenty matched UI and game-feedback sounds (click, hover, toggle, confirm, back, error, notify, panel open/close, whoosh, coin, reward, level up) plus a Godot 4 autoload that wires hover/click/toggle sounds onto every…"
+],
+"quaternius": [
+"Quaternius",
+"https://quaternius.com",
+"CC0",
+"https://quaternius.com/packs/downtowncitymegakit.html",
+"3d",
+"low-poly",
+"2026-08-25",
+"Themed CC0 low-poly kits with rigged characters, modular towns, weapons, and environment props. Strong starter set when you need locomotion-ready meshes without Mixamo. Free Standard downloads are a subset; paid Sourc…"
+],
+"quaternius-animated-fish-pack": [
+"Quaternius Animated Fish Pack",
+"https://quaternius.com/packs/animatedfish.html",
+"CC0",
+"https://quaternius.com/packs/animatedfish.html",
+"characters",
+"animals",
+"2026-08-25",
+"Seven aquatic species, each with its own animations. Non-quadruped creature motion. Untextured. FBX / OBJ / Blend. No glTF on the pack page."
+],
+"quaternius-animated-guns-pack": [
+"Quaternius Animated Guns Pack",
+"https://quaternius.com/packs/animatedguns.html",
+"CC0",
+"https://quaternius.com/packs/animatedguns.html",
+"animation",
+"animated fps low-poly",
+"2026-10-04",
+"Six animated low-poly guns (P90, revolver, pistol, shotgun, sniper rifle and similar) in FBX, OBJ and Blend. Handy for FPS or shooter prototypes needing fire and reload motion on the weapon itself. Weapon-only animati…"
+],
+"quaternius-animated-mech-pack": [
+"Quaternius Animated Mech Pack",
+"https://quaternius.com/packs/animatedmech.html",
+"CC0",
+"https://quaternius.com/packs/animatedmech.html",
+"characters",
+"sci-fi",
+"2026-08-25",
+"Four mechs, each with its own animation set. Non-humanoid sci-fi bodies. Complements robot enemies in Sci-Fi Essentials when you need a vehicle-scale mech rather than a biped drone. Textured."
+],
+"quaternius-animated-men-pack": [
+"Quaternius Animated Men Pack",
+"https://quaternius.com/packs/animatedmen.html",
+"CC0",
+"https://quaternius.com/packs/animatedmen.html",
+"animation",
+"animated stylized low-poly",
+"2026-10-04",
+"Four rigged male low-poly human models with many animations, in FBX, OBJ and Blend. Small, quick to drop into a prototype or to harvest clips from. Models are textured and each has its own rig."
+],
+"quaternius-animated-women-pack": [
+"Quaternius Animated Women Pack",
+"https://quaternius.com/packs/animatedwomen.html",
+"CC0",
+"https://quaternius.com/packs/animatedwomen.html",
+"animation",
+"animated stylized low-poly",
+"2026-10-04",
+"Four rigged female low-poly human models with many animations, in FBX, OBJ and Blend. Small, quick to drop into a prototype or to harvest clips from. Models are textured and each has its own rig."
+],
+"quaternius-background-posed-humans": [
+"Quaternius Background Posed Humans Pack",
+"https://quaternius.com/packs/backgroundposedhumans.html",
+"CC0",
+"https://quaternius.com/packs/backgroundposedhumans.html",
+"animation",
+"background low-poly",
+"2026-10-04",
+"A set of 20 posed low-poly humans with 8 hairstyles in FBX, OBJ and Blend, for crowds and scene dressing. Static poses rather than motion clips, so it suits background filler more than gameplay characters."
+],
+"quaternius-cube-world-kit": [
+"Quaternius Cube World Kit",
+"https://quaternius.com/packs/cubeworldkit.html",
+"CC0",
+"https://quaternius.com/packs/cubeworldkit.html",
+"characters",
+"animals",
+"2026-08-25",
+"Voxel-style cube characters, animals, enemies, and environment models in one kit (108 models). This is the catalog's voxel character coverage; MagicaVoxel remains the editor. Textured. FBX / OBJ / glTF / Blend."
+],
+"quaternius-cyberpunk-game-kit": [
+"Quaternius Cyberpunk Game Kit",
+"https://quaternius.com/packs/cyberpunkgamekit.html",
+"CC0",
+"https://quaternius.com/packs/cyberpunkgamekit.html",
+"3d",
+"sci-fi",
+"2026-08-25",
+"71 CC0 characters, enemies, modular platforms, and turrets (July 2022). Original Quaternius work. Not a GTA V interior extract."
+],
+"quaternius-downtown-city-megakit": [
+"Quaternius Downtown City MegaKit",
+"https://quaternius.com/packs/downtowncitymegakit.html",
+"CC0",
+"https://quaternius.com/packs/downtowncitymegakit.html",
+"3d",
+"city",
+"2026-08-25",
+"315 modular Boston/NYC-style city pieces (May 2026). Original Quaternius work. Stylized kit, not a GTA V Los Santos extract and not a FiveM ydr dump."
+],
+"quaternius-fantasy-props-megakit": [
+"Quaternius Fantasy Props MegaKit",
+"https://quaternius.com/packs/fantasypropsmegakit.html",
+"CC0",
+"https://quaternius.com/packs/fantasypropsmegakit.html",
+"3d",
+"medieval",
+"2026-11-18",
+"200+ CC0 medieval/fantasy props — furniture, weapons, tools, market stalls, potions — optimized with shared texture sets for interior and village dressing."
+],
+"quaternius-farm-animal-pack": [
+"Quaternius Farm Animal Pack",
+"https://quaternius.com/packs/farmanimal.html",
+"CC0",
+"https://quaternius.com/packs/farmanimal.html",
+"characters",
+"animals",
+"2026-08-25",
+"Seven farm animals, each with its own animation set. This is the catalog's actual quadruped coverage. Mixamo will not retarget onto these; the clips live on the animal rigs. Untextured. FBX / OBJ / Blend."
+],
+"quaternius-medieval-village-megakit": [
+"Quaternius Medieval Village MegaKit",
+"https://quaternius.com/packs/medievalvillagemegakit.html",
+"CC0",
+"https://quaternius.com/packs/medievalvillagemegakit.html",
+"3d",
+"medieval",
+"2026-12-07",
+"More than 300 CC0 modular village pieces (January 2025) with interior and exterior walls. Original Quaternius work, not a GTA V map extract."
+],
+"quaternius-modular-character-outfits-fantasy": [
+"Quaternius Modular Character Outfits (Fantasy)",
+"https://quaternius.com/packs/modularcharacteroutfitsfantasy.html",
+"CC0",
+"https://quaternius.com/packs/modularcharacteroutfitsfantasy.html",
+"characters",
+"fantasy clothing",
+"2026-11-18",
+"CC0 modular fantasy outfits (12 outfits / 62 parts, 3 texture variants each) built for the Universal Base Characters humanoid. Mix parts for party/NPC variety without LPC-style SA."
+],
+"quaternius-modular-sci-fi-megakit": [
+"Quaternius Modular Sci-Fi Megakit",
+"https://quaternius.com/packs/modularscifimegakit.html",
+"CC0",
+"https://quaternius.com/packs/modularscifimegakit.html",
+"3d",
+"sci-fi",
+"2026-08-25",
+"277 modular sci-fi corridor and room pieces (September 2024). Original Quaternius work. Not a GTA V interior extract."
+],
+"quaternius-pirate-kit": [
+"Quaternius Pirate Kit",
+"https://quaternius.com/packs/piratekit.html",
+"CC0",
+"https://quaternius.com/packs/piratekit.html",
+"3d",
+"pirate",
+"2026-08-25",
+"71 CC0 pirate characters and environment models (November 2023). Original Quaternius work, not a GTA V extract."
+],
+"quaternius-rpg-character-pack": [
+"Quaternius RPG Character Pack",
+"https://quaternius.com/packs/rpgcharacters.html",
+"CC0",
+"https://quaternius.com/packs/rpgcharacters.html",
+"characters",
+"fantasy rpg",
+"2026-08-25",
+"Six rigged, animated, textured fantasy characters. Overlaps KayKit Adventurers and Universal Base + outfits. Useful when you want clips already on the mesh instead of a retarget pipeline."
+],
+"quaternius-sci-fi-essentials-kit": [
+"Quaternius Sci-Fi Essentials Kit",
+"https://quaternius.com/packs/scifiessentialskit.html",
+"CC0",
+"https://quaternius.com/packs/scifiessentialskit.html",
+"characters",
+"sci-fi enemies guns",
+"2026-08-25",
+"Futuristic kit with animated robot enemies, guns, screens, and crates (60+ models). This is the sci-fi character close versus Rocketbox office humans. Guns and props ride along in the same zip. Designed to sit in fron…"
+],
+"quaternius-stylized-nature-megakit": [
+"Quaternius Stylized Nature MegaKit",
+"https://quaternius.com/packs/stylizednaturemegakit.html",
+"CC0",
+"https://quaternius.com/packs/stylizednaturemegakit.html",
+"3d",
+"trees nature",
+"2026-11-18",
+"116 CC0 stylized nature models (40 trees, 35 plants/flowers, 27 rocks, grass/bushes) for Ghibli-adjacent outdoor scenes. Free download vs paid Source shaders — free meshes remain CC0."
+],
+"quaternius-sushi-restaurant-kit": [
+"Quaternius Sushi Restaurant Kit",
+"https://quaternius.com/packs/sushirestaurantkit.html",
+"CC0",
+"https://quaternius.com/packs/sushirestaurantkit.html",
+"3d",
+"restaurant food",
+"2026-08-25",
+"108 CC0 restaurant props, dishes, and modular interior pieces (May 2023), plus animated characters. Original Quaternius work, not a GTA V interior extract."
+],
+"quaternius-toon-shooter-game-kit": [
+"Quaternius Toon Shooter Game Kit",
+"https://quaternius.com/packs/toonshootergamekit.html",
+"CC0",
+"https://quaternius.com/packs/toonshootergamekit.html",
+"characters",
+"shooter enemies",
+"2026-08-25",
+"Toon shooter kit: characters with 17 animations, enemies, and environment pieces (74 models). Third-person shooter characters; it is not first-person arms. For those, see oga-fps-arms-rigged. Untextured. The pack copy…"
+],
+"quaternius-ultimate-animated-character-pack": [
+"Quaternius Ultimate Animated Character Pack",
+"https://quaternius.com/packs/ultimatedanimatedcharacter.html",
+"CC0",
+"https://quaternius.com/packs/ultimatedanimatedcharacter.html",
+"animation",
+"animated stylized low-poly",
+"2026-10-04",
+"50+ animated low-poly characters with many baked animations, shipped as FBX, OBJ and Blend. Useful as ready-to-play animated placeholders or as source clips to retarget. Animations are per-character, not on one shared…"
+],
+"quaternius-ultimate-monsters": [
+"Quaternius Ultimate Monsters",
+"https://quaternius.com/packs/ultimatemonsters.html",
+"CC0",
+"https://quaternius.com/packs/ultimatemonsters.html",
+"characters",
+"monsters enemies",
+"2026-11-18",
+"50 CC0 fully animated monster/enemy meshes — quick combat fodder without Synty/paid creature packs. Explicit personal + commercial use on the pack page."
+],
+"quaternius-ultimate-space-kit": [
+"Quaternius Ultimate Space Kit",
+"https://quaternius.com/packs/ultimatespacekit.html",
+"CC0",
+"https://quaternius.com/packs/ultimatespacekit.html",
+"3d",
+"sci-fi space",
+"2026-08-25",
+"92 CC0 space-game pieces (March 2023): characters, enemies, vegetation, planets. Original Quaternius work, not a GTA V extract."
+],
+"quaternius-universal-animation-library": [
+"Quaternius Universal Animation Library",
+"https://quaternius.com/packs/universalanimationlibrary.html",
+"CC0",
+"https://quaternius.com/packs/universalanimationlibrary.html",
+"animation",
+"godot unreal-engine locomotion",
+"2026-11-18",
+"120+ humanoid clips on a universal retarget-friendly rig (locomotion, combat/gun, emotes, swim/crawl, etc.). CC0 — tested export sets for Godot, Unity, and Unreal. Strong Mixamo alternative for stylized pipelines."
+],
+"quaternius-universal-animation-library-2": [
+"Quaternius Universal Animation Library 2",
+"https://quaternius.com/packs/universalanimationlibrary2.html",
+"CC0",
+"https://quaternius.com/packs/universalanimationlibrary2.html",
+"animation",
+"combat zombie",
+"2026-11-18",
+"130+ follow-up humanoid clips (melee/armed combos, parkour, farming/fishing, zombie locomotion, etc.) on the same universal rig family as UAL 1. CC0; Godot/Unity/Unreal export sets."
+],
+"quaternius-universal-base-characters": [
+"Quaternius Universal Base Characters",
+"https://quaternius.com/packs/universalbasecharacters.html",
+"CC0",
+"https://quaternius.com/packs/universalbasecharacters.html",
+"characters",
+"humanoid",
+"2026-11-18",
+"Six CC0 game-ready humanoid bases (superhero / regular / teen, male & female) with humanoid rigs for engine retargeting, plus mix-and-match hairstyles. Pair with modular outfit packs and quaternius-universal-animation…"
+],
+"quaternius-zombie-apocalypse-kit": [
+"Quaternius Zombie Apocalypse Kit",
+"https://quaternius.com/packs/zombieapocalypsekit.html",
+"CC0",
+"https://quaternius.com/packs/zombieapocalypsekit.html",
+"3d",
+"zombie",
+"2026-08-25",
+"60 CC0 characters, enemies, dogs, environment, and vehicle models (March 2024). Original Quaternius work. Not a GTA V vehicle or ped extract."
+],
+"bondoki-rotating-gems": [
+"Rotating Gems for Match-3 (Bondoki)",
+"https://opengameart.org/content/rotating-gems-for-match3",
+"CC0",
+"https://opengameart.org/content/rotating-gems-for-match3",
+"2d",
+"match-3 gems jewels animated casual mobile",
+"2026-09-23",
+"Animated gems made for a match-3 game, CC0, from 2021: seven colours, plus heart-bomb and rainbow-bomb special pieces in each colour and three rainbow gems."
+],
+"screaming-brain-studios": [
+"Screaming Brain Studios (isometric tiles)",
+"https://screamingbrainstudios.itch.io",
+"CC0",
+"https://screamingbrainstudios.itch.io",
+"2d",
+"itch",
+"2026-08-29",
+"True 2:1 isometric PNG tiles (not cartoon cubes). Hub this wave: one publisher profile plus the packs whose itch Asset license field loaded as CC0. Split to per-pack files later if cards are worth it."
+],
+"simple-icons": [
+"Simple Icons",
+"https://simpleicons.org/",
+"CC0",
+"https://github.com/simple-icons/simple-icons/blob/develop/LICENSE.md",
+"2d",
+"svg",
+"2026-11-18",
+"CC0 SVG brand/logo marks for login/settings “continue with X” rows and tech stacks — copyright-cleared SVGs, not trademark clearance."
+],
+"smithsonian-open-access": [
+"Smithsonian Open Access",
+"https://www.si.edu/openaccess",
+"CC0",
+"https://www.si.edu/termsofuse",
+"3d",
+"museum realistic historical",
+"2026-09-25",
+"Museum 3D scans and media released under CC0 when marked with the Creative Commons Zero icon. High-accuracy heritage assets. Heavy for real-time use; better as reference, cinematics, or decimated in-game props. Not ev…"
+],
+"sparklin-superpowers": [
+"Sparklin Superpowers asset packs",
+"https://github.com/sparklinlabs/superpowers-asset-packs",
+"CC0",
+"https://github.com/sparklinlabs/superpowers-asset-packs",
+"2d",
+"itch",
+"2026-08-29",
+"Pixel-Boy packs from Sparklin Labs (vehicles, prehistoric platformer, space shooter, RPG battle UI, and more). One GitHub repo, one CC0 grant. Ninja Adventure is a different catalog entry. Do not treat this hub as a s…"
+],
+"ansimuz-sunnyland": [
+"SunnyLand (ansimuz)",
+"https://ansimuz.itch.io/sunny-land-pixel-game-art",
+"CC0",
+"https://ansimuz.itch.io/sunny-land-pixel-game-art",
+"2d",
+"itch audio",
+"2026-08-24",
+"Free all-in-one 16-bit platformer kit: animated player and enemies, items, props, VFX, and music. This is the pack in the ansimuz store whose itch Asset license field is explicitly CC0. ansimuz also sells paid collect…"
+],
+"texture-ninja": [
+"Texture Ninja",
+"https://texture.ninja",
+"CC0",
+"https://texture.ninja",
+"3d",
+"photos surfaces",
+"2026-08-25",
+"Large CC0 photo texture library. Good for unique surface detail; expect tiling and cleanup before using as seamless PBR. The site is a JS app; the license string lives in the shipped bundle, not in static HTML."
+],
+"texturecan": [
+"TextureCan",
+"https://www.texturecan.com/",
+"CC0",
+"https://www.texturecan.com/terms/",
+"3d",
+"pbr seamless substance",
+"2026-08-24",
+"CC0 4K seamless PBR sets; many include SBSAR sources for parameter tweaks. Complements ambientCG and Poly Haven. Footer still says \"All rights reserved\"; the /terms/ page is the grant and overrides that boilerplate."
+],
+"the-base-mesh": [
+"The Base Mesh",
+"https://www.thebasemesh.com",
+"CC0",
+"https://www.thebasemesh.com",
+"3d",
+"topology",
+"2026-10-23",
+"1250+ CC0 base meshes with web previews. Clean topology, UV unwrapped, real-world scale. Aimed at sculpting, retopo reference, and rapid blocking rather than hero game assets."
+],
+"met-open-access": [
+"The Met Open Access",
+"https://www.metmuseum.org/hubs/open-access",
+"CC0",
+"https://www.metmuseum.org/hubs/open-access",
+"2d",
+"reference museum",
+"2026-11-18",
+"Images of the Metropolitan Museum of Art's public-domain artworks, released for unrestricted use: paintings, arms and armour, sculpture, textiles, maps and more, useful as reference and as texture or illustration sour…"
+],
+"unity-labs-vfx-flipbooks": [
+"Unity Labs VFX flipbooks",
+"https://unity.com/blog/engine-platform/free-vfx-image-sequences-flipbooks",
+"CC0",
+"https://unity.com/blog/engine-platform/free-vfx-image-sequences-flipbooks",
+"shaders-vfx",
+"vfx",
+"2026-08-29",
+"Smoke / fire / explosion image sequences from Unity Labs Paris (Thomas Iche, 2016). Released as CC0 for use in projects, as raw frames or assembled flipbook sheets. Not the Unity Companion License. Engine-agnostic tex…"
+],
+"urizen-onebit": [
+"Urizen 1Bit Tileset",
+"https://vurmux.itch.io/urizen-onebit-tileset",
+"CC0",
+"https://vurmux.itch.io/urizen-onebit-tileset",
+"2d",
+"1-bit 12x12 itch",
+"2026-11-18",
+"vurmux’s 5500+ CC0 12×12 one-bit tiles (one non-black color per tile): overworld, fantasy, modern, western, sci-fi, horror, 40+ races / 100+ professions. 3/4 view — not a drop-in for ortho 16×16 dungeons."
+],
+"usgs-earth-explorer": [
+"USGS EarthExplorer",
+"https://earthexplorer.usgs.gov/",
+"public-domain",
+"https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits",
+"environment",
+"government terrain srtm",
+"2026-08-24",
+"Official USGS/EROS portal for Landsat, SRTM, and other Earth archives. USGS-authored scientific content is U.S. public domain — strong source for SRTM/3DEP-style heightmaps and satellite textures. Expect GIS reproject…"
+],
+"xelu-input-prompts": [
+"Xelu's Free Controller & Keyboard Prompts",
+"https://thoseawesomeguys.com/prompts/",
+"CC0",
+"https://thoseawesomeguys.com/prompts/",
+"2d",
+"gamepad keyboard hud",
+"2026-08-24",
+"Keyboard and gamepad prompt icon sets from Those Awesome Guys (Nicolae Berbece / Xelu), updated by Paul Paun (2021). CC0 for personal and commercial projects. Prefer Kenney Input Prompts when you need Switch 2, Meta Q…"
+],
+"armm1998-zelda-like": [
+"Zelda-like tilesets and sprites (ArMM1998)",
+"https://opengameart.org/content/zelda-like-tilesets-and-sprites",
+"CC0",
+"https://opengameart.org/content/zelda-like-tilesets-and-sprites",
+"2d",
+"16x16 overworld cave opengameart 4-directional",
+"2026-09-22",
+"CC0 16x16 overworld, cave and indoor tilesets with a sword-swinging character, effects, objects and UI, by ArMM1998 on OpenGameArt. A complete small 3/4 RPG kit from a single author, which makes it the non-Kenney alte…"
+]
+}
+}
