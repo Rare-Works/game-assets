@@ -25,7 +25,7 @@ Don't leave grey boxes or build stand-in art in code when something here fits.
 3. asset_preview on the best 4 to 12. LOOK at the sheet beside the game's own pictures and pick what fits: same look, view, pixel size, colors, level of detail.
    Prefer several assets from one pack or author over a mix. If nothing fits, say so; don't settle for a clash.
 4. asset_place puts it in a slot: a fixed name and path. Point the game code at that path.
-5. asset_finalize swaps in the final art at the same path, so no code changes. asset_audit lists the placeholders still left.
+5. asset_finalize swaps in the final art at the same path, so no code changes. asset_audit lists the placeholders still left; asset_remove takes out one the game no longer needs.
 
 The user doesn't know what to ask for, or asked for something vague like "nice art"? Call asset_choices and offer the ones that suit the game, as multiple choice if you can.
 
@@ -283,6 +283,15 @@ def asset_place(project: Project, asset_id: Annotated[str, _about("An id from as
     if gone:
         out += ["Removed with the old placeholder (check the code for these paths):", *(f"  {f}" for f in gone)]
     return "\n".join(out)
+
+
+@tool(destructive=True)
+def asset_remove(project: Project, slot: Annotated[str, _about("A placeholder slot that asset_place made.")], option: Option = "") -> str:
+    """Take a placeholder out of the game: its files are deleted and its record and credit line are removed from game-assets.json and ASSET_CREDITS.md.
+    Use it when the game no longer needs that art. To swap it for other free art use asset_place(replace=true); for final art, asset_finalize.
+    Final art is never deleted, and a file changed by hand since it was placed is left alone."""
+    gone = games.remove(games.root_of(project), f"{option}/{slot}" if option else slot)
+    return "\n".join([f"Removed slot {slot}. Deleted (take these paths out of the game code):", *(f"  {f}" for f in gone)])
 
 
 @tool(destructive=True)

@@ -1350,9 +1350,29 @@ def test_catalog_index_is_sane():
 def test_every_tool_input_is_described_and_every_tool_says_what_it_changes():
     import asyncio
     tools = asyncio.run(server.mcp.list_tools())
-    assert len(tools) == 14
+    assert len(tools) == 15
     for t in tools:
         assert t.description and all(p.get("description") for p in t.input_schema.get("properties", {}).values()), t.name
         assert t.annotations.read_only_hint is not None and t.annotations.open_world_hint is not None, t.name
     hints = {t.name: t.annotations for t in tools}
     assert hints["asset_audit"].read_only_hint and hints["style_pick"].destructive_hint and hints["asset_place"].open_world_hint
+
+
+def test_asset_remove_takes_out_a_placeholder_and_keeps_final_art(library, game, tmp_path):
+    library("hud", {"LICENSE": "CC0", "ui/heart.png": b"heart", "ui/coin.png": b"coin", "ui/gem.png": b"gem"})
+    for name in ("heart", "coin", "gem"):
+        project.place(game, f"library:hud:ui/{name}.png", name)
+    out = server.asset_remove(str(game), "heart")
+    assert "public/assets/ui/heart.png" in out and not (game / "public/assets/ui/heart.png").exists()
+    assert "heart" not in project.load(game)["assets"] and "heart" not in (game / project.CREDITS).read_text() and project.audit(game)[1] == []
+    (game / "public/assets/ui/coin.png").write_bytes(b"edited")
+    with pytest.raises(AssetError, match="changed by hand"):
+        project.remove(game, "coin")
+    assert (game / "public/assets/ui/coin.png").exists()
+    final = tmp_path / "gem.png"
+    final.write_bytes(b"final")
+    project.finalize(game, "gem", str(final), "Sam", "owned", "made here")
+    with pytest.raises(AssetError, match="final art"):
+        project.remove(game, "gem")
+    with pytest.raises(AssetError, match="No slot called nope"):
+        project.remove(game, "nope")
