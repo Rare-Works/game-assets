@@ -48,7 +48,7 @@ def test_protocol(game):
     async def steps(call, s, hello):
         assert "placeholders" in hello.instructions
         tools = {t.name for t in (await s.list_tools()).tools}
-        assert tools == {"asset_search", "asset_choices", "asset_label", "asset_preview", "project_style", "asset_place", "asset_finalize", "asset_audit", "asset_sources", "library_note",
+        assert tools == {"asset_search", "asset_choices", "asset_label", "asset_preview", "project_style", "asset_place", "asset_finalize", "asset_remove", "asset_audit", "asset_sources", "library_note",
                          "style_option", "style_pick", "source_find", "source_add"}
         text, _, _ = await call("asset_search", query="barrel", kind="model", project=str(game), limit=10)
         assert "lowpoly" in text and "polyhaven:" not in text  # realistic ones sort after the low-poly ones
