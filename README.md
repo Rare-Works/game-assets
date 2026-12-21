@@ -4,6 +4,8 @@ An MCP server that lets an AI agent (Claude, Codex, Cursor and others) find free
 
 No art to download first and no account needed: it searches online sources and fetches only the files you place.
 
+<!-- mcp-name: io.github.Rare-Works/game-assets -->
+
 [![game-assets MCP server](https://glama.ai/mcp/servers/Rare-Works/game-assets/badges/card.svg)](https://glama.ai/mcp/servers/Rare-Works/game-assets)
 
 ## Set up
