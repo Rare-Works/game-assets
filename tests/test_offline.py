@@ -1293,8 +1293,13 @@ def test_cleveland_license_is_read_fresh_past_the_cache(monkeypatch, tmp_path):
     assert len(answers) == 2
 
 
-def test_cleveland_only_cc0_and_checked_again_on_placing(cleveland, game):
+def test_cleveland_only_cc0_and_checked_again_on_placing(cleveland, game, monkeypatch):
+    asked = []
+    monkeypatch.setattr(net, "get_json", lambda url, max_age=None, get_json=net.get_json: asked.append(url) or get_json(url, max_age))
     found = sources.SOURCES["cleveland"].search("castle", "")
+    assert "&limit=100" in asked[0] and "best 100" in sources.SOURCES["cleveland"].label
+    readme = (Path(__file__).parent.parent / "README.md").read_text(encoding="utf-8")
+    assert "Cleveland Museum of Art and GitHub" in readme.split("It sends your search words to")[1].split("\n")[0]  # where searches go
     assert [(a.id, a.kind, a.author) for a in found] == [("cleveland:1", "background", "Ann Painter"), ("cleveland:3", "texture", "Ann Painter")]
     project.set_style(game, {"engine": "web"})
     project.place(game, "cleveland:1", "wall")

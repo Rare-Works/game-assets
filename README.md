@@ -132,7 +132,7 @@ In the game's folder it writes `game-assets.json` (style, slots, file hashes, li
 
 ## What it runs, fetches and writes
 - It runs on your computer, and starts Blender only to draw a model that has no picture.
-- It sends your search words to Poly Haven, ambientCG, Poly Pizza, the Smithsonian and GitHub (`source_find`), and downloads lists, pictures and files from the sources above. Nothing else leaves your computer: no tracking, no project files, no accounts.
+- It sends your search words to Poly Haven, ambientCG, Poly Pizza, the Smithsonian, the Cleveland Museum of Art and GitHub (`source_find`), and downloads lists, pictures and files from the sources above. Nothing else leaves your computer: no tracking, no project files, no accounts.
 - It writes to the asset folder and the two record files in your game, and to `~/.game-assets`.
 
 ## What to expect

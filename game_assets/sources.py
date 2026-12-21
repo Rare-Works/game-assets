@@ -995,7 +995,7 @@ class Cleveland(Source):
     """The Cleveland Museum of Art's open access: each object says in its own record whether it is CC0, and only those are searched.
     Paintings, prints and drawings come as backgrounds, textiles as textures, the rest as photos of objects (sprites); all guessed."""
     name = "cleveland"
-    label = "The Cleveland Museum of Art (clevelandart.org), its CC0 images: paintings, prints, drawings, textiles and photos of objects, live"
+    label = "The Cleveland Museum of Art (clevelandart.org), its CC0 images: paintings, prints, drawings, textiles and photos of objects, live; the best 100 matches of a search"
     API = "https://openaccess-api.clevelandart.org/api/artworks/"
     KINDS = {"Painting": "background", "Drawing": "background", "Print": "background", "Miniature": "background", "Textile": "texture", "Tapestry": "texture",
              "Lace": "texture", "Embroidery": "texture"}
@@ -1010,7 +1010,7 @@ class Cleveland(Source):
     def search(self, query, kind):
         if kind not in ("",) + tuple(labels.PICTURES) or not query.strip():
             return []
-        found = net.get_json(f"{self.API}?q={urllib.parse.quote(query)}&cc0=1&has_image=1&limit=40", DAY)["data"]
+        found = net.get_json(f"{self.API}?q={urllib.parse.quote(query)}&cc0=1&has_image=1&limit=100", DAY)["data"]  # like ambientCG and the Smithsonian: one call, the best 100
         out = [self._asset(d, 2.0 - i / 100) for i, d in enumerate(found) if d.get("share_license_status") == "CC0" and (d.get("images") or {}).get("web")]
         return of_kind(out, kind)
 
