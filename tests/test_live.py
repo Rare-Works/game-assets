@@ -11,7 +11,7 @@ import pytest
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
-from game_assets import AssetError, choices, licenses, project, sources
+from game_assets import AssetError, choices, licenses, project, server, sources
 
 pytestmark = pytest.mark.live
 REPO = Path(__file__).resolve().parent.parent
@@ -48,7 +48,7 @@ def test_protocol(game):
     async def steps(call, s, hello):
         assert "placeholders" in hello.instructions
         tools = {t.name for t in (await s.list_tools()).tools}
-        assert tools == {"asset_search", "asset_choices", "asset_label", "asset_preview", "project_style", "asset_place", "asset_finalize", "asset_audit", "asset_sources", "library_note",
+        assert tools == {"asset_search", "asset_choices", "asset_label", "asset_preview", "project_style", "asset_place", "asset_finalize", "asset_remove", "asset_audit", "asset_sources", "library_note",
                          "style_option", "style_pick", "source_find", "source_add"}
         text, _, _ = await call("asset_search", query="barrel", kind="model", project=str(game), limit=10)
         assert "lowpoly" in text and "polyhaven:" not in text  # realistic ones sort after the low-poly ones
@@ -78,6 +78,7 @@ def test_protocol(game):
     ("github/Nieobie/game-icon-pack:svg/no-padding/1-game/heart.svg", ["ui/x.svg"]),
     ("github/wwwriks/wrad-arms:arms", ["models/x.glb"]),
     ("opengameart:tiny-town:kenney_tiny-town/Tilemap/tilemap_packed.png", ["tilesets/x.png"]),
+    ("github/zuujis-cc0/free-game-assets-effects:elements/ember_whirl/spritesheet.png", ["effects/x/sprite.png", "effects/x/sprite.txt"]),
 ])
 def test_place(game, asset_id, files):
     placed, *_ = project.place(game, asset_id, "x")
@@ -167,6 +168,12 @@ def test_game_icons_credit_and_cc0(game):
     placed, *_ = project.place(game, "gameicons/lorc:crossed-swords.svg", "swords")
     assert (game / placed[0]).read_bytes().lstrip().startswith(b"<svg")
     assert project.load(game)["assets"]["swords"]["credit"].startswith('"game-icons.net icons by Lorc" by Lorc (https://game-icons.net), CC BY 3.0')
+
+
+def test_effects_are_their_own_kind():
+    found = server.asset_search("explosion", kind="effect", limit=80)
+    assert int(found.split()[0]) >= 30 and "zuujis" in found and "opengameart:" in found
+    assert "effect (" not in server.asset_search("veneer", kind="texture", source="polyhaven")
 
 
 def test_kenney_3d_from_hugging_face(game):

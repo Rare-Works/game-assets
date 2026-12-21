@@ -19,11 +19,16 @@ from pathlib import Path
 from . import LIBRARY, MY_REPOS, AssetError, glb, keys, labels, licenses, net
 
 DAY = 86400
-KINDS = ("model", "texture", "hdri", "tileset", "sprite", "background", "ui", "audio", "font")
+KINDS = ("model", "texture", "hdri", "tileset", "sprite", "background", "ui", "audio", "font", "effect")
+# A narrower kind: one of the kinds above that its words single out. An effect is still a sprite or a texture.
+NARROW = labels.NARROW
+_NARROW_WORDS = {"effect": re.compile(r"\b(?:vfx|fx|particle|effect|explosion|smoke|spark|impact|blast|burst|muzzle flash)\b")}
+# Materials and museum pictures: a "smoke" there is a wood color and "sparks" a photograph, never an effect.
+_NEVER_NARROW = ("polyhaven", "ambientcg", "cleveland")
 MODEL_EXT = ("glb", "gltf", "fbx", "obj", "blend", "dae")
 IMAGE_EXT = ("png", "jpg", "jpeg", "webp", "svg")
 AUDIO_EXT = ("ogg", "wav", "mp3", "m4a")
-DATA_EXT = ("json", "plist", "xml", "atlas")  # frame data that lies beside a sprite sheet
+DATA_EXT = ("json", "plist", "xml", "atlas", "txt")  # frame data that lies beside a sprite sheet, named like it
 MAX_MEMBER = 400 * 1024 * 1024
 
 
@@ -46,6 +51,7 @@ class Asset:
     formats: list = field(default_factory=list)
     detail: str = ""
     made: str = ""      # set when the maker says AI made it; stores like Steam ask
+    narrow: str = ""    # a NARROW kind its words say it is, like effect
     credit: str = ""    # a licenses.CREDIT license when the art asks for a credit line instead of being CC0
     score: float = 0
     ref: dict = field(default_factory=dict)
@@ -67,7 +73,7 @@ _SAME = [{"tree", "pine", "oak", "birch", "palm"}, {"house", "building", "home",
          {"rock", "stone", "boulder"}, {"person", "character", "human", "man", "woman", "npc", "villager"}, {"gun", "rifle", "pistol", "weapon"},
          {"sword", "blade", "weapon"}, {"ui", "hud", "interface", "button"}, {"sound", "sfx", "audio"}, {"ground", "terrain", "floor"},
          {"medieval", "castle", "knight"}, {"scifi", "space"}]
-_STOP = {"a", "an", "the", "of", "for", "and", "with", "some", "asset", "pack", "tileset", "texture", "model", "sprite"}
+_STOP = {"a", "an", "the", "of", "for", "and", "with", "some", "asset", "pack", "tileset", "texture", "model", "sprite", "effect"}
 
 
 @lru_cache(maxsize=200_000)
@@ -91,8 +97,31 @@ def match(query, name, context):
     return score / len(words) - min(0.05 * extra, 0.3) if score else 0
 
 
+def narrowed(asset):
+    """The asset with the narrower kind its name, folder or pack says it is. Read from words, so it is a guess until labeled.
+    Not from tags: a description like 'a steamboat with smoke' says nothing about what the picture is."""
+    if asset.narrow:  # its pack says so
+        return asset
+    words = " ".join(tokens(f"{asset.title} {asset.pack} {asset.id.partition(':')[2]}"))
+    for narrow, kinds in NARROW.items():
+        if asset.kind in kinds and asset.source not in _NEVER_NARROW and _NARROW_WORDS[narrow].search(words):
+            return replace(asset, narrow=narrow, guessed=asset.guessed | {"kind"})
+    return asset
+
+
+def is_kind(asset, kind):
+    return asset.narrow == kind if kind in NARROW else asset.kind == kind
+
+
+def base_kinds(kind):
+    """The kinds the sources know, to ask them for this one."""
+    return NARROW.get(kind, (kind,))
+
+
 def may_be(asset, kind):
     """A kind that was only read from a title or file name does not rule out another kind of picture."""
+    if kind in NARROW:
+        return asset.narrow == kind
     return kind in ("", asset.kind) or "kind" in asset.guessed and kind in labels.PICTURES
 
 
@@ -489,18 +518,20 @@ class GitPacks(Source):
         if key not in self._indexes:
             paths = [f for f in pack_paths(p) if chosen(p, f)]
             kind = p.get("kind")
-            self._indexes[key] = {k: (kind if kind and k_ == "sprite" else k_, files) for k, (k_, files) in index_files(paths).items()}
+            # A narrower kind like effect stays the base kind here; _asset sets it as the narrow one.
+            self._indexes[key] = {k: (kind if kind and kind not in NARROW and k_ == "sprite" else k_, files) for k, (k_, files) in index_files(paths).items()}
         return self._indexes[key]
 
     def _asset(self, p, key, score=0.0):
         kind, files = self.index(p)[key]
         view, guessed = view_in(kind, p["look"], p["view"])
-        if kind in NAMED_KINDS and kind != p.get("kind"):
+        narrow = p.get("kind") if kind in NARROW.get(p.get("kind"), ()) else ""  # the user said what the pack holds: no guess
+        if kind in NAMED_KINDS and kind != p.get("kind") and not narrow:
             guessed.add("kind")
         return Asset(f"{p['id']}:{key}", self.name, posixpath.basename(key), kind, p["author"], p["page"], look=p["look"],
                      view=view, guessed=frozenset(guessed),
                      tile_px=p["tile_px"] if kind == "tileset" else 0, pack_tile_px=p["tile_px"], pack=p["title"], tags=p["tags"], formats=formats_of(kind, files),
-                     made=p.get("made", ""), credit=p.get("credit", ""), score=score, ref={"pack": p, "files": files})
+                     made=p.get("made", ""), credit=p.get("credit", ""), narrow=narrow, score=score, ref={"pack": p, "files": files})
 
     def search(self, query, kind):
         out = []
@@ -1429,7 +1460,7 @@ def relabeled(known, kind, source_name):
                 out += [asset] if (asset := labelable(i)) else in_pack(i)
             except AssetError as e:  # its art can be gone, like a zip that was removed
                 failed[i] = str(e)
-    return list({a.id: a for a in out if a.kind != kind and labels.apply(a, known).kind == kind}.values()), failed
+    return list({a.id: a for a in out if not is_kind(a, kind) and is_kind(labels.apply(a, known), kind)}.values()), failed
 
 
 def in_pack(pack_id, query=""):

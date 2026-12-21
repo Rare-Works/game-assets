@@ -24,7 +24,7 @@ VIEWS = ("3d", "topdown", "side", "isometric", "front")
 FILTERS = ("only_matching", "no_ai", "max_triangles", "credit")
 ENGINES = {"web": "public/assets", "unity": "Assets/GameAssets", "godot": "assets", "unreal": "Content/GameAssets", "other": "assets"}
 FOLDERS = {"model": "models", "texture": "textures", "hdri": "hdris", "tileset": "tilesets", "sprite": "sprites", "background": "backgrounds",
-           "ui": "ui", "audio": "audio", "font": "fonts"}
+           "ui": "ui", "audio": "audio", "font": "fonts", "effect": "effects"}
 TRACKED = {"glb", "gltf", "fbx", "obj", "png", "jpg", "jpeg", "webp", "hdr", "exr", "ogg", "wav", "mp3", "m4a", "svg", "ttf", "otf"}
 _SLOT = re.compile(r"[a-z0-9]+(?:[-_][a-z0-9]+)*")
 
@@ -228,7 +228,9 @@ def _unlike(asset, want):
         elif not fits:
             wrong.append(name)
     if want.get("kind"):
-        check("kind", asset.kind, asset.kind == want["kind"])
+        check("kind", asset.narrow or asset.kind, sources.is_kind(asset, want["kind"]))
+        if want["kind"] in sources.NARROW and "kind" in asset.guessed and sources.is_kind(asset, want["kind"]):
+            unsaid.append("kind")  # read from its name, so it can be wrong; asset_label settles it
     if want.get("look") and asset.kind not in ("audio", "font"):
         check("look", asset.look, asset.look == want["look"])
     if want.get("view") and asset.kind in ("model", "tileset", "sprite", "background"):
@@ -384,11 +386,12 @@ def place(root, asset_id, slot, fmt="", resolution="1k", replace=False):
         data = load(root)  # it can have changed during the download
         _check_free(root, data, slot, replace)
         _check_allowed(data, asset, proof)
-        kind = labels.apply(asset, labels.load()).kind
+        labeled = labels.apply(sources.narrowed(asset), labels.load())
+        kind = labeled.narrow or labeled.kind
         # The kind decides the folder. A picture swapped for another, or the same slot in another option, must stay where the game loads it.
         name = slot.rpartition("/")[2]
         used = data["assets"].get(slot) or next((e for k, e in data["assets"].items() if k.rpartition("/")[2] == name), None)
-        if used and used["kind"] in labels.PICTURES and labels.is_picture(asset) and not any(f.endswith(labels.FONT_EXT) for f in used["files"]):
+        if used and used["kind"] in labels.LABEL_KINDS and labels.is_picture(asset) and not any(f.endswith(labels.FONT_EXT) for f in used["files"]):
             kind = used["kind"]
         return *_place(root, data, slot, kind, files, entry), asset, proof
 
