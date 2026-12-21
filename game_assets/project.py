@@ -24,7 +24,7 @@ VIEWS = ("3d", "topdown", "side", "isometric", "front")
 FILTERS = ("only_matching", "no_ai", "max_triangles", "credit")
 ENGINES = {"web": "public/assets", "unity": "Assets/GameAssets", "godot": "assets", "unreal": "Content/GameAssets", "other": "assets"}
 FOLDERS = {"model": "models", "texture": "textures", "hdri": "hdris", "tileset": "tilesets", "sprite": "sprites", "background": "backgrounds",
-           "ui": "ui", "audio": "audio", "font": "fonts", "effect": "effects"}
+           "ui": "ui", "audio": "audio", "font": "fonts", "effect": "effects", "voice": "voice"}
 TRACKED = {"glb", "gltf", "fbx", "obj", "png", "jpg", "jpeg", "webp", "hdr", "exr", "ogg", "wav", "mp3", "m4a", "svg", "ttf", "otf"}
 _SLOT = re.compile(r"[a-z0-9]+(?:[-_][a-z0-9]+)*")
 
@@ -392,6 +392,8 @@ def place(root, asset_id, slot, fmt="", resolution="1k", replace=False):
         name = slot.rpartition("/")[2]
         used = data["assets"].get(slot) or next((e for k, e in data["assets"].items() if k.rpartition("/")[2] == name), None)
         if used and used["kind"] in labels.LABEL_KINDS and labels.is_picture(asset) and not any(f.endswith(labels.FONT_EXT) for f in used["files"]):
+            kind = used["kind"]
+        elif used and used["kind"] in ("audio", "voice") and asset.kind == "audio":  # a sound swapped for another stays where the game plays it
             kind = used["kind"]
         return *_place(root, data, slot, kind, files, entry), asset, proof
 

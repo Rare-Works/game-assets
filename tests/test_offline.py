@@ -435,6 +435,21 @@ def test_only_an_effects_own_name_folder_or_pack_makes_it_one():
     assert not sources.narrowed(replace(plain, kind="model", title="Explosion")).narrow
 
 
+def test_voices_are_found_by_their_words_and_stay_sounds(library, monkeypatch, game):
+    project.set_style(game, {"engine": "web"})
+    library("a", {"License.txt": KENNEY, "voice/hello.ogg": b"1", "sfx/knight_grunt.ogg": b"2", "music/song_with_vocals.ogg": b"3", "sfx/door.ogg": b"4"})
+    found = search_library(monkeypatch, "", kind="voice")
+    assert found.startswith("2 found") and "voice (audio)" in found and "NOT SURE" not in found   # a sound can't be labeled, so no guess to settle
+    assert "vocals" not in found and "door" not in found
+    assert "voice (audio)" in search_library(monkeypatch, "grunt", kind="audio")                    # a voice is still a sound
+    project.place(game, "library:a:sfx/knight_grunt.ogg", "hit")
+    assert (game / "public/assets/voice/hit.ogg").exists() and project.load(game)["assets"]["hit"]["kind"] == "voice"
+    project.place(game, "library:a:sfx/door.ogg", "hit", replace=True)                               # the game plays it from there
+    assert (game / "public/assets/voice/hit.ogg").exists()
+    with pytest.raises(AssetError, match="Only pictures"):
+        server.asset_label(["library:a:voice/hello.ogg"], kind="effect")
+
+
 def test_no_ai_is_checked_again_after_the_download(library, game, monkeypatch):
     project.set_style(game, {"engine": "web"})
     library("a", {"License.txt": KENNEY, SHEET: b"one"})

@@ -7,7 +7,7 @@
   "homepage": "https://github.com/Rare-Works/game-assets",
   "repository": "https://github.com/Rare-Works/game-assets",
   "license": "MIT",
-  "keywords": ["game-dev", "assets", "cc0", "cc-by", "icons", "sprites", "tilesets", "3d-models", "textures", "vfx", "audio"],
+  "keywords": ["game-dev", "assets", "cc0", "cc-by", "icons", "sprites", "tilesets", "3d-models", "textures", "vfx", "audio", "voice"],
   "mcpServers": {
     "game-assets": {
       "command": "uv",

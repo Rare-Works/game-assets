@@ -7,8 +7,8 @@ from . import LABELS, net
 
 PICTURES = ("sprite", "tileset", "background", "ui", "texture", "font")  # a font can be a picture of letters
 FONT_EXT = ("ttf", "otf")
-# A narrower kind: one of the kinds that its words single out. An effect is still a sprite or a texture.
-NARROW = {"effect": ("sprite", "texture")}
+# A narrower kind: one of the kinds that its words single out. An effect is still a sprite or a texture, a voice still a sound.
+NARROW = {"effect": ("sprite", "texture"), "voice": ("audio",)}
 LABEL_KINDS = (*PICTURES, "effect")  # what asset_label can call a picture
 
 
