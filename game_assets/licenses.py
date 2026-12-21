@@ -27,7 +27,7 @@ _BY = [("CC-BY-", re.compile(r"creativecommons\.org/licenses/by/(\d\.\d)|\bcc[ -
        ("OGA-BY-", re.compile(r"\boga[ -]by[ -]?(\d\.\d)\b", re.I))]
 _STRINGS = re.compile(r"\b(?:cc|oga)[ -]by[ -](?:sa|nc|nd)\b|\bby[ -](?:sa|nc|nd)\b|creativecommons\.org/licenses/by-|share[ -]?alike|non[ -]?commercial|no[ -]?deriv", re.I)
 _SAME = ("CC-BY family", "OGA-BY", "credit required")
-_BY_NAME = r"(?:\b(?:cc|oga)[ -]by\b|creative commons attribution)"
+_BY_NAME = r"(?:\b(?:cc|oga)[ -]by\b|creative commons attribution|creative commons \d\.\d by\b)"
 _NOT_BY = re.compile(rf"\b(?:not|isn't|never|no longer)\s+(?:\w+\s+){{0,3}}{_BY_NAME}"
                      rf"|{_BY_NAME}(?:[^.]|\.\d){{0,40}}\b(?:except|excluding|(?:does not|doesn't|do not|don't|is not|isn't|no longer|never|cannot|can't)"
                      r"\s+(?:\w+\s+){0,2}(?:apply|applies|applied|cover|covers|granted|available|valid|used))\b", re.I)

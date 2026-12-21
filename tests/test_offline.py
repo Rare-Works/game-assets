@@ -1167,11 +1167,37 @@ def test_game_icons_each_artist_gets_their_own_license(monkeypatch, folder, lice
     assert (got["license"], got["credit"]) == (license, credit) and asset.credit == (credit or "") and asset.kind == "ui"
 
 
+@pytest.mark.parametrize("header", ["Icons provided under the Creative Commons 3.0 BY-SA or CC0 if mentioned below.",
+                                    "Icons provided under the Creative Commons 3.0 BY-NC or CC0 if mentioned below."])
+def test_game_icons_a_restricted_license_is_refused(monkeypatch, header):
+    source = sources.SOURCES["gameicons"]
+    monkeypatch.setattr(net, "get", lambda url, max_age=None: GAME_ICONS_LICENSE.replace(GAME_ICONS_LICENSE.splitlines()[0], header).encode())
+    got = source.check_license(source.in_pack("gameicons/lorc")[0])
+    assert got["license"] is None and got["credit"] is None
+
+
+@pytest.mark.parametrize("nested, allowed", [(b"CC-BY 3.0, by Lorc", True), (b"GPL 3.0", False)])
+def test_a_credit_pack_takes_a_folder_license_that_names_the_same_credit(monkeypatch, nested, allowed):
+    source = sources.SOURCES["gameicons"]
+    pack = source.pack("gameicons/lorc") | {"id": "gameicons/test", "root": "x/"}
+    files = {"art/LICENSE.txt": nested, "art/sword.svg": b"<svg/>"}
+    monkeypatch.setattr(sources, "pack_paths", lambda p: list(files))
+    monkeypatch.setattr(sources.GitPacks, "_read", staticmethod(lambda p, path: files[path]))
+    asset = source._asset(pack, "art/sword.svg")
+    if allowed:
+        assert source.fetch(asset, "svg", 0) == {"ui.svg": b"<svg/>"}
+    else:
+        with pytest.raises(AssetError, match="Blocked"):
+            source.fetch(asset, "svg", 0)
+
+
 def test_game_icons_cover_every_named_artist():
     packs = [p for p in sources.SOURCES["gameicons"].packs]
     assert len(packs) >= 35 and sum(len(sources.SOURCES["gameicons"].index(p)) for p in packs) > 4000
     assert {p["author"] for p in packs if not p.get("credit")} == {"Viscious Speed", "Zeromancer"}
     assert licenses.classify("Creative Commons 3.0 BY-SA")["credit"] is None
+    assert licenses.classify("These icons are not Creative Commons 3.0 BY licensed.")["credit"] is None
+    assert licenses.classify("Creative Commons 3.0 BY does not apply to the badges.")["credit"] is None
 
 
 @pytest.fixture
