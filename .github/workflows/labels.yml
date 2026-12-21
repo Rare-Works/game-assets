@@ -15,10 +15,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
       - name: The labeled art still exists
         run: uv run python -m scripts.check_labels
       - name: Preview sheets of the new labels
@@ -26,7 +26,7 @@ jobs:
           echo "## Labels in this pull request" >> "$GITHUB_STEP_SUMMARY"
           echo "Download the **label-sheets** artifact below and check that each sheet looks like its labels." >> "$GITHUB_STEP_SUMMARY"
           uv run python -m scripts.check_labels --sheets sheets --base "origin/${{ github.base_ref }}" >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: label-sheets
           path: sheets/
@@ -39,8 +39,8 @@ jobs:
       contents: read
       issues: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
       - name: List labels whose art is gone
         id: check
         run: |
