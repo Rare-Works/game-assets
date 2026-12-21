@@ -88,10 +88,21 @@ def test_place(game, asset_id, files):
     assert project.audit(game)[1] == []
 
 
-def test_poly_pizza_refuses_cc_by(game):
-    with pytest.raises(AssetError, match="Blocked"):
+def test_poly_pizza_cc_by_only_with_credit(game):
+    with pytest.raises(AssetError, match="asks only for credit"):
         project.place(game, "polypizza:4qjS9tFhsJg", "x")
     assert not (game / "public").exists()
+    project.set_style(game, {"credit": True})
+    placed, *_ = project.place(game, "polypizza:4qjS9tFhsJg", "x")
+    glb_ok(game / placed[0])
+    entry = project.load(game)["assets"]["x"]
+    assert entry["license"] == "CC-BY-3.0" and entry["credit"].endswith("CC BY 3.0: https://creativecommons.org/licenses/by/3.0/")
+    assert project.audit(game)[1] == []
+
+
+def test_poly_pizza_finds_cc_by_too():
+    found = sources.SOURCES["polypizza"].search("tree", "")
+    assert {a.credit for a in found} == {"", "CC-BY-3.0"} and len(found) > 64
 
 
 @pytest.mark.parametrize("name", ["quaternius", "kaykit", "superpowers", "github"])

@@ -38,6 +38,21 @@ def test_everything_else_is_refused(text):
     assert licenses.classify(text)["license"] is None
 
 
+@pytest.mark.parametrize("text, credit", [
+    ("CC-BY 4.0", "CC-BY-4.0"), ("License: CC BY 3.0, credit Sam", "CC-BY-3.0"), ('<a href="https://creativecommons.org/licenses/by/4.0/">license</a>', "CC-BY-4.0"),
+    ("Creative Commons Attribution 4.0 International", "CC-BY-4.0"), ("OGA-BY 3.0", "OGA-BY-3.0"), ("CC-BY 3.0. Attribution is required.", "CC-BY-3.0"),
+    ("CC-BY-SA 3.0", None), ("CC BY-NC 4.0", None), ("https://creativecommons.org/licenses/by-sa/3.0/", None), ("Attribution-ShareAlike 4.0 (CC-BY 4.0 for the code)", None),
+    ("CC-BY 3.0 or GPL 2.0", None), ("CC-BY 3.0 and CC-BY 4.0", None), ("CC-BY", None), ("OGA-BY 4.0", None), ("CC-BY 4.0, non-commercial use only", None),
+    ("CC0", None), ("CC0 or CC-BY 4.0", None), ("CC-BY 4.0. All rights reserved", None),
+    ("This work is not licensed under CC-BY 4.0", None), ("Not under OGA-BY 3.0", None), ("CC-BY 4.0 does not apply to the music", None),
+    ("CC-BY 4.0 for previews; https://creativecommons.org/licenses/sampling+/1.0/ for audio", None), ("CC BY 4.0 and Creative Commons Sampling Plus 1.0", None),
+    ("See https://creativecommons.org/licenses/by/3.0/legalcode", "CC-BY-3.0"), ("[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)", "CC-BY-4.0"),
+    ("Creative Commons Attribution (CC BY 4.0)", "CC-BY-4.0"), ("Creative Commons Attribution-ShareAlike 4.0", None)])
+def test_credit_only_licenses(text, credit):
+    got = licenses.classify(text)
+    assert got["credit"] == credit and got["license"] == ("CC0-1.0" if text == "CC0" else None)
+
+
 @pytest.mark.parametrize("url", ["https://kenney.nl/assets", "https://www.kenney.nl/x.zip", "https://opengameart.org/content/x", "http://polyhaven.com/a",
                                  "https://evil.example/x", "https://polyhaven.com.evil.example/x", "https://arweave.net.evil.example/x", "https://evilarweave.net/x", "file:///c:/x"])
 def test_only_approved_hosts(url):
@@ -205,7 +220,8 @@ def made(name, kind="model", **k):
     (made("a", "sprite", view="side"), {"view": "topdown"}, "left out"), (made("a", "tileset", tile_px=32), {"tile_px": 16}, "left out"),
     (made("a", "sprite"), {"tile_px": 16}, "fits"), (made("a", "sprite", guessed=frozenset({"kind"})), {"kind": "tileset", "tile_px": 16}, "not sure"), (made("a", triangles=900), {"max_triangles": 1000}, "fits"),
     (made("a", triangles=1001), {"max_triangles": 1000}, "left out"), (made("a"), {"max_triangles": 1000}, "not sure"),
-    (made("a", made="AI"), {"no_ai": True}, "left out"), (made("a"), {"no_ai": True}, "fits"), (made("a", made="AI-written code"), {"no_ai": True}, "fits")])
+    (made("a", made="AI"), {"no_ai": True}, "left out"), (made("a"), {"no_ai": True}, "fits"), (made("a", made="AI-written code"), {"no_ai": True}, "fits"),
+    (made("a", credit="CC-BY-3.0"), {}, "left out"), (made("a", credit="CC-BY-3.0"), {"credit": True}, "fits")])
 def test_only_art_that_states_something_else_is_left_out(asset, want, result):
     shown, unsaid, left_out = project.sift([asset], want, {})
     assert ("left out" if left_out else "not sure" if unsaid else "fits") == result and len(shown) == (result != "left out")
@@ -933,3 +949,71 @@ def test_opengameart_never_asks_for_a_file_outside_the_pack(monkeypatch):
     with pytest.raises(AssetError, match="missing from Tree"):
         sources.SOURCES["opengameart"]._read(asset, "../other/bark.png")
     assert asked == []
+
+
+def credit_art(library, monkeypatch, author="Sam Lee", page="https://example.org/oak"):
+    library("a", {"License.txt": b"Licensed under CC-BY 4.0", SHEET: b"one"})
+    server.library_note("a", author=author, page=page)
+    source = sources.SOURCES["library"]
+    find = sources.find
+    monkeypatch.setattr(sources, "find", lambda asset_id: (source, replace(find(asset_id)[1], title="Oak")))
+    return source
+
+
+def test_credit_art_needs_the_projects_yes_and_its_line_is_written(library, game, monkeypatch):
+    credit_art(library, monkeypatch)
+    with pytest.raises(AssetError, match="Blocked.*project_style\\(credit=true\\)"):
+        project.place(game, f"library:a:{SHEET}", "oak")
+    server.project_style(str(game), credit=True)
+    assert project.filters_of(project.load(game)["style"]) == {"credit": True}
+    out = server.asset_place(str(game), f"library:a:{SHEET}", "oak")
+    line = '"Oak" by Sam Lee (https://example.org/oak), CC BY 4.0: https://creativecommons.org/licenses/by/4.0/'
+    entry = project.load(game)["assets"]["oak"]
+    assert "asks for credit" in out and entry["license"] == "CC-BY-4.0" and entry["credit"] == line
+    assert f"## Credits the game must show\n\nTheir licenses ask for these lines in the game, for example on its credits screen.\n\n- {line}\n" in (game / project.CREDITS).read_text()
+    assert f"credits the game must show: 1\n  {line}" in server.asset_audit(str(game))
+    final = game / "oak.png"
+    final.write_bytes(b"mine")
+    project.finalize(game, "oak", str(final), "Alan", "owned by the studio", "drawn by hand")
+    assert "Credits the game must show" not in (game / project.CREDITS).read_text() and "credits the game must show" not in server.asset_audit(str(game))
+    server.project_style(str(game), credit=False)
+    assert project.filters_of(project.load(game)["style"]) == {}
+
+
+@pytest.mark.parametrize("author, page", [("", "https://example.org/oak"), ("unknown", "https://example.org/oak"), ("Sam Lee", "")])
+def test_credit_art_with_no_author_or_page_is_refused(library, game, monkeypatch, author, page):
+    credit_art(library, monkeypatch, author, page)
+    server.project_style(str(game), credit=True)
+    with pytest.raises(AssetError, match="author or page is unknown"):
+        project.place(game, f"library:a:{SHEET}", "oak")
+    assert not project.load(game)["assets"]
+
+
+def test_credit_is_checked_again_after_the_download(library, game, monkeypatch):
+    source = credit_art(library, monkeypatch)
+    server.project_style(str(game), credit=True)
+    fetch = source.fetch
+
+    def turned_off_meanwhile(*args):
+        server.project_style(str(game), credit=False)
+        return fetch(*args)
+    monkeypatch.setattr(source, "fetch", turned_off_meanwhile)
+    with pytest.raises(AssetError, match="Blocked"):
+        project.place(game, f"library:a:{SHEET}", "oak")
+    assert not project.load(game)["assets"]
+
+
+def test_a_stricter_license_file_beside_a_credit_one_still_blocks(library, game):
+    library("a", {"LICENSE": b"CC-BY 4.0", "LICENSE-ASSETS.txt": b"GPL 3.0", SHEET: b"one"})
+    server.library_note("a", author="Sam Lee", page="https://example.org/oak")
+    server.project_style(str(game), credit=True)
+    with pytest.raises(AssetError, match="Blocked"):
+        project.place(game, f"library:a:{SHEET}", "oak")
+
+
+def test_search_says_how_many_ask_for_credit(library, monkeypatch):
+    library("a", {"License.txt": b"Licensed under CC-BY 4.0", "art/oak.png": b"1"})
+    hidden = search_library(monkeypatch, "oak")
+    assert hidden.startswith("0 found") and "asks for credit 1. credit=true shows the ones that ask for credit." in hidden
+    shown = search_library(monkeypatch, "oak", credit=True)
+    assert shown.startswith("1 found") and "asks for credit (CC-BY-4.0)" in shown

@@ -62,6 +62,7 @@ Tell your AI what the game needs in plain words. These are the choices it unders
 | Kind | **model** (3D models), **texture** (surfaces like wood, stone and grass), **hdri** (skies), **tileset** (tiles for building 2D maps), **sprite** (2D characters, items and props), **background** (2D backdrops), **ui** (buttons, icons and panels), **audio** (music and sounds), **font** (fonts) |
 | Also | a tile size for pixel art, like 16 or 32 px |
 | Only | one look or view, nothing AI-made, or models up to a number of triangles. Say "for the whole game" to keep it |
+| Credit is fine | also art that only asks to be credited (CC-BY, OGA-BY). The tool writes every credit line for your credits screen |
 
 **Themes that find a lot.** Other words work too, these are only a start.
 - 2D and 3D: medieval, fantasy, dungeon, knight, scifi, space, spaceship, city, street, building, food, forest, nature, tree, rock, weapon, tank, cartoon, rpg, platformer
@@ -99,7 +100,7 @@ In the game's folder it writes `game-assets.json` (style, slots, file hashes, li
 |---|---|---|
 | [Poly Haven](https://polyhaven.com) | realistic models, textures, skies; whole site | its license page |
 | [ambientCG](https://ambientcg.com) | textures and skies; whole site | its license page |
-| [Poly Pizza](https://poly.pizza), PSX Pizza | low-poly and PS1-style models; the CC0 ones (needs a key) | the model's own record |
+| [Poly Pizza](https://poly.pizza), PSX Pizza | low-poly and PS1-style models, CC0 and CC-BY (needs a key) | the model's own record |
 | [OpenAssets](https://openassets.antgames.ai) | painted sprites, icons, backgrounds, models, music, sounds | its license page |
 | [Mint](https://mint.gg/free-3d-models) | over 8,500 models, AI-made | the catalog's license file |
 | [Open Source Avatars](https://www.opensourceavatars.com) | rigged characters; the CC0 collections | the collection's record |
@@ -120,7 +121,9 @@ In the game's folder it writes `game-assets.json` (style, slots, file hashes, li
 ## What to expect
 The tool does not judge taste. It lists what is there, and you and your agent decide what is good. Art whose maker says it is AI-made is marked, because stores like Steam ask about it.
 
-**CC0 only.** Anything unclear, mixed or under another license is refused. A license check can only read what the owner wrote, so look twice at art that resembles a known brand or game. This is not legal advice.
+**CC0, unless you say credit is fine.** By default only CC0 gets in. Tell your agent "credit is fine" (`project_style(credit=true)`) and art under CC-BY (2.0 to 4.0) or OGA-BY 3.0 gets in too: those ask only that you credit the maker. The tool writes each credit line (title, author, link, license) in `ASSET_CREDITS.md` under "Credits the game must show", and `asset_audit` lists them, so they make it into your credits screen. When the final art replaces a placeholder, its credit line goes away.
+
+Share-alike (BY-SA), GPL, non-commercial (NC) and no-derivatives (ND) licenses are always refused: their terms reach too far or rule out normal game use. Anything unclear or mixed is refused too. A license check can only read what the owner wrote, so look twice at art that resembles a known brand or game. This is not legal advice.
 
 **Left out on purpose:**
 - The sites kenney.nl and opengameart.org block AI agents in their robots.txt, so the tool never contacts them. It reads a public GitHub mirror of the CC0 art instead. For a pack that isn't there, download the zip yourself and put it in the library folder.
@@ -138,4 +141,4 @@ Everything it keeps lives in `~/.game-assets` (move it with `GAME_ASSETS_HOME`).
 To suggest a source, open an issue with a link to the art and to the maker's CC0 statement.
 
 ## Credits
-All the artists above, who gave their work away. The preview camera setup comes from [jbcom/game-asset-mcp](https://github.com/jbcom/game-asset-mcp) (MIT). The code here is under the [MIT license](LICENSE); the art it finds is CC0.
+All the artists above, who gave their work away. The preview camera setup comes from [jbcom/game-asset-mcp](https://github.com/jbcom/game-asset-mcp) (MIT). The code here is under the [MIT license](LICENSE); the art it finds is CC0, or CC-BY and OGA-BY when you allow credit.
