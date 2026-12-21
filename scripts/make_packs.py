@@ -146,7 +146,7 @@ def game_icons(ref):
             next(((n, c) for n, c in artists if key.startswith(re.sub(r"[^a-z0-9]", "", n.lower()))), (None, None))
         if not name:
             continue
-        line = rf"(?m)^- {re.escape(name)}\b[^\n]*CC0" if cc0 else r"Icons provided under the Creative Commons 3\.0 BY"
+        line = rf"(?m)^- {re.escape(name)}\b[^\n]*CC0" if cc0 else r"Icons provided under the Creative Commons 3\.0 BY[\w-]*"  # with any -SA, -NC or -ND after it
         packs.append({"id": f"gameicons/{folder}", "source": "gameicons", "title": f"game-icons.net icons by {name}", "author": name, "repo": GAME_ICONS,
                       "ref": ref, "root": f"{folder}/", "license_file": "license.txt", "license_line": line, "page": "https://game-icons.net",
                       "look": "", "view": "", "tile_px": 0, "kind": "ui", "only": r"\.svg$", "tags": "icon game rpg fantasy vector white black"}
