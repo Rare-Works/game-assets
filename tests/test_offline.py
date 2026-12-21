@@ -1272,3 +1272,22 @@ def test_cleveland_only_cc0_and_checked_again_on_placing(cleveland, game):
     cleveland[3]["share_license_status"] = "Copyrighted"  # changed since the search
     with pytest.raises(AssetError, match="Blocked"):
         project.place(game, "cleveland:3", "cloth")
+
+
+def test_source_find_suggests_catalog_sites_not_already_searched(monkeypatch):
+    catalog = {"version": "v2026.12.21", "entries": {
+        "a": ["Dungeon Tiles", "https://someone.itch.io/dungeon", "CC0", "https://someone.itch.io/dungeon", "2d", "dungeon tileset", "2026-11-18", "16px dungeon tiles."],
+        "b": ["Poly Haven Models", "https://polyhaven.com/models", "CC0", "https://polyhaven.com/license", "3d", "dungeon", "2026-11-18", "Already searched."],
+        "c": ["Space Music", "https://music.example.org", "CC-BY-4.0", "https://music.example.org", "audio", "space", "2026-10-01", "Music."]}}
+    monkeypatch.setattr(sources, "_catalog", lambda: catalog)
+    monkeypatch.setattr(sources, "find_repos", lambda query: [])
+    assert [e[0] for _, e in sources.find_sites("dungeon")] == ["Dungeon Tiles"]
+    out = server.source_find("dungeon")
+    assert "GitHub repos: none found." in out and "Dungeon Tiles (CC0, read 2026-11-18): https://someone.itch.io/dungeon" in out
+    assert "polyhaven" not in out and "library folder" in out
+
+
+def test_catalog_index_is_sane():
+    catalog = sources._catalog()
+    assert catalog["version"].startswith("v") and len(catalog["entries"]) > 100
+    assert all(e[1].startswith("http") and e[2] for e in catalog["entries"].values())

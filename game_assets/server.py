@@ -37,7 +37,7 @@ e. style_pick: the winner moves to the normal paths and the others are removed. 
 Only CC0 gets in, checked on every placement, unless the user agrees to credit the makers: then project_style(credit=true) also lets in CC-BY and OGA-BY art,
 and the tool writes each credit line in ASSET_CREDITS.md for the game's credits screen. Never copy art into a game around this tool, and never call a license CC0 without proof.
 "AI-made" in a result means the maker says so. Tell the user before using one: stores like Steam ask for it, and some people don't want it.
-Nothing fits? source_find looks for more CC0 repos on GitHub, and source_add makes one searchable. Look at what is in a repo before adding it: a CC0 label
+Nothing fits? source_find looks for more CC0 repos on GitHub (source_add makes one searchable) and suggests other free-art sites the user can download from. Look at what is in a repo before adding it: a CC0 label
 on art that came from someone else is worth nothing. kenney.nl and opengameart.org block AI agents, so don't fetch from them;
 the opengameart source reads a public mirror on GitHub instead, and opengameart_by the CC-BY copies on Hugging Face. Their licenses are what each uploader stated,
 so look twice at art that resembles a known game.
@@ -292,9 +292,19 @@ def asset_sources(source: str = "") -> str:
 
 @tool
 def source_find(query: str) -> str:
-    """Look on GitHub for more art repos whose owner put them under CC0, for when the normal search has nothing that fits. Plain words: "tileset", "pixel font"."""
-    found = sources.find_repos(query)
-    return "\n".join(f"{r['full_name']} ({r['stargazers_count']} stars, {r['size'] // 1024} MB): {r['description'] or ''}" for r in found) or "Nothing found."
+    """For when the normal search has nothing that fits. Plain words: "tileset", "pixel font".
+    Lists GitHub repos whose owner put them under CC0 (source_add makes one searchable), then other sites with free art from the
+    Free Game Dev Assets catalog: those the user downloads in a browser and puts in the library folder (library_note for the license)."""
+    repos = sources.find_repos(query)
+    sites = sources.find_sites(query)[:10]
+    out = ["GitHub repos (source_add):", *(f"  {r['full_name']} ({r['stargazers_count']} stars, {r['size'] // 1024} MB): {r['description'] or ''}" for r in repos)] \
+        if repos else ["GitHub repos: none found."]
+    if sites:
+        out += ["", f"Other sites, from the Free Game Dev Assets catalog ({sources._catalog()['version']}, license as it read it on the date shown):",
+                *(f"  {e[0]} ({e[2]}, read {e[6]}): {e[1]}\n    {e[7]}" for _, e in sites),
+                "The tool can't download from these. The user downloads a pack in a browser and puts the zip in the library folder; "
+                "if it has no license file, library_note records the license they read on the page."]
+    return "\n".join(out)
 
 
 @tool

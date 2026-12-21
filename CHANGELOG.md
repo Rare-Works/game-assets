@@ -1,6 +1,10 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.11.0 - 2026-12-21
+### Added
+- `source_find` also suggests sites with free art from the Free Game Dev Assets catalog (TMHSDigital, CC0 data): 176 CC0 and CC-BY sites, each with its license as the catalog read it and the date (#14). The tool doesn't download from them; the user puts a downloaded zip in the library folder. Sites the tool already searches are left out.
+
 ## 0.10.0 - 2026-12-21
 ### Added
 - The Cleveland Museum of Art's CC0 images as the `cleveland` source (#13): paintings, prints and drawings as backgrounds, textiles as textures, photos of objects as sprites. Each object's own record says whether it is CC0, and it is read again when the art is placed.

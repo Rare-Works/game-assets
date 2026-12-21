@@ -623,6 +623,27 @@ def pack_paths(p):
     return [f[len(p["root"]):] for f in repo_tree(p["repo"], p["ref"]) if f.startswith(p["root"])]
 
 
+# Sites this tool already searches, so source_find doesn't suggest them again.
+SEARCHED_HOSTS = ("polyhaven.com", "ambientcg.com", "poly.pizza", "quaternius.com", "kenney.nl", "opengameart.org", "game-icons.net", "clevelandart.org",
+                  "si.edu", "opensourceavatars.com", "mint.gg", "antgames.ai")
+
+
+@lru_cache(maxsize=1)
+def _catalog():
+    """{"version": ..., "entries": {id: [name, url, license, license_url, category, tags, verified, summary]}} from the Free Game Dev Assets catalog."""
+    return json.loads((Path(__file__).parent / "catalog-index.json").read_text(encoding="utf-8"))
+
+
+def find_sites(query):
+    """Sites with free art that this tool can't search, from the Free Game Dev Assets catalog: [(score, entry)], best first."""
+    out = []
+    for e in _catalog()["entries"].values():
+        host = urllib.parse.urlsplit(e[1]).hostname or ""
+        if not any(host == h or host.endswith("." + h) for h in SEARCHED_HOSTS) and (score := match(query, e[0], f"{e[4]} {e[5]} {e[7]}")):
+            out.append((score, e))
+    return sorted(out, key=lambda x: -x[0])
+
+
 def find_repos(query):
     """Public GitHub repos whose owner put them under CC0."""
     q = urllib.parse.quote(f"{query} license:cc0-1.0")

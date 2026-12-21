@@ -115,7 +115,7 @@ In the game's folder it writes `game-assets.json` (style, slots, file hashes, li
 | OpenGameArt CC-BY (`opengameart_by`) | about 10,000 entries under CC-BY 3.0, CC-BY 4.0 or OGA-BY 3.0: sprites, tilesets, music, sounds, models. Shown when you allow credit. Read from the [nyuuzyou copies](https://huggingface.co/nyuuzyou) on Hugging Face (April 2025), only the files you pick | the uploader's license as the copy recorded it; a text in the pack that refuses or names another license blocks it |
 | Library | optional: zips you already have, in `~/.game-assets/library` | the license file in the zip |
 
-`asset_sources` with a source name lists its packs. `source_find` searches GitHub for more CC0 repos, and `source_add` adds one for all your projects. GitHub packs are pinned to a commit and every file is checked against its checksum.
+`asset_sources` with a source name lists its packs. `source_find` searches GitHub for more CC0 repos, and `source_add` adds one for all your projects. It also suggests other sites with free art from the [Free Game Dev Assets](https://github.com/TMHSDigital/Free-Game-Dev-Assets) catalog (176 CC0 and CC-BY sites, with the license as the catalog read it): the tool can't download from those, so you download a pack in a browser and put the zip in the library folder. GitHub packs are pinned to a commit and every file is checked against its checksum.
 
 ## What it runs, fetches and writes
 - It runs on your computer, and starts Blender only to draw a model that has no picture.
