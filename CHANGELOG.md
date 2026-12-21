@@ -1,6 +1,10 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.9.0 - 2026-12-21
+### Added
+- Kenney's 3D kits: all 4,451 models of his 46 kits as the `kenney3d` source, from the plain-glb copy codepawl keeps on Hugging Face (#12). kenney.nl itself is never contacted. Pinned to the copy's commit, each model checked against its checksum, and a kit opens as a pack.
+
 ## 0.8.0 - 2026-12-21
 ### Added
 - game-icons.net: over 4,000 SVG icons as the `gameicons` source, one pack per artist, read from its GitHub repo and pinned to a commit (#10). Each artist's license comes from the repo's license file: CC-BY 3.0, or CC0 for the two artists it marks so. The CC-BY ones show when a project allows credit.

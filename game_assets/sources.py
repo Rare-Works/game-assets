@@ -900,6 +900,97 @@ class OpenGameArtBy(OpenGameArt):
         raise AssetError("the pack has no picture; open it")
 
 
+class Kenney3D(Source):
+    """Every model of Kenney's 3D kits, from the copy codepawl keeps as a dataset on Hugging Face: plain GLB that needs no decoder.
+    kenney.nl itself blocks AI agents and is never contacted. A kit is a pack, kenney3d:<kit>, and a model is kenney3d:<kit>:<model>."""
+    name = "kenney3d"
+
+    @property
+    def label(self):
+        return f"Kenney's 3D kits, {len(self._models()):,} models in {len(self._kits()):,} kits, from the codepawl copy on Hugging Face"
+
+    @staticmethod
+    @lru_cache(maxsize=1)
+    def _index():
+        """{"dataset": "name@commit", "models": {kit/model: [title, kit, author, triangles, animated, rigged, glb, bytes, [hash, sum], thumb, [hash, sum]]}}"""
+        return json.loads((Path(__file__).parent / "kenney-3d-index.json").read_text(encoding="utf-8"))
+
+    def _models(self):
+        return self._index()["models"]
+
+    @lru_cache(maxsize=1)
+    def _kits(self):
+        return {key.split("/")[0]: m[1] for key, m in self._models().items()}
+
+    @property
+    def packs(self):
+        return [{"id": f"{self.name}:{kit}", "title": title, "author": "Kenney"} for kit, title in sorted(self._kits().items())]
+
+    def index(self, pack):
+        kit = pack["id"].rpartition(":")[2]
+        return [k for k in self._models() if k.split("/")[0] == kit]
+
+    def _url(self, path):
+        dataset, commit = self._index()["dataset"].split("@")
+        return f"https://huggingface.co/datasets/{dataset}/resolve/{commit}/{urllib.parse.quote(path)}"
+
+    def _asset(self, key, score=0.0):
+        title, kit, author, triangles, animated, rigged, glb_path, size, *_ = self._models()[key]
+        return Asset(f"{self.name}:{key.replace('/', ':', 1)}", self.name, title, "model", author, f"https://kenney.nl/assets/{key.split('/')[0]}", look="lowpoly", view="3d",
+                     guessed=frozenset({"look"}), pack=kit, formats=["glb"], triangles=triangles, score=score,
+                     detail=", ".join(x for x in ("animated" if animated else "", "rigged" if rigged else "", f"{size // 1024} KB") if x), ref={"key": key})
+
+    def search(self, query, kind):
+        if kind not in ("", "model"):
+            return []
+        return [self._asset(k, score) for k, m in self._models().items() if (score := match(query, m[0], f"{m[1]} {k}"))]
+
+    def get(self, rest):
+        if (key := rest.replace(":", "/", 1)) not in self._models():
+            raise AssetError(f"Unknown asset id: {self.name}:{rest}. Use an id from asset_search.")
+        return self._asset(key)
+
+    def in_pack(self, rest):
+        kit = rest.partition(":")[0]
+        if kit not in self._kits():
+            raise AssetError(f"Unknown kit: {self.name}:{kit}. asset_sources with kenney3d lists them.")
+        return [self._asset(k) for k in self.index({"id": kit})]
+
+    def _read(self, path, checksum):
+        data = net.get(self._url(path))
+        kind, expected = checksum
+        got = hashlib.sha256(data).hexdigest() if kind == "sha256" else hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
+        if got != expected:
+            raise AssetError(f"Damaged download (checksum differs): {path}")
+        return data
+
+    def check_license(self, asset):
+        """The dataset's license file at the pinned commit. kenney.nl, where Kenney gives his kits to CC0, can't be read."""
+        url = self._url("LICENSES.md")
+        return evidence(licenses.classify(net.get(url).decode("utf-8", "replace")), url,
+                        stated_by="codepawl's copy of Kenney's kits on Hugging Face, which names Kenney and CC0 1.0")
+
+    def origin(self, asset):
+        m = self._models()[asset.ref["key"]]
+        return {"dataset": f"https://huggingface.co/datasets/{self._index()['dataset'].split('@')[0]}", "commit": self._index()["dataset"].split("@")[1],
+                "file": m[6]}
+
+    def thumb(self, asset):
+        m = self._models()[asset.ref["key"]]
+        if not m[9]:
+            raise AssetError("this model has no picture")
+        return self._read(m[9], m[10])
+
+    def fetch(self, asset, fmt, resolution):
+        if fmt != "glb":
+            raise AssetError("Kenney's 3D kits come as glb only.")
+        m = self._models()[asset.ref["key"]]
+        data = self._read(m[6], m[8])
+        if data[:4] != b"glTF":
+            raise AssetError(f"{asset.id} is not a glb file.")
+        return {"model.glb": data}
+
+
 # ---------- whole catalogs published as one JSON file ----------
 
 class Catalog(Source):
@@ -1208,7 +1299,7 @@ class Library(Source):
 
 
 SOURCES = {s.name: s for s in (
-    PolyHaven(), AmbientCG(), PolyPizza(), OpenAssets(), Mint(), Avatars(), Smithsonian(), OpenGameArt(), OpenGameArtBy(),
+    PolyHaven(), AmbientCG(), PolyPizza(), OpenAssets(), Mint(), Avatars(), Smithsonian(), OpenGameArt(), OpenGameArtBy(), Kenney3D(),
     GitPacks("quaternius", "Quaternius (files from a GitHub copy, license from quaternius.com)"), GitPacks("kaykit", "KayKit (the author's GitHub)"),
     GitPacks("superpowers", "Superpowers (the author's GitHub)"),
     GitPacks("gameicons", "game-icons.net (its GitHub): over 4,000 SVG icons, one pack per artist, most ask for credit (CC-BY 3.0)"), GitPacks("github", "CC0 art repos on GitHub", MY_REPOS), Library())}
@@ -1230,7 +1321,8 @@ def find(asset_id):
 def labelable(some_id):
     """-> the asset, or None for a pack that is not listed as an asset itself. Raises when it is neither."""
     source, inner = _split(some_id)
-    if isinstance(source, GitPacks) and source.pack(inner) or isinstance(source, Library) and inner in source.zips():
+    if isinstance(source, GitPacks) and source.pack(inner) or isinstance(source, Library) and inner in source.zips() \
+            or isinstance(source, Kenney3D) and inner in source._kits():
         return None
     return source.get(inner)
 
