@@ -6,6 +6,7 @@
 CI runs the first on pull requests that touch the labels and once a week, and the second on pull requests."""
 import argparse
 import json
+import re
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -18,15 +19,25 @@ def files():
     return {p.name: json.loads(p.read_text(encoding="utf-8")) for p in sorted(labels.SHARED.glob("*.json"))}
 
 
+# What the sources say when art is really gone. Any other failure (a timeout, a rate limit, a server error) proves nothing.
+GONE = re.compile(r"^(?:Unknown |Not a |The mirror no longer has )|^Download failed: .*\b(?:404|410)\b")
+
+
+def is_pack(some_id, asset):
+    """A pack, also one that is listed as an asset itself (an OpenGameArt entry): its files are checked too."""
+    return asset is None or asset.detail.startswith("pack:")
+
+
 def gone(some_id):
-    """Why the id can't be found any more, or ''."""
+    """Why the id can't be found any more; 'could not check: ...' when that is unknown; '' when it is there."""
     try:
-        if sources.labelable(some_id) is None and not sources.in_pack(some_id):
+        asset = sources.labelable(some_id)
+        if is_pack(some_id, asset) and not sources.in_pack(some_id):
             return "the pack is empty"
         return ""
     except AssetError as e:
-        return str(e)
-    except Exception as e:  # a source that can't be reached right now is not a reason to drop a label
+        return str(e) if GONE.search(str(e)) else f"could not check: {e}"
+    except Exception as e:  # noqa: BLE001 - a source that can't be reached right now is not a reason to drop a label
         return f"could not check: {e}"
 
 
@@ -45,7 +56,7 @@ def changed(base):
 def pictures(some_id):
     """Up to 16 [(source, asset)] the labels on the id cover."""
     asset = sources.labelable(some_id)
-    if asset is not None:
+    if not is_pack(some_id, asset):
         return [sources.find(some_id)]
     inside = [a for a in sources.in_pack(some_id) if labels.is_picture(a) or a.kind == "model"]
     return [sources.find(a.id) for a in inside[:16]]
@@ -58,21 +69,30 @@ def main():
     args = parser.parse_args()
     if args.sheets:
         args.sheets.mkdir(parents=True, exist_ok=True)
-        lines = []
+        lines, blind = [], 0
         for n, (i, entry) in enumerate(sorted(changed(args.base).items()), 1):
             name = f"{n:02d}.png"
             try:
-                png, notes = preview.sheet(pictures(i))
+                items = pictures(i)
+                png, notes = preview.sheet(items)
                 (args.sheets / name).write_bytes(png)
-                lines.append(f"- {name}: `{i}` labeled {json.dumps(entry)}" + (f" ({'; '.join(x for x in notes if x)})" if any(notes) else ""))
-            except AssetError as e:
-                lines.append(f"- `{i}`: no sheet ({e})")
+                if len(notes) >= len(items):  # not one picture to look at
+                    blind += 1
+                    lines.append(f"- **{name}: `{i}` has no picture to check** ({'; '.join(notes)})")
+                else:
+                    lines.append(f"- {name}: `{i}` labeled {json.dumps(entry)}" + (f" (missing: {'; '.join(notes)})" if notes else ""))
+            except Exception as e:  # noqa: BLE001 - any failure leaves the reviewer nothing to look at
+                blind += 1
+                lines.append(f"- **`{i}`: no sheet** ({e})")
         print("\n".join(lines) or "No labels were added or changed.")
-        return
+        if blind:
+            print(f"\n{blind} label(s) can't be checked from here: a maintainer must make their sheet locally "
+                  "(`uv run python -m scripts.check_labels --sheets sheets`, with Blender for models) before merging.")
+        sys.exit(1 if blind else 0)
     ids = sorted(i for entries in files().values() for i in entries)
     with ThreadPoolExecutor(8) as pool:
         why = dict(zip(ids, pool.map(gone, ids), strict=True))
-    missing = {i: w for i, w in why.items() if w and not w.startswith("could not check")}
+    missing = {i: w for i, w in why.items() if w and not w.startswith("could not check")}  # only art that is really gone fails
     unsure = {i: w for i, w in why.items() if w.startswith("could not check")}
     for i, w in sorted(missing.items()):
         print(f"- `{i}`: {w}")

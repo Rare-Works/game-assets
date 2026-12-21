@@ -26,7 +26,8 @@ jobs:
           echo "## Labels in this pull request" >> "$GITHUB_STEP_SUMMARY"
           echo "Download the **label-sheets** artifact below and check that each sheet looks like its labels." >> "$GITHUB_STEP_SUMMARY"
           uv run python -m scripts.check_labels --sheets sheets --base "origin/${{ github.base_ref }}" >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - if: always()  # the sheets that were made, also when a label had none
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: label-sheets
           path: sheets/

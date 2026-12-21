@@ -542,6 +542,55 @@ def test_shared_labels_come_from_the_repo_or_the_package(monkeypatch, tmp_path):
     assert labels.shared() == {"kaykit/a:x": {"look": "pixel"}, "opengameart:p": {"view": "side"}}
 
 
+def test_a_label_file_deleted_on_main_is_gone_although_the_package_has_it(monkeypatch, tmp_path):
+    shared_files_in(monkeypatch, tmp_path, {"kaykit.json": {"kaykit/a:x": {"look": "lowpoly"}}, "opengameart.json": {"opengameart:p": {"view": "side"}}},
+                    {"opengameart.json": {"opengameart:p": {"view": "side"}}})
+    assert labels.shared() == {"opengameart:p": {"view": "side"}}
+
+
+def test_own_labels_win_over_shared_ones_at_every_level(library, monkeypatch):
+    library("a", {"License.txt": KENNEY, "art/hero.png": b"1"})
+    monkeypatch.setattr(labels, "shared", lambda: {"library:a:art/hero.png": {"look": "painted", "view": "side"}})
+    labels.save(["library:a"], {"look": "pixel"})                    # the user's label on the whole pack
+    hero = labels.apply(sources.find("library:a:art/hero.png")[1], labels.load())
+    assert (hero.look, hero.view) == ("pixel", "side") and not {"look", "view"} & hero.guessed
+
+
+def test_the_labels_check_tells_gone_art_from_a_failed_request(monkeypatch):
+    from scripts import check_labels
+    errors = {"opengameart:gone": AssetError("Unknown pack: opengameart:gone. Use an id from asset_search."),
+              "opengameart:moved": AssetError("The mirror no longer has moved."),
+              "opengameart:dead": AssetError("Download failed: https://x/y: HTTP Error 404: Not Found"),
+              "opengameart:busy": AssetError("Download failed: https://x/y: HTTP Error 503: Service Unavailable"),
+              "opengameart:slow": AssetError("https://x did not answer with data. Try again later.")}
+    pack = sources.Asset("opengameart:p", "opengameart", "p", "sprite", "x", "", detail="pack: open it with asset_search(pack=...)")
+    inside = {"opengameart:p": [], "opengameart:q": [pack]}
+
+    def labelable(i):
+        if i in errors:
+            raise errors[i]
+        return replace(pack, id=i)
+    monkeypatch.setattr(sources, "labelable", labelable)
+    monkeypatch.setattr(sources, "in_pack", lambda i: inside[i])
+    said = {i: check_labels.gone(i) for i in [*errors, *inside]}
+    assert [i for i, why in said.items() if why and not why.startswith("could not check")] == \
+           ["opengameart:gone", "opengameart:moved", "opengameart:dead", "opengameart:p"]   # p: listed, but its files are gone
+    assert said["opengameart:busy"].startswith("could not check") and said["opengameart:q"] == ""
+
+
+@pytest.mark.parametrize(("notes", "fails"), [([], False), (["2. b: no preview (x)"], False), (["1. a: no preview (x)", "2. b: no preview (x)"], True)])
+def test_a_label_with_no_picture_to_check_fails_the_review(monkeypatch, tmp_path, capsys, notes, fails):
+    from scripts import check_labels
+    monkeypatch.setattr(check_labels, "changed", lambda base: {"opengameart:p": {"look": "pixel"}})
+    monkeypatch.setattr(check_labels, "pictures", lambda i: ["a", "b"])
+    monkeypatch.setattr(preview, "sheet", lambda items: (b"PNG", notes))
+    monkeypatch.setattr("sys.argv", ["check_labels", "--sheets", str(tmp_path / "sheets")])
+    with pytest.raises(SystemExit) as end:
+        check_labels.main()
+    assert end.value.code == int(fails) and (tmp_path / "sheets/01.png").read_bytes() == b"PNG"
+    assert ("has no picture to check" in capsys.readouterr().out) == fails
+
+
 def test_shared_labels_offline_use_the_package_and_own_labels_win(monkeypatch, tmp_path):
     shared_files_in(monkeypatch, tmp_path, {"opengameart.json": {"opengameart:p": {"look": "pixel", "view": "side"}}})
     assert labels.load() == {"opengameart:p": {"look": "pixel", "view": "side"}}

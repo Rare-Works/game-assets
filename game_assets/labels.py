@@ -50,11 +50,10 @@ def shared():
     """{id: labels} merged by the repo's reviewers, as main has them today; the package's copy when offline. Only labels that make sense are used."""
     if time.time() - _memo[0] < 3600:
         return _memo[1]
-    names = {p.name for p in SHARED.glob("*.json")}
-    try:
-        names |= {f["name"] for f in net.get_json(SHARED_LIST, DAY) if f["name"].endswith(".json")}
+    try:  # main's list: a file deleted there is gone, even if the package still has it
+        names = {f["name"] for f in net.get_json(SHARED_LIST, DAY) if f["name"].endswith(".json")}
     except (AssetError, OSError, ValueError, KeyError, TypeError):
-        pass
+        names = {p.name for p in SHARED.glob("*.json")}
     out = {}
     for name in sorted(names):
         try:
@@ -71,12 +70,19 @@ def mine():
     return json.loads(LABELS.read_text(encoding="utf-8")) if LABELS.exists() else {}
 
 
+class Known(dict):
+    """Every label by id, shared and own together, for looking one up; apply() uses the two apart, so that the user's own
+    labels win over shared ones at every level: their label on a pack beats a shared label on one picture in it."""
+    def __init__(self, common, own):
+        super().__init__({i: dict(e) for i, e in common.items()})
+        for i, e in own.items():
+            self[i] = self.get(i, {}) | e
+        self.shared, self.mine = common, own
+
+
 def load():
     """Shared labels, with this computer's own on top."""
-    known = {i: dict(e) for i, e in shared().items()}
-    for i, e in mine().items():
-        known[i] = known.get(i, {}) | e
-    return known
+    return Known(shared(), mine())
 
 
 def to_share(ids):
@@ -109,6 +115,12 @@ def is_picture(asset):
 
 def apply(asset, known):
     """The asset with its labels, which are no guess any more."""
+    if isinstance(known, Known):
+        return _apply(_apply(asset, known.shared), known.mine)
+    return _apply(asset, known)
+
+
+def _apply(asset, known):
     parts = asset.id.split(":")
     pack = {}
     for n in range(1, len(parts)):
