@@ -556,6 +556,15 @@ def test_own_labels_win_over_shared_ones_at_every_level(library, monkeypatch):
     assert (hero.look, hero.view) == ("pixel", "side") and not {"look", "view"} & hero.guessed
 
 
+def test_a_shared_kind_that_cant_fit_the_art_is_left_out(library, monkeypatch):
+    library("a", {"License.txt": KENNEY, "art/hero.png": b"1", "chars/hero.glb": b"glTF"})
+    monkeypatch.setattr(labels, "shared", lambda: {"library:a:art/hero.png": {"kind": "animation", "look": "pixel"},
+                                                    "library:a:chars/hero": {"kind": "effect"}})
+    picture = labels.apply(sources.find("library:a:art/hero.png")[1], labels.load())
+    model = labels.apply(sources.find("library:a:chars/hero")[1], labels.load())
+    assert (picture.kind, picture.narrow, picture.look) == ("sprite", "", "pixel") and (model.kind, model.narrow) == ("model", "")
+
+
 def test_the_labels_check_tells_gone_art_from_a_failed_request(monkeypatch):
     from scripts import check_labels
     errors = {"opengameart:gone": AssetError("Unknown pack: opengameart:gone. Use an id from asset_search."),

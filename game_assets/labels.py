@@ -135,6 +135,8 @@ def _apply(asset, known):
         guessed = (asset.guessed | pack.keys()) - kind.keys()
         pack |= kind
     own = known.get(asset.id, {})
+    if "kind" in own and own["kind"] not in (LABEL_KINDS if is_picture(asset) else MODEL_LABEL_KINDS if asset.kind == "model" else ()):
+        own = {k: v for k, v in own.items() if k != "kind"}  # a kind that can't fit this art, as asset_label refuses it; shared files are not checked against the art
     got = replace(asset, **pack | own, guessed=guessed - own.keys())
     if (pack | own).get("kind"):  # a kind the agent saw is no guess: an effect, or a picture that is not one
         bases = NARROW.get(got.kind)
