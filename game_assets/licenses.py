@@ -23,9 +23,9 @@ _OTHER = [
 
 # Licenses that ask only for a credit line, with the page a credit links to. Share-alike, non-commercial and no-derivatives versions are refused.
 CREDIT = {f"CC-BY-{v}": f"https://creativecommons.org/licenses/by/{v}/" for v in ("2.0", "2.5", "3.0", "4.0")} | {"OGA-BY-3.0": "https://static.opengameart.org/OGA-BY-3.0.txt"}
-_BY = [("CC-BY-", re.compile(r"creativecommons\.org/licenses/by/(\d\.\d)|\bcc[ -]by[ -]?(\d\.\d)\b|creative commons attribution (\d\.\d)", re.I)),
+_BY = [("CC-BY-", re.compile(r"creativecommons\.org/licenses/by/(\d\.\d)|\bcc[ -]by[ -]?(\d\.\d)\b|creative commons attribution (\d\.\d)|creative commons (\d\.\d) by\b", re.I)),
        ("OGA-BY-", re.compile(r"\boga[ -]by[ -]?(\d\.\d)\b", re.I))]
-_STRINGS = re.compile(r"\b(?:cc|oga)[ -]by[ -](?:sa|nc|nd)\b|creativecommons\.org/licenses/by-|share[ -]?alike|non[ -]?commercial|no[ -]?deriv", re.I)
+_STRINGS = re.compile(r"\b(?:cc|oga)[ -]by[ -](?:sa|nc|nd)\b|\bby[ -](?:sa|nc|nd)\b|creativecommons\.org/licenses/by-|share[ -]?alike|non[ -]?commercial|no[ -]?deriv", re.I)
 _SAME = ("CC-BY family", "OGA-BY", "credit required")
 _BY_NAME = r"(?:\b(?:cc|oga)[ -]by\b|creative commons attribution)"
 _NOT_BY = re.compile(rf"\b(?:not|isn't|never|no longer)\s+(?:\w+\s+){{0,3}}{_BY_NAME}"

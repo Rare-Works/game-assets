@@ -1146,3 +1146,29 @@ def test_index_builder_reads_entries_at_the_zips_commit(monkeypatch, tmp_path):
     index = json.loads((tmp_path / "index.json").read_text(encoding="utf-8"))
     assert index["datasets"] == ["OpenGameArt-CC-BY-4.0@abc123"] and index["entries"]["rock"][1:4] == ["CC-BY 4.0", "Rock", "Ann"]
     assert all("abc123" in url for url in read[1:]), read
+
+
+GAME_ICONS_LICENSE = """Icons provided under the Creative Commons 3.0 BY or CC0 if mentioned below.
+
+- Lorc, http://lorcblog.blogspot.com
+- Viscious Speed, http://viscious-speed.deviantart.com - CC0
+- Zeromancer - CC0
+"""
+
+
+@pytest.mark.parametrize("folder, license, credit", [("lorc", None, "CC-BY-3.0"), ("viscious-speed", "CC0-1.0", None), ("zeromancer", "CC0-1.0", None)])
+def test_game_icons_each_artist_gets_their_own_license(monkeypatch, folder, license, credit):
+    source = sources.SOURCES["gameicons"]
+    pack = source.pack(f"gameicons/{folder}")
+    assert pack and pack.get("credit") == credit
+    monkeypatch.setattr(net, "get", lambda url, max_age=None: GAME_ICONS_LICENSE.encode())
+    asset = source.in_pack(pack["id"])[0]
+    got = source.check_license(asset)
+    assert (got["license"], got["credit"]) == (license, credit) and asset.credit == (credit or "") and asset.kind == "ui"
+
+
+def test_game_icons_cover_every_named_artist():
+    packs = [p for p in sources.SOURCES["gameicons"].packs]
+    assert len(packs) >= 35 and sum(len(sources.SOURCES["gameicons"].index(p)) for p in packs) > 4000
+    assert {p["author"] for p in packs if not p.get("credit")} == {"Viscious Speed", "Zeromancer"}
+    assert licenses.classify("Creative Commons 3.0 BY-SA")["credit"] is None
