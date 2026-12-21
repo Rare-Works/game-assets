@@ -148,8 +148,8 @@ def asset_search(query: Annotated[str, _about("Short plain words, like 'barrel' 
     else:
         with ThreadPoolExecutor(12) as pool:
             answers = list(pool.map(ask_with_labels, [sources.SOURCES[source]] if source else sources.SOURCES.values()))
-        if kind in ("animation", "model") and query.strip():  # "jump" finds the libraries that hold a jump
-            answers.append(([a for a in sources.clip_hits(query) if not source or a.source == source], ""))
+    if kind in ("animation", "model", "") and query.strip():  # "jump" finds the libraries that hold a jump
+        answers.append((sources.clip_hits(query, source, pack), ""))
     labeled = {}  # an animation can be found both by its name and by a clip in it
     for got, _ in answers:
         for b in got:

@@ -468,6 +468,9 @@ def test_a_clip_name_finds_the_library_it_is_in(monkeypatch):
     monkeypatch.setattr(sources, "find", lambda i: (None, moves))
     [hit] = sources.clip_hits("jump")
     assert hit.narrow == "animation" and "clips for 'jump': Jump_Start" in hit.detail and sources.clip_hits("dance") == []
+    assert len(sources.clip_hits("jump", pack="library:a")) == 1 and len(sources.clip_hits("jump", source="library")) == 1
+    monkeypatch.setattr(sources, "find", lambda i: pytest.fail("fetched a library the search can't show"))
+    assert sources.clip_hits("jump", source="opengameart") == [] and sources.clip_hits("jump", pack="library:b") == []
 
 
 def test_placed_animations_say_which_characters_they_fit(library, game):
@@ -482,7 +485,16 @@ def test_placed_animations_say_which_characters_they_fit(library, game):
     assert project.fits(game, "moves") == ["2 clips: Run, Jump", "Placed characters with the same skeleton: hero."]
     assert project.fits(game, "hero") == ["Placed animations with the same skeleton: moves."]
     assert project.fits(game, "robot")[0].startswith("None of the placed animations has the same skeleton (closest: moves, 0% of the bones)")
-    assert server.asset_place(str(game), "library:a:chars/hero", "hero", replace=True).endswith("Placed animations with the same skeleton: moves.")  # asset_place says it too
+    data = project.load(game)  # placed before 0.15, when clips were models
+    data["assets"]["old"] = {**data["assets"]["moves"], "kind": "model"}
+    (game / "assets/models").mkdir(exist_ok=True)
+    (game / "assets/models/old.glb").write_bytes((game / "assets/animations/moves.glb").read_bytes())
+    data["assets"]["old"]["files"] = {"assets/models/old.glb": next(iter(data["assets"]["moves"]["files"].values()))}
+    project.save(game, data)
+    assert "old" in project.fits(game, "hero")[0] and project.fits(game, "old")[0] == "2 clips: Run, Jump"
+    files, *_ = project.place(game, "library:a:animations/moves", "old", replace=True)
+    assert files == ["assets/models/old.glb"]                                                       # a swap stays where the game loads it
+    assert server.asset_place(str(game), "library:a:chars/hero", "hero", replace=True).endswith("Placed animations with the same skeleton: old, moves.")  # asset_place says it too
 
 
 def test_models_can_be_labeled_animations_and_back(library, monkeypatch):

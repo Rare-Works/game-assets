@@ -139,10 +139,13 @@ def narrowed(asset):
     return asset
 
 
-def clip_hits(query):
-    """Animations with a clip of that name, like 'jump': their file names don't say which clips are inside."""
+def clip_hits(query, source="", pack=""):
+    """Animations with a clip of that name, like 'jump': their file names don't say which clips are inside.
+    Only those of one source or pack when asked, and those are picked before anything is fetched."""
     out = []
     for asset_id, motion in _animations().items():
+        if source and re.split(r"[:/]", asset_id, maxsplit=1)[0] != source or pack and not asset_id.startswith(f"{pack}:"):
+            continue
         hits = [c[0] for c in motion["clips"] if match(query, c[0], "")]
         if is_animation(motion) and hits:
             try:

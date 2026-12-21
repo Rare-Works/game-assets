@@ -399,6 +399,8 @@ def place(root, asset_id, slot, fmt="", resolution="1k", replace=False):
             kind = used["kind"]
         elif used and used["kind"] in ("audio", "voice") and asset.kind == "audio":  # a sound swapped for another stays where the game plays it
             kind = used["kind"]
+        elif used and used["kind"] in ("model", "animation") and asset.kind == "model":  # so does a model, like clips placed before 0.15 as models
+            kind = used["kind"]
         return *_place(root, data, slot, kind, files, entry), asset, proof
 
 
@@ -462,13 +464,17 @@ def fits(root, slot):
         return ["Its skeleton can't be read from this format, so the tool can't say which characters it fits. The glb version can be checked."]
     if not mine or not mine["joints"]:
         return []
-    animation = entry["kind"] == "animation"
+
+    def clips(e, m):
+        """An animation, also one kept in models/ because it was placed there before."""
+        return e["kind"] == "animation" or sources.is_animation(m)
+    animation = clips(entry, mine)
     out = []
     if animation:
         names = [c[0] for c in mine["clips"]]
         out.append(f"{len(names)} clips: {', '.join(names)}")
     others = [(k, m) for k, e in data["assets"].items()
-              if k != slot and e["kind"] == ("model" if animation else "animation") and (m := _motion(root, e)) and m["joints"] and (animation or m["clips"])]
+              if k != slot and e["kind"] in ("model", "animation") and (m := _motion(root, e)) and m["joints"] and clips(e, m) != animation]
     if not others:
         return out
     me = set(mine["joints"])
