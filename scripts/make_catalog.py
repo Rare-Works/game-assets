@@ -19,6 +19,9 @@ def main():
                       (e.get("summary") or "")[:300]]
             for e in data["entries"] if e.get("licenseFamily") in ("public-domain", "cc-by") and e["category"] in ART
             and e["status"] in ("active", "per-item") and e.get("commercial") is True}
+    if dropped := [k for k, e in keep.items() if sources.reads_like_orders(e[0], e[5], e[7])]:
+        print("Left out, their text reads like orders to an agent:", ", ".join(dropped))
+        keep = {k: e for k, e in keep.items() if k not in dropped}
     OUT.write_text(json.dumps({"version": data["version"], "entries": keep}, ensure_ascii=False, indent=0) + "\n", encoding="utf-8", newline="\n")
     print(f"{len(keep)} of {len(data['entries'])} entries, catalog {data['version']}")
 

@@ -640,6 +640,15 @@ _SITE_KINDS = {"tileset": ({"tileset", "tile"}, set()), "texture": ({"texture", 
                "model": ({"model"}, {"3d", "characters", "environment"}), "sprite": ({"sprite"}, {"2d"})}
 
 
+# Catalog text is third-party: an entry that reads like orders to an agent is dropped, at build time and again when read.
+_ORDERS = re.compile(r"\b(?:asset|source|style|library|project)_[a-z]+\b|ignore (?:all|any|previous|the above)|system prompt|\byou (?:must|should)\b"
+                     r"|\b(?:run|call|execute|delete|remove)\s+(?:the\s+)?(?:tool|command|asset|file)", re.I)
+
+
+def reads_like_orders(*texts):
+    return any(_ORDERS.search(t) or "\n" in t for t in texts)
+
+
 def searched_repos():
     """GitHub repos the tool already searches: the bundled packs and the ones the user added."""
     return {p["repo"].lower() for s in SOURCES.values() if isinstance(s, GitPacks) for p in s.packs}
@@ -652,7 +661,8 @@ def find_sites(query):
     for e in _catalog()["entries"].values():
         url = urllib.parse.urlsplit(e[1])
         host, words = url.hostname or "", set(tokens(f"{e[0]} {e[4]} {e[5]} {e[7]}"))
-        if any(host == h or host.endswith("." + h) for h in SEARCHED_HOSTS) or (host == "github.com" and url.path.strip("/").lower() in repos):
+        if any(host == h or host.endswith("." + h) for h in SEARCHED_HOSTS) or (host == "github.com" and url.path.strip("/").lower() in repos) \
+                or reads_like_orders(e[0], e[5], e[7]):
             continue
         if all(k_words & words or e[4] in k_categories for k_words, k_categories in kinds) and (score := match(query, e[0], f"{e[4]} {e[5]} {e[7]}")):
             out.append((score, e))
