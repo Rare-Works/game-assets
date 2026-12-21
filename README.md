@@ -107,6 +107,7 @@ In the game's folder it writes `game-assets.json` (style, slots, file hashes, li
 | [Smithsonian](https://3d.si.edu) | 3D scans of museum objects; the CC0 ones | the object's record |
 | [Quaternius](https://quaternius.com) | 33 low-poly packs, files from `trebeljahr/quaternius-showcase` | the pack's page on quaternius.com |
 | [KayKit](https://github.com/KayKit-Game-Assets), [Superpowers](https://github.com/sparklinlabs/superpowers-asset-packs) | low-poly packs; pixel-art packs | the repo's license file |
+| Kenney 3D kits (`kenney3d`) | all 4,451 models of Kenney's 46 3D kits (castle, city, space, food, furniture, nature and more), as plain glb. Read from the [codepawl copy](https://huggingface.co/datasets/codepawl/kenney-glb) on Hugging Face, pinned to a commit, each file checked against its checksum | the copy's license file (Kenney, CC0 1.0) |
 | [game-icons.net](https://game-icons.net) | over 4,000 SVG icons (weapons, spells, items, creatures), one pack per artist. Most ask for credit (CC-BY 3.0), two artists are CC0. Read from [its GitHub repo](https://github.com/game-icons/icons) | the repo's license file, line by artist |
 | GitHub | 51 art repos kept by their makers: Duelyst, Kenney's starter kits, icons, fonts, sounds, buildings and more | the repo's license file or README |
 | [OpenGameArt](https://opengameart.org) | 14,000 packs its uploaders marked CC0, Kenney's 2D packs included: tilesets, sprites, music, sounds, models. Read from the [zuujis-cc0](https://github.com/zuujis-cc0/cc0-mirror) mirror on GitHub | the uploader's CC0 mark as the mirror recorded it; a text in the pack that names another license blocks it |
@@ -128,7 +129,7 @@ The tool does not judge taste. It lists what is there, and you and your agent de
 Share-alike (BY-SA), GPL, non-commercial (NC) and no-derivatives (ND) licenses are always refused: their terms reach too far or rule out normal game use. Anything unclear or mixed is refused too. A license check can only read what the owner wrote, so look twice at art that resembles a known brand or game. This is not legal advice.
 
 **Left out on purpose:**
-- The sites kenney.nl and opengameart.org block AI agents in their robots.txt, so the tool never contacts them. It reads a public GitHub mirror of the CC0 art and the Hugging Face copies of the CC-BY art instead. For a pack that isn't there, download the zip yourself and put it in the library folder.
+- The sites kenney.nl and opengameart.org block AI agents in their robots.txt, so the tool never contacts them. It reads a public GitHub mirror of the CC0 art, a Hugging Face copy of Kenney's 3D kits and the Hugging Face copies of the CC-BY art instead. For a pack that isn't there, download the zip yourself and put it in the library folder.
 - Openverse, Freesound and Wikimedia Commons block agents too. itch.io and the Unity Asset Store have no public way to fetch assets.
 - [SFXMint](https://sfxmint.com) has 12,000 CC0 sounds and its own MCP server; its downloads need an account, so add that one beside this if you want it.
 

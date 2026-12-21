@@ -167,3 +167,9 @@ def test_game_icons_credit_and_cc0(game):
     placed, *_ = project.place(game, "gameicons/lorc:crossed-swords.svg", "swords")
     assert (game / placed[0]).read_bytes().lstrip().startswith(b"<svg")
     assert project.load(game)["assets"]["swords"]["credit"].startswith('"game-icons.net icons by Lorc" by Lorc (https://game-icons.net), CC BY 3.0')
+
+
+def test_kenney_3d_from_hugging_face(game):
+    placed, *_ = project.place(game, "kenney3d:castle-kit/tower-square", "tower")
+    glb_ok(game / placed[0])
+    assert project.load(game)["assets"]["tower"]["license"] == "CC0-1.0"

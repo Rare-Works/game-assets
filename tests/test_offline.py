@@ -1172,3 +1172,47 @@ def test_game_icons_cover_every_named_artist():
     assert len(packs) >= 35 and sum(len(sources.SOURCES["gameicons"].index(p)) for p in packs) > 4000
     assert {p["author"] for p in packs if not p.get("credit")} == {"Viscious Speed", "Zeromancer"}
     assert licenses.classify("Creative Commons 3.0 BY-SA")["credit"] is None
+
+
+@pytest.fixture
+def kenney_3d(monkeypatch):
+    source = sources.SOURCES["kenney3d"]
+    glb_bytes = b"glTF" + b"\x02\x00\x00\x00" + b"rest of a model"
+    sums = {"m.glb": ["sha1", hashlib.sha1(b"blob %d\0" % len(glb_bytes) + glb_bytes).hexdigest()], "t.webp": ["sha256", hashlib.sha256(b"pic").hexdigest()]}
+    index = {"dataset": "codepawl/kenney-glb@abc123",
+             "models": {"castle-kit/tower": ["tower", "Castle Kit", "Kenney", 300, False, False, "m.glb", len(glb_bytes), sums["m.glb"], "t.webp", sums["t.webp"]]}}
+    files = {"m.glb": glb_bytes, "t.webp": b"pic", "LICENSES.md": b"3D models by Kenney (https://kenney.nl), CC0 1.0."}
+    asked = []
+
+    def get(url, max_age=None):
+        asked.append(url)
+        return files[url.rsplit("/", 1)[1]]
+    monkeypatch.setattr(source, "_index", lambda: index)
+    monkeypatch.setattr(net, "get", get)
+    source._kits.cache_clear()
+    yield files, asked
+    source._kits.cache_clear()
+
+
+def test_kenney_3d_from_search_to_placed(kenney_3d, game):
+    files, asked = kenney_3d
+    assert [a.id for a in sources.SOURCES["kenney3d"].search("tower", "model")] == ["kenney3d:castle-kit/tower"]
+    assert sources.SOURCES["kenney3d"].search("tower", "sprite") == []
+    assert [a.id for a in sources.in_pack("kenney3d:castle-kit")] == ["kenney3d:castle-kit/tower"]
+    placed, *_ = project.place(game, "kenney3d:castle-kit/tower", "tower")
+    entry = project.load(game)["assets"]["tower"]
+    assert entry["license"] == "CC0-1.0" and entry["origin"]["commit"] == "abc123" and "credit" not in entry
+    assert all(u.startswith("https://huggingface.co/datasets/codepawl/kenney-glb/resolve/abc123/") for u in asked)
+
+
+def test_kenney_3d_refuses_a_damaged_model(kenney_3d, game):
+    files, _ = kenney_3d
+    files["m.glb"] = files["m.glb"] + b"x"
+    with pytest.raises(AssetError, match="checksum differs"):
+        project.place(game, "kenney3d:castle-kit/tower", "tower")
+
+
+def test_kenney_3d_index_is_sane():
+    index = sources.SOURCES["kenney3d"]._index()
+    assert len(index["models"]) > 4000 and "@" in index["dataset"]
+    assert all(m[6].startswith("engine/") and m[8][0] in ("sha1", "sha256") for m in index["models"].values())
