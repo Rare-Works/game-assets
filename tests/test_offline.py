@@ -476,7 +476,7 @@ def test_a_clip_name_finds_the_library_it_is_in(monkeypatch):
 def test_placed_animations_say_which_characters_they_fit(library, game):
     project.set_style(game, {"engine": "godot"})
     body = ["hips", "spine", "head", "arm.L", "arm.R"]
-    library("a", {"License.txt": KENNEY, "chars/hero.glb": rigged(body), "chars/robot.glb": rigged(["base", "joint1"]),
+    library("a", {"License.txt": KENNEY, "chars/hero.glb": rigged(body, [(n, 1) for n in "abcdef"]), "chars/robot.glb": rigged(["base", "joint1"]),
                   "animations/moves.glb": rigged(body, [("Run", 1), ("Jump", 1)], mesh=False)})
     project.place(game, "library:a:chars/hero", "hero")
     project.place(game, "library:a:chars/robot", "robot")
@@ -491,9 +491,10 @@ def test_placed_animations_say_which_characters_they_fit(library, game):
     (game / "assets/models/old.glb").write_bytes((game / "assets/animations/moves.glb").read_bytes())
     data["assets"]["old"]["files"] = {"assets/models/old.glb": next(iter(data["assets"]["moves"]["files"].values()))}
     project.save(game, data)
-    assert "old" in project.fits(game, "hero")[0] and project.fits(game, "old")[0] == "2 clips: Run, Jump"
+    assert project.fits(game, "hero") == ["Placed animations with the same skeleton: moves."]  # a model with clips is not taken for clips
     files, *_ = project.place(game, "library:a:animations/moves", "old", replace=True)
     assert files == ["assets/models/old.glb"]                                                       # a swap stays where the game loads it
+    assert project.load(game)["assets"]["old"]["animation"] and project.fits(game, "old")[0] == "2 clips: Run, Jump"
     assert server.asset_place(str(game), "library:a:chars/hero", "hero", replace=True).endswith("Placed animations with the same skeleton: old, moves.")  # asset_place says it too
 
 

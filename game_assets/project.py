@@ -401,6 +401,8 @@ def place(root, asset_id, slot, fmt="", resolution="1k", replace=False):
             kind = used["kind"]
         elif used and used["kind"] in ("model", "animation") and asset.kind == "model":  # so does a model, like clips placed before 0.15 as models
             kind = used["kind"]
+        if kind == "model" and labeled.narrow == "animation":  # clips kept in models/: still clips for the fit check
+            entry["animation"] = True
         return *_place(root, data, slot, kind, files, entry), asset, proof
 
 
@@ -429,7 +431,7 @@ def finalize(root, slot, path, author, license, source, title=""):
         raise AssetError(f"The new art must keep the same file names and types, or the game's paths break. Slot {slot} has: {', '.join(sorted(old['files']))}. "
                          f"Missing from the new art: {', '.join(sorted(before - after))}")
     entry = {"status": "final", "title": title or new.stem, "pack": "", "author": author, "license": license, "source": source,
-             "replaced": {"title": old["title"], "asset_id": old.get("asset_id", "")}}
+             "replaced": {"title": old["title"], "asset_id": old.get("asset_id", "")}} | ({"animation": True} if old.get("animation") else {})
     return _place(root, data, slot, old["kind"], files, entry)[0]
 
 
@@ -465,16 +467,17 @@ def fits(root, slot):
     if not mine or not mine["joints"]:
         return []
 
-    def clips(e, m):
-        """An animation, also one kept in models/ because it was placed there before."""
-        return e["kind"] == "animation" or sources.is_animation(m)
-    animation = clips(entry, mine)
+    def clips(e):
+        """An animation, also one kept in models/ because it was placed there before. Never judged by the clips in its file:
+        a rigged character can carry many, and the user may have labeled it a model."""
+        return e["kind"] == "animation" or e.get("animation", False)
+    animation = clips(entry)
     out = []
     if animation:
         names = [c[0] for c in mine["clips"]]
         out.append(f"{len(names)} clips: {', '.join(names)}")
     others = [(k, m) for k, e in data["assets"].items()
-              if k != slot and e["kind"] in ("model", "animation") and (m := _motion(root, e)) and m["joints"] and clips(e, m) != animation]
+              if k != slot and e["kind"] in ("model", "animation") and (m := _motion(root, e)) and m["joints"] and clips(e) != animation]
     if not others:
         return out
     me = set(mine["joints"])
