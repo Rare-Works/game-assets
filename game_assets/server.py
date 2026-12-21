@@ -188,7 +188,8 @@ def asset_label(ids: Annotated[list[str], _about("Asset ids from asset_search, o
                 clear: Annotated[bool, _about("Remove the saved labels from these ids instead.")] = False) -> str:
     """Save what art looks like, for art that doesn't state it or states it wrong. Every later search in every project on this computer uses it.
     Use it after asset_preview, for results marked NOT SURE or labeled wrong. Only label what you saw; leave out what you can't tell.
-    It writes only to this computer's label file, never to the art. For zips in the library folder, library_note says more."""
+    It writes only to this computer's label file, never to the art. Labels other users shared through the game-assets repo also count; the user's own win.
+    For zips in the library folder, library_note says more."""
     _check_labels(look, view, kind)
     changes = {k: v for k, v in {"look": look, "view": view, "tile_px": tile_px, "kind": kind}.items() if v}
     if not ids or bool(changes) == clear:
@@ -201,7 +202,14 @@ def asset_label(ids: Annotated[list[str], _about("Asset ids from asset_search, o
             raise AssetError(f"Only pictures and models can get another kind: a picture one of {', '.join(labels.LABEL_KINDS)}, a model animation or model. "
                              "The file itself says what is a sky, a sound or a font.")
     labels.save(ids, changes)
-    return f"{'Removed the labels from' if clear else 'Labeled'} {len(ids)}: {', '.join(ids)}. Labels change the order of a search, so start it again at page 1."
+    out = [f"{'Removed the labels from' if clear else 'Labeled'} {len(ids)}: {', '.join(ids)}. Labels change the order of a search, so start it again at page 1."]
+    if clear and (still := [i for i in ids if i in labels.shared()]):
+        out.append(f"Shared labels still apply to {', '.join(still)}: they come from the game-assets repo. A label of your own wins over them.")
+    if share := labels.to_share(ids):
+        out.append("Everyone's searches can use these too. If the user wants to share them, they go in a pull request to github.com/Rare-Works/game-assets, "
+                   "added to these files (CONTRIBUTING.md, 'Sharing labels'); nothing is sent unless the user does it:")
+        out += [f"  game_assets/labels/{name}: {json.dumps(entries, ensure_ascii=False)}" for name, entries in share.items()]
+    return "\n".join(out)
 
 
 @tool(read_only=True)

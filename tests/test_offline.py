@@ -96,10 +96,14 @@ def test_index_groups_formats_and_keeps_2d_art_in_mixed_packs():
         "hud/heart.png": ("ui", ["png"])}
 
 
+SHARED = labels.shared  # the real one, for the tests of shared labels
+
+
 @pytest.fixture(autouse=True)
 def own_home(tmp_path, monkeypatch):
     monkeypatch.setattr(net, "HOME", tmp_path / "home")
     monkeypatch.setattr(labels, "LABELS", tmp_path / "home" / "labels.json")
+    monkeypatch.setattr(labels, "shared", lambda: {})  # each test says which shared labels there are
 
 
 @pytest.fixture
@@ -507,6 +511,154 @@ def test_models_can_be_labeled_animations_and_back(library, monkeypatch):
     for i, kind in (("library:a", "model"), ("library:a:art/sky.png", "animation"), ("library:a:chars/hero", "effect")):
         with pytest.raises(AssetError, match="Only pictures and models"):
             server.asset_label([i], kind=kind)
+
+
+def shared_files_in(monkeypatch, tmp_path, bundled, online=None):
+    """Shared label files: bundled ones in the package, online ones on the repo's main (None: the repo can't be reached)."""
+    folder = tmp_path / "shared"
+    folder.mkdir()
+    for name, entries in bundled.items():
+        (folder / name).write_text(json.dumps(entries), encoding="utf-8")
+    monkeypatch.setattr(labels, "SHARED", folder)
+    monkeypatch.setattr(labels, "_memo", [0.0, {}])
+
+    def get(url, max_age=None):
+        assert max_age == labels.DAY
+        if online is None:
+            raise AssetError("offline")
+        if url == labels.SHARED_LIST:
+            return json.dumps([{"name": n} for n in online] + [{"name": "README.md"}]).encode()
+        return json.dumps(online[url.removeprefix(labels.SHARED_URL)]).encode()
+    monkeypatch.setattr(net, "get", get)
+    monkeypatch.setattr(net, "get_json", lambda url, max_age=None: json.loads(get(url, max_age)))
+    monkeypatch.setattr(labels, "shared", SHARED)
+
+
+def test_shared_labels_come_from_the_repo_or_the_package(monkeypatch, tmp_path):
+    shared_files_in(monkeypatch, tmp_path, {"kaykit.json": {"kaykit/a:x": {"look": "lowpoly"}}},
+                    {"kaykit.json": {"kaykit/a:x": {"look": "pixel"}}, "opengameart.json": {"opengameart:p": {"view": "side"}, "kaykit/b": {"view": "side"},
+                                                                                         "opengameart:q": {"look": "shiny"}}})
+    # main wins over the package's copy; a label filed under another source, or with a value the tool doesn't know, is not used
+    assert labels.shared() == {"kaykit/a:x": {"look": "pixel"}, "opengameart:p": {"view": "side"}}
+
+
+def test_a_label_file_deleted_on_main_is_gone_although_the_package_has_it(monkeypatch, tmp_path):
+    shared_files_in(monkeypatch, tmp_path, {"kaykit.json": {"kaykit/a:x": {"look": "lowpoly"}}, "opengameart.json": {"opengameart:p": {"view": "side"}}},
+                    {"opengameart.json": {"opengameart:p": {"view": "side"}}})
+    assert labels.shared() == {"opengameart:p": {"view": "side"}}
+
+
+def test_own_labels_win_over_shared_ones_at_every_level(library, monkeypatch):
+    library("a", {"License.txt": KENNEY, "art/hero.png": b"1"})
+    monkeypatch.setattr(labels, "shared", lambda: {"library:a:art/hero.png": {"look": "painted", "view": "side"}})
+    labels.save(["library:a"], {"look": "pixel"})                    # the user's label on the whole pack
+    hero = labels.apply(sources.find("library:a:art/hero.png")[1], labels.load())
+    assert (hero.look, hero.view) == ("pixel", "side") and not {"look", "view"} & hero.guessed
+
+
+def test_an_own_pack_label_that_cant_fit_an_asset_leaves_its_shared_label(library, monkeypatch):
+    library("a", {"License.txt": KENNEY, "art/ground.png": b"1", "chars/moves.glb": b"glTF"})
+    monkeypatch.setattr(labels, "shared", lambda: {"library:a:chars/moves": {"kind": "animation"}})
+    labels.save(["library:a"], {"kind": "tileset"})                   # the user's label on the pack: for its pictures
+    moves = labels.apply(sources.find("library:a:chars/moves")[1], labels.load())
+    ground = labels.apply(sources.find("library:a:art/ground.png")[1], labels.load())
+    assert (moves.kind, moves.narrow) == ("model", "animation") and ground.kind == "tileset"
+
+
+def test_a_shared_pack_tile_size_holds_when_the_user_makes_a_picture_a_tileset(library, monkeypatch):
+    library("a", {"License.txt": KENNEY, "art/ground.png": b"1"})
+    monkeypatch.setattr(labels, "shared", lambda: {"library:a": {"tile_px": 32}})
+    labels.save(["library:a:art/ground.png"], {"kind": "tileset"})
+    ground = labels.apply(sources.find("library:a:art/ground.png")[1], labels.load())
+    assert (ground.kind, ground.tile_px) == ("tileset", 32) and "tile_px" not in ground.guessed
+
+
+def test_a_shared_kind_that_cant_fit_the_art_is_left_out(library, monkeypatch):
+    library("a", {"License.txt": KENNEY, "art/hero.png": b"1", "chars/hero.glb": b"glTF"})
+    monkeypatch.setattr(labels, "shared", lambda: {"library:a:art/hero.png": {"kind": "animation", "look": "pixel"},
+                                                    "library:a:chars/hero": {"kind": "effect"}})
+    picture = labels.apply(sources.find("library:a:art/hero.png")[1], labels.load())
+    model = labels.apply(sources.find("library:a:chars/hero")[1], labels.load())
+    assert (picture.kind, picture.narrow, picture.look) == ("sprite", "", "pixel") and (model.kind, model.narrow) == ("model", "")
+
+
+def test_the_labels_check_tells_gone_art_from_a_failed_request(monkeypatch):
+    from scripts import check_labels
+    errors = {"opengameart:gone": AssetError("Unknown pack: opengameart:gone. Use an id from asset_search."),
+              "opengameart:ph": AssetError("Poly Haven has no asset called rock."),
+              "opengameart:acg": AssetError("ambientCG has no texture or HDRI called Rock1."),
+              "opengameart:file": AssetError('No a.png in opengameart:p. List it with asset_search(pack="opengameart:p").'),
+              "opengameart:moved": AssetError("The mirror no longer has moved."),
+              "opengameart:dead": AssetError("Download failed: https://x/y: HTTP Error 404: Not Found"),
+              "opengameart:busy": AssetError("Download failed: https://x/y: HTTP Error 503: Service Unavailable"),
+              "opengameart:slow": AssetError("https://x did not answer with data. Try again later.")}
+    pack = sources.Asset("opengameart:p", "opengameart", "p", "sprite", "x", "", detail="pack: open it with asset_search(pack=...)")
+    inside = {"opengameart:p": [], "opengameart:q": [pack]}
+
+    def labelable(i):
+        if i in errors:
+            raise errors[i]
+        return replace(pack, id=i)
+    monkeypatch.setattr(sources, "labelable", labelable)
+    monkeypatch.setattr(sources, "in_pack", lambda i: inside[i])
+    said = {i: check_labels.gone(i) for i in [*errors, *inside]}
+    assert [i for i, why in said.items() if why and not why.startswith("could not check")] == \
+           ["opengameart:gone", "opengameart:ph", "opengameart:acg", "opengameart:file", "opengameart:moved", "opengameart:dead",
+            "opengameart:p"]   # p: listed, but its files are gone
+    assert said["opengameart:busy"].startswith("could not check") and said["opengameart:q"] == ""
+
+
+@pytest.mark.parametrize(("notes", "fails"), [([], False), (["2. b: no preview (x)"], False), (["1. a: no preview (x)", "2. b: no preview (x)"], True)])
+def test_a_label_with_no_picture_to_check_fails_the_review(monkeypatch, tmp_path, capsys, notes, fails):
+    from scripts import check_labels
+    monkeypatch.setattr(check_labels, "changed", lambda base: {"opengameart:p": {"look": "pixel"}})
+    monkeypatch.setattr(check_labels, "pictures", lambda i: ["a", "b"])
+    monkeypatch.setattr(preview, "sheet", lambda items: (b"PNG", notes))
+    monkeypatch.setattr("sys.argv", ["check_labels", "--sheets", str(tmp_path / "sheets")])
+    with pytest.raises(SystemExit) as end:
+        check_labels.main()
+    assert end.value.code == int(fails) and (tmp_path / "sheets/01.png").read_bytes() == b"PNG"
+    assert ("has no picture to check" in capsys.readouterr().out) == fails
+
+
+def test_shared_labels_offline_use_the_package_and_own_labels_win(monkeypatch, tmp_path):
+    shared_files_in(monkeypatch, tmp_path, {"opengameart.json": {"opengameart:p": {"look": "pixel", "view": "side"}}})
+    assert labels.load() == {"opengameart:p": {"look": "pixel", "view": "side"}}
+    labels.save(["opengameart:p"], {"view": "topdown"})
+    assert labels.mine() == {"opengameart:p": {"view": "topdown"}} and labels.load() == {"opengameart:p": {"look": "pixel", "view": "topdown"}}
+
+
+def test_a_shared_label_counts_as_known(library, monkeypatch):
+    library("a", {"License.txt": KENNEY, "art/hero.png": b"1"})
+    monkeypatch.setattr(labels, "shared", lambda: {"library:a": {"look": "pixel"}})
+    assert "NOT SURE" not in search_library(monkeypatch, "hero", look="pixel") and "pixel" in search_library(monkeypatch, "hero", look="pixel")
+
+
+def test_asset_label_offers_what_to_share(monkeypatch):
+    oga = "opengameart:some-pack"
+    monkeypatch.setattr(sources, "labelable", lambda i: None)
+    monkeypatch.setattr(labels, "shared", lambda: {oga: {"look": "pixel"}})
+    said = server.asset_label([oga], look="pixel")
+    assert "pull request" not in said                                                 # nothing new to share
+    said = server.asset_label([oga, "library:a"], view="side")
+    assert f'game_assets/labels/opengameart.json: {{"{oga}": {{"look": "pixel", "view": "side"}}}}' in said and "library:a" not in said.split("pull request")[1]
+    said = server.asset_label([oga], clear=True)
+    assert "Shared labels still apply to opengameart:some-pack" in said
+
+
+def test_the_shared_label_files_are_valid():
+    """What CI checks on every pull request that adds labels; that the art is still there is checked by scripts/check_labels.py."""
+    seen = {}
+    for path in sorted(labels.SHARED.glob("*.json")):
+        text = path.read_text(encoding="utf-8")
+        entries = json.loads(text, object_pairs_hook=lambda pairs: dict(pairs) if len({k for k, _ in pairs}) == len(pairs) else pytest.fail(f"{path.name}: an id twice"))
+        assert path.stem in sources.SOURCES and path.stem != "library", f"{path.name}: not a source everyone has"
+        assert text == json.dumps(dict(sorted(entries.items())), indent=2, ensure_ascii=False) + "\n", f"{path.name}: write it sorted, two spaces, like the others"
+        for i, entry in entries.items():
+            assert labels.source_of(i) == path.stem, f"{path.name}: {i} belongs in {labels.source_of(i)}.json"
+            assert not labels.problems(entry), f"{path.name}: {i}: {labels.problems(entry)}"
+            assert i not in seen, f"{i} is in {seen.get(i)} too"
+            seen[i] = path.name
 
 
 def test_only_an_effects_own_name_folder_or_pack_makes_it_one():

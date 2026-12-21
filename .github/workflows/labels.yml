@@ -1,0 +1,59 @@
+name: labels
+# Shared labels (game_assets/labels/): on a pull request, the labeled art must still exist and a preview sheet of each new label
+# is made for the reviewer; once a week, labels whose art is gone are listed in an issue for a cleanup pull request.
+on:
+  pull_request:
+    paths: ["game_assets/labels/**"]
+  schedule:
+    - cron: "0 14 * * 1"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  review:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
+      - name: The labeled art still exists
+        run: uv run python -m scripts.check_labels
+      - name: Preview sheets of the new labels
+        run: |
+          echo "## Labels in this pull request" >> "$GITHUB_STEP_SUMMARY"
+          echo "Download the **label-sheets** artifact below and check that each sheet looks like its labels." >> "$GITHUB_STEP_SUMMARY"
+          uv run python -m scripts.check_labels --sheets sheets --base "origin/${{ github.base_ref }}" >> "$GITHUB_STEP_SUMMARY"
+      - if: always()  # the sheets that were made, also when a label had none
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: label-sheets
+          path: sheets/
+          if-no-files-found: ignore
+  stale:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
+      - name: List labels whose art is gone
+        id: check
+        run: |
+          set +e
+          uv run python -m scripts.check_labels > gone.md
+          echo "status=$?" >> "$GITHUB_OUTPUT"
+      - name: Keep one open issue with the list
+        if: steps.check.outputs.status == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          title="Shared labels whose art is gone"
+          { echo "These ids can't be found at their source any more. Remove them from game_assets/labels/ in a pull request."; echo; cat gone.md; } > body.md
+          number=$(gh issue list --state open --search "\"$title\" in:title" --json number --jq '.[0].number')
+          if [ -n "$number" ]; then gh issue edit "$number" --body-file body.md; else gh issue create --title "$title" --body-file body.md; fi

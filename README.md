@@ -96,7 +96,7 @@ Many 3D results are AI-made, for common things like cars and animals even most o
 
 Not sure? Ask your AI "what can I ask for?" and it shows you this list. Found too much of the wrong thing? Say what was wrong ("only low-poly", "only from above", "nothing AI-made") and it searches again.
 
-**Nothing is left out for having no label.** A lot of free art doesn't say what look it has. It is shown anyway, marked NOT SURE. Your AI can look at it and label it, and every later search on your computer knows it.
+**Nothing is left out for having no label.** A lot of free art doesn't say what look it has. It is shown anyway, marked NOT SURE. Your AI can look at it and label it, and every later search on your computer knows it. Labels shared through this repo count for everyone ([how to share yours](CONTRIBUTING.md#sharing-labels)).
 
 ## How an agent uses it
 1. `project_style`: read or set the game's look, view, engine, tile size and reference pictures.
