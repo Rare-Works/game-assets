@@ -1,6 +1,10 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.10.0 - 2026-12-21
+### Added
+- The Cleveland Museum of Art's CC0 images as the `cleveland` source (#13): paintings, prints and drawings as backgrounds, textiles as textures, photos of objects as sprites. Each object's own record says whether it is CC0, and it is read again when the art is placed.
+
 ## 0.9.0 - 2026-12-21
 ### Added
 - Kenney's 3D kits: all 4,451 models of his 46 kits as the `kenney3d` source, from the plain-glb copy codepawl keeps on Hugging Face (#12). kenney.nl itself is never contacted. Pinned to the copy's commit, each model checked against its checksum, and a kit opens as a pack.

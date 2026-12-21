@@ -1216,3 +1216,33 @@ def test_kenney_3d_index_is_sane():
     index = sources.SOURCES["kenney3d"]._index()
     assert len(index["models"]) > 4000 and "@" in index["dataset"]
     assert all(m[6].startswith("engine/") and m[8][0] in ("sha1", "sha256") for m in index["models"].values())
+
+
+def cleveland_record(oid=1, status="CC0", kind="Painting"):
+    return {"id": oid, "title": "Castle on a Hill", "type": kind, "share_license_status": status, "url": f"https://clevelandart.org/art/{oid}",
+            "creators": [{"description": "Ann Painter (Dutch, 1600-1650)"}], "culture": ["Dutch"], "creation_date": "1620",
+            "images": {"web": {"url": f"https://openaccess-cdn.clevelandart.org/{oid}/web.jpg"}, "print": {"url": f"https://openaccess-cdn.clevelandart.org/{oid}/print.jpg"}}}
+
+
+@pytest.fixture
+def cleveland(monkeypatch):
+    records = {1: cleveland_record(), 2: cleveland_record(2, "Copyrighted"), 3: cleveland_record(3, kind="Tapestry")}
+
+    def get_json(url, max_age=None):
+        if "?q=" in url:
+            return {"data": list(records.values())}
+        return {"data": records[int(url.rsplit("/", 1)[1])]}
+    monkeypatch.setattr(net, "get_json", get_json)
+    monkeypatch.setattr(net, "get", lambda url, max_age=None: b"jpg " + url.encode())
+    return records
+
+
+def test_cleveland_only_cc0_and_checked_again_on_placing(cleveland, game):
+    found = sources.SOURCES["cleveland"].search("castle", "")
+    assert [(a.id, a.kind, a.author) for a in found] == [("cleveland:1", "background", "Ann Painter"), ("cleveland:3", "texture", "Ann Painter")]
+    project.set_style(game, {"engine": "web"})
+    project.place(game, "cleveland:1", "wall")
+    assert project.load(game)["assets"]["wall"]["license"] == "CC0-1.0"
+    cleveland[3]["share_license_status"] = "Copyrighted"  # changed since the search
+    with pytest.raises(AssetError, match="Blocked"):
+        project.place(game, "cleveland:3", "cloth")

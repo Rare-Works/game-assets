@@ -982,6 +982,51 @@ class Kenney3D(Source):
         return {"model.glb": data}
 
 
+class Cleveland(Source):
+    """The Cleveland Museum of Art's open access: each object says in its own record whether it is CC0, and only those are searched.
+    Paintings, prints and drawings come as backgrounds, textiles as textures, the rest as photos of objects (sprites); all guessed."""
+    name = "cleveland"
+    label = "The Cleveland Museum of Art (clevelandart.org), its CC0 images: paintings, prints, drawings, textiles and photos of objects, live"
+    API = "https://openaccess-api.clevelandart.org/api/artworks/"
+    KINDS = {"Painting": "background", "Drawing": "background", "Print": "background", "Miniature": "background", "Textile": "texture", "Tapestry": "texture",
+             "Lace": "texture", "Embroidery": "texture"}
+
+    def _asset(self, d, score=0.0):
+        kind = self.KINDS.get(d.get("type") or "", "sprite")
+        author = ", ".join(c["description"].split(" (")[0] for c in d.get("creators") or []) or "The Cleveland Museum of Art"
+        return Asset(f"cleveland:{d['id']}", self.name, d["title"], kind, author, d["url"], look="painted" if kind == "background" else "realistic",
+                     view="front", guessed=frozenset({"kind", "look", "view"}), tags=f"{d.get('type') or ''} {' '.join(d.get('culture') or [])}",
+                     detail=", ".join(x for x in (d.get("creation_date"), d.get("type")) if x), score=score, ref={"data": d})
+
+    def search(self, query, kind):
+        if kind not in ("",) + tuple(labels.PICTURES) or not query.strip():
+            return []
+        found = net.get_json(f"{self.API}?q={urllib.parse.quote(query)}&cc0=1&has_image=1&limit=40", DAY)["data"]
+        out = [self._asset(d, 2.0 - i / 100) for i, d in enumerate(found) if d.get("share_license_status") == "CC0" and (d.get("images") or {}).get("web")]
+        return of_kind(out, kind)
+
+    def get(self, rest):
+        if not rest.isdigit():
+            raise AssetError(f"Unknown asset id: cleveland:{rest}. Use an id from asset_search.")
+        return self._asset(net.get_json(f"{self.API}{rest}", DAY)["data"])
+
+    def check_license(self, asset):
+        """Read again from the museum's record, not from the search result."""
+        url = f"{self.API}{asset.ref['data']['id']}"
+        status = net.get_json(url)["data"].get("share_license_status") or "none"
+        return evidence(licenses.classify("CC0" if status == "CC0" else f"Share license status: {status}"), url, stated_by="The Cleveland Museum of Art, in the object's record")
+
+    def thumb(self, asset):
+        return net.get(asset.ref["data"]["images"]["web"]["url"])
+
+    def fetch(self, asset, fmt, resolution):
+        images = asset.ref["data"]["images"]
+        image = images.get("print") or images["web"]
+        if not image["url"].lower().endswith((".jpg", ".jpeg")):
+            raise AssetError(f"{asset.id} has no jpg to download.")
+        return {f"{'color' if asset.kind == 'texture' else asset.kind}.jpg": net.get(image["url"])}
+
+
 # ---------- whole catalogs published as one JSON file ----------
 
 class Catalog(Source):
@@ -1290,7 +1335,7 @@ class Library(Source):
 
 
 SOURCES = {s.name: s for s in (
-    PolyHaven(), AmbientCG(), PolyPizza(), OpenAssets(), Mint(), Avatars(), Smithsonian(), OpenGameArt(), OpenGameArtBy(), Kenney3D(),
+    PolyHaven(), AmbientCG(), PolyPizza(), OpenAssets(), Mint(), Avatars(), Smithsonian(), OpenGameArt(), OpenGameArtBy(), Kenney3D(), Cleveland(),
     GitPacks("quaternius", "Quaternius (files from a GitHub copy, license from quaternius.com)"), GitPacks("kaykit", "KayKit (the author's GitHub)"),
     GitPacks("superpowers", "Superpowers (the author's GitHub)"),
     GitPacks("gameicons", "game-icons.net (its GitHub): over 4,000 SVG icons, one pack per artist, most ask for credit (CC-BY 3.0)"), GitPacks("github", "CC0 art repos on GitHub", MY_REPOS), Library())}
