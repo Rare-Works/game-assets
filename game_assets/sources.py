@@ -100,6 +100,8 @@ def match(query, name, context):
 def narrowed(asset):
     """The asset with the narrower kind its name, folder or pack says it is. Read from words, so it is a guess until labeled.
     Not from tags: a description like 'a steamboat with smoke' says nothing about what the picture is."""
+    if asset.narrow:  # its pack says so
+        return asset
     words = " ".join(tokens(f"{asset.title} {asset.pack} {asset.id.partition(':')[2]}"))
     for narrow, kinds in NARROW.items():
         if asset.kind in kinds and asset.source not in _NEVER_NARROW and _NARROW_WORDS[narrow].search(words):
@@ -516,18 +518,20 @@ class GitPacks(Source):
         if key not in self._indexes:
             paths = [f for f in pack_paths(p) if chosen(p, f)]
             kind = p.get("kind")
-            self._indexes[key] = {k: (kind if kind and k_ == "sprite" else k_, files) for k, (k_, files) in index_files(paths).items()}
+            # A narrower kind like effect stays the base kind here; _asset sets it as the narrow one.
+            self._indexes[key] = {k: (kind if kind and kind not in NARROW and k_ == "sprite" else k_, files) for k, (k_, files) in index_files(paths).items()}
         return self._indexes[key]
 
     def _asset(self, p, key, score=0.0):
         kind, files = self.index(p)[key]
         view, guessed = view_in(kind, p["look"], p["view"])
-        if kind in NAMED_KINDS and kind != p.get("kind"):
+        narrow = p.get("kind") if kind in NARROW.get(p.get("kind"), ()) else ""  # the user said what the pack holds: no guess
+        if kind in NAMED_KINDS and kind != p.get("kind") and not narrow:
             guessed.add("kind")
         return Asset(f"{p['id']}:{key}", self.name, posixpath.basename(key), kind, p["author"], p["page"], look=p["look"],
                      view=view, guessed=frozenset(guessed),
                      tile_px=p["tile_px"] if kind == "tileset" else 0, pack_tile_px=p["tile_px"], pack=p["title"], tags=p["tags"], formats=formats_of(kind, files),
-                     made=p.get("made", ""), credit=p.get("credit", ""), score=score, ref={"pack": p, "files": files})
+                     made=p.get("made", ""), credit=p.get("credit", ""), narrow=narrow, score=score, ref={"pack": p, "files": files})
 
     def search(self, query, kind):
         out = []

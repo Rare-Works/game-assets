@@ -408,6 +408,23 @@ def test_an_effect_is_placed_in_effects_with_its_frame_list(library, game):
     assert (game / "public/assets/effects/fire.png").exists()
 
 
+def test_a_repo_added_as_effects_holds_effects(monkeypatch, tmp_path):
+    pack = {"id": "github/me/fx", "source": "github", "author": "me", "repo": "me/fx", "ref": "abc", "root": "", "page": "", "look": "pixel", "view": "",
+            "tile_px": 0, "title": "My pack", "tags": "", "kind": "effect"}
+    monkeypatch.setattr(sources, "repo_tree", lambda repo, ref: {"burn.png": "1", "hero.png": "2"})
+    source = sources.GitPacks("github", "test")
+    monkeypatch.setattr(source, "_bundled", [pack])
+    found = source.search("", "sprite")
+    assert {a.title: (a.kind, a.narrow, "kind" in a.guessed) for a in found} == {"burn.png": ("sprite", "effect", False), "hero.png": ("sprite", "effect", False)}
+
+
+def test_a_frame_list_is_kept_beside_a_picture_of_any_case():
+    from scripts.make_packs import useful
+    pack = {"root": "", "license_file": "LICENSE"}
+    tree = {"a/sheet.png", "a/sheet.txt", "b/big.png", "b/big.txt", "c/notes.txt"}
+    assert useful(pack, "a/sheet.txt", tree) and useful(pack, "B/BIG.txt", {"b/big.png"}) and not useful(pack, "c/notes.txt", tree)
+
+
 def test_only_an_effects_own_name_folder_or_pack_makes_it_one():
     plain = sources.Asset("library:a:art/boat.png", "library", "Red paddle steamboat", "sprite", "x", "", tags="a steamboat with smoke")
     assert not sources.narrowed(plain).narrow                                                  # a description says nothing about the picture

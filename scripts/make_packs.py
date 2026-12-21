@@ -103,12 +103,12 @@ def github(path):
 
 def useful(pack, path, tree=()):
     """Files the tool can need: the pack's art, what belongs to it, and every text that can name a license.
-    A .txt is frame data only beside a picture of the same name, like spritesheet.txt beside spritesheet.png."""
+    A .txt is frame data only beside a picture of the same name, like spritesheet.txt beside spritesheet.png. tree: every path, in lower case."""
     if path == pack.get("license_file") or path.startswith(pack["root"]) and sources.license_files([path]):
         return True
     stem, _, ends = path.rpartition(".")
     ends = ends.lower()
-    if ends == "txt" and not any(f"{stem}.{e}" in tree for e in IMAGE_EXT):
+    if ends == "txt" and not any(f"{stem}.{e}".lower() in tree for e in IMAGE_EXT):
         return False
     return (path.startswith(pack["root"]) and ends in (*MODEL_EXT, *IMAGE_EXT, *AUDIO_EXT, *DATA_EXT, "ttf", "otf", "bin", "mtl")
             and sources.chosen(pack, path.removeprefix(pack["root"])))
@@ -215,7 +215,8 @@ def main():
     index = {}
     for p in packs:
         key = f"{p['repo']}@{p['ref']}"
-        index.setdefault(key, {}).update({f: sha for f, sha in trees[key].items() if useful(p, f, trees[key])})
+        lower = {f.lower() for f in trees[key]}
+        index.setdefault(key, {}).update({f: sha for f, sha in trees[key].items() if useful(p, f, lower)})
     (OUT / "packs.json").write_text(json.dumps(packs, indent=1) + "\n", encoding="utf-8", newline="\n")
     write_lines("packs-index.json", index)
     print(f"{len(packs)} packs, {sum(map(len, index.values())):,} files")
