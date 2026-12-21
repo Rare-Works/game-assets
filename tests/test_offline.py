@@ -1322,6 +1322,22 @@ def test_source_find_suggests_catalog_sites_not_already_searched(monkeypatch):
     assert "polyhaven" not in out and "library folder" in out
 
 
+def test_source_find_kind_words_built_in_repos_and_github_down(monkeypatch):
+    catalog = {"version": "v2026.12.21", "entries": {
+        "a": ["Gun Models", "https://guns.example.org", "CC0", "https://guns.example.org", "3d", "weapons", "2026-11-18", "Guns."],
+        "b": ["Cave Tiles", "https://caves.example.org", "CC0", "https://caves.example.org", "2d", "tiles cave", "2026-11-18", "Cave tileset."],
+        "c": ["Superpowers", "https://github.com/sparklinlabs/superpowers-asset-packs", "CC0", "", "2d", "tileset", "2026-11-18", "Already searched."]}}
+    monkeypatch.setattr(sources, "_catalog", lambda: catalog)
+    assert [e[0] for _, e in sources.find_sites("tileset")] == ["Cave Tiles"]  # a kind word must match, and a bundled repo is left out
+    assert "sparklinlabs/superpowers-asset-packs" in sources.searched_repos()
+
+    def down(query):
+        raise AssetError("Download failed: https://api.github.com/search: HTTP Error 403: rate limit exceeded")
+    monkeypatch.setattr(sources, "find_repos", down)
+    out = server.source_find("tileset")
+    assert "GitHub repos: the search failed" in out and "Cave Tiles (CC0" in out
+
+
 def test_catalog_index_is_sane():
     catalog = sources._catalog()
     assert catalog["version"].startswith("v") and len(catalog["entries"]) > 100

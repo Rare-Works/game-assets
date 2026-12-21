@@ -295,10 +295,13 @@ def source_find(query: str) -> str:
     """For when the normal search has nothing that fits. Plain words: "tileset", "pixel font".
     Lists GitHub repos whose owner put them under CC0 (source_add makes one searchable), then other sites with free art from the
     Free Game Dev Assets catalog: those the user downloads in a browser and puts in the library folder (library_note for the license)."""
-    repos = sources.find_repos(query)
     sites = sources.find_sites(query)[:10]
-    out = ["GitHub repos (source_add):", *(f"  {r['full_name']} ({r['stargazers_count']} stars, {r['size'] // 1024} MB): {r['description'] or ''}" for r in repos)] \
-        if repos else ["GitHub repos: none found."]
+    try:
+        repos = sources.find_repos(query)
+        out = ["GitHub repos (source_add):", *(f"  {r['full_name']} ({r['stargazers_count']} stars, {r['size'] // 1024} MB): {r['description'] or ''}" for r in repos)] \
+            if repos else ["GitHub repos: none found."]
+    except AssetError as e:  # GitHub down or rate-limited: the catalog still answers
+        out = [f"GitHub repos: the search failed ({e}). Try again later."]
     if sites:
         out += ["", f"Other sites, from the Free Game Dev Assets catalog ({sources._catalog()['version']}, license as it read it on the date shown):",
                 *(f"  {e[0]} ({e[2]}, read {e[6]}): {e[1]}\n    {e[7]}" for _, e in sites),

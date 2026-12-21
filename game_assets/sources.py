@@ -634,20 +634,35 @@ def _catalog():
     return json.loads((Path(__file__).parent / "catalog-index.json").read_text(encoding="utf-8"))
 
 
+# A kind word in a source_find query must match: match() drops these words, so "tileset" alone would rank every site the same.
+_SITE_KINDS = {"tileset": {"tileset", "tile"}, "texture": {"texture", "material", "pbr"}, "model": {"model", "3d"}, "sprite": {"sprite", "2d"}}
+
+
+def searched_repos():
+    """GitHub repos the tool already searches: the bundled packs and the ones the user added."""
+    return {p["repo"].lower() for s in SOURCES.values() if isinstance(s, GitPacks) for p in s.packs}
+
+
 def find_sites(query):
     """Sites with free art that this tool can't search, from the Free Game Dev Assets catalog: [(score, entry)], best first."""
-    out = []
+    kinds = [_SITE_KINDS[w] for w in tokens(query) if w in _SITE_KINDS]
+    repos, out = searched_repos(), []
     for e in _catalog()["entries"].values():
-        host = urllib.parse.urlsplit(e[1]).hostname or ""
-        if not any(host == h or host.endswith("." + h) for h in SEARCHED_HOSTS) and (score := match(query, e[0], f"{e[4]} {e[5]} {e[7]}")):
+        url = urllib.parse.urlsplit(e[1])
+        host, words = url.hostname or "", set(tokens(f"{e[0]} {e[4]} {e[5]} {e[7]}"))
+        if any(host == h or host.endswith("." + h) for h in SEARCHED_HOSTS) or (host == "github.com" and url.path.strip("/").lower() in repos):
+            continue
+        if all(k & words for k in kinds) and (score := match(query, e[0], f"{e[4]} {e[5]} {e[7]}")):
             out.append((score, e))
     return sorted(out, key=lambda x: -x[0])
 
 
 def find_repos(query):
-    """Public GitHub repos whose owner put them under CC0."""
+    """Public GitHub repos whose owner put them under CC0, leaving out the ones the tool already searches."""
     q = urllib.parse.quote(f"{query} license:cc0-1.0")
-    return [r for r in net.get_json(f"https://api.github.com/search/repositories?q={q}&sort=stars&per_page=30", DAY)["items"] if not _reupload(r["full_name"])]
+    repos = searched_repos()
+    return [r for r in net.get_json(f"https://api.github.com/search/repositories?q={q}&sort=stars&per_page=30", DAY)["items"]
+            if not _reupload(r["full_name"]) and r["full_name"].lower() not in repos]
 
 
 def _reupload(repo):
