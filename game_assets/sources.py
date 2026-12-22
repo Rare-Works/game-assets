@@ -2126,6 +2126,7 @@ class Icosa(Api):
     """Icosa Gallery took over what people uploaded to Google Poly. Each upload names its own license, and the ones that allow no changes are left out.
     Only models with a GLB file: the others are mostly brush paintings that need Open Brush's own shaders."""
     name, site = "icosa", "Icosa Gallery"
+    few_searches = True  # it refuses after a handful in a row
     label = "Icosa Gallery (icosa.gallery), over 100,000 models people uploaded, many from Google Poly, live; the best 100 matches of each word; nearly all ask for credit; anyone could upload, so look twice at what resembles a known game"
     API = "https://api.icosa.gallery/v1/assets"
     NAMES = re.compile(r"[A-Za-z0-9_-]{11}")
@@ -2182,6 +2183,7 @@ def _poly_ids():
 class TheMet(Source):
     """The Metropolitan Museum of Art's open access. Its search also returns objects that are not free, so each object's own record decides."""
     name = "themet"
+    few_searches = True  # each search reads up to 20 records, and it blocks who asks too often
     label = "The Metropolitan Museum of Art (metmuseum.org), its CC0 images: armor, weapons, paintings, prints, textiles and other objects, live; the best 20 matches of a search"
     API = "https://collectionapi.metmuseum.org/public/collection"
     KINDS = {"painting": "background", "drawing": "background", "print": "background", "photograph": "background", "miniature": "background",

@@ -24,7 +24,7 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
-from game_assets import AssetError, browse, choices, convert, glb, keys, labels, licenses, net, packs, preview, project, server, sources
+from game_assets import AssetError, alike, browse, choices, convert, glb, keys, labels, licenses, net, packs, preview, project, server, sources
 
 KENNEY = "Tiny Town (1.1)\nCreated/distributed by Kenney (www.kenney.nl)\nLicense: (Creative Commons Zero, CC0)\nhttp://creativecommons.org/publicdomain/zero/1.0/"
 
@@ -2207,6 +2207,103 @@ def test_preview_shows_art_at_the_size_the_game_draws_it(monkeypatch):
         server.asset_preview([base.id], drawn_px=1000)
 
 
+def test_several_things_in_one_search(library):
+    library("a", {"License.txt": KENNEY, **{f"art/{n}.png": PNG + n.encode() for n in ("bucket", "oak bucket", "old bucket hook", "barrel", "barrel bucket", "jug", "sword")}})
+    text, found, _ = server._search("bucket, barrels,, jug , lamp", kind="sprite", source="library")
+    names = [a.id.rpartition("/")[2][:-4] for a in found]
+    assert names[:3] == ["bucket", "barrel", "jug"] and "sword" not in names and len(names) == len(set(names)) == 6
+    assert "Of each: bucket " in text and "jug 1, lamp 0" in text
+    # An asset counts for the thing it matches best, not for the first one that finds it.
+    assert "Of each: barrel lid 1, bucket 4" in server._search("barrel lid, bucket", pack="library:a", kind="sprite")[0]
+    pack = server._search("jug, bucket", pack="library:a", kind="sprite")[1]
+    assert [a.id.rpartition("/")[2] for a in pack][:2] == ["jug.png", "bucket.png"]
+    assert server._search("bucket,", kind="sprite", source="library")[0] == server._search("bucket", kind="sprite", source="library")[0]
+    with pytest.raises(AssetError, match="At most 8"):
+        server.asset_search("a, b, c, d, e, f, g, h, i")
+    with pytest.raises(AssetError, match="Not: 桶"):
+        server.asset_search("bucket, 桶")
+
+
+def test_a_list_loads_a_catalog_once(monkeypatch):
+    loads, busy = [], []
+
+    class Slow(sources.Catalog):
+        name = "slow"
+
+        def load(self):
+            loads.append(1)
+            time.sleep(0.2)
+            return [sources.Asset(f"slow:{n}", "slow", n, "sprite", "Sam", "") for n in ("bucket", "barrel", "jug", "crate")]
+
+        def search(self, query, kind):
+            busy.append(query)
+            return super().search(query, kind)
+    monkeypatch.setitem(sources.SOURCES, "slow", Slow())
+    assert len(server._search("bucket, barrel, jug, crate", kind="sprite", source="slow")[1]) == 4
+    assert len(loads) == 1 and sorted(busy) == ["barrel", "bucket", "crate", "jug"]
+
+
+def test_a_broad_word_finds_what_it_covers(library):
+    library("a", {"License.txt": KENNEY, **{f"art/{n}.png": PNG + n.encode() for n in ("vehicle one", "vehicle two", "red car", "truck", "lamp")}})
+    text, found, _ = server._search("Vehicles", kind="sprite", source="library")
+    assert [a.id.rpartition("/")[2][:-4] for a in found] == ["vehicle one", "red car", "truck", "vehicle two"]
+    assert "Vehicles is broad" in text and "Of each: Vehicles 2, car 1, truck 1, bus 0" in text
+    assert "is broad" not in server._search("red vehicle", kind="sprite", source="library")[0]
+    for word, covers in choices.COVERS.items():
+        assert word == " ".join(sources.tokens(word)) and 1 < len(covers.split(", ")) < server.THINGS
+
+
+def test_other_meanings_come_last_or_are_left_out(library):
+    names = ("power plant", "house plant", "tree", "fern/bottle", "small fern", "water tank", "army tank")
+    library("a", {"License.txt": KENNEY, **{f"art/{n}.png": PNG + n.encode() for n in names}})
+
+    def search(query):
+        return [a.title.lower().removesuffix(".png") for a in server._search(query, kind="sprite", source="library")[1]]
+    assert search("plants") == ["house plant", "tree", "small fern", "bottle", "power plant"]
+    assert search("tank -water") == ["army tank"] and len(search("tank")) == 2
+    assert search("plant, tank -water -power") == ["house plant", "army tank"]
+    library("b", {"License.txt": KENNEY, "art/sci-fi tank.png": PNG + b"s"})
+    assert "sci-fi tank" in search("tank") and search("tank -sci-fi -water") == ["army tank"]
+    assert len(search("tank -water-tank")) == 2  # only what is named both
+    assert "tank" not in server._search("vehicle -tank", kind="sprite", source="library")[0].partition("Of each")[2]
+    library("c", {"License.txt": KENNEY, "art/red couch.png": PNG + b"r", "art/sofa.png": PNG + b"f"})
+    assert search("couch -red") == ["sofa"]  # what is left out doesn't count as found, so related words are tried
+
+
+def test_a_picture_sorts_what_the_words_found(library, monkeypatch, tmp_path):
+    def drawn(color, box, back=(0, 0, 0, 0)):
+        im = Image.new("RGBA", (64, 64), back)
+        im.paste(color, box)
+        return im
+
+    def png(im):
+        im.save(out := io.BytesIO(), "PNG")
+        return out.getvalue()
+    tall, wide = (24, 4, 40, 60), (4, 24, 60, 40)
+    library("a", {"License.txt": KENNEY, "art/gem_a.png": png(drawn("blue", wide)), "art/gem_b.png": png(drawn("green", tall)), "art/gem_c.png": png(drawn("red", tall))})
+    drawn("red", tall, "white").save(tmp_path / "mine.png")  # a photo has a backdrop, the art doesn't
+    text, found, _ = server._search("gem", kind="sprite", source="library", picture=str(tmp_path / "mine.png"))
+    assert [a.id.rpartition("_")[2] for a in found] == ["c.png", "b.png", "a.png"] and "look like mine.png: 3 of the first 3." in text
+    monkeypatch.setattr(sources, "find", lambda *a, **k: pytest.fail("asked for each asset again"))
+    monkeypatch.setattr(preview, "pictures", lambda items, draw=True: [(None, None, "", "no")] * len(items))
+    text, found, _ = server._search("gem", kind="sprite", source="library", picture=str(tmp_path / "mine.png"))
+    assert len(found) == 3 and "0 of the first 3; the others have no picture ready" in text
+    (tmp_path / "broken.png").write_bytes(b"no picture")
+    for name in ("broken.png", "gone.png"):
+        with pytest.raises(AssetError, match="Can't open the picture"):
+            server.asset_search("gem", picture=str(tmp_path / name))
+
+
+def test_alike_leaves_out_a_plain_backdrop():
+    thing = Image.new("RGBA", (64, 64))
+    thing.paste("red", (20, 10, 44, 54))
+    on_blue = Image.new("RGBA", (64, 64), "blue")
+    on_blue.alpha_composite(thing)
+    assert alike.far(alike.marks(thing), alike.marks(on_blue)) < 0.2
+    assert alike.far(alike.marks(thing), alike.marks(thing)) < 0.001
+    assert alike.marks(on_blue, thing=False)[1] is None
+
+
 def test_why_an_asset_was_picked_is_kept(library, game):
     library("a", {"License.txt": KENNEY, "art/crate.png": PNG, "art/box.png": PNG})
     server.asset_place(str(game), "library:a:art/crate.png", "crate", why="same warm wood\n  as the barrels")
@@ -2739,6 +2836,7 @@ def test_browse_shows_finds_and_places(page, game):
     assert "Placed lamp.png" in page("/place", {"id": lamp, "slot": "light", "replace": True})[1]["says"]
     assert page("/sound?" + urllib.parse.urlencode({"id": page("/search?words=step&kind=audio")[1]["assets"][0]["id"]})) == (200, b"RIFF")
     assert "short name" in page("/place", {"id": lamp, "slot": "../out"})[1]["error"]
+    assert "Of each: torch 1, lamp 1" in page("/search?words=torch,lamp")[1]["tried"]  # the page says what was searched
 
 
 def test_browse_does_not_wait_for_blender_to_show_the_rest(page, library, monkeypatch, tmp_path):

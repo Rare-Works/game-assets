@@ -15,7 +15,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import Field
 
-from . import CACHE, LIBRARY, AssetError, browse, choices, keys, labels, licenses, net, preview, project as games, sources
+from . import CACHE, LIBRARY, AssetError, alike, browse, choices, keys, labels, licenses, net, preview, project as games, sources
 
 INSTRUCTIONS = """Free game art (CC0, and credit-only CC-BY when the user allows it), for any game project. Use it whenever a game needs tilesets, models, textures, skies, sprites, effects, UI, sounds, voices or animations,
 above all for placeholders: the game gets a real look now, and the art is swapped later when someone makes or generates the final version.
@@ -23,6 +23,7 @@ Don't leave grey boxes or build stand-in art in code when something here fits.
 
 1. project_style: read the project's style. None yet? Look at the game (its docs, a screenshot, its art), set it, and tell the user in one line what you set.
 2. asset_search with the project path, so results that fit the style come first. Short plain words work best: "barrel", "grass".
+   Something broad, like "water containers"? List what it covers: "bucket, barrel, bottle, jug". The user gave a picture of what they want? Pass it as picture.
    The user wants only one look or view, nothing AI-made, or light models? Use the filters, or keep them in project_style for every search.
    Art that doesn't state its look is never left out: look at it with asset_preview, then save what you see with asset_label.
 3. asset_preview on the best 4 to 12. LOOK at the sheet beside the game's own pictures and pick what fits: same look, view, pixel size, colors, level of detail.
@@ -106,7 +107,7 @@ def _row(a):
 
 
 @tool(read_only=True, online=True)
-def asset_search(query: Annotated[str, _about("Short plain words, like 'barrel' or 'grass'. Empty lists everything of that kind.")],
+def asset_search(query: Annotated[str, _about("Short plain words, like 'barrel' or 'grass'. Several things at once with commas: 'bucket, barrel, jug'. A minus leaves out what is named so: 'tank -water'. Empty lists everything of that kind.")],
                  kind: Kind = "", project: Annotated[str, _about("Full path of the game's folder; its style decides the order. Empty: no order by style.")] = "",
                  source: Annotated[str, _about("One source only, by the name asset_sources shows. Empty: all.")] = "",
                  limit: Annotated[int, _about("Results per page.")] = 24, option: Option = "",
@@ -117,29 +118,83 @@ def asset_search(query: Annotated[str, _about("Short plain words, like 'barrel' 
                  min_size_m: Annotated[float, _about("Leave out models whose longest side is shorter than this many metres. 0: no limit.")] = 0,
                  max_size_m: Annotated[float, _about("Leave out models whose longest side is longer than this many metres. 0: no limit.")] = 0,
                  like: Annotated[str, _about("The id of an asset already picked: finds what goes with it, of the same kind unless you give another. An empty query looks for more of the same.")] = "",
-                 page: Annotated[int, _about("2 and up for the next results.")] = 1) -> str:
+                 page: Annotated[int, _about("2 and up for the next results.")] = 1,
+                 picture: Annotated[str, _about("Full path of a picture of what is wanted: the best matches for the words are then sorted by how much they look like it.")] = "") -> str:
     """Search free game assets (CC0; credit-only CC-BY too with credit=true): models, textures, skies (hdri), tilesets, sprites, backgrounds, ui, audio, fonts.
+    A broad request like "water containers"? You know what that covers: list the things, "bucket, barrel, bottle, jug", up to 8. The results are mixed, some of each.
     kind: model, texture, hdri, tileset, sprite, background, ui, audio, font, effect (fire, smoke, sparks, explosions: sheets and particles) voice (spoken lines, grunts, shouts, announcers) or animation (clips for 3D characters: search a clip like "jump"); empty for all. An empty query lists everything of that kind.
     project: full path of the game's folder; its style then decides the order. option: order for one of the looks being compared. source: one source only (see asset_sources).
     pack: look inside one pack. OpenGameArt results (opengameart, opengameart_by) are packs: pass that id here, with an empty query to list everything in it.
     Filters, when the user wants only that: look, view, tile_px (tilesets), max_triangles, min_size_m and max_size_m (models), no_ai (leaves out what its maker says is AI-made).
     like: more art that goes with one already picked: its pack first, then the same maker, look and weight. With a query, like "chair", chairs that go with it.
+    picture: a screenshot, a sketch or a piece of the game. Look at it yourself, search for what it shows, and pass it to sort by its colors and shape.
     credit: also show art that asks for a credit line (CC-BY, OGA-BY). Placing it needs project_style(credit=true).
     They leave out only art that states something else. Art that doesn't state it stays in, marked NOT SURE: see asset_label. page: 2 and up for the rest.
     Use it first for any art a game needs; source_find only when nothing here fits. Next: asset_preview the good ones before choosing."""
     return _search(**locals())[0]
 
 
+THINGS = 8  # how many a search can list with commas
+
+
+def _mixed(found, thing, things, wrong=()):
+    """One of each thing in turn, each thing's best first. thing: {asset id: which one it is}. First what is named so: a tag can mention a fern on a bottle.
+    wrong: words of another meaning, whose assets come last."""
+    turn, order = {}, {}
+
+    def off(a):
+        name = set(sources.tokens(a.title))
+        return 2 if name & set(wrong) else 0 if name & set(sources.tokens(things[thing[a.id]])) else 1
+    behind = {a.id: off(a) for a in found}
+    for a in sorted(found, key=lambda a: behind[a.id]):
+        n = turn[thing[a.id]] = turn.get(thing[a.id], 0) + 1
+        order[a.id] = (behind[a.id], n, thing[a.id])
+    return sorted(found, key=lambda a: order[a.id])
+
+
+PICTURED = 48  # how many of the best matches a picture sorts: each one's own picture has to be downloaded
+
+
+def _by_picture(wanted, found):
+    """-> (found, the ones that look most like the wanted picture first; how many could be compared)"""
+    seen = [a for a in found[:PICTURED] if a.kind not in ("audio", "font")]
+    own = {thing: alike.marks(wanted, thing) for thing in (True, False)}
+    far = {}
+    for a, (im, *_) in zip(seen, preview.pictures([(sources.SOURCES[a.source], a) for a in seen], draw=False), strict=True):
+        if im:
+            thing = a.kind in ("model", "sprite", "ui")
+            far[a.id] = alike.far(own[thing], alike.marks(im, thing))
+    return sorted((a for a in seen if a.id in far), key=lambda a: far[a.id]) + [a for a in found if a.id not in far], len(far)
+
+
 def _search(query, kind="", project="", source="", limit=24, option="", pack="", look="", view="", tile_px=0, no_ai=False, max_triangles=0, credit=False, min_size_m=0, max_size_m=0,
-            like="", page=1):
+            like="", page=1, picture=""):
     """-> (what asset_search says, the assets on this page, what went wrong at a source)"""
     _check_labels(look, view, kind)
+    wanted = alike.opened(picture) if picture else None
+    minus = r"(?<!\S)-([A-Za-z][\w'-]*)"
+    unwanted = [set(sources.tokens(term)) for term in re.findall(minus, query)]
+    query = re.sub(minus, "", query).strip()
+
+    def left_in(a):
+        """Not named with a word the search leaves out."""
+        name = set(sources.tokens(f"{a.title} {a.pack}"))
+        return not any(term <= name for term in unwanted)
     if source and source not in sources.SOURCES:
         raise AssetError(f"source must be one of: {', '.join(sources.SOURCES)}")
     if option and not project:
         raise AssetError("option needs the project too.")
     style = games.style_for(games.load(games.root_of(project)), option) if project else {}
-    kind = kind or sources.kind_named(query)
+    things = list(dict.fromkeys(t for t in (" ".join(t.split()) for t in query.split(",")) if t))
+    if len(things) > THINGS:
+        raise AssetError(f"At most {THINGS} things in one search.")
+    covers = choices.COVERS.get(" ".join(sources.tokens(query)), "") if len(things) == 1 and not like else ""
+    if covers:  # what is named vehicle, and cars and trucks
+        things += [t for t in covers.split(", ") if set(sources.tokens(t)) not in unwanted]
+    several = len(things) > 1
+    if several and (vague := [t for t in things if not sources.tokens(t)]):
+        raise AssetError(f"Use plain English words; the names of the assets are in English. Not: {', '.join(vague)}")
+    kind = kind or ("" if several else sources.kind_named(query))
     asked = {k: v for k, v in {"look": look, "view": view, "tile_px": tile_px, "no_ai": no_ai, "max_triangles": max_triangles, "min_size_m": min_size_m,
                              "max_size_m": max_size_m, "credit": credit}.items() if v}
     want = games.filters_of(style) | asked | {"kind": kind}
@@ -161,6 +216,41 @@ def _search(query, kind="", project="", source="", limit=24, option="", pack="",
             return find(), ""
         except Exception as e:  # one site that changed its answers must not stop the others
             return nothing or [], f"{s.name} failed: {e if isinstance(e, AssetError) else repr(e)}"
+
+    best = {}  # {asset id: (how well it matches, which of the things it is)}
+
+    def counts_for(a, t):
+        if a.score > best.get(a.id, (-1,))[0]:
+            best[a.id] = (a.score, things.index(t))
+
+    def ask_each(s):
+        """Each of the things on its own; an asset counts for the one it matches best."""
+        got, problems = {}, []
+        asked_for = things[:2] if getattr(s, "few_searches", False) else things
+        with ThreadPoolExecutor(2) as two:  # no more at once: some are small sites
+            # The first on its own: it loads the source's catalog, which the others then share.
+            for pair in [asked_for[:1], *(asked_for[i:i + 2] for i in range(1, len(asked_for), 2))]:
+                for t, (more, problem) in zip(pair, two.map(lambda t: ask_with_labels(s, t), pair), strict=True):
+                    for a in more:
+                        counts_for(a, t)
+                        if a.id not in got or a.score > got[a.id].score:
+                            got[a.id] = a
+                    if problem:
+                        problems.append(problem)
+                if problems:
+                    break  # it refuses for now
+        return list(got.values()), "\n".join(problems)
+
+    def one_of(find):
+        """The same for what is found without asking a source."""
+        got = {}
+        for t in things if several else [query]:
+            for a in find(t):
+                if several:
+                    counts_for(a, t)
+                if a.id not in got or a.score > got[a.id].score:
+                    got[a.id] = a
+        return list(got.values())
 
     def ask_with_labels(s, words=words):
         # An effect is a sprite or a texture, a voice a sound: ask for those, and a pack that is two of them comes once.
@@ -187,25 +277,25 @@ def _search(query, kind="", project="", source="", limit=24, option="", pack="",
 
     def usable(found):
         """What is left of it after the labels and filters."""
-        return games.sift([a for a in (labels.apply(sources.narrowed(b), known) for b in found) if sources.may_be(a, kind)], want, order)[0]
+        return games.sift([a for a in (labels.apply(sources.narrowed(b), known) for b in found) if sources.may_be(a, kind) and left_in(a)], want, order)[0]
 
     tried = []
     if pack:
-        answers = [(sources.in_pack(pack, query), "")]
+        answers = [(one_of(lambda t: sources.in_pack(pack, t)), "")]
     else:
         with ThreadPoolExecutor(12) as pool:
             asked_sources = [sources.SOURCES[source]] if source else list(sources.SOURCES.values())
-            answers = list(pool.map(ask_with_labels, asked_sources))
+            answers = list(pool.map(ask_each if several else ask_with_labels, asked_sources))
             # Few things are called a jail, but there are prisons too. Less than a page of them: look for those as well.
             got = {a.id for found, _ in answers for a in found}
-            tried = [] if like else sources.other_words(words, usable(a for found, _ in answers for a in found), 1 if source else 24)
+            tried = [] if like or several else sources.other_words(words, usable(a for found, _ in answers for a in found), 1 if source else 24)
             again = [s for s, (_, problem) in zip(asked_sources, answers, strict=True) if not problem and not getattr(s, "few_searches", False)]
             for more, problem in pool.map(lambda s: ask_related(s, tried), again if tried else []):
                 answers.append(([replace(a, score=a.score * 0.6) for a in more if a.id not in got], problem))
         if like and source in ("", picked.source):
-            answers.append(ask(sources.SOURCES[picked.source], lambda: sources.pack_of(picked, query, kind)))
+            answers.append(ask(sources.SOURCES[picked.source], lambda: one_of(lambda t: sources.pack_of(picked, t, kind))))
     if kind in ("animation", "model", "") and query.strip() and not like:  # "jump" finds the libraries that hold a jump
-        answers.append((sources.clip_hits(query, source, pack), ""))
+        answers.append((one_of(lambda t: sources.clip_hits(t, source, pack)), ""))
     labeled = {}  # an animation can be found both by its name and by a clip in it
     for got, _ in answers:
         for b in got:
@@ -214,7 +304,7 @@ def _search(query, kind="", project="", source="", limit=24, option="", pack="",
                 labeled[a.id] = a
     if like:
         labeled = {i: replace(a, score=sources.goes_with(picked, a)) for i, a in labeled.items() if i != picked.id}
-    labeled = list(labeled.values())
+    labeled = [a for a in labeled.values() if left_in(a)]
     problems = [problem for _, problem in answers if problem]
     found, unsaid, left_out = games.sift(labeled, want, order)
     filtered_out = len(labeled) - len(found)
@@ -222,12 +312,26 @@ def _search(query, kind="", project="", source="", limit=24, option="", pack="",
     fits = {a.id for a in found}
     twice = {a.ref["same"] if a.id in known and a.ref["same"] not in known else a.id for a in found if a.ref.get("same") in fits}
     found, unsaid = [a for a in found if a.id not in twice], {i: fields for i, fields in unsaid.items() if i not in twice}
+    if several:
+        thing = {i: which for i, (_, which) in best.items()}
+        found = _mixed(found, thing, things, choices.ELSE.get(things[0].lower().removesuffix("s"), "").split() if covers else ())
+    compared = 0
+    if wanted:
+        found, compared = _by_picture(wanted, found)
     page = max(page, 1)
     start = (page - 1) * limit
     if page > 1 and start >= len(found):
         raise AssetError(f"There is no page {page}: {len(found)} found, {limit} on a page." + "".join(f"\n{p}" for p in problems))
     out = [f"{len(found)} found" + (f", {start + 1} to {min(start + limit, len(found))} shown, page={page + 1} for more" if len(found) > start + limit else "")
            + (f", ordered for: {order.get('look', 'any look')}, {order.get('view', 'any view')}" if order else "")]
+    if several:
+        count = [sum(thing[a.id] == n for a in found) for n in range(len(things))]
+        few = [s.name for s in sources.SOURCES.values() if getattr(s, "few_searches", False) and source in ("", s.name)] if len(things) > 2 and not pack else []
+        out.append((f"{things[0].capitalize()} is broad, so what it covers was searched too. Name one thing to narrow it. " if covers else "") + "Of each: " + ", ".join(f"{t} {n}" for t, n in zip(things, count, strict=True))
+                   + (f". {', '.join(few)} allow few searches, so only {things[0]} and {things[1]} were looked for there" if few else ""))
+    if wanted:
+        out.append(f"Sorted by how much they look like {Path(picture).name}: {compared} of the first {min(len(found), PICTURED)}"
+                   + ("" if compared == min(len(found), PICTURED) else "; the others have no picture ready and come after them") + ".")
     if tried:
         out.append("Little is named exactly that, so words that mean about the same were tried too, ranked lower: " + "; ".join(
             f"{word}: {', '.join(near for w, near, _ in tried if w == word)}" for word in dict.fromkeys(w for w, _, _ in tried)))
@@ -517,6 +621,7 @@ def main():
     find.add_argument("--source", default="")
     find.add_argument("--look", default="")
     find.add_argument("--like", default="", help="an asset id: find what goes with it")
+    find.add_argument("--picture", default="", help="a picture of what you want: the best matches are sorted by how much they look like it")
     find.add_argument("--limit", type=int, default=24)
     find.add_argument("--page", type=int, default=1)
     find.add_argument("--credit", action="store_true", help="also art that asks for a credit line")
@@ -571,7 +676,7 @@ def _browse(args):
         text, found, problems = _search(words, kind=kind, look=look, credit=credit, no_ai=no_ai, pack=pack, page=page, project=game)
         first, _, rest = text.partition("\n")
         tried = rest.partition("\n")[0]
-        return {"total": int(first.partition(" ")[0]), "tried": tried if tried.startswith("Little is named") else "", "assets": [_row(a) for a in found], "problems": problems,
+        return {"total": int(first.partition(" ")[0]), "tried": tried if tried.startswith("Little is named") or "Of each: " in tried else "", "assets": [_row(a) for a in found], "problems": problems,
                 "more": ", page=" in first}
 
     def place(asset_id, slot, replace, credit):
@@ -594,7 +699,7 @@ def _command(args):
     if args.command == "key":
         keys.ask_and_save(args.site)
     elif args.command == "search":
-        text, found, problems = _search(args.query, kind=args.kind, source=args.source, look=args.look, like=args.like, limit=args.limit, page=args.page, credit=args.credit, no_ai=args.no_ai,
+        text, found, problems = _search(args.query, kind=args.kind, source=args.source, look=args.look, like=args.like, picture=args.picture, limit=args.limit, page=args.page, credit=args.credit, no_ai=args.no_ai,
                               project=str(Path(args.project).resolve()) if args.project else "")
         print(json.dumps({"says": text.partition("\n")[0], "assets": [_row(a) for a in found], "problems": problems}, ensure_ascii=False) if args.json else text)
     elif args.command == "browse":
