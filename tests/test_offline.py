@@ -1624,6 +1624,12 @@ def test_a_model_two_sources_share_comes_once(hub_3d, monkeypatch):
     assert "googlepoly:" not in server.asset_search("pond", "model", credit=True)
     found["now"] = []
     assert "googlepoly:pond-1a" in server.asset_search("pond", "model", credit=True)
+    found["now"] = [sources.replace(pond, view="3d")]
+    server.asset_label(["googlepoly:pond-1a"], view="front")
+    for view in ("front", ""):  # the copy with the label is the one to show, with the filter and without
+        shown = server.asset_search("pond", "model", credit=True, view=view)
+        assert "googlepoly:pond-1a" in shown and "polypizza:" not in shown
+    assert "polypizza:1A" in server.asset_search("pond", "model", credit=True, view="3d")
 
 
 def test_hub_3d_index_is_sane():
@@ -1634,6 +1640,8 @@ def test_hub_3d_index_is_sane():
         assert re.fullmatch(r"codepawl/[\w-]+@[0-9a-f]{40}", s["dataset"])
         assert all(m[0] and m[1] and len(m[6]) in (40, 64) for m in s["models"].values()), name
     assert all(m[7] for m in index["googlepoly"]["models"].values())
+    clips = sources.SOURCES["motion100"].search("idle", "model")
+    assert clips and all("idle" in a.title for a in clips)  # a word finds the clips that do it, not all of them
 
 
 def cleveland_record(oid=1, status="CC0", kind="Painting"):

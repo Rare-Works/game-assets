@@ -44,7 +44,7 @@ def row(name, r):
     if name == "scannedobjects":
         return r["name"], "Google Research", words(r["category"], r["brand"]), r["size_metres"], ""
     if name == "motion100":
-        return r["title"], "Ian Mason (The 100STYLE Dataset)", words(r["movement_name"], r["description"], "walk run idle motion capture"), None, f"{r['seconds']:.0f} seconds"
+        return r["title"], "Ian Mason (The 100STYLE Dataset)", words(r["movement_name"], r["description"], "motion capture"), None, f"{r['seconds']:.0f} seconds"
     if name == "worldfish":
         return r["title"], "CodePawl (fish-kit method by nachat_dayo)", words("fish", r["scientific"], r["family"], r["zone"], r["water"]), None, f"up to {r['max_length_cm']} cm in life" if r.get("max_length_cm") else ""
     if name == "pixelatlas":

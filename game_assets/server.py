@@ -156,10 +156,15 @@ def asset_search(query: Annotated[str, _about("Short plain words, like 'barrel' 
             a = labels.apply(sources.narrowed(b), known)
             if sources.may_be(a, kind) and (a.id not in labeled or a.score > labeled[a.id].score):
                 labeled[a.id] = a
-    labeled = [a for a in labeled.values() if a.ref.get("same") not in labeled]  # the same model from two sources comes once
+    labeled = list(labeled.values())
     order = style | asked
     problems = [problem for _, problem in answers if problem]
     found, unsaid, left_out = games.sift(labeled, want, order)
+    filtered_out = len(labeled) - len(found)
+    # The same model from two sources comes once: the copy that fits the filters, and of two that fit the one with labels.
+    fits = {a.id for a in found}
+    twice = {a.ref["same"] if a.id in known and a.ref["same"] not in known else a.id for a in found if a.ref.get("same") in fits}
+    found, unsaid = [a for a in found if a.id not in twice], {i: fields for i, fields in unsaid.items() if i not in twice}
     page = max(page, 1)
     start = (page - 1) * limit
     if page > 1 and start >= len(found):
@@ -172,7 +177,7 @@ def asset_search(query: Annotated[str, _about("Short plain words, like 'barrel' 
                    + (" Look at them with asset_preview and save what you see with asset_label." if missing - {"triangles"} else "")
                    + (" A missing triangle count can't be seen or saved: tell the user it is unknown." if "triangles" in missing else ""))
     if left_out:
-        out.append(f"{len(labeled) - len(found)} left out because they state something else: " + ", ".join(f"{why} {n}" for why, n in left_out.most_common())
+        out.append(f"{filtered_out} left out because they state something else: " + ", ".join(f"{why} {n}" for why, n in left_out.most_common())
                    + (". credit=true shows the ones that ask for credit." if "asks for credit" in left_out else ""))
     out += [_line(a, unsaid.get(a.id, ())) for a in found[start:start + limit]]
     out += problems
