@@ -196,6 +196,15 @@ def test_kenney_3d_from_hugging_face(game):
     assert project.load(game)["assets"]["tower"]["license"] == "CC0-1.0"
 
 
+@pytest.mark.parametrize("source", [s for s in sources.SOURCES.values() if isinstance(s, sources.Hub3D)], ids=lambda s: s.name)
+def test_3d_sets_from_hugging_face(source, game):
+    project.set_style(game, {"engine": "web", "credit": True})
+    asset = source.get(next(iter(source._models())))
+    placed, *_ = project.place(game, asset.id, "thing")
+    glb_ok(game / placed[0])
+    assert project.load(game)["assets"]["thing"]["license"] == (source.credit or "CC0-1.0") and source.thumb(asset)[:4] == b"RIFF"
+
+
 def test_cleveland_museum_image(game):
     found = sources.SOURCES["cleveland"].search("castle", "background")
     assert found

@@ -1563,6 +1563,87 @@ def test_kenney_3d_index_is_sane():
     assert all(m[6].startswith("engine/") and m[8][0] in ("sha1", "sha256") for m in index["models"].values())
 
 
+@pytest.fixture
+def hub_3d(monkeypatch):
+    glb_bytes = b"glTF" + b"\x02\x00\x00\x00" + b"rest of a model"
+    big, small = hashlib.sha256(glb_bytes).hexdigest(), hashlib.sha1(b"blob %d\0" % len(glb_bytes) + glb_bytes).hexdigest()
+    sets = {"googlepoly": {"dataset": "codepawl/google-poly-glb@abc", "models": {"pond-1a": ["Pond", "Ann Maker", "nature", 731, None, "", big, "1A"]}},
+            "abo": {"dataset": "codepawl/abo-glb@abc", "models": {"B01": ["Oak Chair", "Amazon.com", "chair brown", 900, [0.5, 0.91, 0.5], "", big, ""]}},
+            "motion100": {"dataset": "codepawl/100style-glb@abc", "models": {"Old_FW": ["Old, forwards walk", "Ian Mason", "walk", 900, None, "88 seconds", big, ""]}},
+            "pixelatlas": {"dataset": "codepawl/pixel-atlas-glb@abc", "models": {"axe": ["axe", "Angais", "iron axe", 96, None, "", small, ""]}}}
+    files = {"google-poly-glb/LICENSES.md": b"| [Pond](https://polygone.art/#page=model&guid=1A) | CC-BY-3.0 | Ann Maker | [CC-BY-3.0](https://creativecommons.org/licenses/by/3.0/) |\n"
+                                            b"| [Other](https://polygone.art/#page=model&guid=1AB) | CC-BY-NC-3.0 | Bo | |",
+             "abo-glb/README.md": b"---\nlicense: cc-by-4.0\n---\n# ABO", "100style-glb/README.md": b"---\nlicense: cc-by-4.0\n---\n",
+             "pixel-atlas-glb/README.md": b"---\nlicense: cc0-1.0\n---\n"}
+
+    def get(url, max_age=None):
+        assert "/resolve/abc/" in url
+        dataset, path = url.split("codepawl/")[1].split("/resolve/abc/")
+        return files.get(f"{dataset}/{path}", glb_bytes)
+    monkeypatch.setattr(sources.Hub3D, "_sets", staticmethod(lambda: sets))
+    monkeypatch.setattr(net, "get", get)
+    return files, sets
+
+
+def test_hub_3d_from_search_to_placed(hub_3d, game):
+    project.set_style(game, {"engine": "web", "credit": True})
+    chair = sources.SOURCES["abo"].search("oak chair", "model")[0]
+    assert chair.detail == "0.5 x 0.91 x 0.5 m, can show a real brand" and chair.look == "realistic" and sources.SOURCES["abo"].search("chair", "sprite") == []
+    project.place(game, "googlepoly:pond-1a", "pond")
+    project.place(game, "pixelatlas:axe", "axe")
+    walk, *_ = project.place(game, "motion100:Old_FW", "walk")
+    entries = project.load(game)["assets"]
+    assert entries["pond"]["license"] == "CC-BY-3.0" and entries["pond"]["origin"]["commit"] == "abc"
+    credits = (game / "ASSET_CREDITS.md").read_text(encoding="utf-8")
+    assert '"Pond" by Ann Maker, glb by CodePawl (https://polygone.art/#page=model&guid=1A), CC BY 3.0' in credits
+    assert entries["axe"]["license"] == "CC0-1.0" and sources.SOURCES["pixelatlas"].get("axe").made == "AI"
+    assert entries["walk"]["kind"] == "animation" and "animations/" in walk[0]
+
+
+def test_hub_3d_credit_art_needs_the_users_yes(hub_3d, game):
+    project.set_style(game, {"engine": "web"})
+    with pytest.raises(AssetError):
+        project.place(game, "googlepoly:pond-1a", "pond")
+
+
+def test_hub_3d_refuses_without_the_models_own_license(hub_3d, game):
+    files, sets = hub_3d
+    project.set_style(game, {"engine": "web", "credit": True})
+    files["google-poly-glb/LICENSES.md"] = files["google-poly-glb/LICENSES.md"].splitlines()[1]  # only the line of the model with a longer id
+    with pytest.raises(AssetError):
+        project.place(game, "googlepoly:pond-1a", "pond")
+    sets["pixelatlas"]["models"]["axe"][6] = "0" * 40
+    with pytest.raises(AssetError, match="checksum differs"):
+        project.place(game, "pixelatlas:axe", "axe")
+
+
+def test_a_model_two_sources_share_comes_once(hub_3d, monkeypatch):
+    pond = sources.Asset("polypizza:1A", "polypizza", "Pond", "model", "Ann Maker", "", credit="CC-BY-3.0", score=1.0)
+    found = {"now": [pond]}
+    monkeypatch.setattr(sources, "SOURCES", {"polypizza": type("P", (), {"name": "polypizza", "search": lambda self, q, k: found["now"]})(), "googlepoly": sources.SOURCES["googlepoly"]})
+    assert "googlepoly:" not in server.asset_search("pond", "model", credit=True)
+    found["now"] = []
+    assert "googlepoly:pond-1a" in server.asset_search("pond", "model", credit=True)
+    found["now"] = [sources.replace(pond, view="3d")]
+    server.asset_label(["googlepoly:pond-1a"], view="front")
+    for view in ("front", ""):  # the copy with the label is the one to show, with the filter and without
+        shown = server.asset_search("pond", "model", credit=True, view=view)
+        assert "googlepoly:pond-1a" in shown and "polypizza:" not in shown
+    assert "polypizza:1A" in server.asset_search("pond", "model", credit=True, view="3d")
+
+
+def test_hub_3d_index_is_sane():
+    index = sources.Hub3D._sets()
+    assert set(index) == {s.name for s in sources.SOURCES.values() if isinstance(s, sources.Hub3D)}
+    assert sum(len(s["models"]) for s in index.values()) > 28000
+    for name, s in index.items():
+        assert re.fullmatch(r"codepawl/[\w-]+@[0-9a-f]{40}", s["dataset"])
+        assert all(m[0] and m[1] and len(m[6]) in (40, 64) for m in s["models"].values()), name
+    assert all(m[7] for m in index["googlepoly"]["models"].values())
+    clips = sources.SOURCES["motion100"].search("idle", "model")
+    assert clips and all("idle" in a.title for a in clips)  # a word finds the clips that do it, not all of them
+
+
 def cleveland_record(oid=1, status="CC0", kind="Painting"):
     return {"id": oid, "title": "Castle on a Hill", "type": kind, "share_license_status": status, "url": f"https://clevelandart.org/art/{oid}",
             "creators": [{"description": "Ann Painter (Dutch, 1600-1650)"}], "culture": ["Dutch"], "creation_date": "1620",

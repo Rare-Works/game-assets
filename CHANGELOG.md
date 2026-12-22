@@ -1,6 +1,14 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.18.0 - 2026-12-21
+### Added
+- Nearly 29,000 more 3D files, from eight sets codepawl keeps on Hugging Face as plain glb (#45). Each is pinned to a commit, and each model is checked against its checksum:
+  - CC-BY, shown when the project allows credit: `googlepoly` (9,971 models from Google Poly, each credited to its maker), `abo` (7,953 Amazon products in real size), `simready` (2,595 NVIDIA props), `scannedobjects` (1,033 scanned household things in real size) and `motion100` (810 motion-captured walks, runs and idles).
+  - CC0: `worldfish` (121 fish of real species), `pixelatlas` (6,194 voxel items, marked AI-made) and `quaternius3d` (233 models from Quaternius kits the tool didn't have yet).
+- Results from the product and scan sets say that they can show a real brand.
+- A model that both Poly Pizza and Google Poly have comes once in a search.
+
 ## 0.17.0 - 2026-12-21
 ### Added
 - Four sources with open APIs that welcome AI agents (#43), none of which needs a key:
