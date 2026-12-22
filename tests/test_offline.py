@@ -235,7 +235,7 @@ def made(name, kind="model", **k):
     (made("a", "sprite", view="side"), {"view": "topdown"}, "left out"), (made("a", "tileset", tile_px=32), {"tile_px": 16}, "left out"),
     (made("a", "sprite"), {"tile_px": 16}, "fits"), (made("a", "sprite", guessed=frozenset({"kind"})), {"kind": "tileset", "tile_px": 16}, "not sure"), (made("a", triangles=900), {"max_triangles": 1000}, "fits"),
     (made("a", triangles=1001), {"max_triangles": 1000}, "left out"), (made("a"), {"max_triangles": 1000}, "not sure"),
-    (made("a", made="AI"), {"no_ai": True}, "left out"), (made("a"), {"no_ai": True}, "fits"), (made("a", made="AI-written code"), {"no_ai": True}, "fits"),
+    (made("a", made="AI"), {"no_ai": True}, "left out"), (made("a"), {"no_ai": True}, "fits"), (made("a", made="AI-written code"), {"no_ai": True}, "left out"),
     (made("a", credit="CC-BY-3.0"), {}, "left out"), (made("a", credit="CC-BY-3.0"), {"credit": True}, "fits")])
 def test_only_art_that_states_something_else_is_left_out(asset, want, result):
     shown, unsaid, left_out = project.sift([asset], want, {})
@@ -250,14 +250,15 @@ def test_unlabeled_art_is_mixed_in_and_nothing_gets_lost():
     assert [a.title for a in project.sift([*rest, *fits], {"look": "pixel"}, {})[0]][:4] == ["u0", "f0", "u1", "f1"]    # and matches don't end up behind the rest
 
 
-def test_filters_kept_in_the_project(library, game, monkeypatch):
+@pytest.mark.parametrize("maker", ["AI", "AI-written code"])
+def test_filters_kept_in_the_project(library, game, monkeypatch, maker):
     project.set_style(game, {"look": "pixel", "view": "topdown", "engine": "web"})
     assert project.filters_of(project.load(game)["style"]) == {}
     server.project_style(str(game), only_matching=True, no_ai=True, max_triangles=500)
     assert project.filters_of(project.load(game)["style"]) == {"look": "pixel", "view": "topdown", "tile_px": 16, "no_ai": True, "max_triangles": 500}
     library("a", {"License.txt": KENNEY, SHEET: b"one"})
     found = sources.find(f"library:a:{SHEET}")
-    monkeypatch.setattr(sources, "find", lambda asset_id, now=False: (found[0], replace(found[1], made="AI")))
+    monkeypatch.setattr(sources, "find", lambda asset_id, now=False: (found[0], replace(found[1], made=maker)))
     with pytest.raises(AssetError, match="no AI-made art"):
         project.place(game, f"library:a:{SHEET}", "ground")
     server.project_style(str(game), only_matching=False, no_ai=False, max_triangles=0)
@@ -698,11 +699,12 @@ def test_voices_are_found_by_their_words_and_stay_sounds(library, monkeypatch, g
         server.asset_label(["library:a:voice/hello.ogg"], kind="effect")
 
 
-def test_no_ai_is_checked_again_after_the_download(library, game, monkeypatch):
+@pytest.mark.parametrize("maker", ["AI", "AI-written code"])
+def test_no_ai_is_checked_again_after_the_download(library, game, monkeypatch, maker):
     project.set_style(game, {"engine": "web"})
     library("a", {"License.txt": KENNEY, SHEET: b"one"})
     source, asset = sources.find(f"library:a:{SHEET}")
-    monkeypatch.setattr(sources, "find", lambda asset_id, now=False: (source, replace(asset, made="AI")))
+    monkeypatch.setattr(sources, "find", lambda asset_id, now=False: (source, replace(asset, made=maker)))
     fetch = source.fetch
 
     def turned_on_meanwhile(*args):

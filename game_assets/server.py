@@ -112,7 +112,7 @@ def asset_search(query: Annotated[str, _about("Short plain words, like 'barrel' 
                  source: Annotated[str, _about("One source only, by the name asset_sources shows. Empty: all.")] = "",
                  limit: Annotated[int, _about("Results per page.")] = 24, option: Option = "",
                  pack: Annotated[str, _about("Look inside one pack: its id from a result or from asset_sources.")] = "", look: Look = "", view: View = "", tile_px: TilePx = 0,
-                 no_ai: Annotated[bool, _about("Leave out art its maker says is AI-made.")] = False,
+                 no_ai: Annotated[bool, _about("Leave out art its maker says is made by AI, or by code an AI wrote.")] = False,
                  max_triangles: Annotated[int, _about("Leave out models with more triangles than this. 0: no limit.")] = 0,
                  credit: Annotated[bool, _about("Also show art that asks for a credit line (CC-BY, OGA-BY).")] = False,
                  min_size_m: Annotated[float, _about("Leave out models whose longest side is shorter than this many metres. 0: no limit.")] = 0,
@@ -423,7 +423,7 @@ def project_style(project: Project, look: Look = "", view: View = "",
                   references: Annotated[list[str] | None, _about("Up to 4 pictures of the game, paths inside the project. [] clears them.")] = None,
                   notes: Annotated[str, _about("Anything else that matters, like palette, era or mood.")] = "",
                   only_matching: Annotated[bool | None, _about("Leave out art that states another look, view or tile size, in every search.")] = None,
-                  no_ai: Annotated[bool | None, _about("No art its maker says is AI-made, in searches and placements.")] = None,
+                  no_ai: Annotated[bool | None, _about("No art its maker says is made by AI, or by code an AI wrote, in searches and placements.")] = None,
                   max_triangles: Annotated[int | None, _about("Leave out heavier models in every search. 0 turns it off.")] = None,
                   credit: Annotated[bool | None, _about("Also use CC-BY and OGA-BY art, which needs a credit line in the game. Only when the user agrees.")] = None) -> str:
     """Read a game's style, or set it by passing look, view and engine (later calls can change one value). Call it first in every project.

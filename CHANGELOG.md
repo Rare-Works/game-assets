@@ -1,6 +1,10 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.28.1 - 2026-12-22
+### Changed
+- `no_ai` also leaves out models built by code that an AI wrote, like most of Grab3D (#81). They still show in every other search, marked as before.
+
 ## 0.28.0 - 2026-12-22
 ### Added
 - `asset_search` takes several things at once, `bucket, barrel, bottle, jug`, and mixes the results: some of each, so a broad request like "water containers" finds what it covers (#76).

@@ -245,7 +245,7 @@ def _unlike(asset, want):
     if (want.get("max_size_m") or want.get("min_size_m")) and asset.kind == "model":
         longest = max(asset.metres, default=0)
         check("size", longest, (want.get("min_size_m") or 0) <= longest <= (want.get("max_size_m") or math.inf))
-    if want.get("no_ai") and asset.made == "AI":
+    if want.get("no_ai") and asset.made:  # made by an AI model, or by code an AI wrote
         wrong.append("AI-made")
     if asset.credit and not want.get("credit"):
         wrong.append("asks for credit")
@@ -373,8 +373,8 @@ def _check_free(root, data, slot, replace):
 
 def _check_allowed(data, asset, proof):
     """Checked before the download and again before writing, in case the project's style changed in between."""
-    if data["style"].get("no_ai") and asset.made == "AI":
-        raise AssetError(f"{asset.title} is AI-made, and this project's style says no AI-made art. Nothing was added.")
+    if data["style"].get("no_ai") and asset.made:
+        raise AssetError(f"{asset.title} is made by {asset.made}, and this project's style says no AI-made art. Nothing was added.")
     if proof and proof["license"] != "CC0-1.0" and not (proof["credit"] and data["style"].get("credit")):
         ask = " It asks only for credit: project_style(credit=true) allows that, if the user agrees to show the credit in the game." if proof["credit"] else ""
         raise AssetError(f"Blocked, nothing was added. {asset.title}: {proof['reason']}. Checked: {proof['checked']}.{ask}")
