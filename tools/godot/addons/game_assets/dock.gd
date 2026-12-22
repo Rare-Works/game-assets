@@ -25,6 +25,9 @@ var ask := ConfirmationDialog.new()
 var page := 1
 var asked: Array = []  # what the shown results were searched with
 var _thread: Thread
+var _program := 0  # the running game-assets, so that closing Godot can stop it
+var _closing := false
+var _bringing := false  # Godot still imports what was placed last
 var _reimporting := false
 
 
@@ -71,12 +74,25 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	if _thread:  # Godot must not lose a running thread
+		_closing = true
+		while _thread.is_alive():
+			if _program:
+				_stop(_program)
+			OS.delay_msec(50)
 		_thread.wait_to_finish()
 		_thread = null
 
 
+## uvx starts the tool as a program of its own, and that one has to end too.
+static func _stop(program: int) -> void:
+	if OS.get_name() == "Windows":
+		OS.execute("taskkill", ["/pid", str(program), "/t", "/f"])
+	else:
+		OS.execute("kill", [str(program)])  # uvx passes this on
+
+
 func refresh() -> void:
-	var busy := _thread != null
+	var busy := _thread != null or _bringing
 	search.disabled = busy
 	more.disabled = busy
 	place.disabled = busy or found.get_selected_items().is_empty() or slot.text.strip_edges().is_empty()
@@ -104,15 +120,45 @@ func tool_command() -> PackedStringArray:
 
 
 ## Runs the tool. -> {"text": what it printed} or {"error": why it stopped}. Called beside the editor, so it touches no nodes.
-static func run(command: PackedStringArray, args: PackedStringArray) -> Dictionary:
-	var output := []
+func run(command: PackedStringArray, args: PackedStringArray) -> Dictionary:
+	if _closing:
+		return {"error": ""}
 	var rest := command.slice(1)
 	rest.append_array(args)
-	var code := OS.execute(command[0], rest, output, true)
-	var text := str(output[0]).strip_edges() if output else ""
+	var text := ""
+	var wrong := ""
+	var code := 0
+	if OS.has_method("execute_with_pipe"):  # Godot 4.3
+		var pipes: Dictionary = OS.call("execute_with_pipe", command[0], rest)
+		if pipes.is_empty():
+			return {"error": "game-assets could not be started."}
+		_program = pipes.pid
+		var errors := Thread.new()  # read side by side: a program stops when nobody empties one of them
+		errors.start(_all_of.bind(pipes.stderr))
+		text = _all_of(pipes.stdio)
+		wrong = errors.wait_to_finish()
+		while OS.is_process_running(_program):
+			OS.delay_msec(10)
+		code = OS.call("get_process_exit_code", _program)
+		_program = 0
+	else:
+		var output := []
+		code = OS.execute(command[0], rest, output, true)
+		text = str(output[0]).strip_edges() if output else ""
 	if code == 0:
 		return {"text": text}
-	return {"error": text.get_slice("\n", text.get_slice_count("\n") - 1).left(300) if text else "game-assets could not be started."}
+	wrong = wrong if wrong else text
+	return {"error": wrong.get_slice("\n", wrong.get_slice_count("\n") - 1).left(300) if wrong else "game-assets could not be started."}
+
+
+static func _all_of(pipe: FileAccess) -> String:
+	var bytes := PackedByteArray()
+	while true:
+		var part := pipe.get_buffer(4096)
+		if part.is_empty():
+			return bytes.get_string_from_utf8().strip_edges()
+		bytes.append_array(part)
+	return ""
 
 
 ## The one line of JSON in an answer; uvx may have printed that it installed something.
@@ -129,7 +175,7 @@ static func parsed(answer: Dictionary) -> Dictionary:
 
 ## work.call() runs beside the editor and gives a Dictionary; finish.call(result) runs in the editor.
 func start(work: Callable, finish: Callable, say: String) -> void:
-	if _thread:
+	if _thread or _bringing:
 		return
 	says.text = say
 	_thread = Thread.new()
@@ -163,10 +209,11 @@ func look(wanted: int, pack := "") -> void:
 	if command.is_empty():
 		says.text = "Install uv first: docs.astral.sh/uv. Then start Godot again."
 		return
-	if pack:
-		asked = ["--pack", pack, "--limit", str(PAGE), "--json"] + (["--credit"] if credit.button_pressed else []) + ["--", " "]  # Windows drops an argument that is empty
-	elif wanted == 1:
-		asked = ["--kind", KINDS.values()[kind.selected], "--limit", str(PAGE), "--json"] + (["--credit"] if credit.button_pressed else []) + ["--project", ProjectSettings.globalize_path("res://"), "--", words.text]
+	if pack or wanted == 1:
+		var only: String = KINDS.values()[kind.selected]
+		asked = ["--pack", pack] if pack else ["--kind", only] if only else []
+		asked += ["--limit", str(PAGE), "--json", "--project", ProjectSettings.globalize_path("res://")] + (["--credit"] if credit.button_pressed else [])
+		asked += ["--", words.text if words.text.strip_edges() and not pack else " "]  # Windows drops an argument that is empty
 	var args := PackedStringArray(["search", "--page", str(wanted)] + asked)
 	start(func() -> Dictionary:
 		var answer := parsed(run(command, args))
@@ -266,7 +313,11 @@ func _put(a: Dictionary, name: String, game: Dictionary, agreed: Array) -> void:
 	args.append_array(["--", a.id, name])
 	var root := EditorInterface.get_edited_scene_root() if in_scene.button_pressed else null
 	var meshes := EditorInterface.get_selection().get_selected_nodes().filter(func(n: Node) -> bool: return n is GeometryInstance3D)
-	start(run.bind(command, args), func(_result: Dictionary) -> void: _bring_in(a, name, root, meshes, "swap" in agreed), "Getting %s..." % a.title)
+	start(run.bind(command, args), func(_result: Dictionary) -> void:
+		_bringing = true
+		await _bring_in(a, name, root, meshes, "swap" in agreed)
+		_bringing = false
+		refresh(), "Getting %s..." % a.title)
 
 
 func _bring_in(a: Dictionary, name: String, root: Variant, meshes: Array, swapped: bool) -> void:
@@ -277,7 +328,7 @@ func _bring_in(a: Dictionary, name: String, root: Variant, meshes: Array, swappe
 	var end := Time.get_ticks_msec() + 120_000
 	while Time.get_ticks_msec() < end and _importing(system):  # a scan that started before the files were there
 		await get_tree().create_timer(0.1).timeout
-	system.scan_sources()  # after scan() Godot 4.8 imports a model's own textures twice at once, and can crash
+	system.scan_sources()  # after scan() Godot 4.8 imports a model's own textures twice at once
 	await get_tree().create_timer(0.1).timeout
 	while Time.get_ticks_msec() < end and (_importing(system) or main and not ResourceLoader.exists(main)):
 		await get_tree().create_timer(0.1).timeout
@@ -292,10 +343,38 @@ func _bring_in(a: Dictionary, name: String, root: Variant, meshes: Array, swappe
 	if not is_instance_valid(root) or root != EditorInterface.get_edited_scene_root():  # none was open, or the user went to another one
 		says.text = where
 		return
-	if swapped and ([root] + root.find_children("*", "", true, false)).any(func(n: Node) -> bool: return n.scene_file_path == main):
+	if swapped and _swap(a, name, main, root):
 		says.text = where + "\nThe one in your scene is the new one now."
 		return
 	says.text = where + "\n" + into_scene(a, name, main, root, meshes.filter(func(m: Variant) -> bool: return is_instance_valid(m)))
+
+
+## Gives every node that shows this slot the new art. -> was there one?
+func _swap(a: Dictionary, name: String, main: String, root: Node) -> bool:
+	var there := false
+	for node: Node in [root] + root.find_children("*", "", true, false):
+		if node.scene_file_path == main:  # Godot has changed it already
+			there = true
+		for property: String in ["texture", "stream"]:
+			if not property in node or not node.get(property) is Resource:
+				continue
+			if node.get(property).resource_path != main and node.get_meta("game_assets", {}).get("slot", "") != name:
+				continue
+			var art := load(main)
+			if not (art is Texture2D if property == "texture" else art is AudioStream):
+				continue
+			there = true
+			undo.create_action("Game Assets: swap %s" % name, UndoRedo.MERGE_DISABLE, root)
+			undo.add_do_property(node, property, art)
+			undo.add_undo_property(node, property, node.get(property))
+			undo.add_do_method(node, "set_meta", "game_assets", _about(a, name))
+			undo.add_undo_method(node, "set_meta", "game_assets", node.get_meta("game_assets", {}))
+			undo.commit_action()
+	return there
+
+
+static func _about(a: Dictionary, name: String) -> Dictionary:
+	return {"slot": name, "id": a.id, "author": a.author, "license": a.license, "page": a.page}
 
 
 ## Godot goes on drawing while it imports, so this dock runs in the middle of it. Loading something then can crash the editor.
@@ -361,7 +440,7 @@ static func _odd_size(node: Node) -> String:
 
 func _add(node: Node, a: Dictionary, name: String, root: Node) -> void:
 	node.name = name.to_pascal_case()
-	node.set_meta("game_assets", {"id": a.id, "author": a.author, "license": a.license, "page": a.page})
+	node.set_meta("game_assets", _about(a, name))
 	undo.create_action("Game Assets: add %s" % name, UndoRedo.MERGE_DISABLE, root)
 	undo.add_do_method(root, "add_child", node, true)
 	undo.add_do_property(node, "owner", root)
