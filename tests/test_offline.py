@@ -2023,7 +2023,7 @@ def test_repo_pictures_and_lfs_stubs(monkeypatch):
 
 
 @pytest.mark.parametrize("bad", ["3dassets:../licenses", "spritefetch:knight", "freegame3d:red-brick", "freegame3d:addon/x", "polyfork:a/b?free=0",
-                                 "icosa:../users/me", "themet:1/../2", "iconify:solar:no-such-icon", "scenario:nothing"])
+                                 "icosa:../users/me", "themet:1/../2", "iconify:solar:no-such-icon", "scenario:nothing", "fsd50k:../dev/63"])
 def test_open_api_ids_never_reach_another_address(web, bad):
     with pytest.raises(AssetError, match="Unknown asset id"):
         sources.find(bad)
@@ -2374,3 +2374,24 @@ def test_a_picked_pack_may_keep_its_files_in_lfs(monkeypatch):
                                        ("props/crate", "crate"), ("model", "model"), ("props/model_open", "model_open")])
 def test_a_file_only_called_model_takes_its_folders_name(key, name):
     assert sources.name_of(key) == name
+
+
+def test_fsd50k_keeps_only_free_clips(monkeypatch, game):
+    source = sources.SOURCES["fsd50k"]
+    clips = source._index()["clips"]
+    assert len(clips) > 40_000 and {c[3] for c in clips.values()} == {"", "CC-BY-3.0"} and all(c[2] and len(c[5]) == 32 for c in clips.values())
+    assert source.search("thunder", "model") == [] and any(a.credit for a in source.search("thunder", "audio"))
+    free = next(a for a in source.search("thunder", "audio") if not a.credit)
+    sound, terms = wav(1), {free.ref["key"]: {"license": "http://creativecommons.org/publicdomain/zero/1.0/"}}
+    monkeypatch.setitem(clips, free.ref["key"], [*clips[free.ref["key"]][:5], hashlib.sha256(sound).hexdigest()[:32], 1.0])
+    monkeypatch.setattr(net, "get", lambda url: json.dumps(terms).encode() if "/metadata/" in url else sound)
+    project.set_style(game, {"engine": "web"})
+    placed, *_ = project.place(game, free.id, "thunder")
+    assert (game / placed[0]).read_bytes() == sound
+    terms[free.ref["key"]]["license"] = "http://creativecommons.org/licenses/by-nc/3.0/"
+    with pytest.raises(AssetError):
+        project.place(game, free.id, "thunder2")
+    terms[free.ref["key"]]["license"] = "http://creativecommons.org/publicdomain/zero/1.0/"
+    monkeypatch.setattr(net, "get", lambda url: json.dumps(terms).encode() if "/metadata/" in url else sound + b"x")
+    with pytest.raises(AssetError, match="Damaged"):
+        project.place(game, free.id, "thunder3")

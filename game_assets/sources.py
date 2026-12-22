@@ -1071,7 +1071,7 @@ class HubCopy(Source):
 
     def _read(self, path, kind, expected):
         data = net.get(self._url(path))
-        got = hashlib.sha256(data).hexdigest() if kind == "sha256" else hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
+        got = hashlib.sha256(data).hexdigest()[:len(expected)] if "sha256" in kind else hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
         if got != expected:
             raise AssetError(f"Damaged download (checksum differs): {path}")
         return data
@@ -1260,6 +1260,53 @@ class Scenario(HubCopy):
 
     def thumb(self, asset):
         return net.get(self._url(self._index()["models"][asset.ref["key"]][4]))
+
+
+class Fsd50k(HubCopy):
+    """Recorded sounds that people uploaded to Freesound, sorted by a university; only the clips under CC0 or CC-BY."""
+    name = "fsd50k"
+
+    @staticmethod
+    @lru_cache(maxsize=1)
+    def _index():
+        """{"dataset": "name@commit", "clips": {id: [title, words, maker, credit license or "", split, half the sha256, seconds]}}"""
+        return json.loads((Path(__file__).parent / "fsd50k-index.json").read_text(encoding="utf-8"))
+
+    @property
+    def label(self):
+        return f"FSD50K on Hugging Face, {len(self._index()['clips']):,} recorded sounds (effects, animals, nature, machines, instruments, voices), CC0, or CC-BY that asks for credit"
+
+    def _asset(self, key, score=0.0):
+        title, words, maker, credit, _, _, seconds = self._index()["clips"][key]
+        return Asset(f"{self.name}:{key}", self.name, title, "audio", maker, f"https://freesound.org/s/{key}/", tags=words, formats=["wav"], credit=credit,
+                     detail=f"{seconds:g} s, recorded", score=score, ref={"key": key})
+
+    def _file(self, asset):
+        *_, split, half, _ = self._index()["clips"][asset.ref["key"]]
+        return f"clips/{split}/{asset.ref['key']}.wav", "half of sha256", half
+
+    def search(self, query, kind):
+        if kind not in ("", "audio"):
+            return []
+        return [self._asset(k, score) for k, c in self._index()["clips"].items() if (score := match(query, c[0], c[1]))]
+
+    def get(self, rest):
+        if rest not in self._index()["clips"]:
+            raise AssetError(f"Unknown asset id: {self.name}:{rest}. Use an id from asset_search.")
+        return self._asset(rest)
+
+    def check_license(self, asset):
+        url = self._url(f"metadata/{self._file(asset)[0].split('/')[1]}_clips_info_FSD50K.json")
+        return evidence(licenses.classify(json.loads(net.get(url))[asset.ref["key"]]["license"]), url, stated_by=f"{asset.author}, when uploading it to Freesound")
+
+    def fetch(self, asset, fmt, resolution):
+        data = self._read(*self._file(asset))
+        if data[:4] != b"RIFF":
+            raise AssetError(f"{asset.id} is not a wav file.")
+        return {"audio.wav": data}
+
+    def thumb(self, asset):
+        return None
 
 
 class Cleveland(Source):
@@ -2067,7 +2114,7 @@ class Iconify(Source):
 BRANDS = "can show a real brand"
 SOURCES = {s.name: s for s in (
     PolyHaven(), AmbientCG(), PolyPizza(), OpenAssets(), Mint(), Avatars(), Smithsonian(), OpenGameArt(), OpenGameArtBy(), Kenney3D(), Cleveland(),
-    ThreeDAssets(), Spritefetch(), FreeGame3D(), Polyfork(), Grab3D(), Icosa(), TheMet(), Scenario(),
+    ThreeDAssets(), Spritefetch(), FreeGame3D(), Polyfork(), Grab3D(), Icosa(), TheMet(), Scenario(), Fsd50k(),
     Hub3D("googlepoly", "Google Poly, the models its makers shared before it closed", look="lowpoly", credit="CC-BY-3.0"),
     Hub3D("abo", "Amazon Berkeley Objects, furniture and household products in real size", look="realistic", credit="CC-BY-4.0", note=BRANDS),
     Hub3D("simready", "NVIDIA SimReady, props, tools and food", look="realistic", credit="CC-BY-4.0", note=BRANDS),
