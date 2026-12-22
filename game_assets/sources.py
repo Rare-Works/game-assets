@@ -1591,7 +1591,7 @@ class FreeGame3D(Api):
         return Asset(f"{self.name}:{d['id']}", self.name, d["name"], self.KINDS[theirs], self.site, f"https://3d.freegameui.net/en/{'skyboxes' if theirs == 'skybox' else theirs + 's'}/{d['slug']}",
                      look="realistic" if "style:realistic" in d["tags"] else "", view="" if theirs in ("decal", "skybox") else "3d", tags=f"{theirs} {d['slug']} {' '.join(tags)}",
                      formats=["glb"] if theirs == "model" else ["png"], triangles=stats.get("triangles") or 0,
-                     metres=tuple(stats.get("size_m") or ()), detail=", ".join(x for x in (self.ABOUT.get(theirs, ""), size, _metres(stats.get("size_m") or meta.get("size_m"))) if x),
+                     metres=tuple(stats.get("size_m") or meta.get("size_m") or ()), detail=", ".join(x for x in (self.ABOUT.get(theirs, ""), size, _metres(stats.get("size_m") or meta.get("size_m"))) if x),
                      ref={"thumb": d["thumb_png_url"], "files": {f["role"]: f for f in d.get("files", []) if f["downloadable"]}})  # a search row has no files
 
     def origin(self, asset):
@@ -1939,15 +1939,21 @@ class TheMet(Source):
         ask = {"q": query, "hasImages": "true", "isPublicDomain": "true", "limit": 20}  # one request for each match, and the museum blocks computers that ask too much
         ids = net.get_json(f"{self.API}/v1.1/search?{urllib.parse.urlencode(ask)}", DAY).get("objectIDs") or []
 
+        refused = []
+
         def read(i):
+            if refused:  # not one request more
+                return {}
             try:
                 return self._record(i)
             except AssetError as e:
-                if "404" in str(e):  # the search still lists a few objects that are gone
-                    return {}
-                raise
+                if "404" not in str(e):  # the search still lists a few objects that are gone
+                    refused.append(e)
+                return {}
         with ThreadPoolExecutor(5) as pool:
             found = list(pool.map(read, ids[:20]))
+        if refused:
+            raise refused[0]
         return of_kind([a for i, d in enumerate(found) if (a := self._asset(d, 2.0 - i / 40))], kind)
 
     def get(self, rest):
@@ -2075,34 +2081,24 @@ def find(asset_id, now=False):
     return source, source.now(inner) if now else source.get(inner)
 
 
-def goes_with(asset, query, kind):
-    """-> [Asset] that suit one the user already picked, best first: the same pack, the same maker, then art of the same look. With a query, only what matches it."""
-    source, words = SOURCES[asset.source], query.strip()
-    found = {}
-    if asset.pack or asset.ref.get("pack"):
-        try:
-            inside = in_pack(asset.id.rpartition(":")[0], query)
-        except AssetError:  # no packs of its own to open: then its name is all there is
-            inside = [a for a in source.search(query, kind) if a.pack == asset.pack]
-        found = {a.id: a for a in inside}
-    with ThreadPoolExecutor(12) as pool:
-        def ask(s):
-            try:
-                return s.search(words or asset.title, kind or asset.kind)
-            except Exception:  # one site that is down must not stop the others
-                return []
-        for got in pool.map(ask, SOURCES.values()):
-            found |= {a.id: a for a in got if a.id not in found}
-    found.pop(asset.id, None)
+def pack_of(asset, query, kind):
+    """What else is in the pack of this asset and matches the query."""
+    if not (asset.pack or asset.ref.get("pack")):
+        return []
+    try:
+        return in_pack(asset.id.rpartition(":")[0], query)
+    except AssetError:  # its source has no packs to open: then the pack's name is all there is
+        return [a for k in base_kinds(kind) for a in SOURCES[asset.source].search(query, k) if a.pack == asset.pack]
 
-    def score(a):
-        near = 4 if a.source == asset.source and a.pack and a.pack == asset.pack else 1.2 if a.author == asset.author else 0.3 if a.source == asset.source else 0
-        near += 1 if a.look and a.look == asset.look else -0.8 if a.look and asset.look else 0
-        near += 0.4 if a.view and a.view == asset.view else 0
-        if a.triangles and asset.triangles:  # a 300-triangle tree beside a 300,000-triangle one looks wrong
-            near -= 0.5 * abs(math.log10(a.triangles / asset.triangles))
-        return near + a.score
-    return [replace(a, score=score(a)) for a in found.values() if may_be(a, kind)]
+
+def goes_with(picked, a):
+    """How well an asset suits one the user already picked: the same pack, the same maker, then the same look and weight."""
+    near = 4 if a.source == picked.source and a.pack and a.pack == picked.pack else 1.2 if a.author == picked.author else 0.3 if a.source == picked.source else 0
+    near += 1 if a.look and a.look == picked.look else -0.8 if a.look and picked.look else 0
+    near += 0.4 if a.view and a.view == picked.view else 0
+    if a.triangles and picked.triangles:  # a 300-triangle tree beside a 300,000-triangle one looks wrong
+        near -= 0.5 * abs(math.log10(a.triangles / picked.triangles))
+    return near + a.score
 
 
 def labelable(some_id):

@@ -1850,6 +1850,7 @@ def test_free_game_3d_kinds(web, game):
     asset, = source.search("old red bricks", "texture")  # found once, though three words and two of its kinds were asked
     assert [a[0].split("q=")[1] for a in web.asked] == [f"{w}&limit=200&kind={k}" for k in ("material", "matcap") for w in ("old", "red", "brick")]
     assert (asset.id, asset.detail) == ("freegame3d:material/red-brick", "2048px, 1.92 x 1.92 m")
+    assert asset.metres == (1.92, 1.92)  # what the size filter goes by
     project.set_style(game, {"engine": "web"})
     placed, *_ = project.place(game, asset.id, "wall")
     assert sorted(p.rpartition("/")[2] for p in placed) == ["color.png", "metalness.png", "normal.png"]
@@ -2223,8 +2224,27 @@ def test_the_met_stops_at_a_refusal(monkeypatch):
     code = "404: Not Found"
     assert met.search("helmet", "") == [] and len(asked) == 21  # gone objects are skipped
     code = "403: Forbidden"
+    asked.clear()
     with pytest.raises(AssetError, match="403"):
         met.search("helmet", "")
+    assert len(asked) <= 6  # the search and at most the five that were already on their way
+
+
+def test_like_works_with_kinds_labels_and_one_source(library, monkeypatch):
+    asked = []
+    for name, source in sources.SOURCES.items():
+        if name != "library":
+            monkeypatch.setattr(source, "search", lambda query, kind, name=name: asked.append(name) or [])
+    library("Magic", {"fire explosion.png": PNG, "fire burst.png": PNG, "sword.png": PNG, "fire voice/fire shout.ogg": b"Ogg"})
+    library("Other", {"fire explosion 2.png": PNG, "blob.png": PNG})
+    like = {"like": "library:Magic:fire explosion.png"}
+    out = server.asset_search("", kind="effect", **like)
+    assert out.index("library:Magic:fire burst.png") < out.index("library:Other:fire explosion 2.png") and "sword" not in out
+    assert "fire shout.ogg" in server.asset_search("", kind="voice", **like)
+    server.asset_label(["library:Other:blob.png"], kind="effect")
+    assert "blob.png" in server.asset_search("blob", kind="effect", **like)
+    asked.clear()
+    assert "burst" in server.asset_search("", source="library", **like) and asked == []
 
 
 def put(folder, files):
@@ -2306,3 +2326,12 @@ def test_a_unity_package_is_a_pack(library, game):
     path.write_bytes(b"not a package")
     packs._walked.clear()
     assert sources.SOURCES["library"].search("barn", "") == [] and "Can't open" in server.asset_sources()
+
+
+def test_the_claude_desktop_file():
+    import runpy
+    made = runpy.run_path(str(Path(__file__).parent.parent / "scripts" / "make_mcpb.py"))["files"]()
+    manifest, version = json.loads(made["manifest.json"]), tomllib.loads((Path(__file__).parent.parent / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
+    assert manifest["version"] == version and f"game-assets=={version}" in made["pyproject.toml"].decode()
+    assert manifest["server"]["entry_point"] in made and manifest["icon"] in made
+    assert manifest["user_config"]["poly_pizza_key"]["sensitive"]  # the app keeps it out of sight
