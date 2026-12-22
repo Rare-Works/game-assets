@@ -1901,7 +1901,7 @@ def _poly_ids():
 class TheMet(Source):
     """The Metropolitan Museum of Art's open access. Its search also returns objects that are not free, so each object's own record decides."""
     name = "themet"
-    label = "The Metropolitan Museum of Art (metmuseum.org), its CC0 images: armor, weapons, paintings, prints, textiles and other objects, live; the best 40 matches of a search"
+    label = "The Metropolitan Museum of Art (metmuseum.org), its CC0 images: armor, weapons, paintings, prints, textiles and other objects, live; the best 20 matches of a search"
     API = "https://collectionapi.metmuseum.org/public/collection"
     KINDS = {"painting": "background", "drawing": "background", "print": "background", "photograph": "background", "miniature": "background",
              "textile": "texture", "tapestr": "texture", "lace": "texture", "embroider": "texture"}
@@ -1921,16 +1921,18 @@ class TheMet(Source):
     def search(self, query, kind):
         if kind not in ("",) + tuple(labels.PICTURES) or not query.strip():
             return []
-        ask = {"q": query, "hasImages": "true", "isPublicDomain": "true", "limit": 40}
+        ask = {"q": query, "hasImages": "true", "isPublicDomain": "true", "limit": 20}  # one request for each match, and the museum blocks computers that ask too much
         ids = net.get_json(f"{self.API}/v1.1/search?{urllib.parse.urlencode(ask)}", DAY).get("objectIDs") or []
 
         def read(i):
             try:
                 return self._record(i)
-            except AssetError:  # the search still lists a few objects that are gone
-                return {}
-        with ThreadPoolExecutor(10) as pool:
-            found = list(pool.map(read, ids[:40]))
+            except AssetError as e:
+                if "404" in str(e):  # the search still lists a few objects that are gone
+                    return {}
+                raise
+        with ThreadPoolExecutor(5) as pool:
+            found = list(pool.map(read, ids[:20]))
         return of_kind([a for i, d in enumerate(found) if (a := self._asset(d, 2.0 - i / 40))], kind)
 
     def get(self, rest):

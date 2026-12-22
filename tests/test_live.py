@@ -139,8 +139,9 @@ FLAT = ("sprite", "tileset", "background")
 
 @pytest.mark.parametrize("where, word", [(where, word) for where, words in choices.THEMES.items() for word in words])
 def test_a_listed_theme_finds_a_lot(where, word):
-    # What everyone gets: no API key, and not the Smithsonian, which allows about 30 searches an hour without one.
-    found = [a for name, s in sources.SOURCES.items() if name not in ("polypizza", "smithsonian", "library") for a in s.search(word, "")
+    # What everyone gets: no API key, and not the sites that this many searches in a row would be too much for
+    # (the Smithsonian allows about 30 an hour, Icosa answers "too many requests", and the Met blocks the computer).
+    found = [a for name, s in sources.SOURCES.items() if name not in ("polypizza", "smithsonian", "icosa", "themet", "library") for a in s.search(word, "")
              if a.score >= 1 and (a.made != "AI" or "AI-made" in where)]
     for label, kinds in (("2D", FLAT), ("3D", ("model",))):
         if label in where:

@@ -2205,3 +2205,19 @@ def test_command_line(monkeypatch, capsys, tmp_path):
     assert "Placed barrel" in run("place", "kenney3d:pirate-kit:barrel", "keg2", "--project", str(game))  # the engine is known now
     with pytest.raises(SystemExit, match="Unknown asset id"):
         run("preview", "kenney3d:pirate-kit:nothing")
+
+
+def test_the_met_stops_at_a_refusal(monkeypatch):
+    met, asked = sources.SOURCES["themet"], []
+
+    def get_json(url, max_age=0):
+        asked.append(url)
+        if "search" in url:
+            return {"objectIDs": list(range(100))}
+        raise AssetError(f"Download failed: {url}: HTTP Error {code}")
+    monkeypatch.setattr(net, "get_json", get_json)
+    code = "404: Not Found"
+    assert met.search("helmet", "") == [] and len(asked) == 21  # gone objects are skipped
+    code = "403: Forbidden"
+    with pytest.raises(AssetError, match="403"):
+        met.search("helmet", "")

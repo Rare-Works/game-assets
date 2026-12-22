@@ -8,6 +8,8 @@ Version numbers follow [Semantic Versioning](https://semver.org): while it start
 - `asset_preview` shows a sound as its waveform, with its length. m4a files are the exception.
 - `asset_preview` says which frame size a sprite sheet without frame data seems to have. It is a guess: on 27 real sheets it was right for 22, silent for 3 and wrong for 2.
 - A command line for people: `game-assets search`, `preview`, `place` and `sources`.
+### Changed
+- `themet` reads half as many objects for a search and stops at the first refusal, because the museum blocks computers that ask too much.
 ### Fixed
 - A model in the first version of glTF is refused with the reason. Before, one of them stopped the whole preview picture.
 
