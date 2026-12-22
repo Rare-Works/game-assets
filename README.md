@@ -109,10 +109,10 @@ Not sure? Ask your AI "what can I ask for?" and it shows you this list. Found to
 ## How an agent uses it
 1. `project_style`: read or set the game's look, view, engine, tile size and reference pictures.
 2. `asset_search`: results that fit the style come first. Looking for a jail also finds prisons. Filters (look, view, triangles, real size in metres, AI-made) leave out only art that states something else, and `page` reaches the rest. `like` finds what goes with a piece already picked.
-3. `asset_preview`: one picture of up to 16 candidates beside the game's own pictures. Sounds show as a waveform with their length, and sprite sheets with the frame size they seem to have.
+3. `asset_preview`: one picture of up to 16 candidates beside the game's own pictures. Sounds show as a waveform with their length, and sprite sheets with the frame size they seem to have. Told how big the game draws it, it also shows each piece at that size and says what turns blurry or uneven.
    `asset_label` saves what the agent saw, for one asset or a whole pack.
-4. `asset_place`: checks the license, then writes the files into a *slot*, a fixed name and path the game code uses.
-5. `asset_finalize`: puts the final art in the same slot. `asset_audit` lists the placeholders left and any file with no recorded source. `asset_remove` takes out a placeholder the game no longer needs, with its record and credit line.
+4. `asset_place`: checks the license, then writes the files into a *slot*, a fixed name and path the game code uses. The agent can add a line on why it picked the piece.
+5. `asset_finalize`: puts the final art in the same slot. `asset_audit` lists the placeholders left, why each was picked, and any file with no recorded source. `asset_remove` takes out a placeholder the game no longer needs, with its record and credit line.
 
 **Style not decided yet?** The agent adds 2 to 4 looks with `style_option` and fills the same slots in each, so you can switch between them in the running game. When you pick one, `style_pick` moves it to the normal paths and removes the other placeholders. Final art and files changed by hand are never deleted.
 

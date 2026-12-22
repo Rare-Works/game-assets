@@ -1644,7 +1644,8 @@ class Spritefetch(Api):
                      detail=", ".join(x for x in (f"{size['width']}x{size['height']}px" if size else "", frame) if x),
                      made="AI" if d.get("ai_generated") else "",  # only the record says it, not a search: a placement always reads the record
                      narrow="effect" if d.get("category") == "effects" and kind == "sprite" else "",
-                     ref={"url": d["file_url"], "sha256": d["sha256"], "thumb": d["thumbnail_url"]})
+                     ref={"url": d["file_url"], "sha256": d["sha256"], "thumb": d["thumbnail_url"]}
+                         | {"zoomed": True} | ({"frame": [cut["frame_width"], cut["frame_height"]]} if frame else {}))  # zoomed: its thumbnail is one frame, enlarged
 
 
 class FreeGame3D(Api):

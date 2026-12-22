@@ -1,6 +1,11 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.27.0 - 2026-12-22
+### Added
+- `asset_place` takes `why`: one line on why the piece fits the game. It is kept in `game-assets.json`, also after the final art goes in, and `asset_audit` lists it (#72).
+- `asset_preview` takes `drawn_px`: every sprite, icon and model is also shown as high as the game draws it, and a note says which turn blurry or uneven at that size (#73).
+
 ## 0.26.1 - 2026-12-22
 ### Fixed
 - `game-assets browse`: each picture shows as soon as it is there. One slow site or a model Blender has to draw no longer holds up the others, and a bar shows how far it is (#70).

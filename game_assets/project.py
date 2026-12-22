@@ -380,8 +380,9 @@ def _check_allowed(data, asset, proof):
         raise AssetError(f"Blocked, nothing was added. {asset.title}: {proof['reason']}. Checked: {proof['checked']}.{ask}")
 
 
-def place(root, asset_id, slot, fmt="", resolution="1k", replace=False):
+def place(root, asset_id, slot, fmt="", resolution="1k", replace=False, why=""):
     data = load(root)
+    why = " ".join(why.split())[:300]
     _check_free(root, data, slot, replace)
     source, asset = sources.find(asset_id, now=True)
     _check_allowed(data, asset, None)
@@ -396,6 +397,8 @@ def place(root, asset_id, slot, fmt="", resolution="1k", replace=False):
              "source": asset.page or proof["checked"], "asset_id": asset.id, "origin": source.origin(asset),
              "license_check": {"checked": proof["checked"], "quote": proof["quote"], "stated_by": proof["stated_by"],
                                "date": datetime.date.today().isoformat()}}
+    if why:
+        entry["why"] = why
     model = next((c for f, c in files.items() if f.endswith(".glb")), None)
     if model and (clips := _clips(model)):
         entry["clips"] = clips  # the names the game code plays them by
@@ -451,7 +454,7 @@ def finalize(root, slot, path, author, license, source, title=""):
         raise AssetError(f"The new art must keep the same file names and types, or the game's paths break. Slot {slot} has: {', '.join(sorted(old['files']))}. "
                          f"Missing from the new art: {', '.join(sorted(before - after))}")
     entry = {"status": "final", "title": title or new.stem, "pack": "", "author": author, "license": license, "source": source,
-             "replaced": {"title": old["title"], "asset_id": old.get("asset_id", "")}} | ({"animation": True} if old.get("animation") else {})
+             "replaced": old.get("replaced") or {"title": old["title"], "asset_id": old.get("asset_id", "")} | ({"why": old["why"]} if old.get("why") else {})} | ({"animation": True} if old.get("animation") else {})
     return _place(root, data, slot, old["kind"], files, entry)[0]
 
 

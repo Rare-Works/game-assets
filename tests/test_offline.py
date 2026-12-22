@@ -2168,6 +2168,60 @@ def test_sheet_frames():
     assert sheets.frames(Image.new("RGBA", (64, 32), "red")) is None  # nothing see-through
 
 
+def test_preview_shows_art_at_the_size_the_game_draws_it(monkeypatch):
+    source = sources.SOURCES["github"]
+    base = replace(source.search("sword", "sprite")[0], formats=["png"])
+
+    def look_at(im, drawn=48, **kind):
+        im.save(out := io.BytesIO(), "PNG")
+        monkeypatch.setattr(source, "thumb", lambda asset: out.getvalue())
+        png, notes = preview.sheet([(source, replace(base, title="It", **kind))], drawn=drawn)
+        return Image.open(io.BytesIO(png)).convert("RGB"), notes
+    plain, _ = look_at(Image.new("RGBA", (16, 16), "red"), drawn=0, look="pixel")
+    im, notes = look_at(Image.new("RGBA", (16, 16), "red"), look="pixel")
+    x, y = 4, 4 + preview.CELL + preview.LABEL + 4
+    assert im.height == plain.height + 56 and notes == []
+    assert im.crop((x, y, x + 48, y + 48)).getcolors() == [(48 * 48, (255, 0, 0))] and im.getpixel((x + 48, y)) != (255, 0, 0)
+    assert "16px high, so its pixels come out uneven at 40px; 32 or 48px look clean" in look_at(Image.new("RGBA", (16, 16), "red"), 40, look="pixel")[1][0]
+    assert "only 16px high, so it is blurry at 48px" in look_at(Image.new("RGBA", (16, 16), "red"), look="painted")[1][0]
+    assert look_at(Image.new("RGBA", (400, 400), "red"), look="painted")[1] == []
+    assert look_at(Image.new("RGBA", (400, 400), "red"), kind="texture")[1] == []
+    room = Image.new("RGBA", (100, 100))
+    room.paste("blue", (40, 40, 60, 60))
+    im, _ = look_at(room, kind="model")
+    assert im.getpixel((x + 24, y + 1)) == im.getpixel((x + 24, y + 46)) == (0, 0, 255)  # without the empty edge of the render
+    monkeypatch.setattr(labels, "load", lambda: {base.id: {"look": "pixel"}})  # what the user saw counts
+    assert "96px high, so its pixels come out uneven at 40px" in look_at(Image.new("RGBA", (96, 96), "red"), 40, look="")[1][0]
+    monkeypatch.undo()
+    # Its thumbnail is one enlarged frame: the file itself and the frame size its source states are used, also without see-through gaps.
+    real = Image.new("RGBA", (128, 24), "blue")
+    real.paste("red", (0, 0, 16, 24))
+    real.save(out := io.BytesIO(), "PNG")
+    monkeypatch.setattr(source, "fetch", lambda asset, fmt, resolution: {"it.png": out.getvalue()})
+    ref = {"zoomed": True, "frame": [16, 24]}
+    im, notes = look_at(Image.new("RGBA", (128, 128), "green"), look="pixel", ref=ref)
+    assert notes == [] and im.crop((x, y, x + 32, y + 48)).getcolors() == [(32 * 48, (255, 0, 0))] and im.getpixel((x + 128, 4 + 128)) == (0, 128, 0)
+    monkeypatch.setattr(source, "fetch", lambda asset, fmt, resolution: {})
+    assert "can't show its size in the game (no picture in it)" in look_at(Image.new("RGBA", (128, 128), "green"), look="pixel", ref=ref)[1][0]
+    with pytest.raises(AssetError, match="8 to 256"):
+        server.asset_preview([base.id], drawn_px=1000)
+
+
+def test_why_an_asset_was_picked_is_kept(library, game):
+    library("a", {"License.txt": KENNEY, "art/crate.png": PNG, "art/box.png": PNG})
+    server.asset_place(str(game), "library:a:art/crate.png", "crate", why="same warm wood\n  as the barrels")
+    server.asset_place(str(game), "library:a:art/box.png", "box")
+    told = server.asset_audit(str(game))
+    assert "Picked because: same warm wood as the barrels" in told and told.count("Picked because") == 1
+    (game.parent / "mine.png").write_bytes(b"mine")
+    server.asset_finalize(str(game), "crate", str(game.parent / "mine.png"), "Sam", "owned", "made here")
+    assert "crate: mine by Sam, owned. Its placeholder was picked because: same warm wood" in server.asset_audit(str(game))
+    server.asset_finalize(str(game), "crate", str(game.parent / "mine.png"), "Sam", "owned", "made here", title="second try")
+    assert "crate: second try by Sam, owned. Its placeholder was picked because: same warm wood" in server.asset_audit(str(game))
+    server.asset_place(str(game), "library:a:art/crate.png", "box", replace=True)
+    assert "why" not in project.load(game)["assets"]["box"]
+
+
 def wav(seconds):
     out = io.BytesIO()
     with wave.open(out, "wb") as w:
@@ -2222,7 +2276,7 @@ def test_command_line(monkeypatch, capsys, tmp_path):
         return capsys.readouterr().out
     assert "kenney3d:pirate-kit:barrel" in run("search", "barrel", "--source", "kenney3d", "--limit", "80")
     assert "kenney3d:" in run("sources")
-    monkeypatch.setattr(server.preview, "sheet", lambda items, references=(): (b"png", ["a note"]))
+    monkeypatch.setattr(server.preview, "sheet", lambda items, references=(), drawn=0: (b"png", ["a note"]))
     assert "a note" in run("preview", "kenney3d:pirate-kit:barrel", "-o", str(tmp_path / "p.png")) and (tmp_path / "p.png").read_bytes() == b"png"
     source = sources.SOURCES["kenney3d"]
     monkeypatch.setattr(source, "fetch", lambda asset, fmt, resolution: {"model.glb": GLB})

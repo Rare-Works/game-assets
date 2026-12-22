@@ -27,7 +27,9 @@ Don't leave grey boxes or build stand-in art in code when something here fits.
    Art that doesn't state its look is never left out: look at it with asset_preview, then save what you see with asset_label.
 3. asset_preview on the best 4 to 12. LOOK at the sheet beside the game's own pictures and pick what fits: same look, view, pixel size, colors, level of detail.
    Prefer several assets from one pack or author over a mix. If nothing fits, say so; don't settle for a clash.
-4. asset_place puts it in a slot: a fixed name and path. Point the game code at that path.
+   You know how big the game draws it? Pass drawn_px: art that looks alike when large can fall apart when small.
+4. asset_place puts it in a slot: a fixed name and path. Point the game code at that path. Say in why what you matched it on.
+   The set stops looking like one? asset_audit lists those reasons: find the piece picked for another one.
 5. asset_finalize swaps in the final art at the same path, so no code changes. asset_audit lists the placeholders still left; asset_remove takes out one the game no longer needs.
 
 The user doesn't know what to ask for, or asked for something vague like "nice art"? Call asset_choices and offer the ones that suit the game, as multiple choice if you can.
@@ -284,20 +286,27 @@ def asset_choices() -> str:
     return choices.text()
 
 
+def _check_drawn(px):
+    if px and not 8 <= px <= preview.CELL:
+        raise AssetError(f"The size on screen must be 8 to {preview.CELL} pixels.")
+
+
 @tool(read_only=True, online=True)
 def asset_preview(ids: Annotated[list[str], _about("1 to 16 asset ids from asset_search, in the order to number them.")],
-                  project: Annotated[str, _about("Full path of the game's folder, to show its own reference pictures first. Empty: none.")] = "") -> list:
+                  project: Annotated[str, _about("Full path of the game's folder, to show its own reference pictures first. Empty: none.")] = "",
+                  drawn_px: Annotated[int, _about("How many pixels high the game shows this art on screen, like 48. Each sprite, icon and model is then also shown at that size. 0: not shown.")] = 0) -> list:
     """A picture of up to 16 assets side by side, numbered in the order given. Pass project to see the game's own reference pictures first
     (marked YOUR GAME). 3D models are rendered with Blender, about a second or two each the first time. Always look before asset_place or asset_label.
     A sound shows as its waveform with its length. A sprite sheet with see-through gaps gets a note with the frame size it seems to have: check it against the picture.
-    It downloads only what the picture needs and changes nothing in the game."""
+    With drawn_px a note says which art turns blurry or uneven at that size. It downloads only what the picture needs and changes nothing in the game."""
     if not 1 <= len(ids) <= 16:
         raise AssetError("Give 1 to 16 ids.")
+    _check_drawn(drawn_px)
     references = []
     if project:
         root = games.root_of(project)
         references = [games.inside(root, r) for r in games.load(root)["style"].get("references", [])]
-    png, notes = preview.sheet([sources.find(i) for i in ids], references)
+    png, notes = preview.sheet([sources.find(i) for i in ids], references, drawn_px)
     path = CACHE / "last-preview.png"
     net.write_atomic(path, png)
     return ["\n".join([f"Also saved at {path}", *notes]), Image(data=png, format="png")]
@@ -357,11 +366,12 @@ def style_pick(project: Project, option: Annotated[str, _about("The look the use
 def asset_place(project: Project, asset_id: Annotated[str, _about("An id from asset_search, after looking at it with asset_preview.")], slot: Slot,
                 format: Annotated[str, _about("Models only: glb (default, one file; made with Blender, if it is installed, when a model only has fbx or obj), fbx (default for Unity) or obj.")] = "",
                 resolution: Annotated[str, _about("1k, 2k or 4k, for Poly Haven, ambientCG, LazyTextures and TextureCan. For Grab3D and the Met, 2k takes the full file instead of the light one.")] = "1k",
-                replace: Annotated[bool, _about("Swap the placeholder already in this slot; its old files are deleted.")] = False, option: Option = "") -> str:
+                replace: Annotated[bool, _about("Swap the placeholder already in this slot; its old files are deleted.")] = False, option: Option = "",
+                why: Annotated[str, _about("One line on why this one fits the game: the look, colors, size or pack it was matched on. asset_audit lists it.")] = "") -> str:
     """Check an asset's license at its source, then download it into the game as a placeholder and record its source and license (game-assets.json, ASSET_CREDITS.md).
     Use it once the pick is made; point the game code at the path it returns. Final art goes in with asset_finalize instead.
     Anything that is not clearly CC0 is refused, except credit-only art when project_style has credit=true."""
-    files, gone, asset, proof = games.place(games.root_of(project), asset_id, f"{option}/{slot}" if option else slot, format.lower(), resolution, replace)
+    files, gone, asset, proof = games.place(games.root_of(project), asset_id, f"{option}/{slot}" if option else slot, format.lower(), resolution, replace, why)
     out = [f"Placed {asset.title} by {asset.author} in slot {slot}:", *(f"  {f}" for f in files),
            f"License: {proof['license'] or proof['credit']}, checked at {proof['checked']}" + (f" (stated by {proof['stated_by']})" if proof["stated_by"] else "")]
     if proof["credit"]:
@@ -396,12 +406,14 @@ def asset_finalize(project: Project, slot: Annotated[str, _about("A placeholder 
 
 @tool(read_only=True)
 def asset_audit(project: Project) -> str:
-    """Report what is in a game's asset folder: placeholders still to replace, final art, the credit lines the game must show, and problems
+    """Report what is in a game's asset folder: placeholders still to replace, final art, why each was picked, the credit lines the game must show, and problems
     (missing or changed files, files with no recorded source). Read only. Use it before a release, or to find what asset_finalize should replace next."""
     data, problems = games.audit(games.root_of(project))
     out = []
     for status in ("placeholder", "final"):
-        slots = [f"  {s}: {a['title']} by {a['author']}, {a['license']}" for s, a in data["assets"].items() if a["status"] == status]
+        slots = [f"  {s}: {a['title']} by {a['author']}, {a['license']}" + (f". Picked because: {a['why']}" if a.get("why") else "")
+                 + (f". Its placeholder was picked because: {a['replaced']['why']}" if a.get("replaced", {}).get("why") else "")
+                 for s, a in data["assets"].items() if a["status"] == status]
         out += [f"{status}: {len(slots)}", *slots]
     if owed := sorted({a["credit"] for a in data["assets"].values() if a.get("credit")}):
         out += [f"credits the game must show: {len(owed)}", *(f"  {line}" for line in owed)]
@@ -514,6 +526,7 @@ def main():
     look = commands.add_parser("preview", help="make a picture of up to 16 assets side by side")
     look.add_argument("ids", nargs="+")
     look.add_argument("-o", "--out", default="preview.png")
+    look.add_argument("--drawn", type=int, default=0, metavar="PIXELS", help="also show each one as high as the game draws it")
     look.add_argument("--each", default="", metavar="FOLDER", help="for programs: one picture per asset in this folder, and a JSON answer that says which is which")
     place = commands.add_parser("place", help="check the license, then put an asset in a game")
     place.add_argument("id")
@@ -522,6 +535,7 @@ def main():
     place.add_argument("--format", default="")
     place.add_argument("--resolution", default="1k")
     place.add_argument("--replace", action="store_true")
+    place.add_argument("--why", default="", help="one line on why it fits the game; asset_audit lists it")
     place.add_argument("--engine", default="", help="web, unity, godot, unreal or other; needed the first time in a game")
     place.add_argument("--credit", action="store_true", help="from now on, also allow art in this game that needs a credit line")
     page = commands.add_parser("browse", help="look through the art on a page in your own browser")
@@ -593,7 +607,8 @@ def _command(args):
             raise AssetError("Give 1 to 16 ids.")
         if args.each:
             return print(json.dumps(preview.each([sources.find(i) for i in args.ids], args.each), ensure_ascii=False))
-        png, notes = preview.sheet([sources.find(i) for i in args.ids])
+        _check_drawn(args.drawn)
+        png, notes = preview.sheet([sources.find(i) for i in args.ids], drawn=args.drawn)
         Path(args.out).write_bytes(png)
         print("\n".join([f"Saved {args.out}", *notes]))
     elif args.command == "place":
@@ -602,6 +617,6 @@ def _command(args):
             raise AssetError("First time in this game: add --engine web, unity, godot, unreal or other.")
         if args.engine or args.credit:
             project_style(game, engine=args.engine, credit=args.credit or None)
-        print(asset_place(game, args.id, args.slot, format=args.format, resolution=args.resolution, replace=args.replace))
+        print(asset_place(game, args.id, args.slot, format=args.format, resolution=args.resolution, replace=args.replace, why=args.why))
     else:
         print(asset_sources())
