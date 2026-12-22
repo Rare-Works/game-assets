@@ -33,9 +33,11 @@ def run(exe, script, jobs, folder):
     return errors[-1][:200] if errors else "Blender made no file"
 
 
-def to_glb(files):
-    """files: a model.fbx or model.obj with what belongs to it, {name: bytes}. -> the bytes of one glb, kept in the cache."""
-    key = hashlib.sha256()
+def to_glb(files, sets=None):
+    """files: a model.fbx or model.obj with what belongs to it, {name: bytes}. -> the bytes of one glb, kept in the cache.
+    sets: {material: {"color": file name, "normal": ..., "roughness": ..., "metalness": ...}} for a model that doesn't name its pictures itself."""
+    sets = {name.lower(): maps for name, maps in (sets or {}).items()}
+    key = hashlib.sha256(json.dumps(sets, sort_keys=True).encode())
     for name in sorted(files):
         key.update(f"{name}\0{len(files[name])}\0".encode() + files[name])
     made = CACHE / "converted" / f"{key.hexdigest()}.glb"
@@ -51,7 +53,8 @@ def to_glb(files):
                     raise AssetError(f"Refused a file name that leads out of its folder: {name}")
                 net.write_atomic(folder / name, data)
             out = folder / "converted.glb"
-            why = run(exe, "blender_convert.py", [{"model": str(folder / next(n for n in files if n.startswith("model."))), "out": str(out)}], folder)
+            why = run(exe, "blender_convert.py", [{"model": str(folder / next(n for n in files if n.startswith("model."))), "out": str(out),
+                                                      "sets": {name: {m: str(folder / f) for m, f in maps.items()} for name, maps in sets.items()}}], folder)
             if not out.exists():
                 raise AssetError(f"Blender could not turn it into glb: {why}.")
             net.write_atomic(made, out.read_bytes())
