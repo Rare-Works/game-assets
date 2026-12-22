@@ -22,6 +22,7 @@ above all for placeholders: the game gets a real look now, and the art is swappe
 Don't leave grey boxes or build stand-in art in code when something here fits.
 
 1. project_style: read the project's style. None yet? Look at the game (its docs, a screenshot, its art), set it, and tell the user in one line what you set.
+   Say in why what you took it from ("side view, 64 px, from the three screenshots in docs"), so the next session keeps it.
 2. asset_search with the project path, so results that fit the style come first. Short plain words work best: "barrel", "grass".
    Something broad, like "water containers"? List what it covers: "bucket, barrel, bottle, jug". The user gave a picture of what they want? Pass it as picture.
    The user wants only one look or view, nothing AI-made, or light models? Use the filters, or keep them in project_style for every search.
@@ -30,6 +31,7 @@ Don't leave grey boxes or build stand-in art in code when something here fits.
    Prefer several assets from one pack or author over a mix. If nothing fits, say so; don't settle for a clash.
    You know how big the game draws it? Pass drawn_px: art that looks alike when large can fall apart when small.
 4. asset_place puts it in a slot: a fixed name and path. Point the game code at that path. Say in why what you matched it on.
+   A character without the moves the game needs? Pass moves=<id of an animation asset> and clips="Walk_Loop, Sword_Attack": they are fitted to its body.
    The set stops looking like one? asset_audit lists those reasons: find the piece picked for another one.
 5. asset_finalize swaps in the final art at the same path, so no code changes. asset_audit lists the placeholders still left; asset_remove takes out one the game no longer needs.
 
@@ -432,14 +434,15 @@ def project_style(project: Project, look: Look = "", view: View = "",
                   only_matching: Annotated[bool | None, _about("Leave out art that states another look, view or tile size, in every search.")] = None,
                   no_ai: Annotated[bool | None, _about("No art its maker says is made by AI, or by code an AI wrote, in searches and placements.")] = None,
                   max_triangles: Annotated[int | None, _about("Leave out heavier models in every search. 0 turns it off.")] = None,
-                  credit: Annotated[bool | None, _about("Also use CC-BY and OGA-BY art, which needs a credit line in the game. Only when the user agrees.")] = None) -> str:
+                  credit: Annotated[bool | None, _about("Also use CC-BY and OGA-BY art, which needs a credit line in the game. Only when the user agrees.")] = None,
+                  why: Annotated[str, _about("One line on why this style: the pictures, docs or wish of the user it comes from. Kept for the next session.")] = "") -> str:
     """Read a game's style, or set it by passing look, view and engine (later calls can change one value). Call it first in every project.
     With only project it just reads. Setting writes game-assets.json and ASSET_CREDITS.md in the project, nothing else.
     Still undecided? Set only the engine, then compare looks with style_option. The filters apply to every search in this project; false or 0 turns one off.
     With credit, asset_place writes each credit line in ASSET_CREDITS.md."""
     root = games.root_of(project)
     changes = {"look": look, "view": view, "engine": engine, "tile_px": tile_px, "asset_dir": asset_dir.strip("/"), "notes": notes, "references": None if references is None else references[:4],
-               "only_matching": only_matching, "no_ai": no_ai, "max_triangles": max_triangles, "credit": credit}
+               "only_matching": only_matching, "no_ai": no_ai, "max_triangles": max_triangles, "credit": credit, "why": why}
     if any(v not in ("", 0, None) for v in changes.values()) or any(changes[k] is not None for k in games.FILTERS):
         style = games.set_style(root, changes)
     else:
@@ -463,10 +466,11 @@ def style_option(project: Project, option: Annotated[str, _about("The look's nam
 
 
 @tool(destructive=True)
-def style_pick(project: Project, option: Annotated[str, _about("The look the user chose, by its style_option name.")]) -> str:
+def style_pick(project: Project, option: Annotated[str, _about("The look the user chose, by its style_option name.")],
+               why: Annotated[str, _about("One line on why the user chose it, in their words. Kept for the next session.")] = "") -> str:
     """The user chose a look: it becomes the project's style, its files move to the normal paths, and the other options' placeholders are removed
     (the manifest keeps what they were made of). Only call this when the user has picked. Final art is never removed."""
-    style, files, passed = games.pick(games.root_of(project), option)
+    style, files, passed = games.pick(games.root_of(project), option, why)
     base = style["asset_dir"]
     return "\n".join([f"{option} is now the style. Its files:", *(f"  {f}" for f in files),
                       f"In the code, change {base}/options/{option}/ to {base}/ and take out the switch and the other looks' data.",
@@ -478,14 +482,19 @@ def asset_place(project: Project, asset_id: Annotated[str, _about("An id from as
                 format: Annotated[str, _about("Models only: glb (default, one file; made with Blender, if it is installed, when a model only has fbx or obj), fbx (default for Unity) or obj.")] = "",
                 resolution: Annotated[str, _about("1k, 2k or 4k, for Poly Haven, ambientCG, LazyTextures and TextureCan. For Grab3D and the Met, 2k takes the full file instead of the light one.")] = "1k",
                 replace: Annotated[bool, _about("Swap the placeholder already in this slot; its old files are deleted.")] = False, option: Option = "",
-                why: Annotated[str, _about("One line on why this one fits the game: the look, colors, size or pack it was matched on. asset_audit lists it.")] = "") -> str:
+                why: Annotated[str, _about("One line on why this one fits the game: the look, colors, size or pack it was matched on. asset_audit lists it.")] = "",
+                moves: Annotated[str, _about("Characters only: the id of another asset, like an animation library, whose clips to put on this one. Both need two arms and two legs.")] = "",
+                clips: Annotated[str, _about("With moves: which clips, like 'Walk_Loop, Sword_Attack'. Empty: the answer lists them.")] = "") -> str:
     """Check an asset's license at its source, then download it into the game as a placeholder and record its source and license (game-assets.json, ASSET_CREDITS.md).
     Use it once the pick is made; point the game code at the path it returns. Final art goes in with asset_finalize instead.
     Anything that is not clearly CC0 is refused, except credit-only art when project_style has credit=true."""
-    files, gone, asset, proof = games.place(games.root_of(project), asset_id, f"{option}/{slot}" if option else slot, format.lower(), resolution, replace, why)
+    files, gone, asset, proof = games.place(games.root_of(project), asset_id, f"{option}/{slot}" if option else slot, format.lower(), resolution, replace, why, moves, clips)
+    entry = games.load(games.root_of(project))["assets"][f"{option}/{slot}" if option else slot]
     out = [f"Placed {asset.title} by {asset.author} in slot {slot}:", *(f"  {f}" for f in files),
            f"License: {proof['license'] or proof['credit']}, checked at {proof['checked']}" + (f" (stated by {proof['stated_by']})" if proof["stated_by"] else "")]
-    if proof["credit"]:
+    if m := entry.get("moves"):
+        out.append(f"Animations added: {', '.join(m['clips'])}, from {m['title']} by {m['author']} ({m['license']}). Look at them in the game: a very different body can need another clip.")
+    if proof["credit"] or entry.get("moves", {}).get("credit"):
         out.append("It asks for credit: the game must show the line in ASSET_CREDITS.md under 'Credits the game must show'. The user has to know that.")
     if gone:
         out += ["Removed with the old placeholder (check the code for these paths):", *(f"  {f}" for f in gone)]
@@ -526,7 +535,7 @@ def asset_audit(project: Project) -> str:
                  + (f". Its placeholder was picked because: {a['replaced']['why']}" if a.get("replaced", {}).get("why") else "")
                  for s, a in data["assets"].items() if a["status"] == status]
         out += [f"{status}: {len(slots)}", *slots]
-    if owed := sorted({a["credit"] for a in data["assets"].values() if a.get("credit")}):
+    if owed := games.credits(data):
         out += [f"credits the game must show: {len(owed)}", *(f"  {line}" for line in owed)]
     return "\n".join(out + [f"problems: {len(problems)}", *(f"  {p}" for p in problems)])
 
@@ -648,6 +657,8 @@ def main():
     place.add_argument("--resolution", default="1k")
     place.add_argument("--replace", action="store_true")
     place.add_argument("--why", default="", help="one line on why it fits the game; asset_audit lists it")
+    place.add_argument("--moves", default="", metavar="ID", help="another asset whose animations to put on this character")
+    place.add_argument("--clips", default="", help='which ones, like "Walk_Loop, Sword_Attack"')
     place.add_argument("--engine", default="", help="web, unity, godot, unreal or other; needed the first time in a game")
     place.add_argument("--credit", action="store_true", help="from now on, also allow art in this game that needs a credit line")
     page = commands.add_parser("browse", help="look through the art on a page in your own browser")
@@ -731,6 +742,6 @@ def _command(args):
             raise AssetError("First time in this game: add --engine web, unity, godot, unreal or other.")
         if args.engine or args.credit:
             project_style(game, engine=args.engine, credit=args.credit or None)
-        print(asset_place(game, args.id, args.slot, format=args.format, resolution=args.resolution, replace=args.replace, why=args.why))
+        print(asset_place(game, args.id, args.slot, format=args.format, resolution=args.resolution, replace=args.replace, why=args.why, moves=args.moves, clips=args.clips))
     else:
         print(asset_sources())
