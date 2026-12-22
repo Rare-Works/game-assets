@@ -1,6 +1,10 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.26.0 - 2026-12-22
+### Added
+- `game-assets browse`: a page in your own browser to search, see pictures, listen to sounds and look inside packs. With `--project`, a button places what you pick in the game, after the same license check. Only your computer can open it (#68).
+
 ## 0.25.0 - 2026-12-22
 ### Added
 - Searching for a jail also finds prisons. When less than a page of art is named with a word, words that mean about the same are tried too, ranked lower, and the answer says which. Nothing to install, nothing sent anywhere (#66).

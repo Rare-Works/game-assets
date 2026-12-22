@@ -99,7 +99,8 @@ def _line(a, unsaid=()):
 def _row(a):
     """An asset for a program, like a plugin inside Blender."""
     return {"id": a.id, "title": a.title, "kind": a.narrow or a.kind, "pack": a.pack, "author": a.author, "page": a.page, "license": a.credit or "CC0-1.0", "asks_credit": bool(a.credit),
-            "ai_made": a.made == "AI", "look": a.look, "view": a.view, "triangles": a.triangles, "size_m": list(a.metres), "formats": list(a.formats), "detail": a.detail}
+            "ai_made": a.made == "AI", "look": a.look, "view": a.view, "triangles": a.triangles, "size_m": list(a.metres), "formats": list(a.formats), "detail": a.detail,
+            "is_pack": "entry" in a.ref and "files" not in a.ref}  # OpenGameArt: only what is inside it can be placed
 
 
 @tool(read_only=True, online=True)
@@ -350,7 +351,7 @@ def asset_place(project: Project, asset_id: Annotated[str, _about("An id from as
     out = [f"Placed {asset.title} by {asset.author} in slot {slot}:", *(f"  {f}" for f in files),
            f"License: {proof['license'] or proof['credit']}, checked at {proof['checked']}" + (f" (stated by {proof['stated_by']})" if proof["stated_by"] else "")]
     if proof["credit"]:
-        out.append("It asks for credit: the line is in ASSET_CREDITS.md under 'Credits the game must show'. Tell the user it must be shown in the game.")
+        out.append("It asks for credit: the game must show the line in ASSET_CREDITS.md under 'Credits the game must show'. The user has to know that.")
     if gone:
         out += ["Removed with the old placeholder (check the code for these paths):", *(f"  {f}" for f in gone)]
     out += games.fits(games.root_of(project), f"{option}/{slot}" if option else slot)
@@ -538,12 +539,27 @@ def _browse(args):
         elif not games.load(games.root_of(game))["style"].get("engine"):
             raise AssetError("First time in this game: add --engine web, unity, godot, unreal or other.")
 
-    def search(words, kind, look, credit, no_ai, page):
-        text, found, problems = _search(words, kind=kind, look=look, credit=credit, no_ai=no_ai, page=page, project=game)
-        says = [line for line in text.split("\n")[:2] if line[:1].isdigit() and " found" in line or line.startswith("Little is named")]
-        return {"says": "\n".join(line.partition(", page=")[0] for line in says), "assets": [_row(a) for a in found], "problems": problems, "more": ", page=" in text.partition("\n")[0]}
+    def search(words, kind, look, credit, no_ai, pack, page):
+        text, found, problems = _search(words, kind=kind, look=look, credit=credit, no_ai=no_ai, pack=pack, page=page, project=game)
+        first, _, rest = text.partition("\n")
+        tried = rest.partition("\n")[0]
+        return {"total": int(first.partition(" ")[0]), "tried": tried if tried.startswith("Little is named") else "", "assets": [_row(a) for a in found], "problems": problems,
+                "more": ", page=" in first}
 
-    browse.serve(search, lambda i, slot, replace: asset_place(game, i, slot, replace=replace), game, args.port, not args.no_open)
+    def place(asset_id, slot, replace, credit):
+        """-> what was placed, or the question the user has to answer first"""
+        data = games.load(games.root_of(game))
+        used = data["assets"].get(slot)
+        if used and used["status"] != "final" and not replace:
+            return {"ask": "replace", "says": f"{slot} is already {used['title']} by {used['author']}. Its files are deleted if you swap it."}
+        asset = sources.find(asset_id)[1]
+        if asset.credit and not data["style"].get("credit"):
+            if not credit:
+                return {"ask": "credit", "says": f"{asset.author} asks for credit ({asset.credit}). Your game then has to show the line in ASSET_CREDITS.md. This allows such art in this game from now on."}
+            project_style(game, credit=True)
+        return {"says": asset_place(game, asset_id, slot, replace=replace)}
+
+    browse.serve(search, place, game, args.port, not args.no_open)
 
 
 def _command(args):

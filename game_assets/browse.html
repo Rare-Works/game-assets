@@ -26,10 +26,12 @@ article { display: flex; flex-direction: column; background: var(--card); border
 h2 { margin: 0; font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
 .about p { margin: 0; color: var(--soft); font-size: 13px; overflow-wrap: anywhere; }
 .about a { color: var(--act); }
-.do { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; padding-top: 8px; }
+.do { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; padding-top: 8px; }
 .do input { flex: 1 1 100%; min-width: 0; }
+.do button, .do input { min-height: 34px; padding: 4px 10px; font-size: 13px; }
 audio { width: 100%; }
 #more { display: block; margin: 0 auto 32px; }
+#back { margin: 12px 20px 0; }
 </style>
 </head>
 <body>
@@ -37,7 +39,7 @@ audio { width: 100%; }
   <input type="search" id="words" placeholder="barrel, grass, footsteps" aria-label="What to look for" autofocus>
   <select id="kind" aria-label="Kind">
     <option value="model">Models</option><option value="animation">Animations</option><option value="texture">Surfaces</option><option value="hdri">Skies</option><option value="sprite">Sprites</option><option value="tileset">Tilesets</option>
-    <option value="background">Backgrounds</option><option value="ui">Buttons and icons</option><option value="effect">Effects</option><option value="audio">Sounds</option><option value="voice">Voices</option><option value="font">Fonts</option>
+    <option value="background">Backgrounds</option><option value="ui">Buttons and icons</option><option value="effect">Effects</option><option value="audio">Sounds and music</option><option value="voice">Voices</option><option value="font">Fonts</option>
   </select>
   <select id="look" aria-label="Look"><option value="">Any look</option><option value="pixel">Pixel art</option><option value="lowpoly">Low-poly</option><option value="realistic">Realistic</option><option value="painted">Painted</option></select>
   <label><input type="checkbox" id="credit"> Also art that asks for credit</label>
@@ -45,23 +47,29 @@ audio { width: 100%; }
   <button class="main">Search</button>
 </form>
 <p id="says" role="status">Type a plain word and press Search.</p>
+<button id="back" hidden>Back to the results</button>
 <main id="grid"></main>
 <button id="more" hidden>Show more</button>
 <script>
 const KEY = "{{secret}}", PROJECT = "{{project}}", $ = id => document.getElementById(id);
-let turn = 0, page = 1, asked = {};
+let turn = 0, page = 1, asked = {}, before = null;
 const get = async (path, ask) => { const r = await fetch(path + "?" + new URLSearchParams({...ask, key: KEY})), d = await r.json(); if (!r.ok) throw Error(d.error); return d; };
 const make = (tag, text, parent) => { const e = document.createElement(tag); if (text) e.textContent = text; if (parent) parent.append(e); return e; };
 
 function card(a) {
   const box = make("article", "", $("grid")), frame = make("div", "Loading the picture", box), about = make("div", "", box);
-  frame.className = "frame"; about.className = "about";
+  frame.className = "frame"; frame.dataset.id = a.id; about.className = "about";
   make("h2", a.title, about);
   const who = make("p", "by " + a.author + ", ", about);
   if (/^https?:/.test(a.page)) { const link = make("a", a.license, who); link.href = a.page; link.target = "_blank"; link.rel = "noreferrer"; } else who.append(a.license);
   const facts = [a.pack, a.ai_made && "AI-made", a.triangles && a.triangles.toLocaleString() + " triangles", a.size_m.length && a.size_m.map(n => n.toFixed(2)).join(" x ") + " m"].filter(Boolean).join(", ");
   if (facts) make("p", facts, about);
   const act = make("div", "", about), note = make("p", "", about); act.className = "do"; note.setAttribute("role", "status");
+  if (a.is_pack) {
+    const open = make("button", "Look inside", act); open.type = "button";
+    open.onclick = () => { before = {asked, page, nodes: [...$("grid").childNodes], says: $("says").textContent, more: !$("more").hidden, top: scrollY}; show({words: "", kind: "", look: "", credit: asked.credit, no_ai: asked.no_ai, pack: a.id}); };
+    return;
+  }
   if (a.kind === "audio" || a.kind === "voice") {
     const play = make("button", "Listen", act); play.type = "button";
     play.onclick = () => { const s = make("audio"); s.controls = true; s.autoplay = true; s.src = "/sound?" + new URLSearchParams({id: a.id, key: KEY}); s.onerror = () => note.textContent = "This sound can't be played here."; play.replaceWith(s); };
@@ -69,39 +77,53 @@ function card(a) {
   if (PROJECT) {
     const slot = make("input", "", act); slot.type = "text"; slot.setAttribute("aria-label", "Name in the game"); slot.value = a.title.toLowerCase().replace(/\.[a-z0-9]+$/, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
     const put = make("button", "Place in the game", act); put.type = "button";
+    const YES = {replace: "Swap it", credit: "Allow it and place"};
+    let agreed = {};
+    slot.oninput = () => { agreed = {}; put.textContent = "Place in the game"; put.disabled = false; };
     put.onclick = async () => {
-      put.disabled = true; note.textContent = "Checking the license and downloading";
-      try { const r = await fetch("/place", {method: "POST", headers: {"X-Key": KEY}, body: JSON.stringify({id: a.id, slot: slot.value})}), d = await r.json(); note.textContent = r.ok ? d.says : d.error; put.disabled = r.ok; }
-      catch { note.textContent = "game-assets has stopped. Start it again."; put.disabled = false; }
+      put.disabled = slot.disabled = true; note.textContent = "Checking the license and downloading";
+      try {
+        const r = await fetch("/place", {method: "POST", headers: {"X-Key": KEY}, body: JSON.stringify({id: a.id, slot: slot.value, ...agreed})}), d = await r.json();
+        note.textContent = r.ok ? d.says : d.error;
+        if (d.ask) { agreed[d.ask] = true; put.textContent = YES[d.ask]; } else if (r.ok) put.textContent = "Placed";
+        put.disabled = r.ok && !d.ask;
+      } catch { note.textContent = "game-assets has stopped. Start it again."; put.disabled = false; }
+      slot.disabled = false;
     };
   }
   const copy = make("button", "Copy id", act); copy.type = "button"; copy.title = a.id;
   copy.onclick = async () => { await navigator.clipboard.writeText(a.id); copy.textContent = "Copied"; setTimeout(() => copy.textContent = "Copy id", 1500); };
-  return frame;
 }
 
-async function search(next) {
-  const mine = ++turn; page = next ? page + 1 : 1;
-  if (!next) { asked = {words: $("words").value, kind: $("kind").value, look: $("look").value, credit: $("credit").checked ? "yes" : "", no_ai: $("no_ai").checked ? "yes" : ""}; $("grid").replaceChildren(); }
+async function show(ask) {  // without ask: the next page of what was asked last
+  const mine = ++turn; page = ask ? 1 : page + 1;
+  if (ask) { asked = ask; $("grid").replaceChildren(); $("back").hidden = !asked.pack; }
   $("more").hidden = true; $("says").textContent = "Searching";
   let got;
   try { got = await get("/search", {...asked, page}); } catch (e) { if (mine === turn) $("says").textContent = e.message; return; }
   if (mine !== turn) return;
-  $("says").textContent = [got.says, ...got.problems].join("\n");
-  const frames = Object.fromEntries(got.assets.map(a => [a.id, card(a)])), ids = Object.keys(frames);
+  got.assets.forEach(card);
+  $("says").textContent = [got.total ? got.total.toLocaleString() + " found, " + $("grid").childElementCount + " shown" : "Nothing found. Try one plain word, or another kind.", got.tried, ...got.problems].filter(Boolean).join("\n");
   $("more").hidden = !got.more;
+  draw(mine);
+}
+
+async function draw(mine) {  // the pictures still missing, a few at a time
+  const frames = Object.fromEntries([...document.querySelectorAll(".frame[data-id]")].map(f => [f.dataset.id, f])), ids = Object.keys(frames);
   for (let i = 0; i < ids.length && mine === turn; i += 6) {
     const some = ids.slice(i, i + 6);
     let made = {};
     try { made = await get("/pictures", {ids: JSON.stringify(some)}); } catch (e) { some.forEach(id => made[id] = {why: e.message}); }
     for (const id of some) {
+      frames[id].removeAttribute("data-id");
       frames[id].textContent = made[id]?.picture ? "" : "No picture: " + (made[id]?.why || "unknown");
       if (made[id]?.picture) { const im = make("img", "", frames[id]); im.alt = ""; im.src = "/picture?" + new URLSearchParams({name: made[id].picture, key: KEY}); }
     }
   }
 }
-$("ask").onsubmit = e => { e.preventDefault(); search(false); };
-$("more").onclick = () => search(true);
+$("ask").onsubmit = e => { e.preventDefault(); show({words: $("words").value, kind: $("kind").value, look: $("look").value, credit: $("credit").checked ? "yes" : "", no_ai: $("no_ai").checked ? "yes" : "", pack: ""}); };
+$("more").onclick = () => show();
+$("back").onclick = () => { turn++; ({asked, page} = before); $("grid").replaceChildren(...before.nodes); $("says").textContent = before.says; $("more").hidden = !before.more; $("back").hidden = true; scrollTo(0, before.top); draw(turn); };
 </script>
 </body>
 </html>

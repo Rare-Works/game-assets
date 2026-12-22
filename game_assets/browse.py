@@ -18,7 +18,7 @@ _drawing = threading.Lock()  # one Blender at a time
 
 
 def app(search, place, project=""):
-    """search(words, kind, look, credit, no_ai, page) -> dict; place(id, slot, replace) -> text, or None without a project."""
+    """search(words, kind, look, credit, no_ai, pack, page) -> dict; place(id, slot, replace, credit) -> dict. Placing needs a project."""
     secret = secrets.token_urlsafe(24)
     page = (Path(__file__).parent / "browse.html").read_text(encoding="utf-8").replace("{{secret}}", secret).replace("{{project}}", "yes" if project else "")
 
@@ -57,7 +57,7 @@ def app(search, place, project=""):
                 if not 0 < size < 10_000:
                     raise AssetError("Nothing to place.")
                 ask = json.loads(self.rfile.read(size))
-                self.answer({"says": place(str(ask["id"]), str(ask["slot"]), ask.get("replace") is True)})
+                self.answer(place(str(ask["id"]), str(ask["slot"]).strip(), ask.get("replace") is True, ask.get("credit") is True))
             self.reply(put)
 
         def reply(self, work):
@@ -74,7 +74,7 @@ def app(search, place, project=""):
             if path == "/":
                 return self.answer(page.encode(), "text/html; charset=utf-8")
             if path == "/search":
-                return self.answer(search(ask.get("words", ""), ask.get("kind", ""), ask.get("look", ""), ask.get("credit") == "yes", ask.get("no_ai") == "yes", int(ask.get("page", 1))))
+                return self.answer(search(ask.get("words", ""), ask.get("kind", ""), ask.get("look", ""), ask.get("credit") == "yes", ask.get("no_ai") == "yes", ask.get("pack", ""), int(ask.get("page", 1))))
             if path == "/pictures":
                 ids = json.loads(ask["ids"])
                 if not isinstance(ids, list) or not 0 < len(ids) <= 8:
