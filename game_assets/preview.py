@@ -51,11 +51,14 @@ def _render_models(todo):
                 failed[asset.id] = str(e)
                 continue
             main = next(name for name in files if name.startswith("model."))
-            jobs.append({"model": str(folder / main), "out": str(_model_key(asset)), "id": asset.id})
+            jobs.append({"model": str(folder / main), "out": f"{folder}.png", "id": asset.id, "keep": str(_model_key(asset))})
         if jobs:
-            (CACHE / "renders").mkdir(parents=True, exist_ok=True)
             why = convert.run(exe, "blender_render.py", jobs, tmp)
-            failed |= {j["id"]: why for j in jobs if not Path(j["out"]).exists()}
+            for job in jobs:
+                if (made := Path(job["out"])).exists():
+                    net.write_atomic(Path(job["keep"]), made.read_bytes())  # in one step: another request may look for it while Blender still writes
+                else:
+                    failed[job["id"]] = why
     return failed
 
 

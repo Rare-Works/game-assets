@@ -1139,6 +1139,25 @@ def test_preview_never_writes_outside_its_folder(monkeypatch, tmp_path):
     assert "not inside" in preview._render_models([(Bad(), asset)])["x:1"] and victim.read_bytes() == b"mine"
 
 
+def test_a_picture_blender_still_writes_is_not_used_yet(monkeypatch, tmp_path):
+    monkeypatch.setattr(convert, "blender", lambda: "blender")
+    monkeypatch.setattr(preview, "CACHE", tmp_path / "cache")
+
+    class Fine:
+        def fetch(self, asset, fmt, resolution):
+            return {"model.obj": b""}
+    good, bad = (sources.Asset(f"x:{n}", "x", "x", "model", "x", "", formats=["obj"]) for n in (1, 2))
+
+    def draw(exe, script, jobs, folder):
+        Path(jobs[0]["out"]).write_bytes(b"half")
+        assert not preview._model_key(good).exists()
+        Path(jobs[0]["out"]).write_bytes(b"whole")
+        return "Error: broken"
+    monkeypatch.setattr(convert, "run", draw)
+    assert preview._render_models([(Fine(), good), (Fine(), bad)]) == {"x:2": "Error: broken"}
+    assert preview._model_key(good).read_bytes() == b"whole" and not preview._model_key(bad).exists()
+
+
 def test_obj_takes_its_materials_and_textures_along():
     pack = {"m/tree.obj": b"mtllib tree.mtl\nv 0 0 0\n", "m/tree.mtl": b"newmtl a\nmap_Kd -s 1 1 1 ../textures/oak bark.png\nmap_Bump C:\\art\\n.png\n",
             "textures/oak bark.png": b"bark", "other/n.png": b"n", "m/unused.png": b"u"}
