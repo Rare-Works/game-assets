@@ -287,7 +287,7 @@ def model_files(files, fmt, paths, read):
     if len(near) > 4:
         near = []
     if fmt == "fbx":  # it names its pictures, often by a path on the artist's own computer
-        named = {n.decode("latin-1").lower() for n in re.findall(rb"[\w .()-]+\.(?:png|jpe?g|webp)", out["model.fbx"], re.I)}
+        named = {n.decode("latin-1").lower() for n in re.findall(rb"[^\x00-\x1f\\/:*?\"<>|]+\.(?:png|jpe?g|webp)", out["model.fbx"], re.I)}
         at = Counter(posixpath.basename(p).lower() for p in paths)
         near += [p for p in paths if p not in near and posixpath.basename(p).lower() in named and at[posixpath.basename(p).lower()] == 1][:16]
     out.update({posixpath.basename(p): read(p) for p in near})

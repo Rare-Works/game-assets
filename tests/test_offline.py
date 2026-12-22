@@ -2467,8 +2467,8 @@ def test_lazytextures_and_texturecan(monkeypatch, game):
 
 def test_an_fbx_becomes_a_glb(library, game, monkeypatch, tmp_path):
     monkeypatch.setattr(convert, "CACHE", tmp_path / "cache")
-    fbx = b"Kaydara FBX Binary C:\\art\\Bark.png \x00 other.png"
-    put(sources.LIBRARY / "Trees", {"License.txt": KENNEY, "FBX/oak.fbx": fbx, "Textures/bark.png": PNG, "Textures/unused.png": PNG})
+    fbx = b"Kaydara FBX Binary C:\\art\\Bark+Oak.png\x00 other.png"
+    put(sources.LIBRARY / "Trees", {"License.txt": KENNEY, "FBX/oak.fbx": fbx, "Textures/bark+oak.png": PNG, "Textures/unused.png": PNG})
     asset = sources.SOURCES["library"].search("oak", "model")[0]
     monkeypatch.setattr(convert, "blender", lambda: None)
     project.set_style(game, {"engine": "web"})
@@ -2482,7 +2482,7 @@ def test_an_fbx_becomes_a_glb(library, game, monkeypatch, tmp_path):
     monkeypatch.setattr(convert, "blender", lambda: "blender")
     monkeypatch.setattr(convert, "run", fake)
     placed, *_ = project.place(game, asset.id, "oak")
-    assert (game / placed[0]).read_bytes() == GLB and given == [["bark.png", "model.fbx"]]
+    assert (game / placed[0]).read_bytes() == GLB and given == [["bark+oak.png", "model.fbx"]]
     assert "from fbx into glb" in project.load(game)["assets"]["oak"]["changed"]
     project.place(game, asset.id, "oak2")
     assert len(given) == 1  # the second time comes from the cache
@@ -2508,6 +2508,8 @@ albedo_texture = ExtResource("1")
 normal_enabled = true
 normal_texture = ExtResource("2")
 """
+    placed, _ = project._place(game, project.load(game), "own", "texture", {"color.png": PNG, "material.tres": b"mine"}, {"title": "Own", "author": "x", "license": "CC0-1.0", "source": "x", "status": "final"})
+    assert next((game / p).read_bytes() for p in placed if p.endswith(".tres")) == b"mine"
     placed, _ = project._place(game, project.load(game), "dust", "texture", {"normal.png": PNG, "height.png": PNG}, {"title": "Dust", "author": "x", "license": "CC0-1.0", "source": "x", "status": "placeholder"})
     assert not any(p.endswith(".tres") for p in placed)
 

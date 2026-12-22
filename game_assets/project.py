@@ -337,7 +337,7 @@ def _place(root, data, slot, kind, files, entry):
     if slot not in data["assets"] and any(k.rpartition("/")[2] == name and bool(k.rpartition("/")[0]) != bool(option) for k in data["assets"]):
         raise AssetError(f"Slot {name} is used both inside and outside the options, which would clash after picking one. Use another name.")
     folder = _folder(data, option, kind)
-    if data["style"]["engine"] == "godot" and kind == "texture" and len(files) > 1 and any(f.startswith("color.") for f in files):
+    if data["style"]["engine"] == "godot" and kind == "texture" and len(files) > 1 and any(f.startswith("color.") for f in files) and "material.tres" not in files:
         files = files | {"material.tres": godot_material(files)}
     if len(files) == 1:
         file, content = next(iter(files.items()))
