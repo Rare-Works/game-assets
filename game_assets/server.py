@@ -107,7 +107,7 @@ def _row(a):
 
 
 @tool(read_only=True, online=True)
-def asset_search(query: Annotated[str, _about("Short plain words, like 'barrel' or 'grass'. Several things at once with commas: 'bucket, barrel, jug'. Empty lists everything of that kind.")],
+def asset_search(query: Annotated[str, _about("Short plain words, like 'barrel' or 'grass'. Several things at once with commas: 'bucket, barrel, jug'. A minus leaves out what is named so: 'tank -water'. Empty lists everything of that kind.")],
                  kind: Kind = "", project: Annotated[str, _about("Full path of the game's folder; its style decides the order. Empty: no order by style.")] = "",
                  source: Annotated[str, _about("One source only, by the name asset_sources shows. Empty: all.")] = "",
                  limit: Annotated[int, _about("Results per page.")] = 24, option: Option = "",
@@ -137,12 +137,18 @@ def asset_search(query: Annotated[str, _about("Short plain words, like 'barrel' 
 THINGS = 8  # how many a search can list with commas
 
 
-def _mixed(found, thing):
-    """One of each thing in turn, each thing's best first. thing: {asset id: which one it is}"""
+def _mixed(found, thing, things, wrong=()):
+    """One of each thing in turn, each thing's best first. thing: {asset id: which one it is}. First what is named so: a tag can mention a fern on a bottle.
+    wrong: words of another meaning, whose assets come last."""
     turn, order = {}, {}
-    for a in found:
+
+    def off(a):
+        name = set(sources.tokens(a.title))
+        return 2 if name & set(wrong) else 0 if name & set(sources.tokens(things[thing[a.id]])) else 1
+    behind = {a.id: off(a) for a in found}
+    for a in sorted(found, key=lambda a: behind[a.id]):
         n = turn[thing[a.id]] = turn.get(thing[a.id], 0) + 1
-        order[a.id] = (n, thing[a.id])
+        order[a.id] = (behind[a.id], n, thing[a.id])
     return sorted(found, key=lambda a: order[a.id])
 
 
@@ -166,6 +172,8 @@ def _search(query, kind="", project="", source="", limit=24, option="", pack="",
     """-> (what asset_search says, the assets on this page, what went wrong at a source)"""
     _check_labels(look, view, kind)
     wanted = alike.opened(picture) if picture else None
+    unwanted = set(sources.tokens(" ".join(re.findall(r"(?<!\S)-([A-Za-z]+)", query))))
+    query = re.sub(r"(?<!\S)-[A-Za-z]+", "", query).strip()
     if source and source not in sources.SOURCES:
         raise AssetError(f"source must be one of: {', '.join(sources.SOURCES)}")
     if option and not project:
@@ -285,7 +293,7 @@ def _search(query, kind="", project="", source="", limit=24, option="", pack="",
                 labeled[a.id] = a
     if like:
         labeled = {i: replace(a, score=sources.goes_with(picked, a)) for i, a in labeled.items() if i != picked.id}
-    labeled = list(labeled.values())
+    labeled = [a for a in labeled.values() if not unwanted & set(sources.tokens(f"{a.title} {a.pack}"))]
     problems = [problem for _, problem in answers if problem]
     found, unsaid, left_out = games.sift(labeled, want, order)
     filtered_out = len(labeled) - len(found)
@@ -294,7 +302,7 @@ def _search(query, kind="", project="", source="", limit=24, option="", pack="",
     twice = {a.ref["same"] if a.id in known and a.ref["same"] not in known else a.id for a in found if a.ref.get("same") in fits}
     found, unsaid = [a for a in found if a.id not in twice], {i: fields for i, fields in unsaid.items() if i not in twice}
     if several:
-        found = _mixed(found, thing)
+        found = _mixed(found, thing, things, choices.ELSE.get(things[0].lower().removesuffix("s"), "").split() if covers else ())
     compared = 0
     if wanted:
         found, compared = _by_picture(wanted, found)

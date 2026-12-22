@@ -2232,6 +2232,17 @@ def test_a_broad_word_finds_what_it_covers(library):
         assert word == " ".join(sources.tokens(word)) and 1 < len(covers.split(", ")) < server.THINGS
 
 
+def test_other_meanings_come_last_or_are_left_out(library):
+    names = ("power plant", "house plant", "tree", "fern/bottle", "small fern", "water tank", "army tank")
+    library("a", {"License.txt": KENNEY, **{f"art/{n}.png": PNG + n.encode() for n in names}})
+
+    def search(query):
+        return [a.title.lower().removesuffix(".png") for a in server._search(query, kind="sprite", source="library")[1]]
+    assert search("plants") == ["house plant", "tree", "small fern", "bottle", "power plant"]
+    assert search("tank -water") == ["army tank"] and len(search("tank")) == 2
+    assert search("plant, tank -water -power") == ["house plant", "army tank"]
+
+
 def test_a_picture_sorts_what_the_words_found(library, monkeypatch, tmp_path):
     def drawn(color, box, back=(0, 0, 0, 0)):
         im = Image.new("RGBA", (64, 64), back)

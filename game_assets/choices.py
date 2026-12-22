@@ -71,3 +71,6 @@ COVERS = {
     "musical instrument": "guitar, drum, piano, violin, flute, trumpet",
     "electronic": "computer, television, radio, phone, camera",
 }
+
+# Words that show a name means something else: a power plant is no plant. In a search for the broad word those come last.
+ELSE = {"plant": "power nuclear chemical factory treatment processing industrial reactor", "vehicle": "water fuel fish gas propane septic scuba oxygen"}
