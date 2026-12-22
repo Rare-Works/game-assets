@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Game Assets</title>
+<style>
+:root { color-scheme: light dark; --page: light-dark(#f4f3ef, #1d1f22); --card: light-dark(#fff, #282b2f); --line: light-dark(#d4d1c8, #3d4147); --text: light-dark(#22241f, #e9e7e1); --soft: light-dark(#66685f, #a3a69f); --act: light-dark(#1f6b4a, #7fcfa6); --on-act: light-dark(#fff, #10251b); }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--page); color: var(--text); font: 15px/1.45 system-ui, sans-serif; }
+form { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; padding: 14px 20px; background: var(--page); border-bottom: 1px solid var(--line); }
+input[type=search] { flex: 1 1 240px; }
+input[type=search], input[type=text], select, button { min-height: 38px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: inherit; font: inherit; }
+button { cursor: pointer; }
+button.main { background: var(--act); border-color: var(--act); color: var(--on-act); }
+button:disabled { opacity: .5; cursor: default; }
+:focus-visible { outline: 2px solid var(--act); outline-offset: 2px; }
+label { display: flex; gap: 6px; align-items: center; }
+#says { padding: 14px 20px 0; color: var(--soft); white-space: pre-line; }
+#grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 16px; padding: 16px 20px; }
+article { display: flex; flex-direction: column; background: var(--card); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.frame { display: grid; place-items: center; height: 190px; padding: 8px; background: #3a3d42; color: #c3c7cc; font-size: 13px; text-align: center; overflow: hidden; }
+.frame img { max-width: 100%; max-height: 174px; }
+.about { display: flex; flex-direction: column; gap: 4px; flex: 1; padding: 12px; }
+h2 { margin: 0; font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+.about p { margin: 0; color: var(--soft); font-size: 13px; overflow-wrap: anywhere; }
+.about a { color: var(--act); }
+.do { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; padding-top: 8px; }
+.do input { flex: 1 1 100%; min-width: 0; }
+audio { width: 100%; }
+#more { display: block; margin: 0 auto 32px; }
+</style>
+</head>
+<body>
+<form id="ask">
+  <input type="search" id="words" placeholder="barrel, grass, footsteps" aria-label="What to look for" autofocus>
+  <select id="kind" aria-label="Kind">
+    <option value="model">Models</option><option value="animation">Animations</option><option value="texture">Surfaces</option><option value="hdri">Skies</option><option value="sprite">Sprites</option><option value="tileset">Tilesets</option>
+    <option value="background">Backgrounds</option><option value="ui">Buttons and icons</option><option value="effect">Effects</option><option value="audio">Sounds</option><option value="voice">Voices</option><option value="font">Fonts</option>
+  </select>
+  <select id="look" aria-label="Look"><option value="">Any look</option><option value="pixel">Pixel art</option><option value="lowpoly">Low-poly</option><option value="realistic">Realistic</option><option value="painted">Painted</option></select>
+  <label><input type="checkbox" id="credit"> Also art that asks for credit</label>
+  <label><input type="checkbox" id="no_ai"> Nothing AI-made</label>
+  <button class="main">Search</button>
+</form>
+<p id="says" role="status">Type a plain word and press Search.</p>
+<main id="grid"></main>
+<button id="more" hidden>Show more</button>
+<script>
+const KEY = "{{secret}}", PROJECT = "{{project}}", $ = id => document.getElementById(id);
+let turn = 0, page = 1, asked = {};
+const get = async (path, ask) => { const r = await fetch(path + "?" + new URLSearchParams({...ask, key: KEY})), d = await r.json(); if (!r.ok) throw Error(d.error); return d; };
+const make = (tag, text, parent) => { const e = document.createElement(tag); if (text) e.textContent = text; if (parent) parent.append(e); return e; };
+
+function card(a) {
+  const box = make("article", "", $("grid")), frame = make("div", "Loading the picture", box), about = make("div", "", box);
+  frame.className = "frame"; about.className = "about";
+  make("h2", a.title, about);
+  const who = make("p", "by " + a.author + ", ", about);
+  if (/^https?:/.test(a.page)) { const link = make("a", a.license, who); link.href = a.page; link.target = "_blank"; link.rel = "noreferrer"; } else who.append(a.license);
+  const facts = [a.pack, a.ai_made && "AI-made", a.triangles && a.triangles.toLocaleString() + " triangles", a.size_m.length && a.size_m.map(n => n.toFixed(2)).join(" x ") + " m"].filter(Boolean).join(", ");
+  if (facts) make("p", facts, about);
+  const act = make("div", "", about), note = make("p", "", about); act.className = "do"; note.setAttribute("role", "status");
+  if (a.kind === "audio" || a.kind === "voice") {
+    const play = make("button", "Listen", act); play.type = "button";
+    play.onclick = () => { const s = make("audio"); s.controls = true; s.autoplay = true; s.src = "/sound?" + new URLSearchParams({id: a.id, key: KEY}); s.onerror = () => note.textContent = "This sound can't be played here."; play.replaceWith(s); };
+  }
+  if (PROJECT) {
+    const slot = make("input", "", act); slot.type = "text"; slot.setAttribute("aria-label", "Name in the game"); slot.value = a.title.toLowerCase().replace(/\.[a-z0-9]+$/, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
+    const put = make("button", "Place in the game", act); put.type = "button";
+    put.onclick = async () => {
+      put.disabled = true; note.textContent = "Checking the license and downloading";
+      try { const r = await fetch("/place", {method: "POST", headers: {"X-Key": KEY}, body: JSON.stringify({id: a.id, slot: slot.value})}), d = await r.json(); note.textContent = r.ok ? d.says : d.error; put.disabled = r.ok; }
+      catch { note.textContent = "game-assets has stopped. Start it again."; put.disabled = false; }
+    };
+  }
+  const copy = make("button", "Copy id", act); copy.type = "button"; copy.title = a.id;
+  copy.onclick = async () => { await navigator.clipboard.writeText(a.id); copy.textContent = "Copied"; setTimeout(() => copy.textContent = "Copy id", 1500); };
+  return frame;
+}
+
+async function search(next) {
+  const mine = ++turn; page = next ? page + 1 : 1;
+  if (!next) { asked = {words: $("words").value, kind: $("kind").value, look: $("look").value, credit: $("credit").checked ? "yes" : "", no_ai: $("no_ai").checked ? "yes" : ""}; $("grid").replaceChildren(); }
+  $("more").hidden = true; $("says").textContent = "Searching";
+  let got;
+  try { got = await get("/search", {...asked, page}); } catch (e) { if (mine === turn) $("says").textContent = e.message; return; }
+  if (mine !== turn) return;
+  $("says").textContent = [got.says, ...got.problems].join("\n");
+  const frames = Object.fromEntries(got.assets.map(a => [a.id, card(a)])), ids = Object.keys(frames);
+  $("more").hidden = !got.more;
+  for (let i = 0; i < ids.length && mine === turn; i += 6) {
+    const some = ids.slice(i, i + 6);
+    let made = {};
+    try { made = await get("/pictures", {ids: JSON.stringify(some)}); } catch (e) { some.forEach(id => made[id] = {why: e.message}); }
+    for (const id of some) {
+      frames[id].textContent = made[id]?.picture ? "" : "No picture: " + (made[id]?.why || "unknown");
+      if (made[id]?.picture) { const im = make("img", "", frames[id]); im.alt = ""; im.src = "/picture?" + new URLSearchParams({name: made[id].picture, key: KEY}); }
+    }
+  }
+}
+$("ask").onsubmit = e => { e.preventDefault(); search(false); };
+$("more").onclick = () => search(true);
+</script>
+</body>
+</html>

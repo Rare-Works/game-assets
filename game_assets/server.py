@@ -15,7 +15,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import Field
 
-from . import CACHE, LIBRARY, AssetError, choices, keys, labels, licenses, net, preview, project as games, sources
+from . import CACHE, LIBRARY, AssetError, browse, choices, keys, labels, licenses, net, preview, project as games, sources
 
 INSTRUCTIONS = """Free game art (CC0, and credit-only CC-BY when the user allows it), for any game project. Use it whenever a game needs tilesets, models, textures, skies, sprites, effects, UI, sounds, voices or animations,
 above all for placeholders: the game gets a real look now, and the art is swapped later when someone makes or generates the final version.
@@ -509,6 +509,11 @@ def main():
     place.add_argument("--replace", action="store_true")
     place.add_argument("--engine", default="", help="web, unity, godot, unreal or other; needed the first time in a game")
     place.add_argument("--credit", action="store_true", help="from now on, also allow art in this game that needs a credit line")
+    page = commands.add_parser("browse", help="look through the art on a page in your own browser")
+    page.add_argument("--project", default="", help="the game's folder: adds a button that places art in it")
+    page.add_argument("--engine", default="", help="web, unity, godot, unreal or other; needed the first time in a game")
+    page.add_argument("--port", type=int, default=0, help="a free one is taken when left out")
+    page.add_argument("--no-open", action="store_true", help="only print the address")
     folder = commands.add_parser("folder", help="also search the packs in a folder of yours; nothing in it is changed")
     folder.add_argument("path")
     commands.add_parser("sources", help="list the sources")
@@ -525,6 +530,22 @@ def main():
         sys.exit(str(e))
 
 
+def _browse(args):
+    game = str(Path(args.project).resolve()) if args.project else ""
+    if game:
+        if args.engine:
+            project_style(game, engine=args.engine)
+        elif not games.load(games.root_of(game))["style"].get("engine"):
+            raise AssetError("First time in this game: add --engine web, unity, godot, unreal or other.")
+
+    def search(words, kind, look, credit, no_ai, page):
+        text, found, problems = _search(words, kind=kind, look=look, credit=credit, no_ai=no_ai, page=page, project=game)
+        says = [line for line in text.split("\n")[:2] if line[:1].isdigit() and " found" in line or line.startswith("Little is named")]
+        return {"says": "\n".join(line.partition(", page=")[0] for line in says), "assets": [_row(a) for a in found], "problems": problems, "more": ", page=" in text.partition("\n")[0]}
+
+    browse.serve(search, lambda i, slot, replace: asset_place(game, i, slot, replace=replace), game, args.port, not args.no_open)
+
+
 def _command(args):
     if args.command == "key":
         keys.ask_and_save(args.site)
@@ -532,6 +553,8 @@ def _command(args):
         text, found, problems = _search(args.query, kind=args.kind, source=args.source, look=args.look, like=args.like, limit=args.limit, page=args.page, credit=args.credit, no_ai=args.no_ai,
                               project=str(Path(args.project).resolve()) if args.project else "")
         print(json.dumps({"says": text.partition("\n")[0], "assets": [_row(a) for a in found], "problems": problems}, ensure_ascii=False) if args.json else text)
+    elif args.command == "browse":
+        _browse(args)
     elif args.command == "folder":
         found = sources.SOURCES["library"].add_folder(args.path)
         print(f"Added. {len(found)} packs found" + (f": {', '.join(found[:20])}" + (" ..." if len(found) > 20 else "") if found else ". It is searched as soon as it holds zips, Unity packages or art."))
