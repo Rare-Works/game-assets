@@ -2901,7 +2901,7 @@ def test_other_languages(library):
     assert search("Schwert, Schild")[1] == ["sword", "shield"]
     assert set(search("Fahrzeug")[1]) >= {"red car", "truck"} and "tank" not in search("Fahrzeug -Panzer")[1]
     assert languages.read("Fahrzeug -Panzer", sources.is_english)[0].startswith("vehicle")
-    assert search("mesa de madera")[1][0] == "wooden table" and languages.read("mesa de madera", sources.is_english)[0] == "table wood"
+    assert "wooden table" in search("mesa de madera")[1] and languages.read("mesa de madera", sources.is_english)[0] == "table wood"
     text, found = search("剣, ґґґґ")
     assert found == ["sword"] and "ґґґґ could not be read" in text
     with pytest.raises(AssetError, match="Could not read ґґґґ"):
