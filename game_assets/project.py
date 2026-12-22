@@ -316,6 +316,16 @@ def _folder(data, option, kind):
     return f"{data['style']['asset_dir']}/" + (f"options/{option}/" if option else "") + FOLDERS[kind]
 
 
+def godot_material(files):
+    """A .tres that joins the maps of one surface. Its paths are relative, so it still works when the folder moves."""
+    use = {"color": 'albedo_texture = {}', "normal": 'normal_enabled = true\nnormal_texture = {}', "roughness": 'roughness_texture = {}',
+           "metalness": 'metallic = 1.0\nmetallic_texture = {}', "ao": 'ao_enabled = true\nao_texture = {}', "emission": 'emission_enabled = true\nemission_texture = {}'}
+    maps = [(f, use[f.partition(".")[0]]) for f in sorted(files) if f.partition(".")[0] in use]
+    return "\n\n".join([f'[gd_resource type="StandardMaterial3D" load_steps={len(maps) + 1} format=3]',
+                        "\n".join(f'[ext_resource type="Texture2D" path="{f}" id="{n}"]' for n, (f, _) in enumerate(maps, 1)),
+                        "\n".join(["[resource]", *(line.format(f'ExtResource("{n}")') for n, (_, line) in enumerate(maps, 1))])]).encode() + b"\n"
+
+
 def _place(root, data, slot, kind, files, entry):
     """Writes the files and the manifest. Never overwrites a file this tool did not place."""
     if not data["style"]:
@@ -327,6 +337,8 @@ def _place(root, data, slot, kind, files, entry):
     if slot not in data["assets"] and any(k.rpartition("/")[2] == name and bool(k.rpartition("/")[0]) != bool(option) for k in data["assets"]):
         raise AssetError(f"Slot {name} is used both inside and outside the options, which would clash after picking one. Use another name.")
     folder = _folder(data, option, kind)
+    if data["style"]["engine"] == "godot" and kind == "texture" and len(files) > 1 and any(f.startswith("color.") for f in files):
+        files = files | {"material.tres": godot_material(files)}
     if len(files) == 1:
         file, content = next(iter(files.items()))
         placed = {f"{folder}/{name}.{file.rsplit('.', 1)[-1]}": content}

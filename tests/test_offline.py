@@ -2465,7 +2465,8 @@ def test_lazytextures_and_texturecan(monkeypatch, game):
         project.place(game, "texturecan:7", "planks2")
 
 
-def test_an_fbx_becomes_a_glb(library, game, monkeypatch):
+def test_an_fbx_becomes_a_glb(library, game, monkeypatch, tmp_path):
+    monkeypatch.setattr(convert, "CACHE", tmp_path / "cache")
     fbx = b"Kaydara FBX Binary C:\\art\\Bark.png \x00 other.png"
     put(sources.LIBRARY / "Trees", {"License.txt": KENNEY, "FBX/oak.fbx": fbx, "Textures/bark.png": PNG, "Textures/unused.png": PNG})
     asset = sources.SOURCES["library"].search("oak", "model")[0]
@@ -2490,3 +2491,22 @@ def test_an_fbx_becomes_a_glb(library, game, monkeypatch):
         convert.to_glb({"model.fbx": b"other"})
     with pytest.raises(AssetError, match="leads out"):
         convert.to_glb({"model.obj": b"", "../x.png": PNG})
+
+
+def test_a_surface_in_godot_gets_a_material(game):
+    project.set_style(game, {"engine": "godot"})
+    data = project.load(game)
+    placed, _ = project._place(game, data, "wall", "texture", {"color.jpg": PNG, "normal.png": PNG, "height.png": PNG}, {"title": "Wall", "author": "x", "license": "CC0-1.0", "source": "x", "status": "placeholder"})
+    text = next((game / p).read_text() for p in placed if p.endswith("material.tres"))
+    assert text == """[gd_resource type="StandardMaterial3D" load_steps=3 format=3]
+
+[ext_resource type="Texture2D" path="color.jpg" id="1"]
+[ext_resource type="Texture2D" path="normal.png" id="2"]
+
+[resource]
+albedo_texture = ExtResource("1")
+normal_enabled = true
+normal_texture = ExtResource("2")
+"""
+    placed, _ = project._place(game, project.load(game), "dust", "texture", {"normal.png": PNG, "height.png": PNG}, {"title": "Dust", "author": "x", "license": "CC0-1.0", "source": "x", "status": "placeholder"})
+    assert not any(p.endswith(".tres") for p in placed)
