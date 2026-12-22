@@ -30,15 +30,16 @@ ALLOWED = {
     "3dassets.dev", "cdn.3dassets.dev", "api.spritefetch.dev", "3d-api.freegameui.net", "polyfork.dev",
     "grab3d.com", "api.icosa.gallery", "s3.us-east-005.backblazeb2.com", "web.archive.org",  # Icosa keeps its files on the last two
     "lazytextures.net", "www.lazytextures.com", "www.texturecan.com",
+    "api.sketchfab.com", "media.sketchfab.com", "sketchfab-prod-media.s3.amazonaws.com",
     "collectionapi.metmuseum.org", "images.metmuseum.org", "images2.metmuseum.org",
 }
 # These send every file from a subdomain named after its content; Hugging Face sends its files from its own CDN.
 ALLOWED_PARENTS = (".arweave.net", ".ipfs.dweb.link", ".hf.co")
 # robots.txt on both sites names and blocks AI agents (read 2026-12-19). Do not add them to ALLOWED.
 REFUSED = {"kenney.nl", "opengameart.org"}
-# host: (environment variable, header, key used when none is set)
-KEYED = {"api.poly.pizza": ("POLY_PIZZA_API", "x-auth-token", ""), "static.poly.pizza": ("POLY_PIZZA_API", "x-auth-token", ""),
-         "api.si.edu": ("SMITHSONIAN_API", "x-api-key", "DEMO_KEY")}
+# host: (environment variable, header, key used when none is set, what the header says before the key)
+KEYED = {"api.poly.pizza": ("POLY_PIZZA_API", "x-auth-token", "", ""), "static.poly.pizza": ("POLY_PIZZA_API", "x-auth-token", "", ""),
+         "api.si.edu": ("SMITHSONIAN_API", "x-api-key", "DEMO_KEY", ""), "api.sketchfab.com": ("SKETCHFAB_API", "Authorization", "", "Token ")}
 MAX_BYTES = 400 * 1024 * 1024
 
 
@@ -139,8 +140,9 @@ def get(url, max_age=None):
         return path.read_bytes()
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     if keyed := KEYED.get(urllib.parse.urlsplit(url).hostname):
-        name, header, default = keyed
-        request.add_unredirected_header(header, keys.get(name) or default)  # never sent on to another host
+        name, header, default, before = keyed
+        if key := keys.get(name) or default:
+            request.add_unredirected_header(header, before + key)  # never sent on to another host
     try:
         with _opener.open(request, timeout=60) as r:
             data, size = r.read(MAX_BYTES + 1), int(r.headers.get("Content-Length") or 0)

@@ -2179,6 +2179,68 @@ class Icosa(Api):
         return files
 
 
+class Sketchfab(Api):
+    """Its terms ask that the user downloads with their own account, and that models tagged NoAI stay away from AI. Those are never shown, not even their picture."""
+    name, site = "sketchfab", "Sketchfab"
+    KEY = "SKETCHFAB_API"
+    NO_KEY = "needs the user's own free API token. They run this in their own terminal: uvx game-assets key sketchfab"
+    API = "https://api.sketchfab.com/v3"
+    NAMES = re.compile(r"[0-9a-f]{32}")
+    AI = {"createdwithai", "madewithai", "aigenerated", "generatedbyai", "genai"}
+
+    @property
+    def label(self):
+        return ("Sketchfab (sketchfab.com), the CC0 and CC-BY models people uploaded, live; the best 24 matches of each license; most ask for credit; anyone could upload, "
+                "so look twice at what resembles a known game") + ("" if keys.get(self.KEY) else f", OFF: {self.NO_KEY}")
+
+    def rows(self, query, kind):
+        if kind not in ("", "model") or not query.strip() or not keys.get(self.KEY):
+            return
+        for license in ("cc0", "by"):
+            ask = {"type": "models", "q": query.strip(), "downloadable": "true", "license": license, "count": 24}
+            yield from net.get_json(f"{self.API}/search?{urllib.parse.urlencode(ask)}", DAY)["results"]
+
+    def record_url(self, rest):
+        return f"{self.API}/models/{rest}"
+
+    def terms(self, d):
+        """A search only gives the license's label, the model's own record also its address."""
+        it = d.get("license") or {}
+        return it.get("url") or {"CC0 Public Domain": "CC0 1.0", "CC Attribution": "CC-BY 4.0"}.get(it.get("label"), "")
+
+    def _asset(self, d):
+        tags = [t["name"] for t in d.get("tags") or []]
+        plain = {re.sub(r"[^a-z]", "", t.lower()) for t in tags}
+        got = licenses.classify(self.terms(d))
+        files = d.get("archives")  # only a search lists them
+        if "noai" in plain or d.get("isAgeRestricted") or not d.get("isDownloadable") or not (got["license"] or got["credit"]) or files and not files.get("glb"):
+            return None
+        size = ((files or {}).get("glb") or {}).get("size") or 0
+        thumbs = sorted((d.get("thumbnails") or {}).get("images") or [], key=lambda i: abs(i["width"] - 512))
+        return Asset(f"{self.name}:{d['uid']}", self.name, d["name"] or "Untitled", "model", d["user"].get("displayName") or d["user"]["username"], f"https://sketchfab.com/3d-models/{d['uid']}",
+                     look="lowpoly" if "lowpoly" in plain else "", view="3d", guessed=frozenset({"look"}), tags=" ".join(tags), formats=["glb"], triangles=d.get("faceCount") or 0,
+                     detail=", ".join(x for x in ("animated" if d.get("animationCount") else "", f"{max(size / 2**20, 0.1):.1f} MB" if size else "") if x),
+                     made="AI" if plain & self.AI else "", credit=got["credit"] or "", ref={"thumb": thumbs[0]["url"] if thumbs else ""})
+
+    def thumb(self, asset):
+        return net.get(asset.ref["thumb"]) if asset.ref["thumb"] else None
+
+    def fetch(self, asset, fmt, resolution):
+        if fmt != "glb":
+            raise AssetError("Sketchfab models come as glb here.")
+        if not keys.get(self.KEY):
+            raise AssetError(f"Sketchfab {self.NO_KEY}")
+        try:
+            links = net.get_json(f"{self.record_url(asset.id.partition(':')[2])}/download", 0)  # good for five minutes
+        except AssetError as e:
+            if "HTTP Error 401" in str(e) or "HTTP Error 403" in str(e):
+                raise AssetError(f"Sketchfab refused the saved API token for {asset.id}. The user can save it again: uvx game-assets key sketchfab") from e
+            raise
+        if not links.get("glb"):
+            raise AssetError(f"{asset.id} has no glb file. Pick another one.")
+        return {"model.glb": self._file(asset, links["glb"]["url"])}
+
+
 @lru_cache(maxsize=1)
 def _poly_ids():
     """{id on Google Poly: its name in the googlepoly source}: the same model there has a checked copy."""
@@ -2325,7 +2387,7 @@ class Iconify(Source):
 BRANDS = "can show a real brand"
 SOURCES = {s.name: s for s in (
     PolyHaven(), AmbientCG(), PolyPizza(), OpenAssets(), Mint(), Avatars(), Smithsonian(), OpenGameArt(), OpenGameArtBy(), Kenney3D(), Cleveland(),
-    ThreeDAssets(), Spritefetch(), FreeGame3D(), Polyfork(), Grab3D(), Icosa(), TheMet(), Scenario(), Fsd50k(), LazyTextures(), TextureCan(),
+    ThreeDAssets(), Spritefetch(), FreeGame3D(), Polyfork(), Grab3D(), Icosa(), Sketchfab(), TheMet(), Scenario(), Fsd50k(), LazyTextures(), TextureCan(),
     Hub3D("googlepoly", "Google Poly, the models its makers shared before it closed", look="lowpoly", credit="CC-BY-3.0"),
     Hub3D("abo", "Amazon Berkeley Objects, furniture and household products in real size", look="realistic", credit="CC-BY-4.0", note=BRANDS),
     Hub3D("simready", "NVIDIA SimReady, props, tools and food", look="realistic", credit="CC-BY-4.0", note=BRANDS),
