@@ -19,7 +19,7 @@ from pathlib import Path
 
 from PIL import Image
 
-from . import FOLDERS, LIBRARY, MY_REPOS, AssetError, glb, keys, labels, licenses, net, packs
+from . import FOLDERS, LIBRARY, MY_REPOS, AssetError, convert, glb, keys, labels, licenses, net, packs
 
 DAY = 86400
 KINDS = ("model", "texture", "hdri", "tileset", "sprite", "background", "ui", "audio", "font", "effect", "voice", "animation")
@@ -275,6 +275,8 @@ def model_files(files, fmt, paths, read):
     if fmt == "glb" and "gltf" in files:
         base = posixpath.dirname(files["gltf"])
         return {"model.glb": glb.pack(read(files["gltf"]), lambda rel: read(posixpath.normpath(posixpath.join(base, rel))))}
+    if fmt == "glb" and (have := next((f for f in ("fbx", "obj") if f in files), None)):
+        return {"model.glb": convert.to_glb(model_files(files, have, paths, read))}
     if fmt == "gltf" or fmt not in files:
         raise AssetError(f"No {fmt} version. This model comes as: {', '.join(formats_of('model', files))}.")
     out = {f"model.{fmt}": read(files[fmt])}
@@ -282,8 +284,13 @@ def model_files(files, fmt, paths, read):
         return obj_files(files["obj"], out["model.obj"], paths, read)
     base = posixpath.dirname(files[fmt])
     near = [p for p in paths if posixpath.dirname(p) == base and p.rsplit(".", 1)[-1].lower() in IMAGE_EXT]
-    if len(near) <= 4:
-        out.update({posixpath.basename(p): read(p) for p in near})
+    if len(near) > 4:
+        near = []
+    if fmt == "fbx":  # it names its pictures, often by a path on the artist's own computer
+        named = {n.decode("latin-1").lower() for n in re.findall(rb"[^\x00-\x1f\\/:*?\"<>|]+\.(?:png|jpe?g|webp)", out["model.fbx"], re.I)}
+        at = Counter(posixpath.basename(p).lower() for p in paths)
+        near += [p for p in paths if p not in near and posixpath.basename(p).lower() in named and at[posixpath.basename(p).lower()] == 1][:16]
+    out.update({posixpath.basename(p): read(p) for p in near})
     return out
 
 
@@ -1703,8 +1710,8 @@ _MAPS = {spelled: ours for ours, words in {"color": "color basecolor diffuse alb
 class LazyTextures(Source):
     name = "lazytextures"
     API = "https://lazytextures.net:3000"
-    KINDS = {"materials": ("Materials", "texture"), "textures": ("Textures", "texture"), "hdris": ("HDRIs", "hdri")}
-    label = "LazyTextures (lazytextures.com), CC0 materials, overlays like dust, grunge and window light, and skies, live"
+    KINDS = {"materials": ("Materials", "texture"), "textures": ("Textures", "texture"), "hdris": ("HDRIs", "hdri"), "models": ("Models", "model")}
+    label = "LazyTextures (lazytextures.com), CC0 materials, overlays like dust, grunge and window light, skies, and models for buildings, rooms, streets and nature, live"
 
     def _rows(self, theirs):
         """The whole list of one kind; it is short, and its own search guesses at spelling."""
@@ -1715,6 +1722,7 @@ class LazyTextures(Source):
         kind = self.KINDS[theirs][1]
         return Asset(f"{self.name}:{theirs}/{d['name']}", self.name, title, kind, "Damongraphics (LazyTextures)", f"https://www.lazytextures.com/{self.KINDS[theirs][0]}", look="realistic", view="3d",
                      tags=" ".join(dict.fromkeys(t for t in d["tags"] if t != d["name"])), score=score, ref={"theirs": theirs, "name": d["name"], "base": d["basePath"]},
+                     formats=["fbx"] if kind == "model" else [],
                      detail="8k exr, over 100 MB" if kind == "hdri" else "overlay" if theirs == "textures" or d["name"].startswith(("Scratch", "Waterdrops")) else "")
 
     def search(self, query, kind):
@@ -1745,7 +1753,10 @@ class LazyTextures(Source):
 
     def fetch(self, asset, fmt, resolution):
         """Its maps start at 4k, so they are scaled down to the size asked for."""
-        sizes = net.get_json(self.origin(asset)["file"], DAY)["data"]["textures"]
+        record = net.get_json(self.origin(asset)["file"], DAY)["data"]
+        sizes = record["textures"]
+        if asset.kind == "model":
+            return self._model(asset, record, fmt, int(resolution[0]) * 1024)
         if not sizes:
             raise AssetError(f"Found no pictures to download for {asset.id}.")
         want, side = int(resolution[0]), lambda s: int(s[:-1] or 4)  # a few have no size written on them
@@ -1770,6 +1781,27 @@ class LazyTextures(Source):
             data = scaled(net.get(self._url(f["path"])), want * 1024)
             out[f"{ours}.{'jpg' if data[:2] == b'\xff\xd8' else 'png'}"] = data
         return out
+
+
+    def _model(self, asset, record, fmt, side):
+        """The fbx doesn't name its pictures; they are called after its materials: Ground_Color.png."""
+        mesh = next((f for f in record["models"] if f["name"].lower().endswith(".fbx")), None)
+        if not mesh:
+            raise AssetError(f"{asset.id} has no fbx to download.")
+        files, sets = {"model.fbx": net.get(self._url(mesh["path"]))}, {}
+        for maps in list(record["textures"].values())[:1]:
+            for f in (f for group in maps.values() for f in group):
+                stem, _, ext = f["name"].rpartition(".")
+                material, _, made = stem.rpartition("_")
+                made = map_of(made) or ("metalness" if made.lower() == "metal" else "")
+                if made in ("color", "normal", "roughness", "metalness") and ext.lower() in ("png", "jpg"):
+                    sets.setdefault(material, {})[made] = f["name"]
+                    files[f["name"]] = scaled(net.get(self._url(f["path"])), side)
+        if fmt == "fbx":
+            return files
+        if fmt != "glb":
+            raise AssetError(f"No {fmt} version. This model comes as: fbx, or glb when Blender is installed.")
+        return {"model.glb": convert.to_glb(files, sets)}
 
 
 class TextureCan(Source):

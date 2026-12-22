@@ -21,7 +21,7 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
-from game_assets import AssetError, choices, glb, keys, labels, licenses, net, packs, preview, project, server, sources
+from game_assets import AssetError, choices, convert, glb, keys, labels, licenses, net, packs, preview, project, server, sources
 
 KENNEY = "Tiny Town (1.1)\nCreated/distributed by Kenney (www.kenney.nl)\nLicense: (Creative Commons Zero, CC0)\nhttp://creativecommons.org/publicdomain/zero/1.0/"
 
@@ -1122,7 +1122,7 @@ def test_a_redirect_is_checked_and_never_carries_the_key(monkeypatch, tmp_path, 
 
 
 def test_preview_never_writes_outside_its_folder(monkeypatch, tmp_path):
-    monkeypatch.setattr(preview, "blender", lambda: "blender")
+    monkeypatch.setattr(convert, "blender", lambda: "blender")
     monkeypatch.setattr(preview, "CACHE", tmp_path / "cache")
     victim = tmp_path / "victim.png"
     victim.write_bytes(b"mine")
@@ -2463,3 +2463,72 @@ def test_lazytextures_and_texturecan(monkeypatch, game):
     pages["terms"] = b"All rights reserved."
     with pytest.raises(AssetError):
         project.place(game, "texturecan:7", "planks2")
+
+
+def test_an_fbx_becomes_a_glb(library, game, monkeypatch, tmp_path):
+    monkeypatch.setattr(convert, "CACHE", tmp_path / "cache")
+    fbx = b"Kaydara FBX Binary C:\\art\\Bark+Oak.png\x00 other.png"
+    put(sources.LIBRARY / "Trees", {"License.txt": KENNEY, "FBX/oak.fbx": fbx, "Textures/bark+oak.png": PNG, "Textures/unused.png": PNG})
+    asset = sources.SOURCES["library"].search("oak", "model")[0]
+    monkeypatch.setattr(convert, "blender", lambda: None)
+    project.set_style(game, {"engine": "web"})
+    with pytest.raises(AssetError, match="needs Blender"):
+        project.place(game, asset.id, "oak")
+    given = []
+
+    def fake(exe, script, jobs, folder):
+        given.append(sorted(p.name for p in Path(folder).iterdir()))
+        Path(jobs[0]["out"]).write_bytes(GLB)
+    monkeypatch.setattr(convert, "blender", lambda: "blender")
+    monkeypatch.setattr(convert, "run", fake)
+    placed, *_ = project.place(game, asset.id, "oak")
+    assert (game / placed[0]).read_bytes() == GLB and given == [["bark+oak.png", "model.fbx"]]
+    assert "from fbx into glb" in project.load(game)["assets"]["oak"]["changed"]
+    project.place(game, asset.id, "oak2")
+    assert len(given) == 1  # the second time comes from the cache
+    monkeypatch.setattr(convert, "run", lambda *a: "Error: broken")
+    with pytest.raises(AssetError, match="Error: broken"):
+        convert.to_glb({"model.fbx": b"other"})
+    with pytest.raises(AssetError, match="leads out"):
+        convert.to_glb({"model.obj": b"", "../x.png": PNG})
+
+
+def test_a_surface_in_godot_gets_a_material(game):
+    project.set_style(game, {"engine": "godot"})
+    data = project.load(game)
+    placed, _ = project._place(game, data, "wall", "texture", {"color.jpg": PNG, "normal.png": PNG, "height.png": PNG}, {"title": "Wall", "author": "x", "license": "CC0-1.0", "source": "x", "status": "placeholder"})
+    text = next((game / p).read_text() for p in placed if p.endswith("material.tres"))
+    assert text == """[gd_resource type="StandardMaterial3D" load_steps=3 format=3]
+
+[ext_resource type="Texture2D" path="color.jpg" id="1"]
+[ext_resource type="Texture2D" path="normal.png" id="2"]
+
+[resource]
+albedo_texture = ExtResource("1")
+normal_enabled = true
+normal_texture = ExtResource("2")
+"""
+    placed, _ = project._place(game, project.load(game), "own", "texture", {"color.png": PNG, "material.tres": b"mine"}, {"title": "Own", "author": "x", "license": "CC0-1.0", "source": "x", "status": "final"})
+    assert next((game / p).read_bytes() for p in placed if p.endswith(".tres")) == b"mine"
+    placed, _ = project._place(game, project.load(game), "dust", "texture", {"normal.png": PNG, "height.png": PNG}, {"title": "Dust", "author": "x", "license": "CC0-1.0", "source": "x", "status": "placeholder"})
+    assert not any(p.endswith(".tres") for p in placed)
+
+
+def test_lazytextures_models_bring_pictures_named_after_their_materials(monkeypatch):
+    def f(name):
+        return {"name": name, "path": f"/A/{name}"}
+    record = {"models": [f("Mesh.abc"), f("Mesh.fbx")], "textures": {"4K": {"Color": [f("Top_Color.png"), f("Wall_BaseColor.png")], "Metal": [f("Wall_Metal.png")], "Height": [f("Wall_Height.exr")]}}}
+    row = {"name": "House01", "tags": ["House01"], "basePath": "/A"}
+    monkeypatch.setattr(net, "get_json", lambda url, age=None: {"data": record if "/Asset/" in url else [row] if url.endswith("Models") else []})
+    monkeypatch.setattr(net, "get", lambda url, max_age=None: b"fbx" if url.endswith(".fbx") else PNG)
+    monkeypatch.setattr(sources, "scaled", lambda data, side: data)
+    given = []
+    monkeypatch.setattr(convert, "to_glb", lambda files, sets: given.append((sorted(files), sets)) or GLB)
+    source = sources.SOURCES["lazytextures"]
+    house = source.search("house", "model")[0]
+    assert source.fetch(house, "glb", "1k") == {"model.glb": GLB}
+    assert given == [(["Top_Color.png", "Wall_BaseColor.png", "Wall_Metal.png", "model.fbx"],
+                      {"Top": {"color": "Top_Color.png"}, "Wall": {"color": "Wall_BaseColor.png", "metalness": "Wall_Metal.png"}})]
+    assert sorted(source.fetch(house, "fbx", "1k")) == given[0][0]
+    with pytest.raises(AssetError, match="No obj version"):
+        source.fetch(house, "obj", "1k")

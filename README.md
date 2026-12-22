@@ -46,7 +46,7 @@ tool_timeout_sec = 300
 {"mcpServers": {"game-assets": {"command": "uvx", "args": ["game-assets@latest"]}}}
 ```
 
-Optional: install [Blender](https://www.blender.org/download/) to get pictures of 3D models from sources that have none. Set `GAME_ASSETS_BLENDER` to its path if it isn't found.
+Optional: install [Blender](https://www.blender.org/download/) to get pictures of 3D models from sources that have none, and to turn models that only come as FBX or OBJ into GLB. Set `GAME_ASSETS_BLENDER` to its path if it isn't found.
 
 **Try it before installing:** its [Glama listing](https://glama.ai/mcp/servers/Rare-Works/game-assets) shows every tool and its quality score, and you can run it online there with the [MCP Inspector](https://glama.ai/mcp/inspector).
 
@@ -130,7 +130,7 @@ uvx game-assets place kenney3d:pirate-kit:barrel barrel --project path/to/game -
 |---|---|---|
 | [Poly Haven](https://polyhaven.com) | realistic models, textures, skies; whole site | its license page |
 | [ambientCG](https://ambientcg.com) | textures and skies; whole site | its license page |
-| [LazyTextures](https://www.lazytextures.com) | 390 materials, 62 overlays (dust, grunge, window light, sci-fi panels) and 9 skies. Its maps start at 4k and are scaled down to the size you ask for | its license statement, read on every placement |
+| [LazyTextures](https://www.lazytextures.com) | 390 materials, 62 overlays (dust, grunge, window light, sci-fi panels), 9 skies and 297 models (buildings, rooms, streets, nature). Its maps start at 4k and are scaled down to the size you ask for; the models come as FBX, or as GLB when Blender is installed | its license statement, read on every placement |
 | [TextureCan](https://www.texturecan.com) | 643 materials: walls, tiles, wood, fabric, metal, ground, food | its terms page, read on every placement |
 | [Poly Pizza](https://poly.pizza), PSX Pizza | low-poly and PS1-style models, CC0 and CC-BY (needs a key) | the model's own record |
 | [OpenAssets](https://openassets.antgames.ai) | painted sprites, icons, backgrounds, models, music, sounds | its license page |
@@ -167,7 +167,7 @@ uvx game-assets place kenney3d:pirate-kit:barrel barrel --project path/to/game -
 `asset_sources` with a source name lists its packs. `source_find` searches GitHub for more CC0 repos, and `source_add` adds one for all your projects. It also suggests other sites with free art from the [Free Game Dev Assets](https://github.com/TMHSDigital/Free-Game-Dev-Assets) catalog (176 CC0 and CC-BY sites, with the license as the catalog read it): the tool can't download from those, so you download a pack in a browser and put it in the library folder. GitHub packs are pinned to a commit and every file is checked against its checksum.
 
 ## What it runs, fetches and writes
-- It runs on your computer, and starts Blender only to draw a model that has no picture.
+- It runs on your computer, and starts Blender only to draw a model that has no picture or to turn one into GLB.
 - It sends your search words to Poly Haven, ambientCG, LazyTextures, Poly Pizza, the Smithsonian, the Cleveland Museum of Art, 3dassets.dev, Spritefetch, Free Game 3D Assets, Polyfork, Icosa Gallery, the Metropolitan Museum of Art and GitHub (`source_find`), and downloads lists, pictures and files from the sources above. Nothing else leaves your computer: no tracking, no project files, no accounts.
 - It writes to the asset folder and the two record files in your game, and to `~/.game-assets`.
 

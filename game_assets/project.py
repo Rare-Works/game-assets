@@ -316,6 +316,16 @@ def _folder(data, option, kind):
     return f"{data['style']['asset_dir']}/" + (f"options/{option}/" if option else "") + FOLDERS[kind]
 
 
+def godot_material(files):
+    """A .tres that joins the maps of one surface. Its paths are relative, so it still works when the folder moves."""
+    use = {"color": 'albedo_texture = {}', "normal": 'normal_enabled = true\nnormal_texture = {}', "roughness": 'roughness_texture = {}',
+           "metalness": 'metallic = 1.0\nmetallic_texture = {}', "ao": 'ao_enabled = true\nao_texture = {}', "emission": 'emission_enabled = true\nemission_texture = {}'}
+    maps = [(f, use[f.partition(".")[0]]) for f in sorted(files) if f.partition(".")[0] in use]
+    return "\n\n".join([f'[gd_resource type="StandardMaterial3D" load_steps={len(maps) + 1} format=3]',
+                        "\n".join(f'[ext_resource type="Texture2D" path="{f}" id="{n}"]' for n, (f, _) in enumerate(maps, 1)),
+                        "\n".join(["[resource]", *(line.format(f'ExtResource("{n}")') for n, (_, line) in enumerate(maps, 1))])]).encode() + b"\n"
+
+
 def _place(root, data, slot, kind, files, entry):
     """Writes the files and the manifest. Never overwrites a file this tool did not place."""
     if not data["style"]:
@@ -327,6 +337,8 @@ def _place(root, data, slot, kind, files, entry):
     if slot not in data["assets"] and any(k.rpartition("/")[2] == name and bool(k.rpartition("/")[0]) != bool(option) for k in data["assets"]):
         raise AssetError(f"Slot {name} is used both inside and outside the options, which would clash after picking one. Use another name.")
     folder = _folder(data, option, kind)
+    if data["style"]["engine"] == "godot" and kind == "texture" and len(files) > 1 and any(f.startswith("color.") for f in files) and "material.tres" not in files:
+        files = files | {"material.tres": godot_material(files)}
     if len(files) == 1:
         file, content = next(iter(files.items()))
         placed = {f"{folder}/{name}.{file.rsplit('.', 1)[-1]}": content}
@@ -386,8 +398,11 @@ def place(root, asset_id, slot, fmt="", resolution="1k", replace=False):
     model = next((c for f, c in files.items() if f.endswith(".glb")), None)
     if model and (clips := _clips(model)):
         entry["clips"] = clips  # the names the game code plays them by
-    if proof["credit"]:
-        entry["credit"] = licenses.credit_line(asset.pack or asset.title, asset.author, asset.page, proof["credit"])
+    changed = asset.kind == "model" and fmt == "glb" and bool(asset.formats) and "glb" not in asset.formats
+    if changed:
+        entry["changed"] = f"turned from {'fbx' if 'fbx' in asset.formats else 'obj'} into glb with Blender"
+    if proof["credit"]:  # these licenses also ask to say what was changed
+        entry["credit"] = licenses.credit_line(asset.pack or asset.title, asset.author, asset.page, proof["credit"]) + (f" ({entry['changed']})" if changed else "")
     if asset.kind in ("texture", "hdri", "model") and asset.source in ("polyhaven", "ambientcg"):
         entry["resolution"] = resolution
     with net.locked(root):

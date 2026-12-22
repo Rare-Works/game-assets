@@ -1,10 +1,6 @@
 """Contact sheets, so an agent picks by looking at the art next to the game it has to fit."""
 import hashlib
 import io
-import json
-import os
-import shutil
-import subprocess
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -13,18 +9,10 @@ import miniaudio
 import resvg_py
 from PIL import Image, ImageDraw, ImageFont
 
-from . import CACHE, AssetError, net, packs, sheets
+from . import CACHE, AssetError, convert, net, packs, sheets
 from .project import inside
 
 CELL, LABEL, COLUMNS = 256, 34, 4
-BLENDER_SECONDS = 170
-
-
-def blender():
-    paths = [os.environ.get("GAME_ASSETS_BLENDER"), shutil.which("blender"),
-             *sorted(Path("C:/Program Files/Blender Foundation").glob("Blender */blender.exe"), reverse=True),
-             "/Applications/Blender.app/Contents/MacOS/Blender"]
-    return next((str(p) for p in paths if p and Path(p).exists()), None)
 
 
 def _model_key(asset):
@@ -35,7 +23,7 @@ def _model_key(asset):
 
 def _render_models(todo):
     """todo: [(source, asset)]. One Blender run renders them all. Returns {asset id: why it failed}."""
-    exe, failed = blender(), {}
+    exe, failed = convert.blender(), {}
     if not exe:
         return {a.id: "no Blender on this computer" for _, a in todo}
 
@@ -66,17 +54,7 @@ def _render_models(todo):
             jobs.append({"model": str(folder / main), "out": str(_model_key(asset)), "id": asset.id})
         if jobs:
             (CACHE / "renders").mkdir(parents=True, exist_ok=True)
-            job_file = Path(tmp) / "jobs.json"
-            job_file.write_text(json.dumps(jobs), encoding="utf-8")
-            script = Path(__file__).parent / "blender_render.py"
-            try:
-                # No stdin: the MCP server's own stdin carries the protocol.
-                run = subprocess.run([exe, "-b", "--factory-startup", "--python", str(script), "--", str(job_file)], stdin=subprocess.DEVNULL,
-                                     capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=BLENDER_SECONDS)
-                errors = [line for line in (run.stdout + run.stderr).splitlines() if "Error" in line]
-                why = errors[-1][:200] if errors else "Blender made no picture"
-            except subprocess.TimeoutExpired:
-                why = "Blender ran out of time; preview fewer models at once"
+            why = convert.run(exe, "blender_render.py", jobs, tmp)
             failed |= {j["id"]: why for j in jobs if not Path(j["out"]).exists()}
     return failed
 
