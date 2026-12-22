@@ -346,7 +346,17 @@ func into_scene(a: Dictionary, name: String, main: String, root: Node, meshes: A
 	if not node:
 		return ""
 	_add(node, a, name, root)
-	return "It is in the scene as %s." % node.name
+	return "It is in the scene as %s." % node.name + _odd_size(node)
+
+
+## Makers work in all kinds of units. A model far too big or small to see is worth a word.
+static func _odd_size(node: Node) -> String:
+	var box := AABB()
+	for part: VisualInstance3D in ([node] + node.find_children("*", "VisualInstance3D", true, false)).filter(func(n: Node) -> bool: return n is VisualInstance3D):
+		var here: AABB = part.global_transform * part.get_aabb()
+		box = box.merge(here) if box.size else here
+	var longest := box.get_longest_axis_size()
+	return "" if longest == 0 or longest > 0.05 and longest < 50 else " It is %s m across there, so you may want to scale it." % String.num(longest, 0 if longest > 1 else 3)
 
 
 func _add(node: Node, a: Dictionary, name: String, root: Node) -> void:
