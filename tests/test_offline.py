@@ -926,6 +926,7 @@ def test_plugin_and_package_agree():
     blender = tomllib.loads((root / "tools/blender/blender_manifest.toml").read_text(encoding="utf-8"))
     assert blender["version"] == package["project"]["version"]
     assert f'version="{package["project"]["version"]}"' in (root / "tools/godot/addons/game_assets/plugin.cfg").read_text(encoding="utf-8")
+    assert json.loads((root / "tools/vscode/package.json").read_text(encoding="utf-8"))["version"] == package["project"]["version"]
     assert registry["packages"][0]["identifier"] == package["project"]["name"] and len(registry["description"]) <= 100
     assert f"mcp-name: {registry['name']} -->" in (root / "README.md").read_text(encoding="utf-8")  # how the MCP Registry checks the PyPI package is ours
 
@@ -3288,6 +3289,8 @@ def test_browse_lets_nobody_else_in(page, game):
     assert page("/place", {"id": "x", "slot": "x"}, key="wrong")[0] == 403 and page("/place", {"id": "x", "slot": "x"}, {"Host": "evil.example"})[0] == 403
     assert page("/picture?name=" + urllib.parse.quote("../library/Kit.zip"))[0] == 404
     assert page("/place", ["nonsense"])[0] == 400 and page("/nothing")[0] == 404 and project.load(game)["assets"] == {}
+    rule = re.search(r"frame-ancestors ([^;\"]*)", (Path(browse.__file__)).read_text(encoding="utf-8")).group(1)
+    assert rule.split() == ["vscode-webview:", "vscode-file:"]  # a tab of VS Code may show the page, a website may not
 
 
 def test_a_pack_is_marked_for_programs():

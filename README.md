@@ -39,6 +39,8 @@ tool_timeout_sec = 300
 
 **Blender 4.2 or newer:** install [uv](https://docs.astral.sh/uv/), download [game-assets-blender.zip](https://github.com/Rare-Works/game-assets/releases/latest/download/game-assets-blender.zip) and drag it into Blender. The panel is in the sidebar of the 3D view (press N), under Game Assets. No AI agent needed.
 
+**VS Code as an extension:** install [uv](https://docs.astral.sh/uv/), download [game-assets-vscode.vsix](https://github.com/Rare-Works/game-assets/releases/latest/download/game-assets-vscode.vsix), and in VS Code run **Extensions: Install from VSIX...** from the command palette. Its agent then has the tools, and **Game Assets: Browse Free Art** opens the pictures in a tab beside your code, with or without an agent.
+
 **Godot 4.2 or newer:** install [uv](https://docs.astral.sh/uv/), download [game-assets-godot.zip](https://github.com/Rare-Works/game-assets/releases/latest/download/game-assets-godot.zip) and unpack it in your game's folder, so you get `addons/game_assets`. Turn it on in **Project > Project Settings > Plugins**. The Game Assets dock is beside the inspector. No AI agent needed.
 
 **Gemini CLI, Copilot CLI, Windsurf, Cline, OpenCode, Zed, Antigravity, Kilo Code, Continue, JetBrains, LM Studio and Warp:** see [docs/install.md](https://github.com/Rare-Works/game-assets/blob/main/docs/install.md).

@@ -49,6 +49,8 @@ async function pickFolder() {
 }
 
 async function browse() {
+  if (vscode.env.remoteName && vscode.env.remoteName !== "wsl") // the page runs where the folder is, and this window can't reach it there
+    return vscode.window.showErrorMessage("Browsing works for folders on this computer only. Your agent's tools work here as always.");
   const start = command();
   if (!start) return needsUv();
   const picked = await pickFolder();
