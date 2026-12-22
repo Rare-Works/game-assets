@@ -1903,7 +1903,10 @@ def test_grab3d_light_full_and_rigged(monkeypatch, game):
     project.set_style(game, {"engine": "web"})
     project.place(game, ogre.id, "ogre")
     project.place(game, ogre.id, "big", resolution="2k")
-    assert asked == [0, "https://grab3d.com/dl/ogre/ogre-light.glb", 0, "https://grab3d.com/dl/ogre/ogre.glb"]
+    light, full = "https://grab3d.com/dl/ogre/ogre-light.glb", "https://grab3d.com/dl/ogre/ogre.glb"
+    assert asked == [0, light, 0, full]
+    project.place(game, ogre.id, "again")  # the full one was noted for that placement only
+    assert [project.load(game)["assets"][s]["origin"]["file"] for s in ("ogre", "big", "again")] == [light, full, light]
     with pytest.raises(AssetError, match="Unknown asset id"):
         source.get("nothing")
     record["license"] = "CC-BY-NC-4.0"  # changed since the catalog was read
@@ -1948,7 +1951,7 @@ def test_icosa_takes_only_what_may_be_changed(web, game, monkeypatch):
 def test_the_met_reads_every_object(monkeypatch, game):
     def thing(i, **new):
         return {"objectID": i, "isPublicDomain": True, "primaryImage": f"https://images.metmuseum.org/{i}.jpg", "title": "Helmet", "objectName": "Helmet", "classification": "Armor",
-                "objectURL": f"https://www.metmuseum.org/art/{i}"} | new
+                "primaryImageSmall": f"https://images.metmuseum.org/{i}-small.jpg", "objectURL": f"https://www.metmuseum.org/art/{i}"} | new
     things = {1: thing(1), 2: thing(2, isPublicDomain=False), 3: thing(3, primaryImage=""), 4: thing(4, classification="Textiles-Woven")}
     asked = []
 
@@ -1965,6 +1968,7 @@ def test_the_met_reads_every_object(monkeypatch, game):
     project.set_style(game, {"engine": "web"})
     project.place(game, "themet:1", "helmet")
     assert asked[-1] == 0 and project.load(game)["assets"]["helmet"]["license"] == "CC0-1.0"
+    assert project.load(game)["assets"]["helmet"]["origin"]["file"].endswith("/1-small.jpg")
     asset = sources.SOURCES["themet"].get("1")
     things[1]["isPublicDomain"] = False
     assert not sources.SOURCES["themet"].check_license(asset)["license"]
@@ -1973,6 +1977,7 @@ def test_the_met_reads_every_object(monkeypatch, game):
 def test_iconify_icon_and_license(monkeypatch, game):
     source = sources.SOURCES["iconify"]
     assert "sword" in max(source.search("sword", ""), key=lambda a: a.score).title and source.search("sword", "model") == []
+    assert len(source.search("", "ui")) == len(source.search("icon", "")) > 90_000  # all of them
     assert any("real brand" in a.detail for a in source.search("github", "ui"))
     drawings = json.dumps({"width": 24, "icons": {"sword": {"body": '<path d="M0 0h9"/>', "height": 20}}}).encode()
     told = {"license": {"spdx": "CC-BY-4.0", "url": "https://creativecommons.org/licenses/by/4.0/"}}
@@ -1991,6 +1996,7 @@ def test_iconify_icon_and_license(monkeypatch, game):
 def test_scenario_and_khronos_state_their_makers():
     found = sources.SOURCES["scenario"].search("helmet", "model")
     assert found and {(a.made, a.credit) for a in found} == {("AI", "CC-BY-4.0")}
+    assert all(re.fullmatch(r"[A-Za-z0-9-]+", key) for key in sources.SOURCES["scenario"]._index()["models"])
     packs = sources.SOURCES["khronos"].packs
     assert all(p["author"] and p["picture"] and len(sources.SOURCES["khronos"].index(p)) == 1 for p in packs)
     assert {p.get("credit", "") for p in packs} == {"", "CC-BY-4.0"}
