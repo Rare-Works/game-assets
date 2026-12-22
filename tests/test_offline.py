@@ -8,6 +8,7 @@ import re
 import struct
 import sys
 import tarfile
+import types
 import time
 import tomllib
 import urllib.response
@@ -2304,6 +2305,15 @@ def test_a_folder_somewhere_else(library, game, tmp_path, monkeypatch, capsys):
     assert str(art) in server.asset_sources()
     with pytest.raises(AssetError, match="Not a folder"):
         sources.SOURCES["library"].add_folder(tmp_path / "nothing")
+
+
+def test_a_unity_package_never_fills_the_drive(library, monkeypatch):
+    path = sources.LIBRARY / "Huge.unitypackage"
+    unity_package(path, {"Assets/tree.png": PNG + bytes(9 * 2**20)})
+    monkeypatch.setattr(packs.shutil, "disk_usage", lambda folder: types.SimpleNamespace(free=2 * (packs.SPARE + 5 * 2**20)))
+    with pytest.raises(AssetError, match="Not enough free space"):
+        packs.opened(path, 10**9)
+    assert not [f for f in (packs.CACHE / "unity").glob("*") if f.is_file()]
 
 
 def test_a_big_folder_is_hashed_once_a_search(library, monkeypatch):

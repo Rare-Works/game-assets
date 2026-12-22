@@ -14,6 +14,7 @@ from . import CACHE, AssetError, net
 
 KINDS = (".zip", ".unitypackage")
 _NOISE = {"node_modules", "__pycache__", "__MACOSX", "$RECYCLE.BIN", "System Volume Information"}
+SPARE = 2**30  # bytes that stay free on the drive
 _walked = {}  # folder -> (when, {name: (size, changed)}, a hash of that); one search asks for the same folder thousands of times
 
 
@@ -86,7 +87,11 @@ def _unity(path, max_member):
         part, plain = out.with_suffix(".part"), out.with_suffix(".tar")
         try:
             with gzip.open(path) as of, plain.open("wb") as to:  # unpacked first: a path comes after its file, and going back in a gz means starting over
-                shutil.copyfileobj(of, to, 2**20)
+                room = shutil.disk_usage(plain.parent).free // 2  # the zip made from it needs the other half
+                while chunk := of.read(2**20):
+                    if (room := room - len(chunk)) < SPARE:
+                        raise AssetError(f"Not enough free space on the drive to open {path}.")
+                    to.write(chunk)
             with tarfile.open(plain, "r:") as tar, zipfile.ZipFile(part, "w", compresslevel=1) as z:
                 members = {m.name.removeprefix("./"): m for m in tar if m.isfile()}
                 taken = set()
