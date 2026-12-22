@@ -2207,6 +2207,21 @@ def test_preview_shows_art_at_the_size_the_game_draws_it(monkeypatch):
         server.asset_preview([base.id], drawn_px=1000)
 
 
+def test_several_things_in_one_search(library):
+    library("a", {"License.txt": KENNEY, **{f"art/{n}.png": PNG + n.encode() for n in ("bucket", "oak bucket", "old bucket hook", "barrel", "barrel bucket", "jug", "sword")}})
+    text, found, _ = server._search("bucket, barrels,, jug , lamp", kind="sprite", source="library")
+    names = [a.id.rpartition("/")[2][:-4] for a in found]
+    assert names[:3] == ["bucket", "barrel", "jug"] and "sword" not in names and len(names) == len(set(names)) == 6
+    assert "Of each: bucket " in text and "jug 1, lamp 0" in text
+    pack = server._search("jug, bucket", pack="library:a", kind="sprite")[1]
+    assert [a.id.rpartition("/")[2] for a in pack][:2] == ["jug.png", "bucket.png"]
+    assert server._search("bucket,", kind="sprite", source="library")[0] == server._search("bucket", kind="sprite", source="library")[0]
+    with pytest.raises(AssetError, match="At most 8"):
+        server.asset_search("a, b, c, d, e, f, g, h, i")
+    with pytest.raises(AssetError, match="Not: 桶"):
+        server.asset_search("bucket, 桶")
+
+
 def test_a_picture_sorts_what_the_words_found(library, monkeypatch, tmp_path):
     def drawn(color, box, back=(0, 0, 0, 0)):
         im = Image.new("RGBA", (64, 64), back)

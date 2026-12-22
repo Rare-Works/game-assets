@@ -1,7 +1,7 @@
 {
   "name": "game-assets",
   "displayName": "Game Assets",
-  "version": "0.27.0",
+  "version": "0.28.0",
   "description": "Find free game art (CC0, and CC-BY with the credits written for you) that fits your game, see it side by side, and place it with its license and source recorded.",
   "author": {"name": "RareWorks", "email": "alan@rare-works.com", "url": "https://rare-works.com"},
   "homepage": "https://github.com/Rare-Works/game-assets",
