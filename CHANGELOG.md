@@ -1,6 +1,16 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.22.0 - 2026-12-21
+### Added
+- `fsd50k`: 43,379 recorded sounds under CC0 or CC-BY, with their length, from the FSD50K collection (#57).
+- `objaverse`: 6,015 models people shared on Sketchfab, sorted out by CodePawl, each under its own license, CC0 or CC-BY (#58).
+- `lazytextures` and `texturecan`: over 1,000 CC0 materials, dust and light overlays, and skies (#59).
+- Pirate Nation in `github`: 1,268 CC0 voxel models from the game's makers: ships, sea monsters, buildings, trees, chests and items (#56).
+- Packs picked for this list may keep their files in Git LFS. Each file is checked against the SHA-256 in the repo.
+### Changed
+- A model file that is only called `model` or `scene` is shown and found by its folder's name.
+
 ## 0.21.0 - 2026-12-21
 ### Added
 - One-click file for Claude Desktop: `game-assets.mcpb` on every release (#54).

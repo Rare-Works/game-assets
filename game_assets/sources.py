@@ -17,6 +17,8 @@ from dataclasses import dataclass, field, replace
 from functools import cache, lru_cache
 from pathlib import Path
 
+from PIL import Image
+
 from . import FOLDERS, LIBRARY, MY_REPOS, AssetError, glb, keys, labels, licenses, net, packs
 
 DAY = 86400
@@ -29,7 +31,7 @@ _NARROW_WORDS = {"effect": re.compile(r"\b(?:vfx|fx|particle|effect|explosion|sm
                  "animation": re.compile(r"\b(?:animation|anim|mocap)\b")}
 ANIMATION_WORDS = _NARROW_WORDS["animation"]
 # Materials and museum pictures: a "smoke" there is a wood color and "sparks" a photograph, never an effect.
-_NEVER_NARROW = ("polyhaven", "ambientcg", "cleveland")
+_NEVER_NARROW = ("polyhaven", "ambientcg", "cleveland", "lazytextures", "texturecan")
 MODEL_EXT = ("glb", "gltf", "fbx", "obj", "blend", "dae")
 IMAGE_EXT = ("png", "jpg", "jpeg", "webp", "svg")
 AUDIO_EXT = ("ogg", "wav", "mp3", "m4a")
@@ -247,6 +249,16 @@ def index_files(paths):
         key = _FMT_DIR.sub(r"\1", stem) if kind == "model" else p
         groups.setdefault(key, (kind, {}))[1][ext.lower()] = p
     return groups
+
+
+def name_of(key):
+    """The file's name, or its folder's when the file is only called model or scene."""
+    name, above = posixpath.basename(key), posixpath.dirname(key)
+    if not re.fullmatch(r"(model|scene|untitled)([-_ ]?\d+)?", name, re.I):
+        return name
+    while re.fullmatch(r"gl(tf|b)|ve|pngs?|models?|thumbnails?|raw files|exports?|final.*|\d+", posixpath.basename(above).strip(), re.I):
+        above = posixpath.dirname(above)
+    return posixpath.basename(above).strip() or name
 
 
 def formats_of(kind, files):
@@ -583,7 +595,7 @@ class GitPacks(Source):
         narrow = p.get("kind") if kind in NARROW.get(p.get("kind"), ()) else ""  # the user said what the pack holds: no guess
         if kind in NAMED_KINDS and kind != p.get("kind") and not narrow:
             guessed.add("kind")
-        return Asset(f"{p['id']}:{key}", self.name, posixpath.basename(key), kind, p["author"], p["page"], look=p["look"],
+        return Asset(f"{p['id']}:{key}", self.name, name_of(key), kind, p["author"], p["page"], look=p["look"],
                      view=view, guessed=frozenset(guessed),
                      tile_px=p["tile_px"] if kind == "tileset" else 0, pack_tile_px=p["tile_px"], pack=p["title"], tags=p["tags"], formats=formats_of(kind, files),
                      made=p.get("made", ""), credit=p.get("credit", ""), narrow=narrow, score=score, ref={"pack": p, "files": files})
@@ -592,7 +604,7 @@ class GitPacks(Source):
         out = []
         for p in self.packs:
             for key in self.index(p):
-                score = match(query, posixpath.basename(key), f"{p['title']} {p['tags']} {posixpath.dirname(key)}")
+                score = match(query, name_of(key), f"{p['title']} {p['tags']} {posixpath.dirname(key)}")
                 if score:
                     out.append(self._asset(p, key, score))
         return of_kind(out, kind)
@@ -614,6 +626,11 @@ class GitPacks(Source):
         if hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest() != sha:
             raise AssetError(f"Damaged download (checksum differs): {full}")
         if data.startswith(b"version https://git-lfs"):
+            if p.get("lfs") and (oid := re.search(rb"^oid sha256:([0-9a-f]{64})$", data, re.M)):  # only packs picked by hand: the repo's owner has a limit on these downloads
+                data = net.get(f"https://media.githubusercontent.com/media/{p['repo']}/{p['ref']}/{urllib.parse.quote(full)}")
+                if hashlib.sha256(data).hexdigest() != oid[1].decode():
+                    raise AssetError(f"Damaged download (checksum differs): {full}")
+                return data
             raise AssetError(f"{path} is not in the repo itself: it keeps its big files in Git LFS, which this tool can't read. Pick another one.")
         return data
 
@@ -718,8 +735,9 @@ def pack_paths(p):
 
 
 # Sites this tool already searches, so source_find doesn't suggest them again.
-SEARCHED_HOSTS = ("polyhaven.com", "ambientcg.com", "poly.pizza", "quaternius.com", "kenney.nl", "opengameart.org", "game-icons.net", "clevelandart.org",
-                  "si.edu", "opensourceavatars.com", "mint.gg", "antgames.ai")
+SEARCHED_HOSTS = ("polyhaven.com", "ambientcg.com", "lazytextures.com", "texturecan.com", "poly.pizza", "quaternius.com", "kenney.nl", "opengameart.org", "game-icons.net", "clevelandart.org",
+                  "si.edu", "opensourceavatars.com", "mint.gg", "antgames.ai", "3dassets.dev", "spritefetch.dev", "freegameui.net", "polyfork.dev", "grab3d.com",
+                  "icosa.gallery", "metmuseum.org")
 
 
 @lru_cache(maxsize=1)
@@ -1056,7 +1074,7 @@ class HubCopy(Source):
 
     def _read(self, path, kind, expected):
         data = net.get(self._url(path))
-        got = hashlib.sha256(data).hexdigest() if kind == "sha256" else hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
+        got = hashlib.sha256(data).hexdigest()[:len(expected)] if "sha256" in kind else hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
         if got != expected:
             raise AssetError(f"Damaged download (checksum differs): {path}")
         return data
@@ -1155,7 +1173,7 @@ class Hub3D(HubCopy):
     @staticmethod
     @lru_cache(maxsize=1)
     def _sets():
-        """{source: {"dataset": "name@commit", "models": {folder: [title, maker, words, triangles, [x, y, z] in metres, detail, checksum, page]}}}"""
+        """{source: {"dataset": "name@commit", "models": {folder: [title, maker, words, triangles, [x, y, z] in metres, detail, checksum, page, and for objaverse the license that asks for credit]}}}"""
         return json.loads((Path(__file__).parent / "hf-3d-index.json").read_text(encoding="utf-8"))
 
     def _index(self):
@@ -1170,14 +1188,15 @@ class Hub3D(HubCopy):
         return f"engine/{key}/{key}.glb", "sha256" if len(checksum) == 64 else "sha1", checksum
 
     def _asset(self, key, score=0.0):
-        title, maker, words, triangles, size, detail, _, page = self._models()[key]
+        title, maker, words, triangles, size, detail, _, page, *own = self._models()[key]
+        credit = own[0] if own else self.credit
         ref = {"key": key}
         if self.name == "googlepoly":  # Poly Pizza took over many of these and kept their ids
             page, ref["same"] = f"https://polygone.art/#page=model&guid={page}", f"polypizza:{page}"
         # A license that asks for credit also asks to say what was changed.
-        return Asset(f"{self.name}:{key}", self.name, title, "model", f"{maker}, glb by CodePawl" if self.credit else maker,
+        return Asset(f"{self.name}:{key}", self.name, title, "model", f"{maker}, glb by CodePawl" if credit else maker,
                      page or f"https://huggingface.co/datasets/{self._dataset().split('@')[0]}", look=self.look, view="3d", guessed=frozenset({"look"} if self.look else ()),
-                     triangles=triangles, metres=tuple(size or ()), tags=words, formats=["glb"], made=self.made, narrow=self.narrow, credit=self.credit, score=score, ref=ref,
+                     triangles=triangles, metres=tuple(size or ()), tags=words, formats=["glb"], made=self.made, narrow=self.narrow, credit=credit, score=score, ref=ref,
                      detail=", ".join(x for x in (" x ".join(f"{s:.2g}" for s in size) + " m" if size else "", detail, self.note) if x))
 
     def search(self, query, kind):
@@ -1191,11 +1210,12 @@ class Hub3D(HubCopy):
         return self._asset(rest)
 
     def check_license(self, asset):
-        """What the copy states at the pinned commit: Google Poly's list has a line for each model, the other sets are under one license."""
-        if self.name == "googlepoly":
-            url, guid = self._url("LICENSES.md"), self._models()[asset.ref["key"]][7]
-            line = next((row for row in net.get(url).decode("utf-8", "replace").splitlines() if f"guid={guid})" in row), "")
-            text = line.partition(f"guid={guid})")[2]
+        """What the copy states at the pinned commit: Google Poly and Objaverse have a list with a line for each model, the other sets are under one license."""
+        if self.name in ("googlepoly", "objaverse"):
+            page = self._models()[asset.ref["key"]][7]
+            url, link = self._url("LICENSES.md"), f"guid={page})" if self.name == "googlepoly" else f"]({page})"
+            line = next((row for row in net.get(url).decode("utf-8", "replace").splitlines() if link in row), "")
+            text = line.partition(link)[2]
         else:
             url = self._url("README.md")
             text = next(iter(re.findall(r"(?m)^license: .+$", net.get(url).decode("utf-8", "replace").partition("\n---")[0])), "")
@@ -1245,6 +1265,53 @@ class Scenario(HubCopy):
 
     def thumb(self, asset):
         return net.get(self._url(self._index()["models"][asset.ref["key"]][4]))
+
+
+class Fsd50k(HubCopy):
+    """Recorded sounds that people uploaded to Freesound, sorted by a university; only the clips under CC0 or CC-BY."""
+    name = "fsd50k"
+
+    @staticmethod
+    @lru_cache(maxsize=1)
+    def _index():
+        """{"dataset": "name@commit", "clips": {id: [title, words, maker, credit license or "", split, half the sha256, seconds]}}"""
+        return json.loads((Path(__file__).parent / "fsd50k-index.json").read_text(encoding="utf-8"))
+
+    @property
+    def label(self):
+        return f"FSD50K on Hugging Face, {len(self._index()['clips']):,} recorded sounds (effects, animals, nature, machines, instruments, voices), CC0, or CC-BY that asks for credit"
+
+    def _asset(self, key, score=0.0):
+        title, words, maker, credit, _, _, seconds = self._index()["clips"][key]
+        return Asset(f"{self.name}:{key}", self.name, title, "audio", maker, f"https://freesound.org/s/{key}/", tags=words, formats=["wav"], credit=credit,
+                     detail=f"{seconds:g} s, recorded", score=score, ref={"key": key})
+
+    def _file(self, asset):
+        *_, split, half, _ = self._index()["clips"][asset.ref["key"]]
+        return f"clips/{split}/{asset.ref['key']}.wav", "half of sha256", half
+
+    def search(self, query, kind):
+        if kind not in ("", "audio"):
+            return []
+        return [self._asset(k, score) for k, c in self._index()["clips"].items() if (score := match(query, c[0], c[1]))]
+
+    def get(self, rest):
+        if rest not in self._index()["clips"]:
+            raise AssetError(f"Unknown asset id: {self.name}:{rest}. Use an id from asset_search.")
+        return self._asset(rest)
+
+    def check_license(self, asset):
+        url = self._url(f"metadata/{self._file(asset)[0].split('/')[1]}_clips_info_FSD50K.json")
+        return evidence(licenses.classify(json.loads(net.get(url))[asset.ref["key"]]["license"]), url, stated_by=f"{asset.author}, when uploading it to Freesound")
+
+    def fetch(self, asset, fmt, resolution):
+        data = self._read(*self._file(asset))
+        if data[:4] != b"RIFF":
+            raise AssetError(f"{asset.id} is not a wav file.")
+        return {"audio.wav": data}
+
+    def thumb(self, asset):
+        return None
 
 
 class Cleveland(Source):
@@ -1606,6 +1673,157 @@ class FreeGame3D(Api):
         out = {name: self._file(asset, files[role]["download_url"], files[role]["sha256"]) for role, name in names.items() if role in files}
         if not out or theirs == "material" and "color.png" not in out:
             raise AssetError(f"Found no file to download for {asset.id}.")
+        return out
+
+
+def scaled(data, side):
+    """A picture no larger than side, as png; it stays as it is when it already fits."""
+    with Image.open(io.BytesIO(data)) as im:
+        if max(im.size) <= side:
+            return data
+        if im.mode.startswith("I"):  # 16 bits of gray
+            im = im.convert("I").point(lambda v: v * (1 / 256))
+        im = im.convert("RGBA" if "A" in im.mode or "transparency" in im.info else "L" if im.mode[0] in "1LI" else "RGB")
+        im.thumbnail((side, side), Image.LANCZOS)
+        out = io.BytesIO()
+        im.save(out, "PNG")
+        return out.getvalue()
+
+
+def map_of(word):
+    """Which map a file is, however its maker spells it: "base_color", "baseColor" and "Diffuse" are color; "" for one we don't place."""
+    return _MAPS.get(re.sub(r"[^a-z]", "", word.lower()).removeprefix("scificlassic"), "")
+
+
+_MAPS = {spelled: ours for ours, words in {"color": "color basecolor diffuse albedo", "normal": "normal normalopengl normalgl", "roughness": "roughness", "ao": "ao ambientocclusion",
+                                           "metalness": "metalness metallic", "opacity": "opacity alpha", "emission": "emission emissive emissiv",
+                                           "height": "height displacement bump"}.items() for spelled in words.split()}
+
+
+class LazyTextures(Source):
+    name = "lazytextures"
+    API = "https://lazytextures.net:3000"
+    KINDS = {"materials": ("Materials", "texture"), "textures": ("Textures", "texture"), "hdris": ("HDRIs", "hdri")}
+    label = "LazyTextures (lazytextures.com), CC0 materials, overlays like dust, grunge and window light, and skies, live"
+
+    def _rows(self, theirs):
+        """The whole list of one kind; it is short, and its own search guesses at spelling."""
+        return net.get_json(f"{self.API}/previews{self.KINDS[theirs][0]}", DAY)["data"]
+
+    def _asset(self, theirs, d, score=0.0):
+        title = re.sub(r"(?<=[a-z])(?=[A-Z0-9])|_", " ", d["name"]).strip()
+        kind = self.KINDS[theirs][1]
+        return Asset(f"{self.name}:{theirs}/{d['name']}", self.name, title, kind, "Damongraphics (LazyTextures)", f"https://www.lazytextures.com/{self.KINDS[theirs][0]}", look="realistic", view="3d",
+                     tags=" ".join(dict.fromkeys(t for t in d["tags"] if t != d["name"])), score=score, ref={"theirs": theirs, "name": d["name"], "base": d["basePath"]},
+                     detail="8k exr, over 100 MB" if kind == "hdri" else "overlay" if theirs == "textures" or d["name"].startswith(("Scratch", "Waterdrops")) else "")
+
+    def search(self, query, kind):
+        found = (self._asset(t, d) for t, (_, ours) in self.KINDS.items() if kind in ("", ours) for d in self._rows(t))
+        return [replace(a, score=score) for a in found if (score := match(query, a.title, a.tags))]
+
+    def get(self, rest):
+        theirs, _, name = rest.partition("/")
+        row = next((d for d in self._rows(theirs) if d["name"] == name), None) if theirs in self.KINDS else None
+        if not row:
+            raise AssetError(f"Unknown asset id: {self.name}:{rest}. Use an id from asset_search.")
+        return self._asset(theirs, row)
+
+    def check_license(self, asset):
+        url = "https://www.lazytextures.com/PublicAPI"
+        text = licenses.plain(net.get(url, max_age=0).decode("utf-8", "replace"))
+        start = text.find("All assets are published under")
+        return evidence(licenses.classify(text[start:start + 150] if start >= 0 else ""), url)
+
+    def _url(self, path):
+        return self.API + urllib.parse.quote(path)
+
+    def origin(self, asset):
+        return {"file": f"{self.API}/Asset/{asset.ref['theirs']}/{urllib.parse.quote(asset.ref['name'])}"}
+
+    def thumb(self, asset):
+        return net.get(self._url(f"{asset.ref['base']}/Preview.png"))
+
+    def fetch(self, asset, fmt, resolution):
+        """Its maps start at 4k, so they are scaled down to the size asked for."""
+        sizes = net.get_json(self.origin(asset)["file"], DAY)["data"]["textures"]
+        if not sizes:
+            raise AssetError(f"Found no pictures to download for {asset.id}.")
+        want, side = int(resolution[0]), lambda s: int(s[:-1] or 4)  # a few have no size written on them
+        size = min(sizes, key=lambda s: (side(s) < want, abs(side(s) - want)))
+        files = {made: f for made, maps in sizes[size].items() for f in maps[:1]}
+        if asset.kind == "hdri":
+            f = next((f for f in files.values() if f["name"].lower().endswith((".exr", ".hdr"))), None)
+            if not f:
+                raise AssetError(f"Found no sky to download for {asset.id}.")
+            return {f"hdri.{f['name'].rpartition('.')[2].lower()}": net.get(self._url(f["path"]))}
+        files = {made: f for made, f in files.items() if f["name"].lower().endswith((".png", ".jpg"))}  # exr heights are left out: up to 80 MB each
+        picks = {}
+        for made in sorted(files, key=lambda m: m.lower() == "bump"):  # a real height goes before a bump
+            if map_of(made):
+                picks.setdefault(map_of(made), files[made])
+        if not picks and len(files) == 1:  # one picture: the light through a window
+            picks = {"color": next(iter(files.values()))}
+        if not picks or "color" not in picks and "overlay" not in asset.detail:
+            raise AssetError(f"{asset.id} has no color map to download.")
+        out = {}
+        for ours, f in picks.items():
+            data = scaled(net.get(self._url(f["path"])), want * 1024)
+            out[f"{ours}.{'jpg' if data[:2] == b'\xff\xd8' else 'png'}"] = data
+        return out
+
+
+class TextureCan(Source):
+    name, SITE = "texturecan", "https://www.texturecan.com"
+
+    @staticmethod
+    @lru_cache(maxsize=1)
+    def _index():
+        """{number: [title, name in its file names, tags]}, made by scripts/make_texturecan.py"""
+        return json.loads((Path(__file__).parent / "texturecan-index.json").read_text(encoding="utf-8"))
+
+    @property
+    def label(self):
+        return f"TextureCan (texturecan.com), {len(self._index())} CC0 materials: walls, tiles, wood, fabric, metal, ground, food"
+
+    def _asset(self, key, score=0.0):
+        title, name, tags = self._index()[key]
+        return Asset(f"{self.name}:{key}", self.name, title, "texture", "TextureCan", f"{self.SITE}/details/{key}/", look="realistic", view="3d", tags=tags, score=score, ref={"name": name})
+
+    def search(self, query, kind):
+        if kind not in ("", "texture"):
+            return []
+        return [self._asset(k, score) for k, (title, _, tags) in self._index().items() if (score := match(query, title, tags))]
+
+    def get(self, rest):
+        if rest not in self._index():
+            raise AssetError(f"Unknown asset id: {self.name}:{rest}. Use an id from asset_search.")
+        return self._asset(rest)
+
+    def check_license(self, asset):
+        url = f"{self.SITE}/terms/"
+        text = licenses.plain(net.get(url, max_age=0).decode("utf-8", "replace"))
+        start = text.find("All the PBR textures")
+        return evidence(licenses.classify(text[start:start + 200] if start >= 0 else ""), url)
+
+    def thumb(self, asset):
+        return net.get(f"{self.SITE}/img/textures/{asset.ref['name']}/{asset.ref['name']}_sphere_600.png")
+
+    def fetch(self, asset, fmt, resolution):
+        page = net.get(asset.page, DAY).decode("utf-8", "replace")  # the links end in letters that can change
+        links = {size: path for path, size in re.findall(rf'href="(/downloads/{asset.ref["name"]}/{asset.ref["name"]}_(\dk)_\w+\.zip)"', page)}
+        if resolution not in links:
+            raise AssetError(f"No {resolution} version of {asset.id}. Available: {', '.join(links) or 'none'}.")
+        data, out = net.get(self.SITE + links[resolution]), {}
+        if not zipfile.is_zipfile(io.BytesIO(data)):
+            raise AssetError(f"{asset.id} did not come as a zip.")
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            for n in z.namelist():
+                stem, _, ext = posixpath.basename(n).lower().rpartition(".")
+                made = stem.removeprefix(asset.ref["name"] + "_").removesuffix(f"_{resolution}")
+                if map_of(made) and ext in ("png", "jpg"):
+                    out[f"{map_of(made)}.{ext}"] = read_member(z, n)
+        if not any(name.startswith("color.") for name in out):
+            raise AssetError(f"Found no color map in the zip of {asset.id}.")
         return out
 
 
@@ -2052,11 +2270,12 @@ class Iconify(Source):
 BRANDS = "can show a real brand"
 SOURCES = {s.name: s for s in (
     PolyHaven(), AmbientCG(), PolyPizza(), OpenAssets(), Mint(), Avatars(), Smithsonian(), OpenGameArt(), OpenGameArtBy(), Kenney3D(), Cleveland(),
-    ThreeDAssets(), Spritefetch(), FreeGame3D(), Polyfork(), Grab3D(), Icosa(), TheMet(), Scenario(),
+    ThreeDAssets(), Spritefetch(), FreeGame3D(), Polyfork(), Grab3D(), Icosa(), TheMet(), Scenario(), Fsd50k(), LazyTextures(), TextureCan(),
     Hub3D("googlepoly", "Google Poly, the models its makers shared before it closed", look="lowpoly", credit="CC-BY-3.0"),
     Hub3D("abo", "Amazon Berkeley Objects, furniture and household products in real size", look="realistic", credit="CC-BY-4.0", note=BRANDS),
     Hub3D("simready", "NVIDIA SimReady, props, tools and food", look="realistic", credit="CC-BY-4.0", note=BRANDS),
     Hub3D("scannedobjects", "Google Scanned Objects, household things scanned in real size", look="realistic", credit="CC-BY-4.0", note=BRANDS),
+    Hub3D("objaverse", "Objaverse, the best of what people shared on Sketchfab, sorted out by CodePawl: characters, props, vehicles and scenes; most ask for credit (CC-BY-4.0); anyone could upload, so look twice at what resembles a known game"),
     Hub3D("motion100", "The 100STYLE dataset, motion-captured walks, runs and idles in 100 styles on a rigged character", credit="CC-BY-4.0", narrow="animation"),
     Hub3D("worldfish", "World Fish, fish of real species", look="realistic"),
     Hub3D("pixelatlas", "Pixel Atlas, small voxel items made from AI-made pixel art", look="pixel", made="AI"),

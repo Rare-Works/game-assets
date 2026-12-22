@@ -1,8 +1,9 @@
 """Rebuilds hf-3d-index.json: every model of the 3D sets codepawl keeps on Hugging Face as plain GLB, with the maker, license, real size and checksum of each.
 Quaternius kits the tool already has are left out. Pinned to each dataset's newest commit. Kenney's kits have their own index (make_kenney_3d.py), which also knows kits.
-Run: uv run python -m scripts.make_hf_3d   (then run the tests)."""
+Run: uv run python -m scripts.make_hf_3d [set ...]   (then run the tests). Sets not named stay as they are."""
 import json
 import re
+import sys
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -11,7 +12,8 @@ from game_assets import net, sources
 
 OUT = Path(sources.__file__).parent / "hf-3d-index.json"
 SETS = {"googlepoly": "google-poly-glb", "abo": "abo-glb", "simready": "simready-glb", "scannedobjects": "scanned-objects-glb", "motion100": "100style-glb",
-        "worldfish": "world-fish-glb", "pixelatlas": "pixel-atlas-glb", "quaternius3d": "quaternius-glb"}
+        "worldfish": "world-fish-glb", "pixelatlas": "pixel-atlas-glb", "quaternius3d": "quaternius-glb", "objaverse": "objaverse-clean-glb"}
+CREDIT = {"CC0-1.0": "", "CC-BY-4.0": "CC-BY-4.0"}  # objaverse: each model has its own license
 
 
 def get(url):
@@ -49,6 +51,8 @@ def row(name, r):
         return r["title"], "CodePawl (fish-kit method by nachat_dayo)", words("fish", r["scientific"], r["family"], r["zone"], r["water"]), None, f"up to {r['max_length_cm']} cm in life" if r.get("max_length_cm") else ""
     if name == "pixelatlas":
         return r["title"], "Angais (Pixel Art Atlas), 3D by CodePawl", words(r["caption"]), None, ""
+    if name == "objaverse":
+        return " ".join(r["title"].split()), r["authors"], (r["category"] or "").replace("-", " "), None, "animated" if r["animations"] else ""
     return r["title"], "Quaternius", r["kit"], None, ", ".join(w for w in ("animated" if r["animated"] else "", "rigged" if r["rigged"] else "") if w)
 
 
@@ -76,15 +80,15 @@ def one(name):
         if path not in known:
             continue
         title, maker, tags, size, detail = row(name, r)
-        page = r["poly_url"].rpartition("/")[2] if name == "googlepoly" else r["source_url"] if name == "quaternius3d" else ""
-        models[path.split("/")[1]] = [title, maker, tags, r["triangles"], size, detail, known[path], page]
+        page = r["poly_url"].rpartition("/")[2] if name == "googlepoly" else r["source_url"] if name in ("quaternius3d", "objaverse") else ""
+        models[path.split("/")[1]] = [title, maker, tags, r["triangles"], size, detail, known[path], page] + ([CREDIT[r["license"]]] if name == "objaverse" else [])
     print(name, len(models), "of", len(rows))
     return name, {"dataset": f"{dataset}@{sha}", "models": models}
 
 
 def main():
     with ThreadPoolExecutor(4) as pool:
-        index = dict(pool.map(one, SETS))
+        index = (json.loads(OUT.read_text(encoding="utf-8")) if sys.argv[1:] else {}) | dict(pool.map(one, sys.argv[1:] or SETS))
     OUT.write_text(json.dumps(index, separators=(",", ":"), ensure_ascii=False) + "\n", encoding="utf-8")
     print(OUT.stat().st_size // 1024, "KB")
 

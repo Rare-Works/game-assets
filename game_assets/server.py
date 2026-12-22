@@ -317,7 +317,7 @@ def style_pick(project: Project, option: Annotated[str, _about("The look the use
 @tool(destructive=True, online=True)
 def asset_place(project: Project, asset_id: Annotated[str, _about("An id from asset_search, after looking at it with asset_preview.")], slot: Slot,
                 format: Annotated[str, _about("Models only: glb (default, one file), fbx (default for Unity) or obj.")] = "",
-                resolution: Annotated[str, _about("1k, 2k or 4k, for Poly Haven and ambientCG. For Grab3D and the Met, 2k takes the full file instead of the light one.")] = "1k",
+                resolution: Annotated[str, _about("1k, 2k or 4k, for Poly Haven, ambientCG, LazyTextures and TextureCan. For Grab3D and the Met, 2k takes the full file instead of the light one.")] = "1k",
                 replace: Annotated[bool, _about("Swap the placeholder already in this slot; its old files are deleted.")] = False, option: Option = "") -> str:
     """Check an asset's license at its source, then download it into the game as a placeholder and record its source and license (game-assets.json, ASSET_CREDITS.md).
     Use it once the pick is made; point the game code at the path it returns. Final art goes in with asset_finalize instead.

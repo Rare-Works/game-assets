@@ -4342,5 +4342,24 @@
   "title": "Bontempi X201 Keyboard",
   "only": "\\.wav$",
   "tags": "keyboard organ piano strings note toy sample"
+ },
+ {
+  "id": "github/proofofplay/piratenation-art",
+  "source": "github",
+  "author": "Proof of Play",
+  "repo": "proofofplay/piratenation-art",
+  "ref": "2bcf5e2924cc0ff5d75879cd4dbfb7dadcdfb197",
+  "root": "Voxel Game Assets/",
+  "license_file": "LICENSE",
+  "page": "https://github.com/proofofplay/piratenation-art",
+  "look": "lowpoly",
+  "view": "3d",
+  "tile_px": 0,
+  "title": "Pirate Nation",
+  "lfs": true,
+  "once": true,
+  "only": "\\.gltf$",
+  "skip": "^(PFP|Avatar|IOU Pirates|Events|Pirate Skins|Lore Characters|Achievements |ship_shards)/|blueprint|achievement|depr[ei]c|ds_store|template|raffle|/old|test|\\(\\d\\)\\.",
+  "tags": "voxel pirate ship boat sea ocean island monster fantasy"
  }
 ]

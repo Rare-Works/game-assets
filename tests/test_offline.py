@@ -19,6 +19,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
+from PIL import Image
 
 from game_assets import AssetError, choices, glb, keys, labels, licenses, net, packs, preview, project, server, sources
 
@@ -2024,7 +2025,7 @@ def test_repo_pictures_and_lfs_stubs(monkeypatch):
 
 
 @pytest.mark.parametrize("bad", ["3dassets:../licenses", "spritefetch:knight", "freegame3d:red-brick", "freegame3d:addon/x", "polyfork:a/b?free=0",
-                                 "icosa:../users/me", "themet:1/../2", "iconify:solar:no-such-icon", "scenario:nothing"])
+                                 "icosa:../users/me", "themet:1/../2", "iconify:solar:no-such-icon", "scenario:nothing", "fsd50k:../dev/63"])
 def test_open_api_ids_never_reach_another_address(web, bad):
     with pytest.raises(AssetError, match="Unknown asset id"):
         sources.find(bad)
@@ -2362,3 +2363,103 @@ def test_nothing_confuses_the_package_build():
     # Without a [tool] table (the Claude plugin directory refuses those), a second folder that could be a package stops the build.
     root = Path(__file__).parent.parent
     assert not {"skills", "plugins", "packs"} & {p.name for p in root.iterdir()} and "\n[tool" not in (root / "pyproject.toml").read_text(encoding="utf-8")
+
+
+def test_a_picked_pack_may_keep_its_files_in_lfs(monkeypatch):
+    source = sources.SOURCES["github"]
+    p = next(p for p in source.packs if p.get("lfs"))
+    path = next(iter(next(iter(source.index(p).values()))[1].values()))
+    stub = f"version https://git-lfs.github.com/spec/v1\noid sha256:{hashlib.sha256(GLB).hexdigest()}\nsize {len(GLB)}\n".encode()
+    monkeypatch.setattr(sources, "repo_tree", lambda repo, ref: {p["root"] + path: hashlib.sha1(b"blob %d\0" % len(stub) + stub).hexdigest()})
+    sent = [stub, GLB]
+    monkeypatch.setattr(net, "get", lambda url: sent[1] if url.startswith("https://media.") else sent[0])
+    assert source._read(p, path) == GLB
+    sent[1] = GLB + b"changed"
+    with pytest.raises(AssetError, match="Damaged"):
+        source._read(p, path)
+    with pytest.raises(AssetError, match="Git LFS"):  # not for a repo somebody added
+        source._read({k: v for k, v in p.items() if k != "lfs"}, path)
+
+
+@pytest.mark.parametrize("key, name", [("ships/Gold Sloop/model", "Gold Sloop"), ("ships/Red Sloop/VE/20240127/model", "Red Sloop"), ("Bush/GLTF/Scene 1", "Bush"),
+                                       ("props/crate", "crate"), ("model", "model"), ("props/model_open", "model_open")])
+def test_a_file_only_called_model_takes_its_folders_name(key, name):
+    assert sources.name_of(key) == name
+
+
+def test_fsd50k_keeps_only_free_clips(monkeypatch, game):
+    source = sources.SOURCES["fsd50k"]
+    clips = source._index()["clips"]
+    assert len(clips) > 40_000 and {c[3] for c in clips.values()} == {"", "CC-BY-3.0"} and all(c[2] and len(c[5]) == 32 for c in clips.values())
+    assert source.search("thunder", "model") == [] and any(a.credit for a in source.search("thunder", "audio"))
+    free = next(a for a in source.search("thunder", "audio") if not a.credit)
+    sound, terms = wav(1), {free.ref["key"]: {"license": "http://creativecommons.org/publicdomain/zero/1.0/"}}
+    monkeypatch.setitem(clips, free.ref["key"], [*clips[free.ref["key"]][:5], hashlib.sha256(sound).hexdigest()[:32], 1.0])
+    monkeypatch.setattr(net, "get", lambda url: json.dumps(terms).encode() if "/metadata/" in url else sound)
+    project.set_style(game, {"engine": "web"})
+    placed, *_ = project.place(game, free.id, "thunder")
+    assert (game / placed[0]).read_bytes() == sound
+    terms[free.ref["key"]]["license"] = "http://creativecommons.org/licenses/by-nc/3.0/"
+    with pytest.raises(AssetError):
+        project.place(game, free.id, "thunder2")
+    terms[free.ref["key"]]["license"] = "http://creativecommons.org/publicdomain/zero/1.0/"
+    monkeypatch.setattr(net, "get", lambda url: json.dumps(terms).encode() if "/metadata/" in url else sound + b"x")
+    with pytest.raises(AssetError, match="Damaged"):
+        project.place(game, free.id, "thunder3")
+
+
+def test_objaverse_reads_each_models_own_license(monkeypatch):
+    source = sources.SOURCES["objaverse"]
+    models = source._models()
+    free, by = (next(k for k, m in models.items() if m[8] == credit) for credit in ("", "CC-BY-4.0"))
+    assert {m[8] for m in models.values()} == {"", "CC-BY-4.0"} and all(m[1] and m[7].startswith("https://sketchfab.com/") for m in models.values())
+    rows = {free: "CC0-1.0", by: "CC-BY-4.0"}
+    listed = "\n".join(f"| [x CC0-1.0]({models[k][7]}) | {name} | [someone](https://sketchfab.com/someone) |" for k, name in rows.items())
+    monkeypatch.setattr(net, "get", lambda url: listed.encode())
+    assert source.get(free).credit == "" and source.check_license(source.get(free))["license"] == "CC0-1.0"
+    assert source.get(by).credit == "CC-BY-4.0" and source.check_license(source.get(by))["credit"] == "CC-BY-4.0" and source.check_license(source.get(by))["license"] is None
+    monkeypatch.setattr(net, "get", lambda url: b"nothing here")
+    assert not source.check_license(source.get(free))["license"]
+
+
+def test_scaled_down_pictures():
+    def png_of(im):
+        im.save(out := io.BytesIO(), "PNG")
+        return out.getvalue()
+    small, big = png_of(Image.new("RGB", (64, 64), "red")), png_of(Image.new("RGB", (400, 200), "red"))
+    assert sources.scaled(small, 100) is small
+    assert Image.open(io.BytesIO(sources.scaled(big, 100))).size == (100, 50)
+    gray = Image.open(io.BytesIO(sources.scaled(png_of(Image.new("I;16", (400, 400), 32768)), 100)))  # half gray must stay half gray
+    assert gray.mode == "L" and gray.getpixel((50, 50)) == 128
+    assert Image.open(io.BytesIO(sources.scaled(png_of(Image.new("LA", (400, 400), (9, 0))), 100))).mode == "RGBA"
+
+
+def test_lazytextures_and_texturecan(monkeypatch, game):
+    im = Image.new("RGB", (4096, 8), "red")
+    im.save(out := io.BytesIO(), "PNG")
+    files = {made: [{"name": f"Oak01_{made}.{ext}", "path": f"/A/Oak01_{made}.{ext}"}] for made, ext in (("Color", "png"), ("Normal", "png"), ("Displacement", "exr"))}
+    rows = {"Materials": {"name": "Oak01", "tags": ["Oak01", "Wood"], "basePath": "/A"}, "Textures": {"name": "Dust01", "tags": ["Dust"], "basePath": "/B"}}
+    monkeypatch.setattr(net, "get_json", lambda url, age=None: {"data": {"textures": {"4K": files, "": files} if "Oak" in url else {"4K": {"Light": files["Color"]}}}} if "/Asset/" in url
+                        else {"data": [rows[k] for k in rows if url.endswith(k)]})
+    zipped = io.BytesIO()
+    with zipfile.ZipFile(zipped, "w") as z:
+        for made in ("base_color", "normal_directx", "normal_opengl", "preview"):
+            z.writestr(f"wood_0001_{made}_1k.png", PNG + made.encode())
+    pages = {"PublicAPI": b"All assets are published under the CC0 1.0 Universal license.", "terms": b"All the PBR textures, graphics and photos are under the Creative Commons CC0 1.0 Universe License.",
+             "details": b'href="/downloads/wood_0001/wood_0001_1k_xY1.zip"', ".zip": zipped.getvalue()}
+    monkeypatch.setattr(net, "get", lambda url, max_age=None: next((v for k, v in pages.items() if k in url), out.getvalue()))
+    monkeypatch.setattr(sources.TextureCan, "_index", staticmethod(lambda: {"7": ["Oak Planks", "wood_0001", "brown floor"]}))
+    project.set_style(game, {"engine": "web"})
+    lazy, can = sources.SOURCES["lazytextures"], sources.SOURCES["texturecan"]
+    assert [a.id for a in lazy.search("wood", "texture")] == ["lazytextures:materials/Oak01"] and [a.id for a in can.search("oak", "")] == ["texturecan:7"]
+    placed, *_ = project.place(game, "lazytextures:materials/Oak01", "oak")
+    assert sorted(Path(p).name for p in placed) == ["color.png", "normal.png"] and all(Image.open(game / p).width == 1024 for p in placed)
+    placed, *_ = project.place(game, "lazytextures:textures/Dust01", "dust")
+    assert len(placed) == 1
+    placed, *_ = project.place(game, "texturecan:7", "planks")
+    assert sorted(Path(p).name for p in placed) == ["color.png", "normal.png"] and next((game / p).read_bytes() for p in placed if "normal" in p) == PNG + b"normal_opengl"
+    with pytest.raises(AssetError, match="Available: 1k"):
+        project.place(game, "texturecan:7", "planks4", resolution="4k")
+    pages["terms"] = b"All rights reserved."
+    with pytest.raises(AssetError):
+        project.place(game, "texturecan:7", "planks2")

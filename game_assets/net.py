@@ -23,12 +23,13 @@ USER_AGENT = "game-assets-mcp (MCP server that finds CC0 game assets, used by AI
 ALLOWED = {
     "api.polyhaven.com", "dl.polyhaven.org", "cdn.polyhaven.com", "polyhaven.com",
     "ambientcg.com", "docs.ambientcg.com", "acg-media.struffelproductions.com", "acg-download.struffelproductions.com",
-    "api.github.com", "raw.githubusercontent.com", "quaternius.com", "api.poly.pizza", "static.poly.pizza",
+    "api.github.com", "raw.githubusercontent.com", "media.githubusercontent.com", "quaternius.com", "api.poly.pizza", "static.poly.pizza",
     "openassets.antgames.ai", "mint.gg", "cdn.mint.gg", "api.si.edu", "3d-api.si.edu", "ids.si.edu",
     "arweave.net", "dweb.link", "gateway.pinata.cloud", "huggingface.co",
     "openaccess-api.clevelandart.org", "openaccess-cdn.clevelandart.org",
     "3dassets.dev", "cdn.3dassets.dev", "api.spritefetch.dev", "3d-api.freegameui.net", "polyfork.dev",
     "grab3d.com", "api.icosa.gallery", "s3.us-east-005.backblazeb2.com", "web.archive.org",  # Icosa keeps its files on the last two
+    "lazytextures.net", "www.lazytextures.com", "www.texturecan.com",
     "collectionapi.metmuseum.org", "images.metmuseum.org", "images2.metmuseum.org",
 }
 # These send every file from a subdomain named after its content; Hugging Face sends its files from its own CDN.
