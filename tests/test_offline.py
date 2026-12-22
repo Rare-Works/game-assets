@@ -1687,7 +1687,7 @@ def test_cleveland_only_cc0_and_checked_again_on_placing(cleveland, game, monkey
     found = sources.SOURCES["cleveland"].search("castle", "")
     assert "&limit=100" in asked[0] and "best 100" in sources.SOURCES["cleveland"].label
     readme = (Path(__file__).parent.parent / "README.md").read_text(encoding="utf-8")
-    assert "the Cleveland Museum of Art, 3dassets.dev, Spritefetch, Free Game 3D Assets, Polyfork and GitHub" in readme.split("It sends your search words to")[1].split("\n")[0]  # where searches go
+    assert "the Cleveland Museum of Art, 3dassets.dev, Spritefetch, Free Game 3D Assets, Polyfork, Icosa Gallery, the Metropolitan Museum of Art and GitHub" in readme.split("It sends your search words to")[1].split("\n")[0]  # where searches go
     assert [(a.id, a.kind, a.author) for a in found] == [("cleveland:1", "background", "Ann Painter"), ("cleveland:3", "texture", "Ann Painter")]
     project.set_style(game, {"engine": "web"})
     project.place(game, "cleveland:1", "wall")
@@ -1879,7 +1879,144 @@ def test_polyfork_free_models_ask_for_credit(web, game):
             project.place(game, asset.id, "again")
 
 
-@pytest.mark.parametrize("bad", ["3dassets:../licenses", "spritefetch:knight", "freegame3d:red-brick", "freegame3d:addon/x", "polyfork:a/b?free=0"])
+def grab3d(**new):
+    glb = {"format": "glb", "url": "https://grab3d.com/dl/ogre/ogre.glb", "variant": "full"}
+    return {"slug": "ogre", "name": {"en": "Ogre"}, "summary": "A green ogre.", "categoryName": "Creatures", "style": "realistic", "kit": None, "tags": ["monster"], "license": "CC0-1.0",
+            "origin": {"aiContent": True}, "specs": {"triangles": 800000, "trianglesLight": 40000, "dimensionsMeters": [1, 1, 2]}, "media": {"thumbnailSmall": "https://grab3d.com/m/ogre/t.webp"},
+            "files": [glb, glb | {"variant": "light", "url": "https://grab3d.com/dl/ogre/ogre-light.glb"}], "page": "https://grab3d.com/models/creatures/ogre/",
+            "rigged": {"animations": ["walk", "run"], "files": [glb | {"url": "https://grab3d.com/dl/ogre-rigged/ogre-rigged.glb"}]}} | new
+
+
+def test_grab3d_light_full_and_rigged(monkeypatch, game):
+    source, asked, record = sources.Grab3D(), [], grab3d()
+    monkeypatch.setitem(sources.SOURCES, "grab3d", source)
+    code = grab3d(slug="crate", name={"en": "Crate"}, summary="A box.", origin={"aiContent": False}, rigged=None, files=grab3d()["files"][:1], specs={"triangles": 90, "trianglesLight": None})
+    monkeypatch.setattr(net, "get_json", lambda url, max_age=None: {"models": [grab3d(), code]} if url.endswith("models.json") else asked.append(max_age) or record)
+    monkeypatch.setattr(net, "get", lambda url, max_age=None: asked.append(url) or GLB)
+    ogre, rigged = sorted(source.search("ogre", "model"), key=lambda a: a.id)
+    assert (ogre.triangles, ogre.made, ogre.look) == (40000, "AI", "realistic") and "800,000" in ogre.detail
+    assert rigged.id == "grab3d:ogre~rigged" and "clips: walk, run" in rigged.detail and rigged.triangles == 800000
+    crate, = source.search("crate", "")
+    assert (crate.made, crate.triangles) == ("AI-written code", 90)
+    project.set_style(game, {"engine": "web"})
+    project.place(game, ogre.id, "ogre")
+    project.place(game, ogre.id, "big", resolution="2k")
+    light, full = "https://grab3d.com/dl/ogre/ogre-light.glb", "https://grab3d.com/dl/ogre/ogre.glb"
+    assert asked == [0, light, 0, full]
+    project.place(game, ogre.id, "again")  # the full one was noted for that placement only
+    assert [project.load(game)["assets"][s]["origin"]["file"] for s in ("ogre", "big", "again")] == [light, full, light]
+    with pytest.raises(AssetError, match="Unknown asset id"):
+        source.get("nothing")
+    record["license"] = "CC-BY-NC-4.0"  # changed since the catalog was read
+    with pytest.raises(AssetError, match="Blocked"):
+        project.place(game, rigged.id, "walker")
+
+
+def icosa(**new):
+    return {"assetId": "abcdefghijk", "displayName": "Barrel", "authorName": "Ann", "license": "CREATIVE_COMMONS_BY", "licenseVersion": "3.0", "tags": ["wood"], "triangleCount": 300,
+            "thumbnail": {"url": "https://s3.us-east-005.backblazeb2.com/t.png"}, "formats": [{"formatType": "GLB", "root": {"url": "https://web.archive.org/a.glb"}}, {"formatType": "BLOCKS"}]} | new
+
+
+def test_icosa_takes_only_what_may_be_changed(web, game, monkeypatch):
+    source, poly = sources.SOURCES["icosa"], next(iter(sources._poly_ids()))
+    web.rows = [icosa(), icosa(assetId="nochanges00", license="CREATIVE_COMMONS_BY_ND"), icosa(assetId="onlybrush00", formats=[{"formatType": "TILT", "root": {"url": "x"}}]),
+                icosa(assetId="freeforall0", license="CC0", licenseVersion=None), icosa(assetId=poly)]
+    found = {a.id.partition(":")[2]: a for a in source.search("old wooden barrel", "")}
+    assert list(found) == ["abcdefghijk", "freeforall0", poly] and [a.credit for a in found.values()] == ["CC-BY-3.0", "", "CC-BY-3.0"]
+    assert found[poly].ref["same"] == f"googlepoly:{sources._poly_ids()[poly]}" and "same" not in found["abcdefghijk"].ref
+    assert [url.split("keywords=")[1].split("&")[0] for url, _ in web.asked] == ["old", "wooden", "barrel"]
+    calls, good = [], b"glTF" + bytes([2, 0, 0, 0]) + bytes(20)
+
+    def busy_once(url, max_age=None):
+        calls.append(url)
+        if len(calls) == 1:
+            raise AssetError("Download failed: HTTP Error 503: Service Unavailable")
+        return good
+    monkeypatch.setattr(net, "get", busy_once)
+    monkeypatch.setattr(sources.time, "sleep", lambda s: None)
+    project.set_style(game, {"engine": "web", "credit": True})
+    web.records["/abcdefghijk"] = icosa()
+    project.place(game, "icosa:abcdefghijk", "barrel")
+    assert len(calls) == 2 and "CC BY 3.0" in project.load(game)["assets"]["barrel"]["credit"]
+    good = GLB  # its version number is 0
+    with pytest.raises(AssetError, match="first version of glTF"):
+        project.place(game, "icosa:abcdefghijk", "old")
+    web.records["/abcdefghijk"] = icosa(license="CREATIVE_COMMONS_BY_ND")
+    with pytest.raises(AssetError, match="Unknown asset id"):
+        project.place(game, "icosa:abcdefghijk", "again")
+
+
+def test_the_met_reads_every_object(monkeypatch, game):
+    def thing(i, **new):
+        return {"objectID": i, "isPublicDomain": True, "primaryImage": f"https://images.metmuseum.org/{i}.jpg", "title": "Helmet", "objectName": "Helmet", "classification": "Armor",
+                "primaryImageSmall": f"https://images.metmuseum.org/{i}-small.jpg", "objectURL": f"https://www.metmuseum.org/art/{i}"} | new
+    things = {1: thing(1), 2: thing(2, isPublicDomain=False), 3: thing(3, primaryImage=""), 4: thing(4, classification="Textiles-Woven")}
+    asked = []
+
+    def get_json(url, max_age=None):
+        asked.append(max_age)
+        if "search?" in url:
+            return {"objectIDs": [1, 2, 3, 4, 5]}
+        if url.endswith("/5"):
+            raise AssetError("HTTP Error 404")
+        return things[int(url.rpartition("/")[2])]
+    monkeypatch.setattr(net, "get_json", get_json)
+    monkeypatch.setattr(net, "get", lambda url, max_age=None: b"\xff\xd8\xff jpg")
+    assert [(a.id, a.kind) for a in sources.SOURCES["themet"].search("helmet", "")] == [("themet:1", "sprite"), ("themet:4", "texture")]
+    project.set_style(game, {"engine": "web"})
+    project.place(game, "themet:1", "helmet")
+    assert asked[-1] == 0 and project.load(game)["assets"]["helmet"]["license"] == "CC0-1.0"
+    assert project.load(game)["assets"]["helmet"]["origin"]["file"].endswith("/1-small.jpg")
+    asset = sources.SOURCES["themet"].get("1")
+    things[1]["isPublicDomain"] = False
+    assert not sources.SOURCES["themet"].check_license(asset)["license"]
+
+
+def test_iconify_icon_and_license(monkeypatch, game):
+    source = sources.SOURCES["iconify"]
+    assert "sword" in max(source.search("sword", ""), key=lambda a: a.score).title and source.search("sword", "model") == []
+    assert len(source.search("", "ui")) == len(source.search("icon", "")) > 90_000  # all of them
+    assert any("real brand" in a.detail for a in source.search("github", "ui"))
+    drawings = json.dumps({"width": 24, "icons": {"sword": {"body": '<path d="M0 0h9"/>', "height": 20}}}).encode()
+    told = {"license": {"spdx": "CC-BY-4.0", "url": "https://creativecommons.org/licenses/by/4.0/"}}
+    monkeypatch.setattr(source, "_index", lambda: {"commit": "c1", "sets": {"swords": ["Swords", "Ann", "https://a.test", "CC-BY-4.0", "sharp", "", hashlib.sha1(b"blob %d\0" % len(drawings) + drawings).hexdigest(),
+                                                                                       ["sword"]]}})
+    monkeypatch.setattr(net, "get_json", lambda url, max_age=None: {"swords": told})
+    monkeypatch.setattr(net, "get", lambda url, max_age=None: drawings)
+    project.set_style(game, {"engine": "web", "credit": True})
+    placed, *_ = project.place(game, "iconify:swords:sword", "icon")
+    assert b'viewBox="0 0 24 20"><path d="M0 0h9"/></svg>' in (game / placed[0]).read_bytes()
+    told["license"] = {"title": "Apache 2.0", "spdx": "Apache-2.0"}
+    with pytest.raises(AssetError, match="Blocked"):
+        project.place(game, "iconify:swords:sword", "icon2")
+
+
+def test_scenario_and_khronos_state_their_makers():
+    found = sources.SOURCES["scenario"].search("helmet", "model")
+    assert found and {(a.made, a.credit) for a in found} == {("AI", "CC-BY-4.0")}
+    assert all(re.fullmatch(r"[A-Za-z0-9-]+", key) for key in sources.SOURCES["scenario"]._index()["models"])
+    packs = sources.SOURCES["khronos"].packs
+    assert all(p["author"] and p["picture"] and len(sources.SOURCES["khronos"].index(p)) == 1 for p in packs)
+    assert {p.get("credit", "") for p in packs} == {"", "CC-BY-4.0"}
+    assert "Duck" not in {p["title"] for p in packs}  # Sony's own license
+
+
+def test_repo_pictures_and_lfs_stubs(monkeypatch):
+    source = sources.SOURCES["github"]
+    asset = next(a for a in source.search("bench", "model") if "Polygonal" in a.author)
+    seen = []
+    monkeypatch.setattr(source, "_read", lambda p, path: seen.append((p["root"], path)) or b"png")
+    assert source.thumb(asset) == b"png" and seen[0][1].endswith("_thumbnail.png")
+    monkeypatch.undo()
+    stub = b"version https://git-lfs.github.com/spec/v1\noid sha256:0\nsize 9\n"
+    monkeypatch.setattr(sources, "repo_tree", lambda repo, ref: {"a.glb": hashlib.sha1(b"blob %d\0" % len(stub) + stub).hexdigest()})
+    monkeypatch.setattr(net, "get", lambda url, max_age=None: stub)
+    with pytest.raises(AssetError, match="Git LFS"):
+        source._read({"repo": "a/b", "ref": "c", "root": "", "title": "A"}, "a.glb")
+
+
+@pytest.mark.parametrize("bad", ["3dassets:../licenses", "spritefetch:knight", "freegame3d:red-brick", "freegame3d:addon/x", "polyfork:a/b?free=0",
+                                 "icosa:../users/me", "themet:1/../2", "iconify:solar:no-such-icon", "scenario:nothing"])
 def test_open_api_ids_never_reach_another_address(web, bad):
     with pytest.raises(AssetError, match="Unknown asset id"):
         sources.find(bad)
