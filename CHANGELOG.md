@@ -3,7 +3,7 @@ Version numbers follow [Semantic Versioning](https://semver.org): while it start
 
 ## 0.32.0 - 2026-12-22
 ### Added
-- Unity: a placed surface comes with a `material.mat` for the project's own renderer (URP or built-in), with metal and smoothness packed the way Unity reads them and the normal map marked as one (#65). Swapping the surface keeps the same ids, so nothing in a scene comes loose. HDRP projects get the pictures only.
+- Unity: a placed surface comes with a `material.mat` for the project's own renderer (URP or built-in), with metal and smoothness packed the way Unity reads them and the normal map marked as one (#65). Swapping the surface keeps the same ids, so nothing in a scene comes loose, and a material you changed is kept and never deleted. HDRP projects get the pictures only.
 
 ## 0.31.0 - 2026-12-22
 ### Added

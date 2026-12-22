@@ -3028,10 +3028,8 @@ def test_a_surface_in_unity_gets_a_material_its_ids_and_its_smoothness(game):
     assert "textureType: 1" in (wall / "normal.png.meta").read_text() and "sRGBTexture: 1" in (wall / "color.png.meta").read_text() and "sRGBTexture: 0" in (wall / "ao.png.meta").read_text()
     assert Image.open(wall / "metallic_smoothness.png").getpixel((0, 0)) == (0, 0, 0, 200)
 
-    (wall / "material.mat").write_text(text + "# Unity saved it again")  # it does that by itself, so it is no change by hand
-    assert project.audit(game)[1] == []
-    put_wall({"color.jpg": pic("green"), "normal.png": pic("blue")})  # the same ids, and the changed material stays
-    assert unity.guid_in((wall / "color.jpg.meta").read_bytes()) == ids["color.png.meta"] and "saved it again" in (wall / "material.mat").read_text()
+    put_wall({"color.jpg": pic("green"), "normal.png": pic("blue")})  # the same ids
+    assert unity.guid_in((wall / "color.jpg.meta").read_bytes()) == ids["color.png.meta"]
     assert not (wall / "color.png.meta").exists() and not (wall / "roughness.png.meta").exists()
     put(game.parent / "mine", {"color.jpg": pic("white"), "normal.png": pic("blue")})
     project.finalize(game, "wall", str(game.parent / "mine"), "Sam", "owned", "made here")  # the material is not asked of the user
@@ -3050,6 +3048,97 @@ def test_a_surface_in_unity_gets_a_material_its_ids_and_its_smoothness(game):
     put_wall({"color.png": pic("red"), "metalness.exr": b"not read"}, "old")
     old = (game / "Assets/GameAssets/textures/old/material.mat").read_text()
     assert "fileID: 46" in old and "_MainTex" in old and "_BaseMap" not in old
+
+
+def saved_by_unity(text):
+    """What Unity makes of our material by itself as soon as it opens a URP project."""
+    more = {"    m_TexEnvs:\n": "".join(f"    - {s}:\n        m_Texture: {{fileID: 0}}\n        m_Scale: {{x: 1, y: 1}}\n        m_Offset: {{x: 0, y: 0}}\n" for s in ("_DetailMask", "_OcclusionMap", "_EmissionMap") if f"- {s}:" not in text),
+            "    m_Floats:\n": "    - _Cull: 2\n    - _Cutoff: 0.5\n" + ("" if "_Smoothness:" in text else "    - _Smoothness: 0.5\n"), "    m_Colors:\n": "    - _SpecColor: {r: 0.2, g: 0.2, b: 0.2, a: 1}\n",
+            "  m_SavedProperties:\n": "  m_InvalidKeywords: []\n  m_CustomRenderQueue: -1\n  disabledShaderPasses:\n  - MOTIONVECTORS\n", "Material:\n": "  m_ObjectHideFlags: 0\n  m_Parent: {fileID: 0}\n"}
+    for place, lines in more.items():
+        assert text.count(place) == 1
+        text = text.replace(place, lines + place if "Saved" in place else place + lines)
+    return text.replace("--- !u!21", "--- !u!114 &-26\nMonoBehaviour:\n  m_Name: \n  version: 10\n--- !u!21")
+
+
+def test_a_unity_material_changed_by_hand_stays_and_one_unity_saved_does_not_count(game):
+    Image.new("RGB", (4, 4), "red").save(out := io.BytesIO(), "PNG")
+    pic = out.getvalue()
+
+    def put_wall(names, slot="wall"):
+        project._place(game, project.load(game), slot, "texture", {f"{n}.png": pic for n in names.split()}, {"title": "Wall", "author": "x", "license": "CC0-1.0", "source": "x", "status": "placeholder", "asset_id": "a:b"})
+    project.set_style(game, {"engine": "unity"})
+    put(game, {"Packages/manifest.json": b'{"dependencies": {"com.unity.render-pipelines.universal": "17.0.0"}}'})
+    mat = game / "Assets/GameAssets/textures/wall/material.mat"
+
+    def guid(name):
+        return unity.guid_in(mat.with_name(f"{name}.png.meta").read_bytes())
+    put_wall("color normal")
+    mat.write_text(saved_by_unity(mat.read_text()))
+    put_wall("color normal roughness ao")  # nobody touched it, so it is made again
+    assert "_Cull" not in mat.read_text() and guid("ao") in mat.read_text()
+
+    mat.write_text(saved_by_unity(mat.read_text()).replace("- _Color: {r: 1,", "- _Color: {r: 0.3,"))
+    ao, mask = guid("ao"), guid("metallic_smoothness")
+    assert project.audit(game)[1] == []
+    for _ in range(2):  # kept every time, and nothing points at a picture that is gone
+        put_wall("color normal")
+        text = mat.read_text()
+        assert "_Color: {r: 0.3," in text and ao not in text and mask not in text and guid("normal") in text
+        assert "_NORMALMAP" in text and "_OCCLUSIONMAP" not in text and "_METALLICSPECGLOSSMAP" not in text and "_Smoothness: 0.5" in text
+    put_wall("color normal roughness emission")  # a new map takes its free slot
+    text = mat.read_text()
+    assert f"_MetallicGlossMap:\n        m_Texture: {{fileID: 2800000, guid: {guid('metallic_smoothness')}" in text and guid("emission") in text
+    assert "  - _EMISSION\n  - _METALLICSPECGLOSSMAP\n  - _NORMALMAP\n" in text and "_Smoothness: 1" in text and "_Color: {r: 0.3," in text
+    assert "m_LightmapFlags: 2" in text and "_EmissionColor: {r: 1, g: 1, b: 1, a: 1}" in text  # or Unity turns the light off
+
+    put_wall("color normal", "bare")
+    bare = mat.parent.with_name("bare") / "material.mat"
+    bare.write_text(bare.read_text().replace("- _Color: {r: 1,", "- _Color: {r: 0.3,"))  # changed without Unity ever filling in the rest
+    put_wall("color normal roughness", "bare")
+    assert "_Smoothness: 1" in bare.read_text()
+
+    with pytest.raises(AssetError, match="changed by hand"):
+        project.remove(game, "wall")
+    put(game.parent / "mine", {"color.png": pic, "normal.png": pic, "roughness.png": pic, "emission.png": pic, "material.mat": b"mine"})
+    with pytest.raises(AssetError, match="changed by hand"):
+        project.finalize(game, "wall", str(game.parent / "mine"), "Sam", "owned", "made here")
+    with pytest.raises(AssetError, match="changed by hand"):
+        put_wall("color")
+    assert "_Color: {r: 0.3," in mat.read_text()
+    mat.write_text(mat.read_text().replace("933532a4fcc9baf4fa0491de14d08ed7", "1" * 32))  # a shader of the user's own: only what is gone is taken out
+    put_wall("color normal roughness ao")
+    assert guid("ao") not in mat.read_text() and "1" * 32 in mat.read_text()
+
+    for option in ("dark", "light"):
+        project.set_option(game, option, {})
+        put_wall("color normal", f"{option}/floor")
+        floor = game / f"Assets/GameAssets/options/{option}/textures/floor/material.mat"
+        floor.write_text(saved_by_unity(floor.read_text()))
+    floor.write_text((saved := floor.read_text()).replace("_Cull: 2", "_Cull: 0"))
+    with pytest.raises(AssetError, match="changed by hand"):
+        project.pick(game, "dark")
+    floor.write_text(saved)
+    project.pick(game, "dark")
+    project.remove(game, "floor")  # only Unity saved it
+
+
+def test_the_unity_renderer_is_the_one_the_project_uses(game):
+    both = ("com.unity.render-pipelines.universal", "com.unity.render-pipelines.high-definition")
+
+    def ask(packages, default=None, levels=(), now=0):
+        put(game, {"Packages/manifest.json": json.dumps({"dependencies": dict.fromkeys(packages, "17.0.0")}).encode()})
+        ref = [f"{{fileID: 11400000, guid: {g}, type: 2}}" if g else "{fileID: 0}" for g in (default, *levels)]
+        put(game, {"ProjectSettings/GraphicsSettings.asset": f"GraphicsSettings:\n  m_CustomRenderPipeline: {ref[0]}\n".encode(),
+                   "ProjectSettings/QualitySettings.asset": "\n".join([f"  m_CurrentQuality: {now}", *(f"    customRenderPipeline: {r}" for r in ref[1:])]).encode()})
+        return unity.renderer(game)
+    a, b = "a" * 32, "b" * 32
+    assert ask(both[:1]) == ask(both[1:]) == ask(both) == "built-in"  # installed, but not in use
+    assert ask(both[:1], a) == "urp" and ask(both[1:], a) == ""
+    assert ask(both[:1], None, [None, a], 0) == "built-in" and ask(both[:1], None, [None, a], 1) == "urp"
+    put(game, {"Assets/Settings/U.asset": b"m_Script: {fileID: 11500000, guid: bf2edee5c58d82540a51f03df9d42094, type: 3}", "Assets/Settings/U.asset.meta": f"guid: {a}\n".encode(),
+               "Assets/Settings/H.asset": b"m_Script: {fileID: 11500000, guid: 0cf1dab834d4ec34195b920ea7bbf9ec, type: 3}", "Assets/Settings/H.asset.meta": f"guid: {b}\n".encode()})
+    assert ask(both, a) == "urp" and ask(both, b) == "" and ask(both, b, [a]) == "urp" and ask(both, "c" * 32) == ""
 
 
 def test_final_art_for_a_godot_surface_needs_no_material(game):
