@@ -1762,14 +1762,14 @@ class Library(Source):
                 return "", None
 
     def pack_license(self, path, inner=""):
-        """The license file in the zip decides. A recorded note only fills in when the zip says nothing."""
+        """The license file in the pack decides. A recorded note only fills in when the pack says nothing."""
         _, text = self._license_text(path, inner)
         if text:
             return evidence(text[2], f"{path.name} > {text[1]}")
         note = self.note(path)
         if note.get("license"):
             return evidence(licenses.classify(note["license"]), note["page"], stated_by=note["stated_by"])
-        return evidence({"license": None, "reason": "no license in the zip and none recorded; ask the user, then use library_note", "quote": ""}, path.name)
+        return evidence({"license": None, "reason": "no license in the pack and none recorded; ask the user, then use library_note", "quote": ""}, path.name)
 
     def about(self, path, inner=""):
         root, text = self._license_text(path, inner)
