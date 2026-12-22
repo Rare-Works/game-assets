@@ -1,6 +1,16 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.20.0 - 2026-12-21
+### Added
+- Real sizes (#51): `asset_search(min_size_m=..., max_size_m=...)` filters models by their longest side, for the sources that state a real size. Models without one stay in, marked NOT SURE.
+- `asset_search(like=<asset id>)` finds what goes with art already picked: its pack first, then the same maker, look and weight. With a query, like "chair", chairs that go with it.
+- `asset_preview` shows a sound as its waveform, with its length. m4a files are the exception.
+- `asset_preview` says which frame size a sprite sheet without frame data seems to have. It is a guess: on 27 real sheets it was right for 22, silent for 3 and wrong for 2.
+- A command line for people: `game-assets search`, `preview`, `place` and `sources`.
+### Fixed
+- A model in the first version of glTF is refused with the reason. Before, one of them stopped the whole preview picture.
+
 ## 0.19.0 - 2026-12-21
 ### Added
 - Seven sources, none of which needs a key (#49):
