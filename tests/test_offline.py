@@ -2190,6 +2190,19 @@ def test_preview_shows_art_at_the_size_the_game_draws_it(monkeypatch):
     room.paste("blue", (40, 40, 60, 60))
     im, _ = look_at(room, kind="model")
     assert im.getpixel((x + 24, y + 1)) == im.getpixel((x + 24, y + 46)) == (0, 0, 255)  # without the empty edge of the render
+    monkeypatch.setattr(labels, "load", lambda: {base.id: {"look": "pixel"}})  # what the user saw counts
+    assert "96px high, so its pixels come out uneven at 40px" in look_at(Image.new("RGBA", (96, 96), "red"), 40, look="")[1][0]
+    monkeypatch.undo()
+    # Its thumbnail is one enlarged frame: the file itself and the frame size its source states are used, also without see-through gaps.
+    real = Image.new("RGBA", (128, 24), "blue")
+    real.paste("red", (0, 0, 16, 24))
+    real.save(out := io.BytesIO(), "PNG")
+    monkeypatch.setattr(source, "fetch", lambda asset, fmt, resolution: {"it.png": out.getvalue()})
+    ref = {"zoomed": True, "frame": [16, 24]}
+    im, notes = look_at(Image.new("RGBA", (128, 128), "green"), look="pixel", ref=ref)
+    assert notes == [] and im.crop((x, y, x + 32, y + 48)).getcolors() == [(32 * 48, (255, 0, 0))] and im.getpixel((x + 128, 4 + 128)) == (0, 128, 0)
+    monkeypatch.setattr(source, "fetch", lambda asset, fmt, resolution: {})
+    assert "can't show its size in the game (no picture in it)" in look_at(Image.new("RGBA", (128, 128), "green"), look="pixel", ref=ref)[1][0]
     with pytest.raises(AssetError, match="8 to 256"):
         server.asset_preview([base.id], drawn_px=1000)
 
@@ -2203,6 +2216,8 @@ def test_why_an_asset_was_picked_is_kept(library, game):
     (game.parent / "mine.png").write_bytes(b"mine")
     server.asset_finalize(str(game), "crate", str(game.parent / "mine.png"), "Sam", "owned", "made here")
     assert "crate: mine by Sam, owned. Its placeholder was picked because: same warm wood" in server.asset_audit(str(game))
+    server.asset_finalize(str(game), "crate", str(game.parent / "mine.png"), "Sam", "owned", "made here", title="second try")
+    assert "crate: second try by Sam, owned. Its placeholder was picked because: same warm wood" in server.asset_audit(str(game))
     server.asset_place(str(game), "library:a:art/crate.png", "box", replace=True)
     assert "why" not in project.load(game)["assets"]["box"]
 

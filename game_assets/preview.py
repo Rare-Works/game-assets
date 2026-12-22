@@ -9,7 +9,7 @@ import miniaudio
 import resvg_py
 from PIL import Image, ImageDraw, ImageFont
 
-from . import CACHE, AssetError, convert, net, packs, sheets
+from . import CACHE, AssetError, convert, labels, net, packs, sheets, sources
 from .project import inside
 
 CELL, LABEL, COLUMNS = 256, 34, 4
@@ -154,13 +154,14 @@ def _as_drawn(asset, im, size, frame, height):
     """-> (the picture as the game shows it, this many pixels high, or None when a size on screen says nothing; what goes wrong at that size)"""
     if asset.kind not in ("model", "sprite", "ui"):
         return None, ""
+    wrong = ""
     if asset.kind == "model":  # the render has room around the model
         im = im.crop(im.getchannel("A").getbbox())
     elif frame:
         im = im.crop((0, 0, *frame[:2]))
-    wrong, own = "", im.height
+    own = im.height
     pixels = asset.look == "pixel" or not asset.look and asset.kind != "model" and own <= 64
-    if asset.kind != "model" and size == im.size or frame:
+    if asset.kind != "model" and (size == im.size or frame):
         if pixels and height % own:
             low = max(height // own, 1) * own
             wrong = f"{own}px high, so its pixels come out uneven at {height}px; {low} or {low + own}px look clean"
@@ -171,7 +172,7 @@ def _as_drawn(asset, im, size, frame, height):
 
 def sheet(items, references=(), drawn=0):
     """items: [(source, asset)]; references: image paths from the game; drawn: also show each one this many pixels high, 0: don't. -> (png bytes, notes)"""
-    cells, notes, small = [], [], {}
+    cells, notes, small, known = [], [], {}, labels.load() if drawn else {}
     for path in references:
         try:
             im, size = _open(path)
@@ -179,7 +180,7 @@ def sheet(items, references=(), drawn=0):
         except OSError as e:
             notes.append(f"Can't open reference {path}: {e}")
 
-    for n, ((_, asset), (im, size, length, why)) in enumerate(zip(items, pictures(items), strict=True), 1):
+    for n, ((source, asset), (im, size, length, why)) in enumerate(zip(items, pictures(items), strict=True), 1):
         if im is None:
             notes.append(f"{n}. {asset.id}: no preview ({why})")
         real_size = f" {size[0]}x{size[1]}px" if size and asset.kind in ("tileset", "sprite", "background", "ui") else ""
@@ -188,11 +189,18 @@ def sheet(items, references=(), drawn=0):
             notes.append(f"{n}. {asset.title}: looks like {cut[2]} x {cut[3]} frames of {cut[0]}x{cut[1]}px (a guess: check it)")
         if length:
             notes.append(f"{n}. {asset.title}: {length}")
+        cells.append((im, f"{n}. {asset.title}", f"{length + ', ' if length else ''}{asset.pack or asset.source}{real_size}"))
+        if drawn and im and asset.ref.get("zoomed"):  # its thumbnail says nothing about the size: take the file itself
+            try:
+                im, size = _open(next(data for name, data in source.fetch(asset, "", "1k").items() if name.endswith(".png")))
+                cut = asset.ref.get("frame") or sheets.frames(im)
+            except (AssetError, OSError, StopIteration) as e:
+                notes.append(f"{n}. {asset.title}: can't show its size in the game ({str(e) or 'no picture in it'})")
+                im = None
         if drawn and im:
-            small[len(cells)], wrong = _as_drawn(asset, im, size, cut, drawn)
+            small[len(cells) - 1], wrong = _as_drawn(labels.apply(sources.narrowed(asset), known), im, size, cut, drawn)
             if wrong:
                 notes.append(f"{n}. {asset.title}: {wrong}")
-        cells.append((im, f"{n}. {asset.title}", f"{length + ', ' if length else ''}{asset.pack or asset.source}{real_size}"))
 
     rows, high = (len(cells) + COLUMNS - 1) // COLUMNS, CELL + LABEL + (drawn + 8 if drawn else 0)
     out = Image.new("RGB", (min(len(cells), COLUMNS) * (CELL + 8), rows * (high + 8)), "#3a3d42")
