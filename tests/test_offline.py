@@ -6,9 +6,11 @@ import json
 import os
 import re
 import struct
+import sys
 import time
 import tomllib
 import urllib.response
+import wave
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
@@ -1844,6 +1846,7 @@ def test_free_game_3d_kinds(web, game):
     asset, = source.search("old red bricks", "texture")  # found once, though three words and two of its kinds were asked
     assert [a[0].split("q=")[1] for a in web.asked] == [f"{w}&limit=200&kind={k}" for k in ("material", "matcap") for w in ("old", "red", "brick")]
     assert (asset.id, asset.detail) == ("freegame3d:material/red-brick", "2048px, 1.92 x 1.92 m")
+    assert asset.metres == (1.92, 1.92)  # what the size filter goes by
     project.set_style(game, {"engine": "web"})
     placed, *_ = project.place(game, asset.id, "wall")
     assert sorted(p.rpartition("/")[2] for p in placed) == ["color.png", "metalness.png", "normal.png"]
@@ -2112,3 +2115,131 @@ def test_asset_remove_still_succeeds_when_an_empty_folder_cant_be_removed(librar
         raise PermissionError(13, "in use", str(self))
     monkeypatch.setattr(type(game), "rmdir", locked)
     assert project.remove(game, "heart") == ["public/assets/ui/heart.png"] and "heart" not in project.load(game)["assets"]
+
+
+def test_sheet_frames():
+    from PIL import Image, ImageDraw
+
+    from game_assets import sheets
+
+    def sheet_of(frame, columns, rows, margin):
+        im = Image.new("RGBA", (frame[0] * columns, frame[1] * rows))
+        for c in range(columns):
+            for r in range(rows):
+                x, y = c * frame[0], r * frame[1]
+                ImageDraw.Draw(im).rectangle((x + margin, y + margin, x + frame[0] - 1 - margin, y + frame[1] - 1 - margin), fill="red")
+        return im
+    assert sheets.frames(sheet_of((24, 32), 6, 4, 3)) == (24, 32, 6, 4)
+    assert sheets.frames(sheet_of((40, 28), 8, 1, 2)) == (40, 28, 8, 1)
+    touching = sheet_of((32, 32), 8, 1, 0)
+    touching.putpixel((0, 0), (0, 0, 0, 0))
+    assert sheets.frames(touching) == (32, 32, 8, 1)
+    assert sheets.frames(sheet_of((48, 48), 1, 1, 6)) is None  # one picture
+    assert sheets.frames(Image.new("RGBA", (64, 32), "red")) is None  # nothing see-through
+
+
+def wav(seconds):
+    out = io.BytesIO()
+    with wave.open(out, "wb") as w:
+        w.setnchannels(1), w.setsampwidth(2), w.setframerate(8000)
+        w.writeframes(b"\x00\x40\x00\xc0" * int(seconds * 4000))
+    return out.getvalue()
+
+
+def test_preview_draws_sounds(monkeypatch):
+    source = sources.SOURCES["github"]
+    sound = next(a for a in source.search("laser", "audio"))
+    monkeypatch.setattr(source, "fetch", lambda asset, fmt, resolution: {"audio.wav": wav(1.5)})
+    png, notes = preview.sheet([(source, sound)])
+    assert png[:4] == b"\x89PNG" and notes == [f"1. {sound.title}: 1.5 s"]
+    monkeypatch.setattr(source, "fetch", lambda asset, fmt, resolution: {"audio.wav": wav(75)})
+    assert preview.sheet([(source, sound)])[1][0].endswith("1:15 min")
+    monkeypatch.setattr(source, "fetch", lambda asset, fmt, resolution: {"audio.m4a": b"not a sound"})
+    assert "can't be read" in preview.sheet([(source, sound)])[1][0]
+
+
+def test_size_filter(monkeypatch):
+    def thing(name, *metres):
+        return sources.Asset(f"grab3d:{name}", "grab3d", name, "model", "Ann", "", view="3d", metres=metres, score=1)
+    things = [thing("cup", .1, .1, .1), thing("chair", .5, .5, .9), thing("house", 9, 8, 6), thing("mystery")]
+    monkeypatch.setattr(sources.SOURCES["grab3d"], "search", lambda query, kind: things)
+    out = server.asset_search("thing", kind="model", source="grab3d", min_size_m=0.3, max_size_m=2)
+    assert "grab3d:chair" in out and "grab3d:cup" not in out and "grab3d:house" not in out and "size 2" in out
+    assert "NOT SURE: size" in out.split("grab3d:mystery")[1]
+
+
+def test_like_puts_the_pack_first(monkeypatch):
+    for name, source in sources.SOURCES.items():
+        if name not in ("kenney3d", "quaternius"):
+            monkeypatch.setattr(source, "search", lambda query, kind: [])
+    more = [line for line in server.asset_search("", like="kenney3d:pirate-kit:barrel").splitlines() if line.startswith(("kenney3d:", "quaternius"))]
+    assert all(line.startswith("kenney3d:pirate-kit:") for line in more[:10]) and "kenney3d:pirate-kit:barrel" not in more
+    assert "kenney3d:pirate-kit:palm" in server.asset_search("tree", like="kenney3d:pirate-kit:barrel").splitlines()[1]
+    with pytest.raises(AssetError, match="not both"):
+        server.asset_search("", like="kenney3d:pirate-kit:barrel", pack="kenney3d:pirate-kit")
+
+
+def test_old_gltf_does_not_stop_a_preview():
+    from game_assets import glb
+    with pytest.raises(AssetError, match="first version of glTF"):
+        glb.pack(json.dumps({"asset": {"version": "1.0"}, "buffers": {"a": {"uri": "a.bin"}}}).encode(), lambda name: b"")
+
+
+def test_command_line(monkeypatch, capsys, tmp_path):
+    def run(*args):
+        monkeypatch.setattr(sys, "argv", ["game-assets", *args])
+        server.main()
+        return capsys.readouterr().out
+    assert "kenney3d:pirate-kit:barrel" in run("search", "barrel", "--source", "kenney3d", "--limit", "80")
+    assert "kenney3d:" in run("sources")
+    monkeypatch.setattr(server.preview, "sheet", lambda items, references=(): (b"png", ["a note"]))
+    assert "a note" in run("preview", "kenney3d:pirate-kit:barrel", "-o", str(tmp_path / "p.png")) and (tmp_path / "p.png").read_bytes() == b"png"
+    source = sources.SOURCES["kenney3d"]
+    monkeypatch.setattr(source, "fetch", lambda asset, fmt, resolution: {"model.glb": GLB})
+    monkeypatch.setattr(source, "check_license", lambda asset: {"license": "CC0-1.0", "credit": None, "reason": "CC0", "quote": "CC0", "checked": "x", "stated_by": ""})
+    monkeypatch.setattr(project, "fits", lambda root, slot: [])
+    game = tmp_path / "new game"
+    game.mkdir()
+    with pytest.raises(SystemExit, match="--engine"):
+        run("place", "kenney3d:pirate-kit:barrel", "keg", "--project", str(game))
+    assert "Placed barrel" in run("place", "kenney3d:pirate-kit:barrel", "keg", "--project", str(game), "--engine", "web")
+    assert "Placed barrel" in run("place", "kenney3d:pirate-kit:barrel", "keg2", "--project", str(game))  # the engine is known now
+    with pytest.raises(SystemExit, match="Unknown asset id"):
+        run("preview", "kenney3d:pirate-kit:nothing")
+
+
+def test_the_met_stops_at_a_refusal(monkeypatch):
+    met, asked = sources.SOURCES["themet"], []
+
+    def get_json(url, max_age=0):
+        asked.append(url)
+        if "search" in url:
+            return {"objectIDs": list(range(100))}
+        raise AssetError(f"Download failed: {url}: HTTP Error {code}")
+    monkeypatch.setattr(net, "get_json", get_json)
+    code = "404: Not Found"
+    assert met.search("helmet", "") == [] and len(asked) == 21  # gone objects are skipped
+    code = "403: Forbidden"
+    asked.clear()
+    with pytest.raises(AssetError, match="403"):
+        met.search("helmet", "")
+    assert len(asked) <= 6  # the search and at most the five that were already on their way
+
+
+def test_like_works_with_kinds_labels_and_one_source(library, monkeypatch):
+    asked = []
+    for name, source in sources.SOURCES.items():
+        if name != "library":
+            monkeypatch.setattr(source, "search", lambda query, kind, name=name: asked.append(name) or [])
+    library("Magic", {"fire explosion.png": PNG, "fire burst.png": PNG, "sword.png": PNG, "stone tileset.png": PNG, "fire voice/fire shout.ogg": b"Ogg"})
+    library("Other", {"fire explosion 2.png": PNG, "blob.png": PNG})
+    like = {"like": "library:Magic:fire explosion.png"}
+    out = server.asset_search("", kind="effect", **like)
+    assert out.index("library:Magic:fire burst.png") < out.index("library:Other:fire explosion 2.png") and "sword" not in out
+    assert "fire shout.ogg" in server.asset_search("", kind="voice", **like)
+    server.asset_label(["library:Other:blob.png"], kind="effect")
+    assert "blob.png" in server.asset_search("blob", kind="effect", **like)
+    asked.clear()
+    assert "burst" in server.asset_search("", source="library", **like) and asked == []
+    more = server.asset_search("", source="library", like="library:Magic:sword.png")
+    assert "NOT SURE: kind" in more.split("library:Magic:stone tileset.png")[1].split("library:")[0]  # its kind was read from its name

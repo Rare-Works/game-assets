@@ -9,10 +9,11 @@ import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import miniaudio
 import resvg_py
 from PIL import Image, ImageDraw, ImageFont
 
-from . import CACHE, AssetError, net
+from . import CACHE, AssetError, net, sheets
 from .project import inside
 
 CELL, LABEL, COLUMNS = 256, 34, 4
@@ -104,13 +105,27 @@ def _open(data):
     return im.convert("RGBA"), im.size
 
 
+def _waveform(data):
+    """-> (picture, "1.4 s"). A flat line is a silent file, a block a loop or music, a spike with a tail a single hit."""
+    sound = miniaudio.decode(data, output_format=miniaudio.SampleFormat.SIGNED16, nchannels=1, sample_rate=8000)
+    samples, im = sound.samples, Image.new("RGBA", (CELL, CELL))
+    draw, step = ImageDraw.Draw(im), max(len(samples) / CELL, 1)
+    for x in range(min(CELL, len(samples))):
+        part = samples[int(x * step):max(int((x + 1) * step), int(x * step) + 1)]
+        top, low = (max(-1, min(1, v / 32768)) for v in (max(part), min(part)))
+        draw.line((x, CELL / 2 - top * 120, x, CELL / 2 - low * 120), fill="#7fd1ff")
+    draw.line((0, CELL // 2, CELL, CELL // 2), fill="#7fd1ff")
+    seconds = len(samples) / 8000
+    return im, f"{int(seconds // 60)}:{int(seconds % 60):02} min" if seconds >= 60 else f"{seconds:.1f} s"
+
+
 def sheet(items, references=()):
     """items: [(source, asset)]; references: image paths from the game. -> (png bytes, notes)"""
     def thumb(item):
         source, asset = item
-        if asset.kind == "audio":
-            return None, "sounds have no picture"
         try:
+            if asset.kind == "audio":
+                return next(iter(source.fetch(asset, "", "1k").values())), ""
             return source.thumb(asset), ""
         except AssetError as e:
             return None, str(e)
@@ -129,17 +144,25 @@ def sheet(items, references=()):
 
     for n, ((_, asset), (data, why)) in enumerate(zip(items, thumbs, strict=True), 1):
         im = size = None
+        length = ""
         try:
             if data is not None:
-                im, size = _font_sample(data) if {"ttf", "otf"} & set(asset.formats) else _open(data)
+                if asset.kind == "audio":
+                    im, length = _waveform(data)
+                else:
+                    im, size = _font_sample(data) if {"ttf", "otf"} & set(asset.formats) else _open(data)
             elif asset.kind == "model" and asset.id not in failed:
                 im, size = _open(_model_key(asset))
-        except (OSError, ValueError) as e:  # ValueError: a broken svg
-            why = str(e)
+        except (OSError, ValueError, miniaudio.MiniaudioError) as e:  # ValueError: a broken svg
+            why = "this sound can't be read here" if isinstance(e, miniaudio.MiniaudioError) else str(e)
         if im is None:
             notes.append(f"{n}. {asset.id}: no preview ({failed.get(asset.id) or why})")
         real_size = f" {size[0]}x{size[1]}px" if size and asset.kind in ("tileset", "sprite", "background", "ui") else ""
-        cells.append((im, f"{n}. {asset.title}", f"{asset.pack or asset.source}{real_size}"))
+        if im and size == im.size and asset.kind in ("sprite", "tileset") and (cut := sheets.frames(im)):
+            notes.append(f"{n}. {asset.title}: looks like {cut[2]} x {cut[3]} frames of {cut[0]}x{cut[1]}px (a guess: check it)")
+        if length:
+            notes.append(f"{n}. {asset.title}: {length}")
+        cells.append((im, f"{n}. {asset.title}", f"{length + ', ' if length else ''}{asset.pack or asset.source}{real_size}"))
 
     rows = (len(cells) + COLUMNS - 1) // COLUMNS
     out = Image.new("RGB", (min(len(cells), COLUMNS) * (CELL + 8), rows * (CELL + LABEL + 8)), "#3a3d42")

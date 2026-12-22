@@ -8,6 +8,7 @@ While the look is still open, a project can hold options: named looks with the s
 import datetime
 import hashlib
 import json
+import math
 import re
 import struct
 from collections import Counter, deque
@@ -240,6 +241,9 @@ def _unlike(asset, want):
         check("tile_px", asset.tile_px, asset.tile_px == want["tile_px"])
     if want.get("max_triangles") and asset.kind == "model":
         check("triangles", asset.triangles, asset.triangles <= want["max_triangles"])
+    if (want.get("max_size_m") or want.get("min_size_m")) and asset.kind == "model":
+        longest = max(asset.metres, default=0)
+        check("size", longest, (want.get("min_size_m") or 0) <= longest <= (want.get("max_size_m") or math.inf))
     if want.get("no_ai") and asset.made == "AI":
         wrong.append("AI-made")
     if asset.credit and not want.get("credit"):

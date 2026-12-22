@@ -25,6 +25,8 @@ def pack(gltf_bytes, load):
             return base64.b64decode(uri.split(",", 1)[1])
         return load(urllib.parse.unquote(uri))
 
+    if not str(doc.get("asset", {}).get("version", "2")).startswith("2"):
+        raise AssetError("This model is in the first version of glTF, which today's engines don't read. Pick another one.")
     starts = [add(read(b["uri"])) for b in doc.get("buffers", [])]
     views = doc.setdefault("bufferViews", [])
     for v in views:
