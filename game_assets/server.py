@@ -175,6 +175,11 @@ def _search(query, kind="", project="", source="", limit=24, option="", pack="",
     minus = r"(?<!\S)-([A-Za-z][\w'-]*)"
     unwanted = [set(sources.tokens(term)) for term in re.findall(minus, query)]
     query = re.sub(minus, "", query).strip()
+
+    def left_in(a):
+        """Not named with a word the search leaves out."""
+        name = set(sources.tokens(f"{a.title} {a.pack}"))
+        return not any(term <= name for term in unwanted)
     if source and source not in sources.SOURCES:
         raise AssetError(f"source must be one of: {', '.join(sources.SOURCES)}")
     if option and not project:
@@ -185,7 +190,7 @@ def _search(query, kind="", project="", source="", limit=24, option="", pack="",
         raise AssetError(f"At most {THINGS} things in one search.")
     covers = choices.COVERS.get(" ".join(sources.tokens(query)), "") if len(things) == 1 and not like else ""
     if covers:  # what is named vehicle, and cars and trucks
-        things += covers.split(", ")
+        things += [t for t in covers.split(", ") if set(sources.tokens(t)) not in unwanted]
     several = len(things) > 1
     if several and (vague := [t for t in things if not sources.tokens(t)]):
         raise AssetError(f"Use plain English words; the names of the assets are in English. Not: {', '.join(vague)}")
@@ -272,7 +277,7 @@ def _search(query, kind="", project="", source="", limit=24, option="", pack="",
 
     def usable(found):
         """What is left of it after the labels and filters."""
-        return games.sift([a for a in (labels.apply(sources.narrowed(b), known) for b in found) if sources.may_be(a, kind)], want, order)[0]
+        return games.sift([a for a in (labels.apply(sources.narrowed(b), known) for b in found) if sources.may_be(a, kind) and left_in(a)], want, order)[0]
 
     tried = []
     if pack:
@@ -299,7 +304,7 @@ def _search(query, kind="", project="", source="", limit=24, option="", pack="",
                 labeled[a.id] = a
     if like:
         labeled = {i: replace(a, score=sources.goes_with(picked, a)) for i, a in labeled.items() if i != picked.id}
-    labeled = [a for a in labeled.values() if not any(term <= set(sources.tokens(f"{a.title} {a.pack}")) for term in unwanted)]
+    labeled = [a for a in labeled.values() if left_in(a)]
     problems = [problem for _, problem in answers if problem]
     found, unsaid, left_out = games.sift(labeled, want, order)
     filtered_out = len(labeled) - len(found)

@@ -2265,6 +2265,9 @@ def test_other_meanings_come_last_or_are_left_out(library):
     library("b", {"License.txt": KENNEY, "art/sci-fi tank.png": PNG + b"s"})
     assert "sci-fi tank" in search("tank") and search("tank -sci-fi -water") == ["army tank"]
     assert len(search("tank -water-tank")) == 2  # only what is named both
+    assert "tank" not in server._search("vehicle -tank", kind="sprite", source="library")[0].partition("Of each")[2]
+    library("c", {"License.txt": KENNEY, "art/red couch.png": PNG + b"r", "art/sofa.png": PNG + b"f"})
+    assert search("couch -red") == ["sofa"]  # what is left out doesn't count as found, so related words are tried
 
 
 def test_a_picture_sorts_what_the_words_found(library, monkeypatch, tmp_path):
