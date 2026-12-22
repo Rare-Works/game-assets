@@ -158,7 +158,7 @@ def pick(root, option, why=""):
     if final:
         raise AssetError(f"These hold final art, which is never deleted here. Move it somewhere safe first: {', '.join(final)}")
     for slot, a in mine.items():
-        _unchanged(root, a, f"{option}/{slot}")
+        _unchanged(root, a, f"{option}/{slot}", stays=True)
         for rel in a["files"]:
             if not inside(root, rel).exists():
                 raise AssetError(f"{rel} is missing. Place it again first; nothing was changed.")
@@ -320,10 +320,15 @@ def rank(assets, style):
     return first + rest
 
 
-def _unchanged(root, entry, slot):
+def _unchanged(root, entry, slot, stays=False):
+    """stays: a material the user changed is no problem, because it is kept."""
     for rel, digest in entry["files"].items():
         path = inside(root, rel)
-        if rel != entry.get("material") and path.exists() and sha(path) != digest:  # Unity saves a material again by itself
+        if rel == entry.get("material"):
+            changed = not stays and path.exists() and unity.edited(path, digest)
+        else:
+            changed = path.exists() and sha(path) != digest
+        if changed:
             raise AssetError(f"{rel} (slot {slot}) was changed by hand since it was placed. Look at it first; nothing was replaced.")
 
 
@@ -356,13 +361,15 @@ def _place(root, data, slot, kind, files, entry):
     surface = kind == "texture" and len(files) > 1 and any(f.startswith("color.") for f in files)
     if surface and data["style"]["engine"] == "godot" and "material.tres" not in files:
         files = files | {"material.tres": godot_material(files)}
+    mine = f"{folder}/{name}/{unity.MATERIAL}"
+    changed = old and old.get("material") == mine and inside(root, mine).exists() and unity.edited(inside(root, mine), old_files[mine])
     if surface and data["style"]["engine"] == "unity":
-        mine = f"{folder}/{name}/{unity.MATERIAL}"
-        changed = old and old.get("material") == mine and inside(root, mine).exists() and sha(inside(root, mine)) != old_files[mine]
         more, metas = unity.dress(root, inside(root, f"{folder}/{name}"), files, [rel.rpartition("/")[2] for rel in old_files], inside(root, mine).read_bytes() if changed else None)
         files, metas = files | more, {f"{folder}/{name}/{file}": content for file, content in metas.items()}
         if more:
             entry = entry | {"material": mine}
+    if changed and entry.get("material") != mine:
+        raise AssetError(f"{mine} (slot {slot}) was changed by hand, and the new files would take its place. Move it somewhere safe first; nothing was replaced.")
     if len(files) == 1:
         file, content = next(iter(files.items()))
         placed = {f"{folder}/{name}.{file.rsplit('.', 1)[-1]}": content}
@@ -374,6 +381,8 @@ def _place(root, data, slot, kind, files, entry):
     gone = [rel for rel in old_files if rel not in placed]
     data["assets"][slot] = entry | {"kind": kind, "added": datetime.date.today().isoformat(),
                                     "files": {rel: hashlib.sha256(c).hexdigest() for rel, c in placed.items()}}
+    if changed:  # the hash of what the tool made, not of the user's version: that is how it is known as theirs next time too
+        data["assets"][slot]["files"][mine] = old_files[mine]
     with all_or_nothing(root, [*placed, *metas, *gone, *(f"{rel}.meta" for rel in gone)]):
         for rel, content in (metas | placed).items():  # the .meta first, so Unity never makes up its own
             net.write_atomic(inside(root, rel), content)
@@ -390,7 +399,7 @@ def _check_free(root, data, slot, replace):
             raise AssetError(f"Slot {slot} is taken by {data['assets'][slot]['title']}. Pass replace=true to swap it.")
         if data["assets"][slot]["status"] == "final":
             raise AssetError(f"Slot {slot} holds final art. A placeholder can't replace it.")
-        _unchanged(root, data["assets"][slot], slot)
+        _unchanged(root, data["assets"][slot], slot, stays=True)
 
 
 def _check_allowed(data, asset, proof):
@@ -501,7 +510,7 @@ def finalize(root, slot, path, author, license, source, title=""):
         raise AssetError(f"No slot called {slot}. Slots: {', '.join(data['assets']) or 'none'}.")
     if not (author.strip() and license.strip() and source.strip()):
         raise AssetError("author, license and source are all required, for example: Sam Lee / owned by the studio / made in Blender.")
-    _unchanged(root, old, slot)
+    _unchanged(root, old, slot, stays=True)
     new = Path(path)
     if new.is_file():
         files = {new.name: new.read_bytes()}
@@ -618,7 +627,7 @@ def audit(root):
             path = inside(root, rel)
             if not path.exists():
                 problems.append(f"missing: {rel} (slot {slot})")
-            elif sha(path) != digest and rel != a.get("material"):
+            elif rel != a.get("material") and sha(path) != digest:
                 problems.append(f"changed since it was placed: {rel} (slot {slot})")
         if not (a.get("license") and a.get("source")):
             problems.append(f"no license or source: {slot}")
