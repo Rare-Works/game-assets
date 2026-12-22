@@ -916,6 +916,8 @@ def test_plugin_and_package_agree():
     assert not {"build-system", "tool"} & set(package)  # the Claude plugin directory refuses these beside a uv.lock
     registry = json.loads((root / "server.json").read_text(encoding="utf-8"))
     assert registry["version"] == registry["packages"][0]["version"] == package["project"]["version"]
+    blender = tomllib.loads((root / "tools/blender/blender_manifest.toml").read_text(encoding="utf-8"))
+    assert blender["version"] == package["project"]["version"]
     assert registry["packages"][0]["identifier"] == package["project"]["name"] and len(registry["description"]) <= 100
     assert f"mcp-name: {registry['name']} -->" in (root / "README.md").read_text(encoding="utf-8")  # how the MCP Registry checks the PyPI package is ours
 
@@ -2360,9 +2362,10 @@ def test_the_claude_desktop_file():
 
 
 def test_nothing_confuses_the_package_build():
-    # Without a [tool] table (the Claude plugin directory refuses those), a second folder that could be a package stops the build.
+    # Without a [tool] table (the Claude plugin directory refuses those), a second top folder that could be a package stops the build. These names it skips.
     root = Path(__file__).parent.parent
-    assert not {"skills", "plugins", "packs"} & {p.name for p in root.iterdir()} and "\n[tool" not in (root / "pyproject.toml").read_text(encoding="utf-8")
+    ours = {p.name for p in root.iterdir() if p.is_dir() and p.name.isidentifier() and any(p.rglob("*.*"))}
+    assert ours <= {"game_assets", "docs", "scripts", "tests", "tools", "build", "dist"} and "\n[tool" not in (root / "pyproject.toml").read_text(encoding="utf-8")
 
 
 def test_a_picked_pack_may_keep_its_files_in_lfs(monkeypatch):
@@ -2532,3 +2535,31 @@ def test_lazytextures_models_bring_pictures_named_after_their_materials(monkeypa
     assert sorted(source.fetch(house, "fbx", "1k")) == given[0][0]
     with pytest.raises(AssetError, match="No obj version"):
         source.fetch(house, "obj", "1k")
+
+
+def test_search_answers_programs_in_json(library, monkeypatch, capsys):
+    put(sources.LIBRARY / "Kit", {"License.txt": KENNEY, "PNG/torch.png": PNG})
+    monkeypatch.setattr(sys, "argv", ["game-assets", "search", "torch", "--source", "library", "--json"])
+    server.main()
+    got = json.loads(capsys.readouterr().out)
+    assert got["problems"] == [] and got["says"].startswith("1 found") and got["assets"][0]["title"] == "torch.png" and got["assets"][0]["license"] == "CC0-1.0"
+
+
+def test_search_in_json_says_when_a_source_failed(library, monkeypatch, capsys):
+    def down(*a, **k):
+        raise AssetError("the site is down")
+    monkeypatch.setattr(sources.SOURCES["library"], "search", down)
+    monkeypatch.setattr(sys, "argv", ["game-assets", "search", "torch", "--source", "library", "--json"])
+    server.main()
+    got = json.loads(capsys.readouterr().out)
+    assert got["assets"] == [] and "the site is down" in got["problems"][0]
+
+
+def test_preview_gives_programs_one_picture_each(library, monkeypatch, capsys, tmp_path):
+    Image.new("RGB", (32, 32), "red").save(out := io.BytesIO(), "PNG")
+    put(sources.LIBRARY / "Kit", {"License.txt": KENNEY, "PNG/torch.png": out.getvalue(), "PNG/broken.png": b"no picture"})
+    good, bad = (sources.SOURCES["library"].search(w, "")[0].id for w in ("torch", "broken"))
+    monkeypatch.setattr(sys, "argv", ["game-assets", "preview", good, bad, "--each", str(tmp_path / "small")])
+    server.main()
+    got = json.loads(capsys.readouterr().out)
+    assert Image.open(got[good]["picture"]).size[0] >= 32 and got[bad]["why"]

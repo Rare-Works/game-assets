@@ -96,6 +96,12 @@ def _line(a, unsaid=()):
     return f"{a.id}\n    {a.title}" + (f" ({a.pack})" if a.pack else "") + f" by {a.author} | " + ", ".join(f for f in facts if f)
 
 
+def _row(a):
+    """An asset for a program, like a plugin inside Blender."""
+    return {"id": a.id, "title": a.title, "kind": a.narrow or a.kind, "pack": a.pack, "author": a.author, "page": a.page, "license": a.credit or "CC0-1.0", "asks_credit": bool(a.credit),
+            "ai_made": a.made == "AI", "look": a.look, "view": a.view, "triangles": a.triangles, "size_m": list(a.metres), "formats": list(a.formats), "detail": a.detail}
+
+
 @tool(read_only=True, online=True)
 def asset_search(query: Annotated[str, _about("Short plain words, like 'barrel' or 'grass'. Empty lists everything of that kind.")],
                  kind: Kind = "", project: Annotated[str, _about("Full path of the game's folder; its style decides the order. Empty: no order by style.")] = "",
@@ -118,6 +124,12 @@ def asset_search(query: Annotated[str, _about("Short plain words, like 'barrel' 
     credit: also show art that asks for a credit line (CC-BY, OGA-BY). Placing it needs project_style(credit=true).
     They leave out only art that states something else. Art that doesn't state it stays in, marked NOT SURE: see asset_label. page: 2 and up for the rest.
     Use it first for any art a game needs; source_find only when nothing here fits. Next: asset_preview the good ones before choosing."""
+    return _search(**locals())[0]
+
+
+def _search(query, kind="", project="", source="", limit=24, option="", pack="", look="", view="", tile_px=0, no_ai=False, max_triangles=0, credit=False, min_size_m=0, max_size_m=0,
+            like="", page=1):
+    """-> (what asset_search says, the assets on this page, what went wrong at a source)"""
     _check_labels(look, view, kind)
     if source and source not in sources.SOURCES:
         raise AssetError(f"source must be one of: {', '.join(sources.SOURCES)}")
@@ -200,11 +212,12 @@ def asset_search(query: Annotated[str, _about("Short plain words, like 'barrel' 
     if left_out:
         out.append(f"{filtered_out} left out because they state something else: " + ", ".join(f"{why} {n}" for why, n in left_out.most_common())
                    + (". credit=true shows the ones that ask for credit." if "asks for credit" in left_out else ""))
-    out += [_line(a, unsaid.get(a.id, ())) for a in found[start:start + limit]]
+    shown = found[start:start + limit]
+    out += [_line(a, unsaid.get(a.id, ())) for a in shown]
     out += problems
     if not found:
         out.append("Try one plain word (tree, wall, sword), another kind, or no kind. source_find looks for more repos on GitHub.")
-    return "\n".join(out)
+    return "\n".join(out), shown, problems
 
 
 @tool(idempotent=True, online=True)
@@ -471,9 +484,11 @@ def main():
     find.add_argument("--credit", action="store_true", help="also art that asks for a credit line")
     find.add_argument("--no-ai", action="store_true")
     find.add_argument("--project", default="", help="the game's folder; its style decides the order")
+    find.add_argument("--json", action="store_true", help="answer for programs: one JSON object")
     look = commands.add_parser("preview", help="make a picture of up to 16 assets side by side")
     look.add_argument("ids", nargs="+")
     look.add_argument("-o", "--out", default="preview.png")
+    look.add_argument("--each", default="", metavar="FOLDER", help="for programs: one picture per asset in this folder, and a JSON answer that says which is which")
     place = commands.add_parser("place", help="check the license, then put an asset in a game")
     place.add_argument("id")
     place.add_argument("slot", help="the name the game knows it by, like tree-oak")
@@ -503,14 +518,17 @@ def _command(args):
     if args.command == "key":
         keys.ask_and_save(args.site)
     elif args.command == "search":
-        print(asset_search(args.query, kind=args.kind, source=args.source, look=args.look, like=args.like, limit=args.limit, page=args.page, credit=args.credit, no_ai=args.no_ai,
-                           project=str(Path(args.project).resolve()) if args.project else ""))
+        text, found, problems = _search(args.query, kind=args.kind, source=args.source, look=args.look, like=args.like, limit=args.limit, page=args.page, credit=args.credit, no_ai=args.no_ai,
+                              project=str(Path(args.project).resolve()) if args.project else "")
+        print(json.dumps({"says": text.partition("\n")[0], "assets": [_row(a) for a in found], "problems": problems}, ensure_ascii=False) if args.json else text)
     elif args.command == "folder":
         found = sources.SOURCES["library"].add_folder(args.path)
         print(f"Added. {len(found)} packs found" + (f": {', '.join(found[:20])}" + (" ..." if len(found) > 20 else "") if found else ". It is searched as soon as it holds zips, Unity packages or art."))
     elif args.command == "preview":
         if len(args.ids) > 16:
             raise AssetError("Give 1 to 16 ids.")
+        if args.each:
+            return print(json.dumps(preview.each([sources.find(i) for i in args.ids], args.each), ensure_ascii=False))
         png, notes = preview.sheet([sources.find(i) for i in args.ids])
         Path(args.out).write_bytes(png)
         print("\n".join([f"Saved {args.out}", *notes]))

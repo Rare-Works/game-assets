@@ -50,9 +50,10 @@ jobs:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v7
       - run: uv run --no-project --python 3.12 scripts/make_mcpb.py dist
+      - run: uv run --no-project --python 3.12 scripts/make_blender_zip.py dist
       - if: github.event_name == 'release'
         env: {GH_TOKEN: "${{ github.token }}"}
-        run: gh release upload "$GITHUB_REF_NAME" dist/game-assets.mcpb --clobber
+        run: gh release upload "$GITHUB_REF_NAME" dist/game-assets.mcpb dist/game-assets-blender.zip --clobber
 
   mcp-registry:
     needs: [build, pypi]

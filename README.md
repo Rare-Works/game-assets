@@ -37,6 +37,8 @@ tool_timeout_sec = 300
 
 **Claude Desktop:** download [game-assets.mcpb](https://github.com/Rare-Works/game-assets/releases/latest/download/game-assets.mcpb) and open it. It needs nothing else installed. A new version is a new download.
 
+**Blender 4.2 or newer:** install [uv](https://docs.astral.sh/uv/), download [game-assets-blender.zip](https://github.com/Rare-Works/game-assets/releases/latest/download/game-assets-blender.zip) and drag it into Blender. The panel is in the sidebar of the 3D view (press N), under Game Assets. No AI agent needed.
+
 **Gemini CLI, Copilot CLI, Windsurf, Cline, OpenCode, Zed, Antigravity, Kilo Code, Continue, JetBrains, LM Studio and Warp:** see [docs/install.md](https://github.com/Rare-Works/game-assets/blob/main/docs/install.md).
 
 **Agents that take skills**, without MCP: `npx skills add Rare-Works/game-assets`. The agent then uses the [command line](#without-an-agent).
