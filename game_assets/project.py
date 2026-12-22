@@ -16,7 +16,7 @@ from contextlib import contextmanager
 from functools import wraps
 from pathlib import Path
 
-from . import AssetError, glb, labels, licenses, net, sources
+from . import AssetError, glb, labels, licenses, motion, net, sources
 
 MANIFEST = "game-assets.json"
 CREDITS = "ASSET_CREDITS.md"
@@ -54,12 +54,19 @@ def save(root, data):
              "| Asset | Status | What | Author | License | Source |", "|---|---|---|---|---|---|"]
     for slot, a in data["assets"].items():
         what = a["title"] + (f" ({a['pack']})" if a.get("pack") else "")
-        cells = (slot, a["status"], what, a["author"], a["license"], a["source"])
-        lines.append("| " + " | ".join(str(c).replace("|", "/").replace("\n", " ") for c in cells) + " |")
-    if owed := [a["credit"] for a in data["assets"].values() if a.get("credit")]:
+        rows = [(slot, a["status"], what, a["author"], a["license"], a["source"])]
+        if m := a.get("moves"):
+            rows.append((slot, a["status"], f"its animations {', '.join(m['clips'])}, from {m['title']}", m["author"], m["license"], m["source"]))
+        lines += ["| " + " | ".join(str(c).replace("|", "/").replace("\n", " ") for c in cells) + " |" for cells in rows]
+    if owed := credits(data):
         lines += ["", "## Credits the game must show", "", "Their licenses ask for these lines in the game, for example on its credits screen.", "",
-                  *(f"- {line}" for line in sorted(set(owed)))]
+                  *(f"- {line}" for line in owed)]
     net.write_atomic(root / CREDITS, ("\n".join(lines) + "\n").encode())
+
+
+def credits(data):
+    """The lines the game must show: for each asset, and for the animations that were put on it."""
+    return sorted({line for a in data["assets"].values() for line in (a.get("credit"), a.get("moves", {}).get("credit")) if line})
 
 
 def exclusive(fn):
@@ -387,39 +394,80 @@ def _check_allowed(data, asset, proof):
         raise AssetError(f"Blocked, nothing was added. {asset.title}: {proof['reason']}. Checked: {proof['checked']}.{ask}")
 
 
-def place(root, asset_id, slot, fmt="", resolution="1k", replace=False, why=""):
-    data = load(root)
-    why = _reason(why)
-    _check_free(root, data, slot, replace)
+def _found(data, asset_id):
+    """-> (source, asset, proof), or an error when it isn't allowed in this game"""
     source, asset = sources.find(asset_id, now=True)
     _check_allowed(data, asset, None)
     proof = source.check_license(asset)
     _check_allowed(data, asset, proof)
     if proof["credit"] and (asset.author.strip().lower() in ("", "unknown") or not asset.page):
         raise AssetError(f"Blocked, nothing was added. {asset.title} asks for credit, but its author or page is unknown, so the credit can't be written.")
+    return source, asset, proof
+
+
+def _record(source, asset, proof, changed=""):
+    out = {"title": asset.title, "made": asset.made, "pack": asset.pack, "author": asset.author, "license": proof["license"] or proof["credit"],
+           "source": asset.page or proof["checked"], "asset_id": asset.id, "origin": source.origin(asset),
+           "license_check": {"checked": proof["checked"], "quote": proof["quote"], "stated_by": proof["stated_by"], "date": datetime.date.today().isoformat()}}
+    if changed:
+        out["changed"] = changed
+    if proof["credit"]:  # these licenses also ask to say what was changed
+        out["credit"] = licenses.credit_line(asset.pack or asset.title, asset.author, asset.page, proof["credit"]) + (f" ({changed})" if changed else "")
+    return out
+
+
+def _with_moves(files, from_source, moves, clips):
+    """Puts clips of another asset on the character in files. -> (files, the names the clips got)"""
+    model = next((f for f in files if f.endswith(".glb")), None)
+    if not model or moves.kind != "model":
+        raise AssetError("moves needs a character and an animation that both come as 3D models.")
+    data = next((c for f, c in from_source.fetch(moves, "glb", "1k").items() if f.endswith(".glb")), b"")
+    have = motion.clips(data) if data else []
+    if not have:
+        raise AssetError(f"{moves.title} has no animations in it.")
+    names = {n.rpartition("|")[2].lower(): n for n in have} | {n.lower(): n for n in have}
+    asked = [c.strip() for c in clips.split(",") if c.strip()] or (have if len(have) == 1 else [])
+    if not asked or (unknown := [c for c in asked if c.lower() not in names]):
+        raise AssetError((f"{moves.title} has no clip called {', '.join(unknown)}. " if asked else "Say in clips which ones you want. ") + f"It has: {', '.join(have)}.")
+    made, added = motion.put_on(files[model], data, list(dict.fromkeys(names[c.lower()] for c in asked)))
+    return files | {model: made}, added
+
+
+def place(root, asset_id, slot, fmt="", resolution="1k", replace=False, why="", moves="", clips=""):
+    data = load(root)
+    why = _reason(why)
+    _check_free(root, data, slot, replace)
+    source, asset, proof = _found(data, asset_id)
+    other = _found(data, moves) if moves else None
+    if clips and not moves:
+        raise AssetError("clips names the animations to take from moves, so give moves too.")
+    if moves and fmt not in ("", "glb"):
+        raise AssetError("Animations can only be put on a character as glb.")
+    if moves:
+        fmt = "glb"
     if asset.kind == "model" and not fmt:
         fmt = "fbx" if data["style"].get("engine") == "unity" and "fbx" in asset.formats else "glb"
     files = source.fetch(asset, fmt, resolution)
-    entry = {"status": "placeholder", "title": asset.title, "made": asset.made, "pack": asset.pack, "author": asset.author, "license": proof["license"] or proof["credit"],
-             "source": asset.page or proof["checked"], "asset_id": asset.id, "origin": source.origin(asset),
-             "license_check": {"checked": proof["checked"], "quote": proof["quote"], "stated_by": proof["stated_by"],
-                               "date": datetime.date.today().isoformat()}}
+    changed = [f"turned from {'fbx' if 'fbx' in asset.formats else 'obj'} into glb with Blender"] if asset.kind == "model" and fmt == "glb" and asset.formats and "glb" not in asset.formats else []
+    added = []
+    if other:
+        files, added = _with_moves(files, other[0], other[1], clips)
+        changed.append(f"animations added from {other[1].title}")
+    entry = {"status": "placeholder"} | _record(source, asset, proof, ", ".join(changed))
+    if other:
+        entry["moves"] = _record(*other, f"fitted to {asset.title}") | {"clips": added}
     if why:
         entry["why"] = why
     model = next((c for f, c in files.items() if f.endswith(".glb")), None)
-    if model and (clips := _clips(model)):
-        entry["clips"] = clips  # the names the game code plays them by
-    changed = asset.kind == "model" and fmt == "glb" and bool(asset.formats) and "glb" not in asset.formats
-    if changed:
-        entry["changed"] = f"turned from {'fbx' if 'fbx' in asset.formats else 'obj'} into glb with Blender"
-    if proof["credit"]:  # these licenses also ask to say what was changed
-        entry["credit"] = licenses.credit_line(asset.pack or asset.title, asset.author, asset.page, proof["credit"]) + (f" ({entry['changed']})" if changed else "")
+    if model and (own := _clips(model)):
+        entry["clips"] = own  # the names the game code plays them by
     if asset.kind in ("texture", "hdri", "model") and asset.source in ("polyhaven", "ambientcg"):
         entry["resolution"] = resolution
     with net.locked(root):
         data = load(root)  # it can have changed during the download
         _check_free(root, data, slot, replace)
-        _check_allowed(data, asset, proof)
+        for _, a, p in filter(None, ((source, asset, proof), other)):
+            _check_allowed(data, a, p)
         labeled = labels.apply(sources.narrowed(asset), labels.load())
         kind = labeled.narrow or labeled.kind
         # The kind decides the folder. A picture swapped for another, or the same slot in another option, must stay where the game loads it.
@@ -488,7 +536,7 @@ def _motion(root, entry):
 
 def fits(root, slot):
     """Lines that say which of the game's characters an animation's clips fit, or which of its animations fit a character.
-    Clips play only on a skeleton with the same bones; anything else needs retargeting in the engine or in Blender."""
+    Clips play only on a skeleton with the same bones; for anything else, place can put them on the character."""
     data = load(root)
     entry = data["assets"][slot]
     mine = _motion(root, entry)
@@ -523,7 +571,7 @@ def fits(root, slot):
     else:
         best, closest = score[0]
         out.append(f"None of the placed {what} has the same skeleton (closest: {closest}, {best:.0%} of the bones). The clips won't play on "
-                   f"{'them' if animation else 'it'} without retargeting in the engine or in Blender; or pick {'a character' if animation else 'animations'} made for this skeleton.")
+                   f"{'them' if animation else 'it'} as they are. asset_place with the character, moves=<id of the animation> and clips puts them on it, if it has two arms and two legs.")
     return out
 
 

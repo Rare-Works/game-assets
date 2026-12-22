@@ -3,6 +3,7 @@ import email.message
 import hashlib
 import io
 import json
+import math
 import os
 import re
 import struct
@@ -24,7 +25,7 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
-from game_assets import AssetError, alike, browse, choices, convert, glb, keys, labels, languages, licenses, net, packs, preview, project, server, sources
+from game_assets import AssetError, alike, browse, choices, convert, glb, keys, labels, languages, licenses, motion, net, packs, preview, project, server, sources
 
 KENNEY = "Tiny Town (1.1)\nCreated/distributed by Kenney (www.kenney.nl)\nLicense: (Creative Commons Zero, CC0)\nhttp://creativecommons.org/publicdomain/zero/1.0/"
 
@@ -2304,6 +2305,108 @@ def test_alike_leaves_out_a_plain_backdrop():
     assert alike.far(alike.marks(thing), alike.marks(on_blue)) < 0.2
     assert alike.far(alike.marks(thing), alike.marks(thing)) < 0.001
     assert alike.marks(on_blue, thing=False)[1] is None
+
+
+def person(names, size=1.0, arms_down=False, clip=None, feet_on_root=False, turned=(0, 0, 0, 1)):
+    """A stick figure as .glb: a body of bones called names, facing the camera. clip: (name, {bone: turn at the end})"""
+    drop = 0.7 if arms_down else 0.0
+    spots = {"hips": (0, 1, 0), "chest": (0, 1.4, 0), "head": (0, 1.6, 0)}
+    for side, x in (("l", 1), ("r", -1)):
+        spots |= {f"upperarm.{side}": (.2 * x, 1.4, 0), f"lowerarm.{side}": (.2 * x + .3 * x * (1 - drop), 1.4 - .3 * drop, 0), f"hand.{side}": (.2 * x + .6 * x * (1 - drop), 1.4 - .6 * drop, 0),
+                  f"thigh.{side}": (.1 * x, 1, 0), f"shin.{side}": (.1 * x, .5, 0), f"foot.{side}": (.1 * x, 0, 0)}
+    up = {"chest": "hips", "head": "chest"} | {f"{a}.{s}": b if b in spots else f"{b}.{s}" for s in "lr"
+          for a, b in (("upperarm", "chest"), ("lowerarm", "upperarm"), ("hand", "lowerarm"), ("thigh", "hips"), ("shin", "thigh"), ("foot", "shin"))}
+    order = list(spots)
+    if feet_on_root:
+        up |= {"foot.l": None, "foot.r": None}
+    nodes = []
+    for part in order:
+        rest = motion._in(((0, 0, 0), turned, 1.0), (tuple(size * v for v in spots[part]), (0, 0, 0, 1), 1.0))
+        above = up.get(part)
+        outer = motion._in(((0, 0, 0), turned, 1.0), (tuple(size * v for v in spots[above]), (0, 0, 0, 1), 1.0)) if above else ((0, 0, 0), (0, 0, 0, 1), 1.0)
+        place, turn, _ = motion._in(motion._undo(outer), rest)
+        nodes.append({"name": names.get(part, part), "translation": place, "rotation": turn, "children": [order.index(c) for c, a in up.items() if a == part], "rest": rest})
+    blob, views, accessors = bytearray(), [], []
+
+    def store(rows, kind):
+        views.append({"buffer": 0, "byteOffset": len(blob), "byteLength": 4 * sum(map(len, rows))})
+        for row in rows:
+            blob.extend(struct.pack(f"<{len(row)}f", *row))
+        accessors.append({"bufferView": len(views) - 1, "componentType": 5126, "count": len(rows), "type": kind} | ({"min": [rows[0][0]], "max": [rows[-1][0]]} if kind == "SCALAR" else {}))
+        return len(accessors) - 1
+    binds = []
+    for node in nodes:
+        place, turn, _ = motion._undo(node.pop("rest"))
+        axes = [motion._turn(turn, v) for v in ((1, 0, 0), (0, 1, 0), (0, 0, 1))]
+        binds.append([*axes[0], 0, *axes[1], 0, *axes[2], 0, *place, 1])
+    doc = {"asset": {"version": "2.0"}, "nodes": nodes, "skins": [{"joints": list(range(len(nodes))), "inverseBindMatrices": store(binds, "MAT4")}], "meshes": [{"primitives": []}]}
+    if clip:
+        when = store([(0.0,), (0.5,)], "SCALAR")
+        doc["animations"] = [{"name": clip[0], "samplers": [{"input": when, "output": store([nodes[order.index(b)]["rotation"], motion._mul(nodes[order.index(b)]["rotation"], q)], "VEC4")} for b, q in clip[1].items()],
+                              "channels": [{"sampler": n, "target": {"node": order.index(b), "path": "rotation"}} for n, b in enumerate(clip[1])]}]
+    doc |= {"bufferViews": views, "accessors": accessors, "buffers": [{"uri": "a.bin", "byteLength": len(blob)}]}
+    return glb.pack(json.dumps(doc).encode(), lambda _: bytes(blob))
+
+
+QUATERNIUS = {f"{a}.{s}": f"Armature|{b}.{s.upper()}" for s in "lr" for a, b in (("upperarm", "UpperArm"), ("lowerarm", "LowerArm"), ("thigh", "UpperLeg"), ("shin", "LowerLeg"), ("foot", "Fot"))} | {"hips": "Root"}
+MIXAMO = {f"{a}.{s}": f"mixamorig:{side}{b}" for s, side in (("l", "Left"), ("r", "Right"))
+          for a, b in (("upperarm", "Arm"), ("lowerarm", "ForeArm"), ("hand", "Hand"), ("thigh", "UpLeg"), ("shin", "Leg"), ("foot", "Foot"))} | {"hips": "mixamorig:Hips", "chest": "mixamorig:Spine"}
+
+
+@pytest.mark.parametrize("names, how", [({}, {}), (QUATERNIUS, {"arms_down": True, "size": 0.4}), (MIXAMO, {"size": 100.0}), (QUATERNIUS, {"feet_on_root": True}), ({}, {"turned": (0.0, 1.0, 0.0, 0.0)})])
+def test_animations_are_fitted_to_another_body(names, how):
+    half = math.sqrt(0.5)
+    kick = ("Kick", {"thigh.l": (-half, 0, 0, half), "lowerarm.r": (0, half, 0, half), "hips": (0, 0, 0, 1)})  # the left leg straight to the front, the right forearm bent
+    moves = person({}, clip=kick)
+    out, added = motion.put_on(person(names, **how, clip=("Kick", {"head": (0, 0, 0, 1)})), moves, ["Kick"])
+    assert added == ["Kick_2"] and motion.clips(out) == ["Kick", "Kick_2"]  # its own clip stays
+    source, target = motion.Rig(moves), motion.Rig(out)
+    end = list(source.clip(source.doc["animations"][0]))[-1][1], list(target.clip(target.doc["animations"][1]))[-1][1]
+    space = motion._mul(target.facing(), motion._back(source.facing()))
+    for a, b in (("thigh.l", "shin.l"), ("shin.l", "foot.l"), ("thigh.r", "foot.r"), ("upperarm.r", "lowerarm.r"), ("lowerarm.r", "hand.r"), ("upperarm.l", "hand.l")):
+        theirs, mine = (motion._unit(motion._add(w[r.part[b]][0], w[r.part[a]][0], -1)) for r, w in zip((source, target), end, strict=True))
+        assert math.dist(motion._turn(space, theirs), mine) < 1e-3, (a, b)
+
+
+def test_animations_need_a_body_they_fit():
+    moves = person({}, clip=("Walk", {"head": (0, 0, 0, 1)}))
+    with pytest.raises(AssetError, match="character has no bones that could be recognized as: left lower arm, right lower arm"):
+        motion.put_on(person({"lowerarm.l": "Wing", "lowerarm.r": "Wing2"}), moves, ["Walk"])
+    with pytest.raises(AssetError, match="has no skeleton"):
+        motion.put_on(rigged([]), moves, ["Walk"])
+
+
+def test_a_character_is_placed_with_animations_of_another_asset(library, game):
+    library("people", {"License.txt": KENNEY, "knight.glb": person(QUATERNIUS)})
+    library("moves", {"License.txt": KENNEY, "basic moves.glb": person({}, clip=("Rig|Walk_Loop", {"head": (0, 0, 0, 1)}))})
+    knight, moves = "library:people:knight", "library:moves:basic moves"
+    with pytest.raises(AssetError, match=r"no clip called Fly\. It has: Rig\|Walk_Loop"):
+        server.asset_place(str(game), knight, "knight", moves=moves, clips="Fly")
+    with pytest.raises(AssetError, match="give moves too"):
+        server.asset_place(str(game), knight, "knight", clips="Walk_Loop")
+    with pytest.raises(AssetError, match="only be put on a character as glb"):
+        server.asset_place(str(game), knight, "knight", format="fbx", moves=moves)
+    with pytest.raises(AssetError, match="has no animations"):
+        server.asset_place(str(game), moves, "knight", moves=knight)
+    assert "Animations added: Walk_Loop, from " in server.asset_place(str(game), knight, "knight", moves=moves, clips="walk_loop")
+    entry = json.loads((game / project.MANIFEST).read_text(encoding="utf-8"))["assets"]["knight"]
+    assert entry["clips"] == entry["moves"]["clips"] == ["Walk_Loop"] and entry["moves"]["asset_id"] == moves and entry["moves"]["license"] == "CC0-1.0"
+    assert "its animations Walk_Loop, from" in (game / project.CREDITS).read_text(encoding="utf-8") and "problems: 0" in server.asset_audit(str(game))
+
+
+def test_animations_that_ask_for_credit_need_the_ok_and_get_their_line(library, game, monkeypatch):
+    library("people", {"License.txt": KENNEY, "knight.glb": person(QUATERNIUS)})
+    library("moves", {"License.txt": KENNEY, "walk.glb": person({}, clip=("Walk", {"head": (0, 0, 0, 1)}))})
+    source, real = sources.SOURCES["library"], sources.SOURCES["library"].check_license
+    monkeypatch.setattr(source, "check_license", lambda a: real(a) | ({"license": None, "credit": "CC-BY-4.0", "reason": "CC-BY 4.0"} if "walk" in a.id else {}))
+    find = sources.find
+    monkeypatch.setattr(sources, "find", lambda i, now=False: (lambda s, a: (s, replace(a, author="Ann", page="https://example.com/walk") if "walk" in i else a))(*find(i, now)))
+    with pytest.raises(AssetError, match="Blocked, nothing was added"):
+        server.asset_place(str(game), "library:people:knight", "knight", moves="library:moves:walk")
+    server.project_style(str(game), credit=True)
+    assert "It asks for credit" in server.asset_place(str(game), "library:people:knight", "knight", moves="library:moves:walk")
+    line = next(line for line in (game / project.CREDITS).read_text(encoding="utf-8").splitlines() if line.startswith("- "))
+    assert "by Ann (https://example.com/walk)" in line and "fitted to" in line and line[2:] in server.asset_audit(str(game))
 
 
 def test_why_a_style_was_picked_is_kept(library, game):

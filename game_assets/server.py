@@ -31,6 +31,7 @@ Don't leave grey boxes or build stand-in art in code when something here fits.
    Prefer several assets from one pack or author over a mix. If nothing fits, say so; don't settle for a clash.
    You know how big the game draws it? Pass drawn_px: art that looks alike when large can fall apart when small.
 4. asset_place puts it in a slot: a fixed name and path. Point the game code at that path. Say in why what you matched it on.
+   A character without the moves the game needs? Pass moves=<id of an animation asset> and clips="Walk_Loop, Sword_Attack": they are fitted to its body.
    The set stops looking like one? asset_audit lists those reasons: find the piece picked for another one.
 5. asset_finalize swaps in the final art at the same path, so no code changes. asset_audit lists the placeholders still left; asset_remove takes out one the game no longer needs.
 
@@ -481,14 +482,19 @@ def asset_place(project: Project, asset_id: Annotated[str, _about("An id from as
                 format: Annotated[str, _about("Models only: glb (default, one file; made with Blender, if it is installed, when a model only has fbx or obj), fbx (default for Unity) or obj.")] = "",
                 resolution: Annotated[str, _about("1k, 2k or 4k, for Poly Haven, ambientCG, LazyTextures and TextureCan. For Grab3D and the Met, 2k takes the full file instead of the light one.")] = "1k",
                 replace: Annotated[bool, _about("Swap the placeholder already in this slot; its old files are deleted.")] = False, option: Option = "",
-                why: Annotated[str, _about("One line on why this one fits the game: the look, colors, size or pack it was matched on. asset_audit lists it.")] = "") -> str:
+                why: Annotated[str, _about("One line on why this one fits the game: the look, colors, size or pack it was matched on. asset_audit lists it.")] = "",
+                moves: Annotated[str, _about("Characters only: the id of another asset, like an animation library, whose clips to put on this one. Both need two arms and two legs.")] = "",
+                clips: Annotated[str, _about("With moves: which clips, like 'Walk_Loop, Sword_Attack'. Empty: the answer lists them.")] = "") -> str:
     """Check an asset's license at its source, then download it into the game as a placeholder and record its source and license (game-assets.json, ASSET_CREDITS.md).
     Use it once the pick is made; point the game code at the path it returns. Final art goes in with asset_finalize instead.
     Anything that is not clearly CC0 is refused, except credit-only art when project_style has credit=true."""
-    files, gone, asset, proof = games.place(games.root_of(project), asset_id, f"{option}/{slot}" if option else slot, format.lower(), resolution, replace, why)
+    files, gone, asset, proof = games.place(games.root_of(project), asset_id, f"{option}/{slot}" if option else slot, format.lower(), resolution, replace, why, moves, clips)
+    entry = games.load(games.root_of(project))["assets"][f"{option}/{slot}" if option else slot]
     out = [f"Placed {asset.title} by {asset.author} in slot {slot}:", *(f"  {f}" for f in files),
            f"License: {proof['license'] or proof['credit']}, checked at {proof['checked']}" + (f" (stated by {proof['stated_by']})" if proof["stated_by"] else "")]
-    if proof["credit"]:
+    if m := entry.get("moves"):
+        out.append(f"Animations added: {', '.join(m['clips'])}, from {m['title']} by {m['author']} ({m['license']}). Look at them in the game: a very different body can need another clip.")
+    if proof["credit"] or entry.get("moves", {}).get("credit"):
         out.append("It asks for credit: the game must show the line in ASSET_CREDITS.md under 'Credits the game must show'. The user has to know that.")
     if gone:
         out += ["Removed with the old placeholder (check the code for these paths):", *(f"  {f}" for f in gone)]
@@ -529,7 +535,7 @@ def asset_audit(project: Project) -> str:
                  + (f". Its placeholder was picked because: {a['replaced']['why']}" if a.get("replaced", {}).get("why") else "")
                  for s, a in data["assets"].items() if a["status"] == status]
         out += [f"{status}: {len(slots)}", *slots]
-    if owed := sorted({a["credit"] for a in data["assets"].values() if a.get("credit")}):
+    if owed := games.credits(data):
         out += [f"credits the game must show: {len(owed)}", *(f"  {line}" for line in owed)]
     return "\n".join(out + [f"problems: {len(problems)}", *(f"  {p}" for p in problems)])
 
@@ -651,6 +657,8 @@ def main():
     place.add_argument("--resolution", default="1k")
     place.add_argument("--replace", action="store_true")
     place.add_argument("--why", default="", help="one line on why it fits the game; asset_audit lists it")
+    place.add_argument("--moves", default="", metavar="ID", help="another asset whose animations to put on this character")
+    place.add_argument("--clips", default="", help='which ones, like "Walk_Loop, Sword_Attack"')
     place.add_argument("--engine", default="", help="web, unity, godot, unreal or other; needed the first time in a game")
     place.add_argument("--credit", action="store_true", help="from now on, also allow art in this game that needs a credit line")
     page = commands.add_parser("browse", help="look through the art on a page in your own browser")
@@ -734,6 +742,6 @@ def _command(args):
             raise AssetError("First time in this game: add --engine web, unity, godot, unreal or other.")
         if args.engine or args.credit:
             project_style(game, engine=args.engine, credit=args.credit or None)
-        print(asset_place(game, args.id, args.slot, format=args.format, resolution=args.resolution, replace=args.replace, why=args.why))
+        print(asset_place(game, args.id, args.slot, format=args.format, resolution=args.resolution, replace=args.replace, why=args.why, moves=args.moves, clips=args.clips))
     else:
         print(asset_sources())

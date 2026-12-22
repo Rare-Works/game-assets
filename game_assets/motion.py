@@ -158,7 +158,7 @@ class Rig:
                 found.setdefault(part, n)
             elif part == "spine" and not side:
                 found.setdefault("spine", []).append(n)
-        missing = [f"{part} {side}" for part in NEEDED for side in ("left", "right") if f"{part}.{side[0]}" not in found]
+        missing = [f"{side} {part.replace('arm', ' arm')}" for part in NEEDED for side in ("left", "right") if f"{part}.{side[0]}" not in found]
         if missing:
             raise AssetError(f"has no bones that could be recognized as: {', '.join(missing)}")
         legs = [self.above(found[f"thigh.{side}"])[1:] for side in "lr"]
@@ -316,12 +316,14 @@ def clips(data):
 
 
 def put_on(character, moves, wanted):
-    """character, moves: .glb bytes. wanted: names of clips in moves. -> the character with those clips added to its own"""
+    """character, moves: .glb bytes. wanted: names of clips in moves. -> (the character with those clips added to its own, their names in it)"""
     def rig(data, who):
         try:
             return Rig(data)
         except AssetError as e:
             raise AssetError(f"The {who} {e}. This works for characters with two arms and two legs.") from None
+        except (KeyError, IndexError, ValueError, TypeError, ZeroDivisionError, struct.error) as e:
+            raise AssetError(f"The {who}'s skeleton can't be read ({e!r}).") from None
     target, source = rig(character, "character"), rig(moves, "animation")
     names = clips(moves)
     doc, blob = target.doc, bytearray(target.blob)
@@ -335,6 +337,7 @@ def put_on(character, moves, wanted):
                                 | ({"min": [min(rows)[0]], "max": [max(rows)[0]]} if kind == "SCALAR" else {}))
         return len(doc["accessors"]) - 1
 
+    taken, added = set(clips(character)), []
     for name in wanted:
         times, turns, places = _follow(source, target, source.doc["animations"][names.index(name)])
         when, samplers, channels = store([(t,) for t in times], "SCALAR"), [], []
@@ -349,10 +352,13 @@ def put_on(character, moves, wanted):
                     del node["matrix"]
                     place, turn, scale = target.local[n]
                     node |= {"translation": list(place), "rotation": list(turn), "scale": [scale] * 3}
-        doc.setdefault("animations", []).append({"name": name.rpartition("|")[2], "samplers": samplers, "channels": channels})
+        short = name.rpartition("|")[2]
+        added.append(next(n for n in (short, *(f"{short}_{i}" for i in range(2, 99))) if n not in taken))
+        taken.add(added[-1])
+        doc.setdefault("animations", []).append({"name": added[-1], "samplers": samplers, "channels": channels})
     blob.extend(b"\0" * (-len(blob) % 4))
     doc["buffers"] = [{"byteLength": len(blob)}]
     text = json.dumps(doc, separators=(",", ":")).encode()
     text += b" " * (-len(text) % 4)
     return (struct.pack("<4sII", b"glTF", 2, 28 + len(text) + len(blob)) + struct.pack("<I4s", len(text), b"JSON") + text
-            + struct.pack("<I4s", len(blob), b"BIN\0") + bytes(blob))
+            + struct.pack("<I4s", len(blob), b"BIN\0") + bytes(blob)), added
