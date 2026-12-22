@@ -150,9 +150,28 @@ def each(items, folder, draw=True):
     return out
 
 
-def sheet(items, references=()):
-    """items: [(source, asset)]; references: image paths from the game. -> (png bytes, notes)"""
-    cells, notes = [], []
+def _as_drawn(asset, im, size, frame, height):
+    """-> (the picture as the game shows it, this many pixels high, or None when a size on screen says nothing; what goes wrong at that size)"""
+    if asset.kind not in ("model", "sprite", "ui"):
+        return None, ""
+    if asset.kind == "model":  # the render has room around the model
+        im = im.crop(im.getchannel("A").getbbox())
+    elif frame:
+        im = im.crop((0, 0, *frame[:2]))
+    wrong, own = "", im.height
+    pixels = asset.look == "pixel" or not asset.look and asset.kind != "model" and own <= 64
+    if asset.kind != "model" and size == im.size or frame:
+        if pixels and height % own:
+            low = max(height // own, 1) * own
+            wrong = f"{own}px high, so its pixels come out uneven at {height}px; {low} or {low + own}px look clean"
+        elif not pixels and "svg" not in asset.formats and height > own * 1.25:
+            wrong = f"only {own}px high, so it is blurry at {height}px"
+    return im.resize((max(round(im.width * height / own), 1), height), Image.NEAREST if pixels else Image.LANCZOS), wrong
+
+
+def sheet(items, references=(), drawn=0):
+    """items: [(source, asset)]; references: image paths from the game; drawn: also show each one this many pixels high, 0: don't. -> (png bytes, notes)"""
+    cells, notes, small = [], [], {}
     for path in references:
         try:
             im, size = _open(path)
@@ -164,19 +183,24 @@ def sheet(items, references=()):
         if im is None:
             notes.append(f"{n}. {asset.id}: no preview ({why})")
         real_size = f" {size[0]}x{size[1]}px" if size and asset.kind in ("tileset", "sprite", "background", "ui") else ""
-        if im and size == im.size and asset.kind in ("sprite", "tileset") and (cut := sheets.frames(im)):
+        cut = sheets.frames(im) if im and size == im.size and asset.kind in ("sprite", "tileset") else None
+        if cut:
             notes.append(f"{n}. {asset.title}: looks like {cut[2]} x {cut[3]} frames of {cut[0]}x{cut[1]}px (a guess: check it)")
         if length:
             notes.append(f"{n}. {asset.title}: {length}")
+        if drawn and im:
+            small[len(cells)], wrong = _as_drawn(asset, im, size, cut, drawn)
+            if wrong:
+                notes.append(f"{n}. {asset.title}: {wrong}")
         cells.append((im, f"{n}. {asset.title}", f"{length + ', ' if length else ''}{asset.pack or asset.source}{real_size}"))
 
-    rows = (len(cells) + COLUMNS - 1) // COLUMNS
-    out = Image.new("RGB", (min(len(cells), COLUMNS) * (CELL + 8), rows * (CELL + LABEL + 8)), "#3a3d42")
+    rows, high = (len(cells) + COLUMNS - 1) // COLUMNS, CELL + LABEL + (drawn + 8 if drawn else 0)
+    out = Image.new("RGB", (min(len(cells), COLUMNS) * (CELL + 8), rows * (high + 8)), "#3a3d42")
     draw, font = ImageDraw.Draw(out), ImageFont.load_default(13)
     for i, (im, top, bottom) in enumerate(cells):
-        x, y = i % COLUMNS * (CELL + 8) + 4, i // COLUMNS * (CELL + LABEL + 8) + 4
+        x, y = i % COLUMNS * (CELL + 8) + 4, i // COLUMNS * (high + 8) + 4
         if top == "YOUR GAME":
-            draw.rectangle((x - 3, y - 3, x + CELL + 2, y + CELL + LABEL), outline="#ffd24a", width=2)
+            draw.rectangle((x - 3, y - 3, x + CELL + 2, y + high), outline="#ffd24a", width=2)
         if im is None:
             draw.text((x + 80, y + 120), "no preview", fill="#999", font=font)
         else:
@@ -184,6 +208,9 @@ def sheet(items, references=()):
             out.paste(im, (x + (CELL - im.width) // 2, y + (CELL - im.height) // 2), im)
         draw.text((x, y + CELL + 1), top[:36], fill="white", font=font)
         draw.text((x, y + CELL + 16), bottom[:40], fill="#b8bec8", font=font)
+        if tiny := small.get(i):
+            tiny = tiny.crop((0, 0, min(tiny.width, CELL), drawn))
+            out.paste(tiny, (x, y + CELL + LABEL + 4), tiny)
     buffer = io.BytesIO()
     out.save(buffer, "PNG")
     return buffer.getvalue(), notes
