@@ -246,7 +246,7 @@ def test_filters_kept_in_the_project(library, game, monkeypatch):
     assert project.filters_of(project.load(game)["style"]) == {"look": "pixel", "view": "topdown", "tile_px": 16, "no_ai": True, "max_triangles": 500}
     library("a", {"License.txt": KENNEY, SHEET: b"one"})
     found = sources.find(f"library:a:{SHEET}")
-    monkeypatch.setattr(sources, "find", lambda asset_id: (found[0], replace(found[1], made="AI")))
+    monkeypatch.setattr(sources, "find", lambda asset_id, now=False: (found[0], replace(found[1], made="AI")))
     with pytest.raises(AssetError, match="no AI-made art"):
         project.place(game, f"library:a:{SHEET}", "ground")
     server.project_style(str(game), only_matching=False, no_ai=False, max_triangles=0)
@@ -469,11 +469,11 @@ def test_a_clip_name_finds_the_library_it_is_in(monkeypatch):
     moves = sources.Asset("library:a:moves.glb", "library", "moves", "model", "x", "", formats=["glb"])
     monkeypatch.setattr(sources, "_animations", lambda: {moves.id: {"clips": [["Jump_Start", 1], ["Run", 1], ["Walk", 1], ["Idle", 1], ["Swim", 1]],
                                                                     "mesh": True, "joints": ["hips"]}})
-    monkeypatch.setattr(sources, "find", lambda i: (None, moves))
+    monkeypatch.setattr(sources, "find", lambda i, now=False: (None, moves))
     [hit] = sources.clip_hits("jump")
     assert hit.narrow == "animation" and "clips for 'jump': Jump_Start" in hit.detail and sources.clip_hits("dance") == []
     assert len(sources.clip_hits("jump", pack="library:a")) == 1 and len(sources.clip_hits("jump", source="library")) == 1
-    monkeypatch.setattr(sources, "find", lambda i: pytest.fail("fetched a library the search can't show"))
+    monkeypatch.setattr(sources, "find", lambda i, now=False: pytest.fail("fetched a library the search can't show"))
     assert sources.clip_hits("jump", source="opengameart") == [] and sources.clip_hits("jump", pack="library:b") == []
 
 
@@ -691,7 +691,7 @@ def test_no_ai_is_checked_again_after_the_download(library, game, monkeypatch):
     project.set_style(game, {"engine": "web"})
     library("a", {"License.txt": KENNEY, SHEET: b"one"})
     source, asset = sources.find(f"library:a:{SHEET}")
-    monkeypatch.setattr(sources, "find", lambda asset_id: (source, replace(asset, made="AI")))
+    monkeypatch.setattr(sources, "find", lambda asset_id, now=False: (source, replace(asset, made="AI")))
     fetch = source.fetch
 
     def turned_on_meanwhile(*args):
@@ -1267,7 +1267,7 @@ def credit_art(library, monkeypatch, author="Sam Lee", page="https://example.org
     server.library_note("a", author=author, page=page)
     source = sources.SOURCES["library"]
     find = sources.find
-    monkeypatch.setattr(sources, "find", lambda asset_id: (source, replace(find(asset_id)[1], pack="Oak")))
+    monkeypatch.setattr(sources, "find", lambda asset_id, now=False: (source, replace(find(asset_id)[1], pack="Oak")))
     return source
 
 
@@ -1697,6 +1697,37 @@ def test_spritefetch_sheet(web, game):
     tiles = sources.SOURCES["spritefetch"]._asset(spritefetch(type="tileset", slicing={"tile_width": 32}))
     assert (tiles.kind, tiles.tile_px) == ("tileset", 32)
     assert sources.SOURCES["spritefetch"]._asset(spritefetch(category="effects")).narrow == "effect"
+
+
+def test_spritefetch_isometric_is_a_known_view(web, game):
+    web.rows = [spritefetch(perspective="isometric")]
+    assert sources.SOURCES["spritefetch"].search("knight", "")[0].view == "isometric"
+    assert "Knight Walk" in server.asset_search("knight", source="spritefetch", view="isometric")
+    assert "Knight Walk" not in server.asset_search("knight", source="spritefetch", view="side")
+
+
+def test_open_api_placement_ignores_the_cached_record(monkeypatch, tmp_path, game):
+    """With the real cache: a record that has turned AI-made, or lost its license, since it was last read is seen by the placement."""
+    monkeypatch.setattr(net, "CACHE", tmp_path / "cache")
+    record = spritefetch(author="zwonky")
+
+    class Reply(io.BytesIO):
+        headers = {}
+        def __enter__(self): return self
+        def __exit__(self, *a): pass
+    monkeypatch.setattr(net._opener, "open", lambda request, timeout: Reply(json.dumps(record).encode() if "/latest" in request.full_url else PNG))
+    project.set_style(game, {"engine": "web", "no_ai": True})
+    assert sources.find("spritefetch:asset_1a")[1].made == ""  # now it is in the cache
+    record["ai_generated"] = True
+    with pytest.raises(AssetError, match="AI-made"):
+        project.place(game, "spritefetch:asset_1a", "knight")
+    record |= {"ai_generated": False, "license_spdx": "CC-BY-SA-4.0"}
+    sources.find("spritefetch:asset_1a")
+    with pytest.raises(AssetError, match="Blocked"):
+        project.place(game, "spritefetch:asset_1a", "knight")
+    record["license_spdx"] = "CC0-1.0"
+    project.place(game, "spritefetch:asset_1a", "knight")
+    assert project.load(game)["assets"]["knight"]["license"] == "CC0-1.0"
 
 
 def test_free_game_3d_kinds(web, game):

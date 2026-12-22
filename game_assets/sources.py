@@ -66,6 +66,10 @@ def evidence(result, url, stated_by=""):
 
 
 class Source:
+    def now(self, rest):
+        """The asset as its source states it right now, for a placement. Sources that keep a record per asset read it past the cache."""
+        return self.get(rest)
+
     def origin(self, asset):
         """Where exactly the files came from, for the record; {} when the asset's page says it all."""
         return {}
@@ -1278,23 +1282,27 @@ def _metres(sizes):
 
 class Api(Source):
     """Subclasses give NAMES (what an id looks like), rows(query, kind), record_url(rest), _asset(record) and terms(record).
-    A search is one call per kind. The license is read from the asset's own record, fresh at every placement."""
+    A search is one call per kind. A placement reads the asset's record once, past the cache, and takes the license, the files and the AI mark from that one reading."""
 
-    def record(self, rest, max_age=DAY):
+    def record(self, rest, max_age):
         return net.get_json(self.record_url(rest), max_age)
 
     def search(self, query, kind):
         found = {a.id: a for row in self.rows(query, kind) if (a := self._asset(row)) and kind in ("", a.kind)}
         return [replace(a, score=score) for a in found.values() if (score := match(query, a.title, a.tags))]
 
-    def get(self, rest):
-        if not self.NAMES.fullmatch(rest) or not (asset := self._asset(self.record(rest))):
+    def get(self, rest, max_age=DAY):
+        if not self.NAMES.fullmatch(rest) or not (asset := self._asset(d := self.record(rest, max_age))):
             raise AssetError(f"Unknown asset id: {self.name}:{rest}. Use an id from asset_search.")
+        asset.ref["terms"] = self.terms(d)
         return asset
 
+    def now(self, rest):
+        return self.get(rest, max_age=0)
+
     def check_license(self, asset):
-        rest = asset.id.partition(":")[2]
-        return evidence(licenses.classify(self.terms(self.record(rest, max_age=0))), self.record_url(rest), stated_by=f"{self.site}, in the asset's record")
+        """asset comes from now(), so its terms were read a moment ago."""
+        return evidence(licenses.classify(asset.ref["terms"]), self.record_url(asset.id.partition(":")[2]), stated_by=f"{self.site}, in the asset's record")
 
     def origin(self, asset):
         return {"file": asset.ref["url"]} if asset.ref.get("url") else {}
@@ -1331,7 +1339,7 @@ class ThreeDAssets(Api):
     def record_url(self, rest):
         return f"{self.API}/{rest}"
 
-    def record(self, rest, max_age=DAY):
+    def record(self, rest, max_age):
         return super().record(rest, max_age)["data"]
 
     def terms(self, d):
@@ -1355,7 +1363,7 @@ class Spritefetch(Api):
     NAMES = re.compile(r"asset_[a-z0-9]+")
     TYPES = {"sprite_sheet": "sprite", "static": "sprite", "tileset": "tileset", "ui": "ui"}
     LOOKS = {"pixel-art": "pixel", "hand-drawn": "painted"}
-    VIEWS = {"side": "side", "front": "front", "top-down": "topdown"}
+    VIEWS = {"side": "side", "front": "front", "top-down": "topdown", "isometric": "isometric"}
 
     def rows(self, query, kind):
         types = [t for t, k in self.TYPES.items() if kind in ("", k)]
@@ -1379,7 +1387,7 @@ class Spritefetch(Api):
         return Asset(f"{self.name}:{d['id']}", self.name, d["name"], kind, author, d["page_url"],
                      look=self.LOOKS.get(d.get("style"), ""), view=self.VIEWS.get(d.get("perspective"), ""), tile_px=cut.get("tile_width") or 0 if kind == "tileset" else 0,
                      tags=" ".join([d["type"], d.get("category") or "", d.get("style") or "", *(d.get("tags") or [])]), formats=["png"],
-                     detail=", ".join(x for x in (f"{size['width']}x{size['height']}px" if size else "", frame, "isometric" if d.get("perspective") == "isometric" else "") if x),
+                     detail=", ".join(x for x in (f"{size['width']}x{size['height']}px" if size else "", frame) if x),
                      made="AI" if d.get("ai_generated") else "",  # only the record says it, not a search: a placement always reads the record
                      narrow="effect" if d.get("category") == "effects" and kind == "sprite" else "",
                      ref={"url": d["file_url"], "sha256": d["sha256"], "thumb": d["thumbnail_url"]})
@@ -1418,16 +1426,13 @@ class FreeGame3D(Api):
                      look="realistic" if "style:realistic" in d["tags"] else "", view="" if theirs in ("decal", "skybox") else "3d", tags=f"{theirs} {d['slug']} {' '.join(tags)}",
                      formats=["glb"] if theirs == "model" else ["png"], triangles=stats.get("triangles") or 0,
                      detail=", ".join(x for x in (self.ABOUT.get(theirs, ""), size, _metres(stats.get("size_m") or meta.get("size_m"))) if x),
-                     ref={"thumb": d["thumb_png_url"]})
-
-    def _files(self, asset):
-        return {f["role"]: f for f in self.record(asset.id.partition(":")[2])["files"] if f["downloadable"]}
+                     ref={"thumb": d["thumb_png_url"], "files": {f["role"]: f for f in d.get("files", []) if f["downloadable"]}})  # a search row has no files
 
     def origin(self, asset):
         return {"file": self.record_url(asset.id.partition(":")[2])}
 
     def fetch(self, asset, fmt, resolution):
-        theirs, files = asset.id.partition(":")[2].split("/")[0], self._files(asset)
+        theirs, files = asset.id.partition(":")[2].split("/")[0], asset.ref["files"]
         if theirs == "model" and fmt != "glb":
             raise AssetError(f"{asset.title} is placed as glb only.")
         names = {f"map_{m}": f"{ours}.png" for m, ours in self.MAPS.items()} if theirs == "material" else \
@@ -1686,9 +1691,9 @@ def _split(some_id):
     return source, some_id if isinstance(source, GitPacks) else some_id.split(":", 1)[-1]
 
 
-def find(asset_id):
+def find(asset_id, now=False):
     source, inner = _split(asset_id)
-    return source, source.get(inner)
+    return source, source.now(inner) if now else source.get(inner)
 
 
 def labelable(some_id):

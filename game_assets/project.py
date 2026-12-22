@@ -366,7 +366,7 @@ def _check_allowed(data, asset, proof):
 def place(root, asset_id, slot, fmt="", resolution="1k", replace=False):
     data = load(root)
     _check_free(root, data, slot, replace)
-    source, asset = sources.find(asset_id)
+    source, asset = sources.find(asset_id, now=True)
     _check_allowed(data, asset, None)
     proof = source.check_license(asset)
     _check_allowed(data, asset, proof)
