@@ -96,12 +96,16 @@ class Rig:
         self.blob = data[28 + size:28 + size + struct.unpack_from("<I", data, 20 + size)[0]] if len(data) > 28 + size else b""
         self.nodes = self.doc.get("nodes", [])
         self.parent = {c: n for n, node in enumerate(self.nodes) for c in node.get("children", [])}
+        if len(self.parent) < sum(len(node.get("children", [])) for node in self.nodes):
+            raise AssetError("has a bone that hangs on two others")
         self.local = [self._own(node) for node in self.nodes]
         self.order = []
         todo = [n for n in range(len(self.nodes)) if n not in self.parent]
         while todo:
             self.order.append(n := todo.pop())
             todo += self.nodes[n].get("children", [])
+        if len(self.order) < len(self.nodes):
+            raise AssetError("has bones that hang on each other in a circle")
         self.bind = {}
         for skin in self.doc.get("skins", []):
             if "inverseBindMatrices" in skin:
@@ -213,24 +217,29 @@ class Rig:
                 continue
             s = anim["samplers"][c["sampler"]]
             times, values, how = [t for (t,) in self.read(s["input"])], self.read(s["output"]), s.get("interpolation", "LINEAR")
-            if how == "CUBICSPLINE":
-                values = values[1::3]
             curves.append((c["target"]["node"], ("translation", "rotation", "scale").index(c["target"]["path"]), times, values, how, [0]))
             end = max(end, times[-1])
         if end > 60:
             raise AssetError("is longer than a minute")
-        for f in range(max(round(end * FPS), 1) + 1):
-            t, posed = min(f / FPS, end), {}
+        for t in [f / FPS for f in range(math.ceil(end * FPS - 1e-6))] + [end]:
+            posed = {}
             for node, which, times, values, how, spot in curves:
                 while spot[0] < len(times) - 1 and times[spot[0] + 1] <= t:
                     spot[0] += 1
                 i = spot[0]
-                v = values[i]
+                cubic = how == "CUBICSPLINE"  # three rows a key: the slope into it, its value, the slope out of it
+                v = values[3 * i + 1] if cubic else values[i]
                 if how != "STEP" and i + 1 < len(times) and t > times[i]:
-                    share, w = (t - times[i]) / (times[i + 1] - times[i]), values[i + 1]
-                    if which == 1 and _dot(v, w) < 0:
-                        w = tuple(-x for x in w)
-                    v = tuple(a + (b - a) * share for a, b in zip(v, w, strict=True))
+                    long = times[i + 1] - times[i]
+                    share, w = (t - times[i]) / long, values[3 * i + 4 if cubic else i + 1]
+                    if cubic:
+                        s2, s3 = share ** 2, share ** 3
+                        v = tuple((2 * s3 - 3 * s2 + 1) * a + (s3 - 2 * s2 + share) * long * out + (3 * s2 - 2 * s3) * b + (s3 - s2) * long * into
+                                  for a, out, b, into in zip(v, values[3 * i + 2], w, values[3 * i + 3], strict=True))
+                    else:
+                        if which == 1 and _dot(v, w) < 0:
+                            w = tuple(-x for x in w)
+                        v = tuple(a + (b - a) * share for a, b in zip(v, w, strict=True))
                 own = list(posed.get(node, self.local[node]))
                 own[which] = _unit(v) if which == 1 else v[0] if which == 2 else v
                 posed[node] = tuple(own)

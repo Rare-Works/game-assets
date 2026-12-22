@@ -192,11 +192,11 @@ def pick(root, option, why=""):
     return style, list(moves.values()), list(passed)
 
 
-@exclusive
 def _reason(why):
     return " ".join(why.split())[:300]
 
 
+@exclusive
 def set_style(root, changes):
     data = load(root)
     changes = changes | {"why": _reason(changes.get("why", ""))}

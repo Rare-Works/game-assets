@@ -19,6 +19,7 @@ import urllib.response
 import wave
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from dataclasses import replace
 from pathlib import Path
 
@@ -2378,6 +2379,43 @@ def test_animations_need_a_body_they_fit():
         motion.put_on(person({}, on_four_legs=True), moves, ["Walk"])
     with pytest.raises(AssetError, match="has no skeleton"):
         motion.put_on(rigged([]), moves, ["Walk"])
+
+
+@pytest.mark.parametrize("edges, says", [({0: [1], 1: [2], 2: [1]}, "hangs on two others"), ({1: [2], 2: [1]}, "in a circle")])
+def test_bones_that_go_round_in_a_circle_are_refused(edges, says):
+    nodes = [{"children": edges.get(n, [])} for n in range(3)]
+    data = glb.pack(json.dumps({"asset": {"version": "2.0"}, "nodes": nodes, "buffers": [{"uri": "a.bin", "byteLength": 4}]}).encode(), lambda _: bytes(4))
+    with pytest.raises(AssetError, match=says):
+        motion.Rig(data)
+
+
+def test_a_clip_keeps_its_curve_and_its_last_pose(monkeypatch):
+    rig = motion.Rig(person({}))
+    hips = rig.part["hips"]
+    rows = {"when": [(0.0,), (1.01,)], "curve": [(0, 0, 0), (0, 1, 0), (0, 4, 0), (0, -4, 0), (0, 1, 0), (0, 0, 0)], "steps": [(0, 1, 0), (0, 3, 0)]}
+    monkeypatch.setattr(rig, "read", rows.get)
+
+    def heights(output, how):
+        return [(t, world[hips][0][1]) for t, world in rig.clip({"samplers": [{"input": "when", "output": output, "interpolation": how}],
+                                                                "channels": [{"sampler": 0, "target": {"node": hips, "path": "translation"}}]})]
+    curve = heights("curve", "CUBICSPLINE")
+    assert curve[0] == (0, 1) and curve[-1] == (1.01, 1)
+    assert max(y for _, y in curve) == pytest.approx(1 + 2 * 4 * 1.01 / 8, abs=1e-3)  # it starts and ends at the same height, and rises in between
+    steps = heights("steps", "STEP")
+    assert steps[-1] == (1.01, 3) and steps[-2] == (1.0, 1)
+
+
+def test_a_style_is_saved_under_the_project_lock(game, monkeypatch):
+    held, load = [], project.load
+
+    @contextmanager
+    def locked(root):
+        held.append(root)
+        yield
+        held.pop()
+    monkeypatch.setattr(net, "locked", locked)
+    monkeypatch.setattr(project, "load", lambda root: load(root) if held else pytest.fail("read without the lock"))
+    project.set_style(game, {"theme": "castle", "why": "it suits the story"})
 
 
 def test_a_character_is_placed_with_animations_of_another_asset(library, game):
