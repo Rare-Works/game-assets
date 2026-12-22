@@ -2073,6 +2073,39 @@ def test_source_find_suggests_catalog_sites_not_already_searched(monkeypatch):
     assert "polyhaven" not in out and "library folder" in out
 
 
+def test_source_find_lists_the_packs_the_user_owns_on_itch(monkeypatch):
+    def owned(n, title, kind="assets", text=None):
+        return {"id": n, "game_id": n, "game": {"title": title, "url": f"https://a.itch.io/{n}", "classification": kind, "short_text": text}}
+    pages, asked = {1: [owned(1, "Dungeon Tiles"), owned(2, "Dungeon Run", "game"), *(owned(n, f"Pack {n}") for n in range(3, 51))], 2: [owned(1, "Dungeon Tiles"), owned(99, "Old Stones", text="For any dungeon")]}, []
+
+    def answer(url, max_age=None, keep=True):
+        assert not keep  # what somebody owns is not written to disk
+        asked.append(url)
+        return {"owned_keys": pages[int(url.rpartition("=")[2])]}
+    monkeypatch.setattr(sources, "find_repos", lambda query: [])
+    monkeypatch.setattr(sources, "find_sites", lambda query: [])
+    monkeypatch.setattr(net, "get_json", answer)
+    monkeypatch.setattr(keys, "get", lambda name: "")
+    assert "itch.io" not in server.source_find("dungeon") and not asked  # no key, no question
+    monkeypatch.setattr(keys, "get", lambda name: "k" if name == "ITCH_API" else "")
+    out = server.source_find("dungeon")
+    assert out.count("Dungeon Tiles: https://a.itch.io/1") == 1 and "Old Stones" in out and "Dungeon Run" not in out and "Pack 3" not in out and len(asked) == 2
+    assert "library folder" in out and "license is checked" in out
+    first, second = server.source_find("itch"), server.source_find("itch", page=2)
+    assert "in all" not in first and "Old Stones" in first and "itch.io" not in second  # all 50 fit on one page
+    assert "50 in all, 10 a page; page=2 shows more" in server.source_find("pack dungeon") and "Pack 50" in server.source_find("pack dungeon", page=5) and len(asked) == 2  # asked once an hour
+    monkeypatch.setattr(keys, "get", lambda name: "another" if name == "ITCH_API" else "")
+    pages[1], pages[2] = [owned(200, "Castle Dungeon")], []
+    assert "Castle Dungeon" in server.source_find("dungeon") and "Old Stones" not in server.source_find("dungeon")  # another account
+    pages[1] = [owned(n, f"Pack {n}") for n in range(50)]
+    pages |= {p: [owned(p * 50 + n, f"Pack {p}-{n}") for n in range(50)] for p in range(2, 45)} | {45: [owned(9999, "The Last Dungeon")]}
+    monkeypatch.setattr(keys, "get", lambda name: "big" if name == "ITCH_API" else "")
+    assert "The Last Dungeon" in server.source_find("dungeon")  # however many there are
+    monkeypatch.setattr(keys, "get", lambda name: "wrong" if name == "ITCH_API" else "")
+    monkeypatch.setattr(net, "get_json", lambda *_, **__: (_ for _ in ()).throw(AssetError("invalid key")))
+    assert "itch.io packs: invalid key" in server.source_find("dungeon")
+
+
 def test_source_find_kind_words_built_in_repos_and_github_down(monkeypatch):
     catalog = {"version": "v2026.12.21", "entries": {
         "a": ["Gun Models", "https://guns.example.org", "CC0", "https://guns.example.org", "3d", "weapons", "2026-11-18", "Guns."],

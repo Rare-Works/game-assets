@@ -58,6 +58,7 @@ Every source works without a key except two:
 - **Poly Pizza needs your own free key.** Without it that source is off and everything else works. Get a key at [poly.pizza/settings/api](https://poly.pizza/settings/api).
 - **Sketchfab needs your own free API token**, because its terms ask that everyone downloads with their own account. You find it at the bottom of [your password settings](https://sketchfab.com/settings/password) there.
 - Smithsonian works without a key, for about 30 new searches an hour. A [free key](https://api.data.gov/signup/) raises that.
+- itch.io is no source, but with [your own key](https://itch.io/user/settings/api-keys) the agent can see which asset packs you own there and tell you when one fits. You download it, and the tool checks its license.
 
 **Save a key safely.** Don't paste it into the chat and don't put it in a project file.
 
@@ -66,6 +67,7 @@ Run this in your own terminal. It asks for the key without showing it, and saves
 uvx game-assets key poly-pizza
 uvx game-assets key sketchfab
 uvx game-assets key smithsonian
+uvx game-assets key itch
 ```
 Run it again and press Enter to remove a key.
 
@@ -192,7 +194,7 @@ Share-alike (BY-SA), GPL, non-commercial (NC) and no-derivatives (ND) licenses a
 
 **Left out on purpose:**
 - The sites kenney.nl and opengameart.org block AI agents in their robots.txt, so the tool never contacts them. It reads a public GitHub mirror of the CC0 art, a Hugging Face copy of Kenney's 3D kits and the Hugging Face copies of the CC-BY art instead. For a pack that isn't there, download it yourself and put it in the library folder.
-- Openverse, Freesound and Wikimedia Commons block agents too. itch.io and the Unity Asset Store have no public way to fetch assets.
+- Openverse, Freesound and Wikimedia Commons block agents too. itch.io and the Unity Asset Store have no public way to fetch assets; for itch.io the agent can list the packs you own (see [API keys](#api-keys)).
 - [SFXMint](https://sfxmint.com) has 12,000 CC0 sounds and its own MCP server; its downloads need an account, so add that one beside this if you want it.
 
 ## Development
