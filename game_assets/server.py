@@ -107,7 +107,7 @@ def asset_search(query: Annotated[str, _about("Short plain words, like 'barrel' 
                  credit: Annotated[bool, _about("Also show art that asks for a credit line (CC-BY, OGA-BY).")] = False,
                  min_size_m: Annotated[float, _about("Leave out models whose longest side is shorter than this many metres. 0: no limit.")] = 0,
                  max_size_m: Annotated[float, _about("Leave out models whose longest side is longer than this many metres. 0: no limit.")] = 0,
-                 like: Annotated[str, _about("The id of an asset already picked: finds what goes with it. An empty query looks for more of the same.")] = "",
+                 like: Annotated[str, _about("The id of an asset already picked: finds what goes with it, of the same kind unless you give another. An empty query looks for more of the same.")] = "",
                  page: Annotated[int, _about("2 and up for the next results.")] = 1) -> str:
     """Search free game assets (CC0; credit-only CC-BY too with credit=true): models, textures, skies (hdri), tilesets, sprites, backgrounds, ui, audio, fonts.
     kind: model, texture, hdri, tileset, sprite, background, ui, audio, font, effect (fire, smoke, sparks, explosions: sheets and particles) voice (spoken lines, grunts, shouts, announcers) or animation (clips for 3D characters: search a clip like "jump"); empty for all. An empty query lists everything of that kind.
@@ -134,9 +134,9 @@ def asset_search(query: Annotated[str, _about("Short plain words, like 'barrel' 
     if like:
         _, picked = sources.find(like)
         picked = labels.apply(sources.narrowed(picked), known)
-        if not (kind or query.strip()):
-            want["kind"] = kind = picked.kind
+        kind = kind or picked.narrow or picked.kind
         asked |= {k: v for k, v in {"look": picked.look, "view": picked.view}.items() if v and k not in asked}  # only the order: want is already made
+    words = picked.title if like and not query.strip() else query
     limit = max(1, min(limit, 80))
     if query.strip() and not sources.tokens(query):
         raise AssetError("Use plain English words; the names of the assets are in English.")
@@ -149,25 +149,23 @@ def asset_search(query: Annotated[str, _about("Short plain words, like 'barrel' 
 
     def ask_with_labels(s):
         # An effect is a sprite or a texture, a voice a sound: ask for those, and a pack that is two of them comes once.
-        got, problem = ask(s, lambda: list({a.id: a for k in sources.base_kinds(kind) for a in s.search(query, k)}.values()))
+        got, problem = ask(s, lambda: list({a.id: a for k in sources.base_kinds(kind) for a in s.search(words, k)}.values()))
         if kind:
             (more, failed), other_problem = ask(s, lambda: sources.relabeled(known, kind, s.name), ([], {}))
             have = {a.id for a in got}
-            got += [replace(a, score=score) for a in more if a.id not in have and (score := sources.match(query, a.title, f"{a.pack} {a.tags} {a.id}"))]
+            got += [replace(a, score=score) for a in more if a.id not in have and (score := sources.match(words, a.title, f"{a.pack} {a.tags} {a.id}"))]
             if failed:
                 other_problem = f"Labels on {', '.join(failed)} could not be read ({'; '.join(failed.values())}). If that art is gone, asset_label with clear=true removes them."
             problem = "\n".join(p for p in (problem, other_problem) if p)
         return got, problem
 
-    if like:
-        answers = [ask(sources.SOURCES[picked.source], lambda: sources.goes_with(picked, query, kind))]
-        if source:
-            answers = [([a for a in answers[0][0] if a.source == source], answers[0][1])]
-    elif pack:
+    if pack:
         answers = [(sources.in_pack(pack, query), "")]
     else:
         with ThreadPoolExecutor(12) as pool:
             answers = list(pool.map(ask_with_labels, [sources.SOURCES[source]] if source else sources.SOURCES.values()))
+        if like and source in ("", picked.source):
+            answers.append(ask(sources.SOURCES[picked.source], lambda: sources.pack_of(picked, query, kind)))
     if kind in ("animation", "model", "") and query.strip() and not like:  # "jump" finds the libraries that hold a jump
         answers.append((sources.clip_hits(query, source, pack), ""))
     labeled = {}  # an animation can be found both by its name and by a clip in it
@@ -176,6 +174,8 @@ def asset_search(query: Annotated[str, _about("Short plain words, like 'barrel' 
             a = labels.apply(sources.narrowed(b), known)
             if sources.may_be(a, kind) and (a.id not in labeled or a.score > labeled[a.id].score):
                 labeled[a.id] = a
+    if like:
+        labeled = {i: replace(a, score=sources.goes_with(picked, a)) for i, a in labeled.items() if i != picked.id}
     labeled = list(labeled.values())
     order = style | asked
     problems = [problem for _, problem in answers if problem]
