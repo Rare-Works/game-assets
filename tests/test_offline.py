@@ -2579,6 +2579,23 @@ def test_a_rare_word_also_finds_what_means_the_same(library):
     assert sources.other_words("zzgrl", [], 3) == [] and sources.other_words("couch", [replace(found[0], title="couch")] * 3, 3) == []
 
 
+def test_related_words_count_only_what_the_filters_leave_and_report_failures(monkeypatch):
+    def art(name, **more):
+        return sources.Asset(id=f"library:{name}", title=name, kind="model", source="library", author="x", page="", score=1.0, **more)
+    asked = []
+
+    def search(query, kind):
+        asked.append(query)
+        if query == "furniture":
+            raise AssetError("too many requests")
+        return [art("couch", made="AI")] if query == "couch" else [art("sofa")] if query == "sofa" else []
+    monkeypatch.setattr(sources.SOURCES["library"], "search", search)
+    monkeypatch.setattr(sources, "_related", lambda: {"couch": "sofa furniture seat"})
+    text, found, problems = server._search("couch", kind="model", source="library", no_ai=True)
+    assert [a.title for a in found] == ["sofa"] and "too many requests" in problems[0] and "too many requests" in text
+    assert "seat" not in asked  # a source that failed is left alone
+
+
 def test_related_words_are_words_the_search_looks_up():
     for word, near in sources._related().items():
         assert sources.tokens(word) == [word] and all(sources.tokens(n) == [n] and n != word for n in near.split()), word
