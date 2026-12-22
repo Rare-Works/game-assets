@@ -115,7 +115,7 @@ The same tool works in a terminal:
 ```
 uvx game-assets search "barrel" --kind model
 uvx game-assets preview kenney3d:pirate-kit:barrel kenney3d:food-kit:barrel -o barrels.png
-uvx game-assets place kenney3d:pirate-kit:barrel barrel --project path/to/game
+uvx game-assets place kenney3d:pirate-kit:barrel barrel --project path/to/game --engine web
 ```
 `uvx game-assets sources` lists the sources, and `--help` after any command shows what else it takes.
 

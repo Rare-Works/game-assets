@@ -2184,7 +2184,7 @@ def test_old_gltf_does_not_stop_a_preview():
         glb.pack(json.dumps({"asset": {"version": "1.0"}, "buffers": {"a": {"uri": "a.bin"}}}).encode(), lambda name: b"")
 
 
-def test_command_line(monkeypatch, capsys, tmp_path, game):
+def test_command_line(monkeypatch, capsys, tmp_path):
     def run(*args):
         monkeypatch.setattr(sys, "argv", ["game-assets", *args])
         server.main()
@@ -2193,11 +2193,15 @@ def test_command_line(monkeypatch, capsys, tmp_path, game):
     assert "kenney3d:" in run("sources")
     monkeypatch.setattr(server.preview, "sheet", lambda items, references=(): (b"png", ["a note"]))
     assert "a note" in run("preview", "kenney3d:pirate-kit:barrel", "-o", str(tmp_path / "p.png")) and (tmp_path / "p.png").read_bytes() == b"png"
-    project.set_style(game, {"engine": "web"})
     source = sources.SOURCES["kenney3d"]
     monkeypatch.setattr(source, "fetch", lambda asset, fmt, resolution: {"model.glb": GLB})
     monkeypatch.setattr(source, "check_license", lambda asset: {"license": "CC0-1.0", "credit": None, "reason": "CC0", "quote": "CC0", "checked": "x", "stated_by": ""})
     monkeypatch.setattr(project, "fits", lambda root, slot: [])
-    assert "Placed barrel" in run("place", "kenney3d:pirate-kit:barrel", "keg", "--project", str(game))
+    game = tmp_path / "new game"
+    game.mkdir()
+    with pytest.raises(SystemExit, match="--engine"):
+        run("place", "kenney3d:pirate-kit:barrel", "keg", "--project", str(game))
+    assert "Placed barrel" in run("place", "kenney3d:pirate-kit:barrel", "keg", "--project", str(game), "--engine", "web")
+    assert "Placed barrel" in run("place", "kenney3d:pirate-kit:barrel", "keg2", "--project", str(game))  # the engine is known now
     with pytest.raises(SystemExit, match="Unknown asset id"):
         run("preview", "kenney3d:pirate-kit:nothing")

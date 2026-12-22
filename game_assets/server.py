@@ -481,6 +481,8 @@ def main():
     place.add_argument("--format", default="")
     place.add_argument("--resolution", default="1k")
     place.add_argument("--replace", action="store_true")
+    place.add_argument("--engine", default="", help="web, unity, godot, unreal or other; needed the first time in a game")
+    place.add_argument("--credit", action="store_true", help="from now on, also allow art in this game that needs a credit line")
     commands.add_parser("sources", help="list the sources")
     commands.add_parser("key", help="save or remove an API key in this computer's password store").add_argument("site", choices=keys.SITES)
     args = parser.parse_args()
@@ -508,6 +510,11 @@ def _command(args):
         Path(args.out).write_bytes(png)
         print("\n".join([f"Saved {args.out}", *notes]))
     elif args.command == "place":
-        print(asset_place(str(Path(args.project).resolve()), args.id, args.slot, format=args.format, resolution=args.resolution, replace=args.replace))
+        game = str(Path(args.project).resolve())
+        if not (args.engine or games.load(games.root_of(game))["style"].get("engine")):
+            raise AssetError("First time in this game: add --engine web, unity, godot, unreal or other.")
+        if args.engine or args.credit:
+            project_style(game, engine=args.engine, credit=args.credit or None)
+        print(asset_place(game, args.id, args.slot, format=args.format, resolution=args.resolution, replace=args.replace))
     else:
         print(asset_sources())
