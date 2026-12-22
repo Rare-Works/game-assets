@@ -171,6 +171,21 @@ def _search(query, kind="", project="", source="", limit=24, option="", pack="",
             problem = "\n".join(p for p in (problem, other_problem) if p)
         return got, problem
 
+    def ask_related(s, tried):
+        found = []
+        for _, _, other in tried:
+            more, problem = ask_with_labels(s, other)
+            found += more
+            if problem:  # it refuses for now: the other words can wait
+                return found, problem
+        return found, ""
+
+    order = style | asked
+
+    def usable(found):
+        """What is left of it after the labels and filters."""
+        return games.sift([a for a in (labels.apply(sources.narrowed(b), known) for b in found) if sources.may_be(a, kind)], want, order)[0]
+
     tried = []
     if pack:
         answers = [(sources.in_pack(pack, query), "")]
@@ -180,10 +195,10 @@ def _search(query, kind="", project="", source="", limit=24, option="", pack="",
             answers = list(pool.map(ask_with_labels, asked_sources))
             # Few things are called a jail, but there are prisons too. Less than a page of them: look for those as well.
             got = {a.id for found, _ in answers for a in found}
-            tried = [] if like else sources.other_words(words, [a for found, _ in answers for a in found if want.get("credit") or not a.credit], 1 if source else 24)
+            tried = [] if like else sources.other_words(words, usable(a for found, _ in answers for a in found), 1 if source else 24)
             again = [s for s, (_, problem) in zip(asked_sources, answers, strict=True) if not problem and not getattr(s, "few_searches", False)]
-            for more in pool.map(lambda s: [a for _, _, other in tried for a in ask_with_labels(s, other)[0]], again if tried else []):
-                answers.append(([replace(a, score=a.score * 0.6) for a in more if a.id not in got], ""))
+            for more, problem in pool.map(lambda s: ask_related(s, tried), again if tried else []):
+                answers.append(([replace(a, score=a.score * 0.6) for a in more if a.id not in got], problem))
         if like and source in ("", picked.source):
             answers.append(ask(sources.SOURCES[picked.source], lambda: sources.pack_of(picked, query, kind)))
     if kind in ("animation", "model", "") and query.strip() and not like:  # "jump" finds the libraries that hold a jump
@@ -197,7 +212,6 @@ def _search(query, kind="", project="", source="", limit=24, option="", pack="",
     if like:
         labeled = {i: replace(a, score=sources.goes_with(picked, a)) for i, a in labeled.items() if i != picked.id}
     labeled = list(labeled.values())
-    order = style | asked
     problems = [problem for _, problem in answers if problem]
     found, unsaid, left_out = games.sift(labeled, want, order)
     filtered_out = len(labeled) - len(found)
