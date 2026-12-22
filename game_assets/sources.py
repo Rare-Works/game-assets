@@ -4,6 +4,7 @@ import hashlib
 import io
 import itertools
 import json
+import math
 import posixpath
 import re
 import time
@@ -49,6 +50,7 @@ class Asset:
     tile_px: int = 0
     pack_tile_px: int = 0  # what its pack says, for art that turns out to be a tileset
     triangles: int = 0  # 0 when unknown
+    metres: tuple = ()  # real size, when the source states one
     guessed: frozenset = frozenset()  # which of kind, look, view and tile_px were read from a title, so they can be wrong
     pack: str = ""
     tags: str = ""
@@ -347,9 +349,10 @@ class PolyHaven(Source):
     def _asset(self, slug, d, score=0.0):
         kind = self.CODE[d["type"]]
         size = " x ".join(f"{x / 1000:.1f}" for x in d["dimensions"]) + " m" if kind != "hdri" and d.get("dimensions") else ""
+        metres = tuple(x / 1000 for x in d["dimensions"]) if size else ()
         return Asset(f"polyhaven:{slug}", self.name, d["name"], kind, ", ".join(d["authors"]), f"https://polyhaven.com/a/{slug}",
                      look="realistic", view="3d", tags=" ".join(d.get("tags", [])), formats=["fbx", "glb"] if kind == "model" else [],
-                     triangles=d.get("polycount") or 0, detail=size, score=score, ref={"slug": slug})
+                     triangles=d.get("polycount") or 0, metres=metres, detail=size, score=score, ref={"slug": slug})
 
     def search(self, query, kind):
         out = []
@@ -1174,7 +1177,7 @@ class Hub3D(HubCopy):
         # A license that asks for credit also asks to say what was changed.
         return Asset(f"{self.name}:{key}", self.name, title, "model", f"{maker}, glb by CodePawl" if self.credit else maker,
                      page or f"https://huggingface.co/datasets/{self._dataset().split('@')[0]}", look=self.look, view="3d", guessed=frozenset({"look"} if self.look else ()),
-                     triangles=triangles, tags=words, formats=["glb"], made=self.made, narrow=self.narrow, credit=self.credit, score=score, ref=ref,
+                     triangles=triangles, metres=tuple(size or ()), tags=words, formats=["glb"], made=self.made, narrow=self.narrow, credit=self.credit, score=score, ref=ref,
                      detail=", ".join(x for x in (" x ".join(f"{s:.2g}" for s in size) + " m" if size else "", detail, self.note) if x))
 
     def search(self, query, kind):
@@ -1388,7 +1391,7 @@ class Grab3D(Catalog):
                 clips = f"rigged, clips: {', '.join(d['rigged']['animations'])}" if extra else ""
                 full = f"the full one has {specs['triangles']:,} triangles (resolution=2k)" if light else ""
                 out.append(replace(still, id=name, title=f"{still.title} (rigged)" if extra else still.title, triangles=(specs.get("trianglesLight") if light else specs["triangles"]) or 0,
-                                   detail=", ".join(x for x in (size, clips, full) if x), ref=still.ref | {"url": glbs.get("light") or glbs["full"], "full": glbs.get("full")}))
+                                   metres=tuple(specs.get("dimensionsMeters") or ()), detail=", ".join(x for x in (size, clips, full) if x), ref=still.ref | {"url": glbs.get("light") or glbs["full"], "full": glbs.get("full")}))
         return out
 
     def check_license(self, asset):
@@ -1511,7 +1514,7 @@ class ThreeDAssets(Api):
             packed.append("WebP textures")
         return Asset(f"{self.name}:{d['slug']}", self.name, d["title"], "model", self.site, d["url"], look="lowpoly" if "low-poly" in tags else "realistic" if "realistic" in tags else "",
                      view="3d", tags=f"{d['category']['title']} {' '.join(tags)} {d.get('summary') or ''}", formats=["glb"], triangles=stats.get("triangles") or 0,
-                     detail=", ".join(x for x in (_metres(stats.get("sizeMeters")), "animated" if stats.get("animations") else "", *packed) if x),
+                     metres=tuple(stats.get("sizeMeters") or ()), detail=", ".join(x for x in (_metres(stats.get("sizeMeters")), "animated" if stats.get("animations") else "", *packed) if x),
                      made="AI" if d.get("aiGenerated") else "", ref={"url": d["cdnUrl"], "thumb": d["thumbnailUrl"]})
 
 
@@ -1584,7 +1587,7 @@ class FreeGame3D(Api):
         return Asset(f"{self.name}:{d['id']}", self.name, d["name"], self.KINDS[theirs], self.site, f"https://3d.freegameui.net/en/{'skyboxes' if theirs == 'skybox' else theirs + 's'}/{d['slug']}",
                      look="realistic" if "style:realistic" in d["tags"] else "", view="" if theirs in ("decal", "skybox") else "3d", tags=f"{theirs} {d['slug']} {' '.join(tags)}",
                      formats=["glb"] if theirs == "model" else ["png"], triangles=stats.get("triangles") or 0,
-                     detail=", ".join(x for x in (self.ABOUT.get(theirs, ""), size, _metres(stats.get("size_m") or meta.get("size_m"))) if x),
+                     metres=tuple(stats.get("size_m") or ()), detail=", ".join(x for x in (self.ABOUT.get(theirs, ""), size, _metres(stats.get("size_m") or meta.get("size_m"))) if x),
                      ref={"thumb": d["thumb_png_url"], "files": {f["role"]: f for f in d.get("files", []) if f["downloadable"]}})  # a search row has no files
 
     def origin(self, asset):
@@ -1628,7 +1631,7 @@ class Polyfork(Api):
         size = d.get("size_m") or {}
         return Asset(f"{self.name}:{d['id']}", self.name, d["title"], "model", self.site, d["page"], look="lowpoly", view="3d", tags=f"{d['class']} {d.get('kit') or ''}",
                      formats=["glb"], triangles=d.get("triangles") or 0, made="AI", credit="CC-BY-4.0",
-                     detail=", ".join(x for x in (_metres([size[a] for a in "xyz"]) if size else "", "rigged" if d.get("has_skeleton") else "", f"kit {d['kit']}" if d.get("kit") else "") if x),
+                     metres=tuple(size[a] for a in "xyz") if size else (), detail=", ".join(x for x in (_metres([size[a] for a in "xyz"]) if size else "", "rigged" if d.get("has_skeleton") else "", f"kit {d['kit']}" if d.get("kit") else "") if x),
                      ref={"url": d["download"]["glb"], "thumb": d["thumbnail"]})
 
 
@@ -2048,6 +2051,36 @@ def _split(some_id):
 def find(asset_id, now=False):
     source, inner = _split(asset_id)
     return source, source.now(inner) if now else source.get(inner)
+
+
+def goes_with(asset, query, kind):
+    """-> [Asset] that suit one the user already picked, best first: the same pack, the same maker, then art of the same look. With a query, only what matches it."""
+    source, words = SOURCES[asset.source], query.strip()
+    found = {}
+    if asset.pack or asset.ref.get("pack"):
+        try:
+            inside = in_pack(asset.id.rpartition(":")[0], query)
+        except AssetError:  # no packs of its own to open: then its name is all there is
+            inside = [a for a in source.search(query, kind) if a.pack == asset.pack]
+        found = {a.id: a for a in inside}
+    with ThreadPoolExecutor(12) as pool:
+        def ask(s):
+            try:
+                return s.search(words or asset.title, kind or asset.kind)
+            except Exception:  # one site that is down must not stop the others
+                return []
+        for got in pool.map(ask, SOURCES.values()):
+            found |= {a.id: a for a in got if a.id not in found}
+    found.pop(asset.id, None)
+
+    def score(a):
+        near = 4 if a.source == asset.source and a.pack and a.pack == asset.pack else 1.2 if a.author == asset.author else 0.3 if a.source == asset.source else 0
+        near += 1 if a.look and a.look == asset.look else -0.8 if a.look and asset.look else 0
+        near += 0.4 if a.view and a.view == asset.view else 0
+        if a.triangles and asset.triangles:  # a 300-triangle tree beside a 300,000-triangle one looks wrong
+            near -= 0.5 * abs(math.log10(a.triangles / asset.triangles))
+        return near + a.score
+    return [replace(a, score=score(a)) for a in found.values() if may_be(a, kind)]
 
 
 def labelable(some_id):

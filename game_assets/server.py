@@ -1,10 +1,13 @@
-"""The MCP server. `game-assets` starts it; `game-assets key poly-pizza` saves an API key."""
+"""The MCP server. `game-assets` starts it; `game-assets key poly-pizza` saves an API key;
+`game-assets search`, `preview`, `place` and `sources` do the same as the tools, for people."""
 import argparse
 import json
 import re
+import sys
 from dataclasses import replace
 from concurrent.futures import ThreadPoolExecutor
 from functools import wraps
+from pathlib import Path
 from typing import Annotated
 
 from mcp.server.mcpserver import Image, MCPServer
@@ -102,12 +105,16 @@ def asset_search(query: Annotated[str, _about("Short plain words, like 'barrel' 
                  no_ai: Annotated[bool, _about("Leave out art its maker says is AI-made.")] = False,
                  max_triangles: Annotated[int, _about("Leave out models with more triangles than this. 0: no limit.")] = 0,
                  credit: Annotated[bool, _about("Also show art that asks for a credit line (CC-BY, OGA-BY).")] = False,
+                 min_size_m: Annotated[float, _about("Leave out models whose longest side is shorter than this many metres. 0: no limit.")] = 0,
+                 max_size_m: Annotated[float, _about("Leave out models whose longest side is longer than this many metres. 0: no limit.")] = 0,
+                 like: Annotated[str, _about("The id of an asset already picked: finds what goes with it. An empty query looks for more of the same.")] = "",
                  page: Annotated[int, _about("2 and up for the next results.")] = 1) -> str:
     """Search free game assets (CC0; credit-only CC-BY too with credit=true): models, textures, skies (hdri), tilesets, sprites, backgrounds, ui, audio, fonts.
     kind: model, texture, hdri, tileset, sprite, background, ui, audio, font, effect (fire, smoke, sparks, explosions: sheets and particles) voice (spoken lines, grunts, shouts, announcers) or animation (clips for 3D characters: search a clip like "jump"); empty for all. An empty query lists everything of that kind.
     project: full path of the game's folder; its style then decides the order. option: order for one of the looks being compared. source: one source only (see asset_sources).
     pack: look inside one pack. OpenGameArt results (opengameart, opengameart_by) are packs: pass that id here, with an empty query to list everything in it.
-    Filters, when the user wants only that: look, view, tile_px (tilesets), max_triangles (models), no_ai (leaves out what its maker says is AI-made).
+    Filters, when the user wants only that: look, view, tile_px (tilesets), max_triangles, min_size_m and max_size_m (models), no_ai (leaves out what its maker says is AI-made).
+    like: more art that goes with one already picked: its pack first, then the same maker, look and weight. With a query, like "chair", chairs that go with it.
     credit: also show art that asks for a credit line (CC-BY, OGA-BY). Placing it needs project_style(credit=true).
     They leave out only art that states something else. Art that doesn't state it stays in, marked NOT SURE: see asset_label. page: 2 and up for the rest.
     Use it first for any art a game needs; source_find only when nothing here fits. Next: asset_preview the good ones before choosing."""
@@ -118,9 +125,18 @@ def asset_search(query: Annotated[str, _about("Short plain words, like 'barrel' 
         raise AssetError("option needs the project too.")
     style = games.style_for(games.load(games.root_of(project)), option) if project else {}
     kind = kind or sources.kind_named(query)
-    asked = {k: v for k, v in {"look": look, "view": view, "tile_px": tile_px, "no_ai": no_ai, "max_triangles": max_triangles, "credit": credit}.items() if v}
+    asked = {k: v for k, v in {"look": look, "view": view, "tile_px": tile_px, "no_ai": no_ai, "max_triangles": max_triangles, "min_size_m": min_size_m,
+                             "max_size_m": max_size_m, "credit": credit}.items() if v}
     want = games.filters_of(style) | asked | {"kind": kind}
     known = labels.load()
+    if like and pack:
+        raise AssetError("Give like or pack, not both.")
+    if like:
+        _, picked = sources.find(like)
+        picked = labels.apply(sources.narrowed(picked), known)
+        if not (kind or query.strip()):
+            want["kind"] = kind = picked.kind
+        asked |= {k: v for k, v in {"look": picked.look, "view": picked.view}.items() if v and k not in asked}  # only the order: want is already made
     limit = max(1, min(limit, 80))
     if query.strip() and not sources.tokens(query):
         raise AssetError("Use plain English words; the names of the assets are in English.")
@@ -143,12 +159,16 @@ def asset_search(query: Annotated[str, _about("Short plain words, like 'barrel' 
             problem = "\n".join(p for p in (problem, other_problem) if p)
         return got, problem
 
-    if pack:
+    if like:
+        answers = [ask(sources.SOURCES[picked.source], lambda: sources.goes_with(picked, query, kind))]
+        if source:
+            answers = [([a for a in answers[0][0] if a.source == source], answers[0][1])]
+    elif pack:
         answers = [(sources.in_pack(pack, query), "")]
     else:
         with ThreadPoolExecutor(12) as pool:
             answers = list(pool.map(ask_with_labels, [sources.SOURCES[source]] if source else sources.SOURCES.values()))
-    if kind in ("animation", "model", "") and query.strip():  # "jump" finds the libraries that hold a jump
+    if kind in ("animation", "model", "") and query.strip() and not like:  # "jump" finds the libraries that hold a jump
         answers.append((sources.clip_hits(query, source, pack), ""))
     labeled = {}  # an animation can be found both by its name and by a clip in it
     for got, _ in answers:
@@ -174,8 +194,9 @@ def asset_search(query: Annotated[str, _about("Short plain words, like 'barrel' 
     if unsaid:
         missing = {field for fields in unsaid.values() for field in fields}
         out.append(f"{len(unsaid)} of them are marked NOT SURE: they don't state what you filter by."
-                   + (" Look at them with asset_preview and save what you see with asset_label." if missing - {"triangles"} else "")
-                   + (" A missing triangle count can't be seen or saved: tell the user it is unknown." if "triangles" in missing else ""))
+                   + (" Look at them with asset_preview and save what you see with asset_label." if missing - {"triangles", "size"} else "")
+                   + (" A missing triangle count can't be seen or saved: tell the user it is unknown." if "triangles" in missing else "")
+                   + (" A missing size can't be seen either: put the model beside a person in the game to check it." if "size" in missing else ""))
     if left_out:
         out.append(f"{filtered_out} left out because they state something else: " + ", ".join(f"{why} {n}" for why, n in left_out.most_common())
                    + (". credit=true shows the ones that ask for credit." if "asks for credit" in left_out else ""))
@@ -229,6 +250,7 @@ def asset_preview(ids: Annotated[list[str], _about("1 to 16 asset ids from asset
                   project: Annotated[str, _about("Full path of the game's folder, to show its own reference pictures first. Empty: none.")] = "") -> list:
     """A picture of up to 16 assets side by side, numbered in the order given. Pass project to see the game's own reference pictures first
     (marked YOUR GAME). 3D models are rendered with Blender, about a second or two each the first time. Always look before asset_place or asset_label.
+    A sound shows as its waveform with its length. A sprite sheet with see-through gaps gets a note with the frame size it seems to have: check it against the picture.
     It downloads only what the picture needs and changes nothing in the game."""
     if not 1 <= len(ids) <= 16:
         raise AssetError("Give 1 to 16 ids.")
@@ -438,9 +460,54 @@ def library_note(zip_name: Annotated[str, _about("The zip's name as asset_source
 def main():
     parser = argparse.ArgumentParser(prog="game-assets", description="Starts the MCP server when no command is given.")
     commands = parser.add_subparsers(dest="command")
+    find = commands.add_parser("search", help="search free assets")
+    find.add_argument("query")
+    find.add_argument("--kind", default="")
+    find.add_argument("--source", default="")
+    find.add_argument("--look", default="")
+    find.add_argument("--like", default="", help="an asset id: find what goes with it")
+    find.add_argument("--limit", type=int, default=24)
+    find.add_argument("--page", type=int, default=1)
+    find.add_argument("--credit", action="store_true", help="also art that asks for a credit line")
+    find.add_argument("--no-ai", action="store_true")
+    find.add_argument("--project", default="", help="the game's folder; its style decides the order")
+    look = commands.add_parser("preview", help="make a picture of up to 16 assets side by side")
+    look.add_argument("ids", nargs="+")
+    look.add_argument("-o", "--out", default="preview.png")
+    place = commands.add_parser("place", help="check the license, then put an asset in a game")
+    place.add_argument("id")
+    place.add_argument("slot", help="the name the game knows it by, like tree-oak")
+    place.add_argument("--project", default=".")
+    place.add_argument("--format", default="")
+    place.add_argument("--resolution", default="1k")
+    place.add_argument("--replace", action="store_true")
+    commands.add_parser("sources", help="list the sources")
     commands.add_parser("key", help="save or remove an API key in this computer's password store").add_argument("site", choices=keys.SITES)
     args = parser.parse_args()
+    if not args.command:
+        return mcp.run()
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")  # a Windows console can't print every maker's name
+    try:
+        _command(args)
+    except AssetError as e:
+        sys.exit(str(e))
+
+
+def _command(args):
     if args.command == "key":
         keys.ask_and_save(args.site)
+    elif args.command == "search":
+        print(asset_search(args.query, kind=args.kind, source=args.source, look=args.look, like=args.like, limit=args.limit, page=args.page, credit=args.credit, no_ai=args.no_ai,
+                           project=str(Path(args.project).resolve()) if args.project else ""))
+    elif args.command == "preview":
+        if len(args.ids) > 16:
+            raise AssetError("Give 1 to 16 ids.")
+        png, notes = preview.sheet([sources.find(i) for i in args.ids])
+        Path(args.out).write_bytes(png)
+        print("\n".join([f"Saved {args.out}", *notes]))
+    elif args.command == "place":
+        print(asset_place(str(Path(args.project).resolve()), args.id, args.slot, format=args.format, resolution=args.resolution, replace=args.replace))
     else:
-        mcp.run()
+        print(asset_sources())
