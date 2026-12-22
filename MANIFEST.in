@@ -1,2 +1,3 @@
 include game_assets/*.json
+include game_assets/browse.html
 include game_assets/labels/*.json

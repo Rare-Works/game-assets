@@ -11,6 +11,9 @@ import tarfile
 import types
 import time
 import tomllib
+import threading
+import urllib.error
+import urllib.request
 import urllib.response
 import wave
 import zipfile
@@ -21,7 +24,7 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
-from game_assets import AssetError, choices, convert, glb, keys, labels, licenses, net, packs, preview, project, server, sources
+from game_assets import AssetError, browse, choices, convert, glb, keys, labels, licenses, net, packs, preview, project, server, sources
 
 KENNEY = "Tiny Town (1.1)\nCreated/distributed by Kenney (www.kenney.nl)\nLicense: (Creative Commons Zero, CC0)\nhttp://creativecommons.org/publicdomain/zero/1.0/"
 
@@ -2603,3 +2606,89 @@ def test_final_art_for_a_godot_surface_needs_no_material(game):
     project._place(game, project.load(game), "wall", "texture", {"color.png": PNG, "normal.png": PNG}, {"title": "Wall", "author": "x", "license": "CC0-1.0", "source": "x", "status": "placeholder"})
     put(game.parent / "mine", {"color.png": PNG, "normal.png": PNG})
     assert any(p.endswith("material.tres") for p in project.finalize(game, "wall", str(game.parent / "mine"), "Sam", "owned", "made here"))
+
+
+@pytest.fixture
+def page(library, game, monkeypatch, tmp_path):
+    """The browse page of a game, really running. -> ask(path, data for a POST, its headers, the key) -> (status, answer)"""
+    Image.new("RGB", (32, 32), "red").save(out := io.BytesIO(), "PNG")
+    library("Kit", {"License.txt": KENNEY, "PNG/torch.png": out.getvalue(), "PNG/lamp.png": PNG, "Audio/step.wav": b"RIFF"})
+    monkeypatch.setattr(browse, "PICTURES", tmp_path / "pictures")
+    monkeypatch.setattr(sources, "SOURCES", {"library": sources.SOURCES["library"]})
+    started = {}
+
+    def app(*args, make=browse.app):
+        handler, started["key"] = make(*args)
+        return handler, started["key"]
+
+    class Server(browse.Server):
+        def __init__(self, *args):
+            super().__init__(*args)
+            started["server"] = self
+            ready.set()
+    ready = threading.Event()
+    monkeypatch.setattr(browse, "app", app)
+    monkeypatch.setattr(browse, "Server", Server)
+    monkeypatch.setattr("socket.getfqdn", lambda *_: pytest.fail("looked up this computer's name"))
+    monkeypatch.setattr(sys, "argv", ["game-assets", "browse", "--project", str(game), "--no-open"])
+    running = threading.Thread(target=server.main, daemon=True)
+    running.start()
+    assert ready.wait(20)
+
+    def ask(path, data=None, headers=(), key=None):
+        key = started["key"] if key is None else key
+        url = f"http://127.0.0.1:{started['server'].server_address[1]}{path}"
+        if data is None:
+            url += f"{'&' if '?' in path else '?'}key={key}"
+        request = urllib.request.Request(url, None if data is None else json.dumps(data).encode(), {"X-Key": key, **dict(headers)})
+        try:
+            with urllib.request.urlopen(request, timeout=20) as r:
+                status, kind, body = r.status, r.headers["Content-Type"], r.read()
+        except urllib.error.HTTPError as e:
+            status, kind, body = e.code, e.headers["Content-Type"], e.read()
+        return status, json.loads(body) if kind == "application/json" else body
+    yield ask
+    started["server"].shutdown()
+    running.join(20)
+
+
+def test_browse_shows_finds_and_places(page, game):
+    assert b"<title>Game Assets" in page("/")[1]
+    status, got = page("/search?words=torch&kind=")
+    torch = got["assets"][0]
+    assert status == 200 and got["total"] == 1 and not got["more"] and torch["author"] == "Kenney" and not torch["is_pack"]
+    made = page("/pictures?ids=" + urllib.parse.quote(json.dumps([torch["id"]])))[1]
+    assert page(f"/picture?name={made[torch['id']]['picture']}")[1].startswith(b"\x89PNG")
+    assert "Placed torch.png" in page("/place", {"id": torch["id"], "slot": "light"})[1]["says"]
+    lamp = page("/search?words=lamp")[1]["assets"][0]["id"]
+    got = page("/place", {"id": lamp, "slot": "light"})[1]
+    assert got["ask"] == "replace" and "torch.png by Kenney" in got["says"] and project.load(game)["assets"]["light"]["title"] == "torch.png"
+    assert "Placed lamp.png" in page("/place", {"id": lamp, "slot": "light", "replace": True})[1]["says"]
+    assert page("/sound?" + urllib.parse.urlencode({"id": page("/search?words=step&kind=audio")[1]["assets"][0]["id"]})) == (200, b"RIFF")
+    assert "short name" in page("/place", {"id": lamp, "slot": "../out"})[1]["error"]
+
+
+def test_browse_asks_before_art_that_needs_credit(page, game, library):
+    library("Fair", {"License.txt": "Made by Sam. License: CC-BY 4.0", "PNG/crown.png": PNG})
+    asset = replace(sources.SOURCES["library"].search("crown", "")[0], credit="CC-BY-4.0", author="Sam", page="https://example.com/crown")
+    sources.SOURCES["library"].get = lambda rest: asset
+    try:
+        got = page("/place", {"id": asset.id, "slot": "crown"})[1]
+        assert got["ask"] == "credit" and "Sam asks for credit" in got["says"] and not project.load(game)["style"].get("credit")
+        page("/place", {"id": asset.id, "slot": "crown", "credit": True})
+        assert project.load(game)["style"]["credit"] is True
+    finally:
+        del sources.SOURCES["library"].get
+
+
+def test_browse_lets_nobody_else_in(page, game):
+    for path in ("/", "/search?words=torch", "/picture?name=x.png"):
+        assert page(path, key="wrong")[0] == 403 and page(path, headers={"Host": "evil.example"})[0] == 403
+    assert page("/place", {"id": "x", "slot": "x"}, key="wrong")[0] == 403 and page("/place", {"id": "x", "slot": "x"}, {"Host": "evil.example"})[0] == 403
+    assert page("/picture?name=" + urllib.parse.quote("../library/Kit.zip"))[0] == 404
+    assert page("/place", ["nonsense"])[0] == 400 and page("/nothing")[0] == 404 and project.load(game)["assets"] == {}
+
+
+def test_a_pack_is_marked_for_programs():
+    pack = sources.SOURCES["opengameart"].search("footsteps", "audio")[0]
+    assert server._row(pack)["is_pack"] and not server._row(replace(pack, ref=pack.ref | {"files": {}}))["is_pack"]

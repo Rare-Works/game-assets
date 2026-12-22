@@ -15,7 +15,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import Field
 
-from . import CACHE, LIBRARY, AssetError, choices, keys, labels, licenses, net, preview, project as games, sources
+from . import CACHE, LIBRARY, AssetError, browse, choices, keys, labels, licenses, net, preview, project as games, sources
 
 INSTRUCTIONS = """Free game art (CC0, and credit-only CC-BY when the user allows it), for any game project. Use it whenever a game needs tilesets, models, textures, skies, sprites, effects, UI, sounds, voices or animations,
 above all for placeholders: the game gets a real look now, and the art is swapped later when someone makes or generates the final version.
@@ -99,7 +99,8 @@ def _line(a, unsaid=()):
 def _row(a):
     """An asset for a program, like a plugin inside Blender."""
     return {"id": a.id, "title": a.title, "kind": a.narrow or a.kind, "pack": a.pack, "author": a.author, "page": a.page, "license": a.credit or "CC0-1.0", "asks_credit": bool(a.credit),
-            "ai_made": a.made == "AI", "look": a.look, "view": a.view, "triangles": a.triangles, "size_m": list(a.metres), "formats": list(a.formats), "detail": a.detail}
+            "ai_made": a.made == "AI", "look": a.look, "view": a.view, "triangles": a.triangles, "size_m": list(a.metres), "formats": list(a.formats), "detail": a.detail,
+            "is_pack": "entry" in a.ref and "files" not in a.ref}  # OpenGameArt: only what is inside it can be placed
 
 
 @tool(read_only=True, online=True)
@@ -364,7 +365,7 @@ def asset_place(project: Project, asset_id: Annotated[str, _about("An id from as
     out = [f"Placed {asset.title} by {asset.author} in slot {slot}:", *(f"  {f}" for f in files),
            f"License: {proof['license'] or proof['credit']}, checked at {proof['checked']}" + (f" (stated by {proof['stated_by']})" if proof["stated_by"] else "")]
     if proof["credit"]:
-        out.append("It asks for credit: the line is in ASSET_CREDITS.md under 'Credits the game must show'. Tell the user it must be shown in the game.")
+        out.append("It asks for credit: the game must show the line in ASSET_CREDITS.md under 'Credits the game must show'. The user has to know that.")
     if gone:
         out += ["Removed with the old placeholder (check the code for these paths):", *(f"  {f}" for f in gone)]
     out += games.fits(games.root_of(project), f"{option}/{slot}" if option else slot)
@@ -523,6 +524,11 @@ def main():
     place.add_argument("--replace", action="store_true")
     place.add_argument("--engine", default="", help="web, unity, godot, unreal or other; needed the first time in a game")
     place.add_argument("--credit", action="store_true", help="from now on, also allow art in this game that needs a credit line")
+    page = commands.add_parser("browse", help="look through the art on a page in your own browser")
+    page.add_argument("--project", default="", help="the game's folder: adds a button that places art in it")
+    page.add_argument("--engine", default="", help="web, unity, godot, unreal or other; needed the first time in a game")
+    page.add_argument("--port", type=int, default=0, help="a free one is taken when left out")
+    page.add_argument("--no-open", action="store_true", help="only print the address")
     folder = commands.add_parser("folder", help="also search the packs in a folder of yours; nothing in it is changed")
     folder.add_argument("path")
     commands.add_parser("sources", help="list the sources")
@@ -539,6 +545,37 @@ def main():
         sys.exit(str(e))
 
 
+def _browse(args):
+    game = str(Path(args.project).resolve()) if args.project else ""
+    if game:
+        if args.engine:
+            project_style(game, engine=args.engine)
+        elif not games.load(games.root_of(game))["style"].get("engine"):
+            raise AssetError("First time in this game: add --engine web, unity, godot, unreal or other.")
+
+    def search(words, kind, look, credit, no_ai, pack, page):
+        text, found, problems = _search(words, kind=kind, look=look, credit=credit, no_ai=no_ai, pack=pack, page=page, project=game)
+        first, _, rest = text.partition("\n")
+        tried = rest.partition("\n")[0]
+        return {"total": int(first.partition(" ")[0]), "tried": tried if tried.startswith("Little is named") else "", "assets": [_row(a) for a in found], "problems": problems,
+                "more": ", page=" in first}
+
+    def place(asset_id, slot, replace, credit):
+        """-> what was placed, or the question the user has to answer first"""
+        data = games.load(games.root_of(game))
+        used = data["assets"].get(slot)
+        if used and used["status"] != "final" and not replace:
+            return {"ask": "replace", "says": f"{slot} is already {used['title']} by {used['author']}. Its files are deleted if you swap it."}
+        asset = sources.find(asset_id)[1]
+        if asset.credit and not data["style"].get("credit"):
+            if not credit:
+                return {"ask": "credit", "says": f"{asset.author} asks for credit ({asset.credit}). Your game then has to show the line in ASSET_CREDITS.md. This allows such art in this game from now on."}
+            project_style(game, credit=True)
+        return {"says": asset_place(game, asset_id, slot, replace=replace)}
+
+    browse.serve(search, place, game, args.port, not args.no_open)
+
+
 def _command(args):
     if args.command == "key":
         keys.ask_and_save(args.site)
@@ -546,6 +583,8 @@ def _command(args):
         text, found, problems = _search(args.query, kind=args.kind, source=args.source, look=args.look, like=args.like, limit=args.limit, page=args.page, credit=args.credit, no_ai=args.no_ai,
                               project=str(Path(args.project).resolve()) if args.project else "")
         print(json.dumps({"says": text.partition("\n")[0], "assets": [_row(a) for a in found], "problems": problems}, ensure_ascii=False) if args.json else text)
+    elif args.command == "browse":
+        _browse(args)
     elif args.command == "folder":
         found = sources.SOURCES["library"].add_folder(args.path)
         print(f"Added. {len(found)} packs found" + (f": {', '.join(found[:20])}" + (" ..." if len(found) > 20 else "") if found else ". It is searched as soon as it holds zips, Unity packages or art."))

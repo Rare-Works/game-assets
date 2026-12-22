@@ -125,6 +125,12 @@ uvx game-assets search "barrel" --kind model
 uvx game-assets preview kenney3d:pirate-kit:barrel kenney3d:food-kit:barrel -o barrels.png
 uvx game-assets place kenney3d:pirate-kit:barrel barrel --project path/to/game --engine web
 ```
+To look through the art instead, open a page in your browser:
+```
+uvx game-assets browse --project path/to/game --engine web
+```
+Search, listen to sounds, look inside packs, and press a button to place what you like in the game. Leave `--project` out just to look. Only your own computer can open the page, and Ctrl+C stops it.
+
 `uvx game-assets sources` lists the sources, and `--help` after any command shows what else it takes.
 
 ## Sources
