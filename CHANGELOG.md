@@ -1,6 +1,11 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.30.0 - 2026-12-22
+### Added
+- Put an animation on another character (#86): `asset_place` takes `moves`, the id of another asset, and `clips`, like "Walk_Loop, Sword_Attack". The character comes with those clips in its file, fitted to its own body, with no need for Blender. It works for characters with two arms and two legs whose bones have common names; otherwise it says which bones it could not find. Both licenses are checked, and both makers are recorded.
+- `project_style` and `style_pick` take `why`: one line on where the style comes from, kept in `game-assets.json` for the next session (#85). It goes when the look, view or tile size changes.
+
 ## 0.29.0 - 2026-12-22
 ### Added
 - Search in other languages (#83): `Schwert`, `espada`, `меч` and `剣` all find swords. The result says how a word was read. It knows everyday things in 30 other languages, from a word list that comes with the tool, so there is no AI model to download. Whole sentences and unusual words are still best in English. The names come from Wikidata (CC0).

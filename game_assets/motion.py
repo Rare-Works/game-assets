@@ -114,6 +114,9 @@ class Rig:
         hips = self.part["hips"]
         moved = _in(now[hips], _undo(self.bind[hips]))  # some files keep the skeleton in another space than the scene
         self.rest = {n: _in(moved, self.bind[n]) if n in self.bind else now[n] for n in range(len(self.nodes))}
+        body, leg = _unit(_add(self.at("upperarm.l"), self.at("thigh.l"), -1)), _unit(_add(self.at("shin.l"), self.at("thigh.l"), -1))
+        if _dot(body, leg) > -0.5:  # the body doesn't stand on its legs: a rhino, a horse
+            raise AssetError("goes on four legs or sits")
 
     @staticmethod
     def _own(node):

@@ -2307,13 +2307,15 @@ def test_alike_leaves_out_a_plain_backdrop():
     assert alike.marks(on_blue, thing=False)[1] is None
 
 
-def person(names, size=1.0, arms_down=False, clip=None, feet_on_root=False, turned=(0, 0, 0, 1)):
+def person(names, size=1.0, arms_down=False, clip=None, feet_on_root=False, turned=(0, 0, 0, 1), on_four_legs=False):
     """A stick figure as .glb: a body of bones called names, facing the camera. clip: (name, {bone: turn at the end})"""
     drop = 0.7 if arms_down else 0.0
     spots = {"hips": (0, 1, 0), "chest": (0, 1.4, 0), "head": (0, 1.6, 0)}
     for side, x in (("l", 1), ("r", -1)):
         spots |= {f"upperarm.{side}": (.2 * x, 1.4, 0), f"lowerarm.{side}": (.2 * x + .3 * x * (1 - drop), 1.4 - .3 * drop, 0), f"hand.{side}": (.2 * x + .6 * x * (1 - drop), 1.4 - .6 * drop, 0),
                   f"thigh.{side}": (.1 * x, 1, 0), f"shin.{side}": (.1 * x, .5, 0), f"foot.{side}": (.1 * x, 0, 0)}
+    if on_four_legs:  # the front of the body goes forward instead of up
+        spots |= {part: (x, 1, y - 1) for part, (x, y, _) in spots.items() if part in ("chest", "head") or part.startswith("upperarm")}
     up = {"chest": "hips", "head": "chest"} | {f"{a}.{s}": b if b in spots else f"{b}.{s}" for s in "lr"
           for a, b in (("upperarm", "chest"), ("lowerarm", "upperarm"), ("hand", "lowerarm"), ("thigh", "hips"), ("shin", "thigh"), ("foot", "shin"))}
     order = list(spots)
@@ -2372,6 +2374,8 @@ def test_animations_need_a_body_they_fit():
     moves = person({}, clip=("Walk", {"head": (0, 0, 0, 1)}))
     with pytest.raises(AssetError, match="character has no bones that could be recognized as: left lower arm, right lower arm"):
         motion.put_on(person({"lowerarm.l": "Wing", "lowerarm.r": "Wing2"}), moves, ["Walk"])
+    with pytest.raises(AssetError, match="character goes on four legs"):
+        motion.put_on(person({}, on_four_legs=True), moves, ["Walk"])
     with pytest.raises(AssetError, match="has no skeleton"):
         motion.put_on(rigged([]), moves, ["Walk"])
 
