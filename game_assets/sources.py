@@ -809,18 +809,25 @@ def find_sites(query):
     return sorted(out, key=lambda x: -x[0])
 
 
+@lru_cache(maxsize=1)
+def _owned(key, _hour):
+    """Every asset pack on this key's itch.io account. Kept in memory only: what somebody bought is not written to disk, and another key gets its own list."""
+    packs, seen = {}, set()
+    for page in itertools.count(1):
+        got = net.get_json(f"https://api.itch.io/profile/owned-keys?page={page}", keep=False)["owned_keys"]
+        fresh = [k for k in got if k["id"] not in seen]
+        seen |= {k["id"] for k in fresh}
+        packs |= {k["game_id"]: k["game"] for k in fresh if k["game"].get("classification") == "assets"}
+        if len(got) < 50 or not fresh:
+            return list(packs.values())
+
+
 def find_owned(query):
     """Asset packs the user owns on itch.io that match the query, best first, or all of them for "itch". itch.io's API lists them but offers no download."""
-    if not keys.get("ITCH_API"):
+    if not (key := keys.get("ITCH_API")):
         return []
-    packs = {}
-    for page in range(1, 41):
-        got = net.get_json(f"https://api.itch.io/profile/owned-keys?page={page}", 3600)["owned_keys"]
-        packs |= {k["game_id"]: k["game"] for k in got if k["game"].get("classification") == "assets"}
-        if len(got) < 50:
-            break
     words = set(tokens(query))
-    scored = [(len(words & set(tokens(f"{p['title']} {p.get('short_text') or ''}"))), p) for p in packs.values()]
+    scored = [(len(words & set(tokens(f"{p['title']} {p.get('short_text') or ''}"))), p) for p in _owned(key, int(time.time() // 3600))]
     return [p for n, p in sorted(scored, key=lambda s: -s[0]) if n or "itch" in words]
 
 
