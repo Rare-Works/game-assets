@@ -3140,6 +3140,12 @@ def test_a_unity_material_changed_by_hand_stays_and_one_unity_saved_does_not_cou
     floor.write_text((saved := floor.read_text()).replace("_Cull: 2", "_Cull: 0"))
     with pytest.raises(AssetError, match="changed by hand"):
         project.pick(game, "dark")
+    entry = project.load(game)["assets"]["light/floor"]
+    for old, new in (("  - MOTIONVECTORS\n", "  - MOTIONVECTORS\n  - SHADOWCASTER\n"), ("m_CustomRenderQueue: -1", "m_CustomRenderQueue: 3000"), ("m_InvalidKeywords: []", "m_InvalidKeywords:\n  - _MINE"),
+                     ("_NORMALMAP\n", "_NORMALMAP\n  m_SomethingNew: 1\n"), ("    m_Floats:\n", "    m_Ints:\n    - _Mine: 1\n    m_Floats:\n")):
+        assert saved.count(old) == 1
+        floor.write_text(saved.replace(old, new))
+        assert unity.edited(floor, entry["files"][entry["material"]]), new
     floor.write_text(saved)
     project.pick(game, "dark")
     project.remove(game, "floor")  # only Unity saved it
