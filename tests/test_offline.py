@@ -2668,6 +2668,26 @@ def test_browse_shows_finds_and_places(page, game):
     assert "short name" in page("/place", {"id": lamp, "slot": "../out"})[1]["error"]
 
 
+def test_browse_does_not_wait_for_blender_to_show_the_rest(page, library, monkeypatch, tmp_path):
+    monkeypatch.setattr(preview, "CACHE", tmp_path)
+    Image.new("RGB", (8, 8), "blue").save(drawing := io.BytesIO(), "PNG")
+    library("Shapes", {"License.txt": KENNEY, "crate.glb": b"1"})
+    drawn = []
+
+    def render(todo):
+        drawn.extend(a.id for _, a in todo)
+        for _, asset in todo:
+            net.write_atomic(preview._model_key(asset), drawing.getvalue())
+        return {}
+    monkeypatch.setattr(preview, "_render_models", render)
+    ids = [page(f"/search?words={word}&kind={kind}")[1]["assets"][0]["id"] for word, kind in (("torch", ""), ("crate", "model"))]
+    asked = "/pictures?ids=" + urllib.parse.quote(json.dumps(ids))
+    first = page(asked)[1]
+    assert "picture" in first[ids[0]] and first[ids[1]] == {"draw": True} and drawn == []
+    assert "picture" in page(asked + "&draw=yes")[1][ids[1]] and drawn == [ids[1]]
+    assert "picture" in page(asked)[1][ids[1]]
+
+
 def test_browse_asks_before_art_that_needs_credit(page, game, library):
     library("Fair", {"License.txt": "Made by Sam. License: CC-BY 4.0", "PNG/crown.png": PNG})
     asset = replace(sources.SOURCES["library"].search("crown", "")[0], credit="CC-BY-4.0", author="Sam", page="https://example.com/crown")

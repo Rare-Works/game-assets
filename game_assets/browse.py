@@ -8,6 +8,7 @@ import secrets
 import socketserver
 import threading
 import webbrowser
+from contextlib import nullcontext
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -88,9 +89,10 @@ def app(search, place, project=""):
                 ids = json.loads(ask["ids"])
                 if not isinstance(ids, list) or not 0 < len(ids) <= 8:
                     raise ValueError
-                with _drawing:
-                    made = preview.each([sources.find(str(i)) for i in ids], PICTURES)
-                return self.answer({i: {"picture": Path(m["picture"]).name} if "picture" in m else m for i, m in made.items()})
+                items, draw = [sources.find(str(i)) for i in ids], ask.get("draw") == "yes"
+                with _drawing if draw else nullcontext():
+                    made = preview.each(items, PICTURES, draw)
+                return self.answer({i: {"picture": Path(m["picture"]).name} if "picture" in m else {"draw": True} if m["why"] == preview.TO_DRAW else m for i, m in made.items()})
             if path == "/picture":
                 file = PICTURES / Path(ask["name"]).name
                 return self.answer(file.read_bytes(), "image/png") if file.suffix == ".png" and file.is_file() else self.answer({"error": "No such picture."}, status=404)

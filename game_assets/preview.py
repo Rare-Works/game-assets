@@ -97,8 +97,12 @@ def _waveform(data):
     return im, f"{int(seconds // 60)}:{int(seconds % 60):02} min" if seconds >= 60 else f"{seconds:.1f} s"
 
 
-def pictures(items):
-    """items: [(source, asset)]. -> [(picture or None, its real size or None, length of a sound, why there is no picture)]"""
+TO_DRAW = "still to be drawn by Blender"
+
+
+def pictures(items, draw=True):
+    """items: [(source, asset)]. -> [(picture or None, its real size or None, length of a sound, why there is no picture)]
+    Without draw, a model that Blender has to draw first gets TO_DRAW as the reason."""
     def thumb(item):
         source, asset = item
         try:
@@ -111,7 +115,7 @@ def pictures(items):
     with ThreadPoolExecutor(6) as pool:
         thumbs = list(pool.map(thumb, items))
     models = [item for item, (data, _) in zip(items, thumbs, strict=True) if item[1].kind == "model" and data is None and not _model_key(item[1]).exists()]
-    failed = _render_models(models) if models else {}
+    failed = {} if not models else _render_models(models) if draw else {a.id: TO_DRAW for _, a in models}
     out = []
     for (_, asset), (data, why) in zip(items, thumbs, strict=True):
         im = size = None
@@ -130,14 +134,15 @@ def pictures(items):
     return out
 
 
-def each(items, folder):
+def each(items, folder, draw=True):
     """One small picture for each asset, for a program that shows them itself. -> {asset id: path, or why there is none}"""
     Path(folder).mkdir(parents=True, exist_ok=True)
     out = {}
-    for (_, asset), (im, _, _, why) in zip(items, pictures(items), strict=True):
+    for (_, asset), (im, _, _, why) in zip(items, pictures(items, draw), strict=True):
         path = Path(folder).resolve() / f"{hashlib.sha256(asset.id.encode()).hexdigest()[:24]}.png"
         if im:
-            _fit(im).save(path)
+            _fit(im).save(data := io.BytesIO(), "PNG")
+            net.write_atomic(path, data.getvalue())
         out[asset.id] = {"picture": str(path)} if im else {"why": why}
     return out
 

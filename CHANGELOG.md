@@ -1,6 +1,10 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.26.1 - 2026-12-22
+### Fixed
+- `game-assets browse`: each picture shows as soon as it is there. One slow site or a model Blender has to draw no longer holds up the others, and a bar shows how far it is (#70).
+
 ## 0.26.0 - 2026-12-22
 ### Added
 - `game-assets browse`: a page in your own browser to search, see pictures, listen to sounds and look inside packs. With `--project`, a button places what you pick in the game, after the same license check. Only your computer can open it (#68).

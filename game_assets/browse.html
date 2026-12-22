@@ -18,9 +18,13 @@ button:disabled { opacity: .5; cursor: default; }
 :focus-visible { outline: 2px solid var(--act); outline-offset: 2px; }
 label { display: flex; gap: 6px; align-items: center; }
 #says { padding: 14px 20px 0; color: var(--soft); white-space: pre-line; }
+#busy { display: block; width: calc(100% - 40px); max-width: 420px; height: 6px; margin: 10px 20px 0; accent-color: var(--act); }
 #grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 16px; padding: 16px 20px; }
 article { display: flex; flex-direction: column; background: var(--card); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
 .frame { display: grid; place-items: center; height: 190px; padding: 8px; background: #3a3d42; color: #c3c7cc; font-size: 13px; text-align: center; overflow: hidden; }
+.frame[data-id] { animation: waiting 1.4s ease-in-out infinite alternate; }
+@keyframes waiting { to { background: #50545b; } }
+@media (prefers-reduced-motion: reduce) { .frame[data-id] { animation: none; } }
 .frame img { max-width: 100%; max-height: 174px; }
 .about { display: flex; flex-direction: column; gap: 4px; flex: 1; padding: 12px; }
 h2 { margin: 0; font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
@@ -47,13 +51,15 @@ audio { width: 100%; }
   <button class="main">Search</button>
 </form>
 <p id="says" role="status">Type a plain word and press Search.</p>
+<progress id="busy" aria-label="Loading" hidden></progress>
 <button id="back" hidden>Back to the results</button>
 <main id="grid"></main>
 <button id="more" hidden>Show more</button>
 <script>
 const KEY = "{{secret}}", PROJECT = "{{project}}", $ = id => document.getElementById(id);
 let turn = 0, page = 1, asked = {}, before = null, shown = {};  // shown: the last search that finished
-const get = async (path, ask) => { const r = await fetch(path + "?" + new URLSearchParams({...ask, key: KEY})), d = await r.json(); if (!r.ok) throw Error(d.error); return d; };
+let stop = new AbortController();  // what the last search still waits for
+const get = async (path, ask) => { const r = await fetch(path + "?" + new URLSearchParams({...ask, key: KEY}), {signal: stop.signal}), d = await r.json(); if (!r.ok) throw Error(d.error); return d; };
 const make = (tag, text, parent) => { const e = document.createElement(tag); if (text) e.textContent = text; if (parent) parent.append(e); return e; };
 
 function card(a) {
@@ -96,11 +102,12 @@ function card(a) {
 }
 
 async function show(ask) {  // without ask: the next page of what was asked last
+  stop.abort(); stop = new AbortController();
   const mine = ++turn; page = ask ? 1 : page + 1;
   if (ask) { asked = ask; shown = {page: 0, more: false}; $("grid").replaceChildren(); $("back").hidden = !asked.pack; }
-  $("more").hidden = true; $("says").textContent = "Searching";
+  $("more").hidden = true; $("says").textContent = "Searching"; $("busy").removeAttribute("value"); $("busy").hidden = false;
   let got;
-  try { got = await get("/search", {...asked, page}); } catch (e) { if (mine === turn) { $("says").textContent = e.message; page = shown.page; $("more").hidden = !shown.more; } return; }
+  try { got = await get("/search", {...asked, page}); } catch (e) { if (mine === turn) { $("says").textContent = e.message; page = shown.page; $("more").hidden = !shown.more; draw(mine); } return; }
   if (mine !== turn) return;
   got.assets.forEach(card);
   $("says").textContent = [got.total ? got.total.toLocaleString() + " found, " + $("grid").childElementCount + " shown" : "Nothing found. Try one plain word, or another kind.", got.tried, ...got.problems].filter(Boolean).join("\n");
@@ -109,22 +116,40 @@ async function show(ask) {  // without ask: the next page of what was asked last
   draw(mine);
 }
 
-async function draw(mine) {  // the pictures still missing, a few at a time
-  const frames = Object.fromEntries([...document.querySelectorAll(".frame[data-id]")].map(f => [f.dataset.id, f])), ids = Object.keys(frames);
-  for (let i = 0; i < ids.length && mine === turn; i += 6) {
-    const some = ids.slice(i, i + 6);
+async function draw(mine) {  // the pictures still missing: each one shows as soon as it is there, and Blender's do not hold up the rest
+  const frames = new Map([...document.querySelectorAll(".frame[data-id]")].map(f => [f.dataset.id, f])), waiting = [...frames.keys()], models = [], all = waiting.length;
+  const tell = () => { $("busy").hidden = !frames.size; $("busy").max = all || 1; $("busy").value = all - frames.size; };
+  const load = async (ids, ask) => {
     let made = {};
-    try { made = await get("/pictures", {ids: JSON.stringify(some)}); } catch (e) { some.forEach(id => made[id] = {why: e.message}); }
-    for (const id of some) {
-      frames[id].removeAttribute("data-id");
-      frames[id].textContent = made[id]?.picture ? "" : "No picture: " + (made[id]?.why || "unknown");
-      if (made[id]?.picture) { const im = make("img", "", frames[id]); im.alt = ""; im.src = "/picture?" + new URLSearchParams({name: made[id].picture, key: KEY}); }
+    try { made = await get("/pictures", {ids: JSON.stringify(ids), ...ask}); } catch (e) { ids.forEach(id => made[id] = {why: e.message}); }
+    if (mine !== turn) return;
+    for (const id of ids) {
+      const frame = frames.get(id), got = made[id] || {};
+      if (got.draw) { models.push(id); frame.textContent = "Drawing the model"; continue; }
+      frame.removeAttribute("data-id"); frames.delete(id);
+      frame.textContent = got.picture ? "" : "No picture: " + (got.why || "unknown");
+      if (got.picture) { const im = make("img", "", frame); im.alt = ""; im.src = "/picture?" + new URLSearchParams({name: got.picture, key: KEY}); }
     }
-  }
+    tell();
+  };
+  const site = id => id.split(":")[0], open = {};
+  const work = async () => {
+    for (;;) {
+      const next = waiting.findIndex(id => (open[site(id)] || 0) < 2);  // two for each site, so a slow one leaves room for the others
+      if (next < 0 || mine !== turn) return;
+      const [id] = waiting.splice(next, 1);
+      open[site(id)] = (open[site(id)] || 0) + 1;
+      await load([id]);
+      open[site(id)]--;
+    }
+  };
+  tell();
+  await Promise.all([work(), work(), work(), work()]);  // a browser keeps 6 requests open at most; Search and Place need theirs
+  while (models.length && mine === turn) await load(models.splice(0, 3), {draw: "yes"});
 }
 $("ask").onsubmit = e => { e.preventDefault(); show({words: $("words").value, kind: $("kind").value, look: $("look").value, credit: $("credit").checked ? "yes" : "", no_ai: $("no_ai").checked ? "yes" : "", pack: ""}); };
 $("more").onclick = () => show();
-$("back").onclick = () => { turn++; ({asked, page} = before); shown = {page, says: before.says, more: before.more}; $("grid").replaceChildren(...before.nodes); $("says").textContent = before.says; $("more").hidden = !before.more; $("back").hidden = true; scrollTo(0, before.top); draw(turn); };
+$("back").onclick = () => { stop.abort(); stop = new AbortController(); turn++; ({asked, page} = before); shown = {page, says: before.says, more: before.more}; $("grid").replaceChildren(...before.nodes); $("says").textContent = before.says; $("more").hidden = !before.more; $("back").hidden = true; scrollTo(0, before.top); draw(turn); };
 </script>
 </body>
 </html>
