@@ -1,6 +1,11 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.34.0 - 2026-12-22
+### Added
+- A plugin for Godot 4.2 and newer: search in a dock beside the inspector, and one click puts the asset in your game. It can also go straight into the open scene: a model as a node, a surface on the selected mesh, a sky, a sprite or a sound, and undo takes it out again. `game-assets-godot.zip` is on every release (#92).
+- Command line: `search --pack ID` lists what is in the pack of an asset (#92).
+
 ## 0.33.0 - 2026-12-22
 ### Added
 - `source_find` also lists the asset packs you own on itch.io that match your words, once you save your key with `uvx game-assets key itch` (#91). You download the pack and put it in the library folder; its license is checked like any other.

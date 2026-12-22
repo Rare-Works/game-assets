@@ -651,6 +651,7 @@ def main():
     find.add_argument("--limit", type=int, default=24)
     find.add_argument("--page", type=int, default=1)
     find.add_argument("--credit", action="store_true", help="also art that asks for a credit line")
+    find.add_argument("--pack", default="", metavar="ID", help="only what is in the pack of this asset")
     find.add_argument("--no-ai", action="store_true")
     find.add_argument("--project", default="", help="the game's folder; its style decides the order")
     find.add_argument("--json", action="store_true", help="answer for programs: one JSON object")
@@ -727,7 +728,7 @@ def _command(args):
     if args.command == "key":
         keys.ask_and_save(args.site)
     elif args.command == "search":
-        text, found, problems = _search(args.query, kind=args.kind, source=args.source, look=args.look, like=args.like, picture=args.picture, limit=args.limit, page=args.page, credit=args.credit, no_ai=args.no_ai,
+        text, found, problems = _search(args.query, kind=args.kind, source=args.source, look=args.look, like=args.like, picture=args.picture, limit=args.limit, page=args.page, credit=args.credit, no_ai=args.no_ai, pack=args.pack,
                               project=str(Path(args.project).resolve()) if args.project else "")
         first, _, rest = text.partition("\n")
         notes = [line for line in rest.split("\n")[:1] if " read as " in line or " could not be read" in line]  # how another language was read

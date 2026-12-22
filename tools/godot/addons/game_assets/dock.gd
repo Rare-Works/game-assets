@@ -1,0 +1,385 @@
+@tool
+extends VBoxContainer
+## Searches free art and puts it in the game. It runs the game-assets command line (uvx game-assets) beside the editor,
+## so licenses are checked and credits are written the same way everywhere.
+
+const NEEDS := "0.34.0"  # the first version that opens a pack for a program
+const COMMAND := "game_assets/command"  # an editor setting: the path of the game-assets program. Not there: uvx game-assets
+const KINDS := {"Models": "model", "Surfaces": "texture", "Skies": "hdri", "Sprites": "sprite", "Tilesets": "tileset", "Backgrounds": "background", "UI": "ui",
+	"Effects": "effect", "Sounds": "audio", "Voices": "voice", "Fonts": "font", "Animations": "animation", "Everything": ""}
+const PAGE := 12
+
+var undo: EditorUndoRedoManager
+var kind := OptionButton.new()
+var words := LineEdit.new()
+var credit := CheckBox.new()
+var search := Button.new()
+var says := Label.new()
+var found := ItemList.new()
+var more := Button.new()
+var about := Label.new()
+var slot := LineEdit.new()
+var in_scene := CheckBox.new()
+var place := Button.new()
+var ask := ConfirmationDialog.new()
+var page := 1
+var asked: Array = []  # what the shown results were searched with
+var _thread: Thread
+var _reimporting := false
+
+
+func _ready() -> void:
+	for label in KINDS:
+		kind.add_item(label)
+	kind.tooltip_text = "What to look for"
+	words.placeholder_text = "Plain words, like barrel or old brick wall"
+	words.text_submitted.connect(func(_text: String) -> void: look(1))
+	credit.text = "Also art that asks for credit"
+	credit.tooltip_text = "CC-BY and OGA-BY: free, but your game has to name the maker"
+	search.text = "Search"
+	search.pressed.connect(look.bind(1))
+	says.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	about.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	found.size_flags_vertical = SIZE_EXPAND_FILL
+	found.icon_mode = ItemList.ICON_MODE_TOP
+	found.max_columns = 0
+	found.same_column_width = true
+	found.fixed_column_width = int(110 * EditorInterface.get_editor_scale())
+	found.fixed_icon_size = Vector2i.ONE * int(96 * EditorInterface.get_editor_scale())
+	found.max_text_lines = 2
+	found.item_selected.connect(choose)
+	found.item_activated.connect(func(_n: int) -> void: put())
+	more.text = "More"
+	more.pressed.connect(func() -> void: look(page + 1))
+	slot.placeholder_text = "Its name in your game, like tree-oak"
+	slot.text_changed.connect(func(_text: String) -> void: refresh())
+	in_scene.text = "Also put it in the open scene"
+	in_scene.button_pressed = true
+	place.text = "Put in game"
+	place.pressed.connect(put)
+	ask.dialog_autowrap = true
+	ask.min_size = Vector2i(420, 0) * int(ceil(EditorInterface.get_editor_scale()))
+	for control: Node in [kind, words, credit, search, says, found, more, about, slot, in_scene, place, ask]:
+		add_child(control)
+	var system := EditorInterface.get_resource_filesystem()
+	if system.has_signal("resources_reimporting"):  # Godot 4.3
+		system.connect("resources_reimporting", func(_files: PackedStringArray) -> void: _reimporting = true)
+	system.resources_reimported.connect(func(_files: PackedStringArray) -> void: _reimporting = false)
+	custom_minimum_size.x = 230 * EditorInterface.get_editor_scale()
+	refresh()
+
+
+func _exit_tree() -> void:
+	if _thread:  # Godot must not lose a running thread
+		_thread.wait_to_finish()
+		_thread = null
+
+
+func refresh() -> void:
+	var busy := _thread != null
+	search.disabled = busy
+	more.disabled = busy
+	place.disabled = busy or found.get_selected_items().is_empty() or slot.text.strip_edges().is_empty()
+	more.visible = found.item_count == PAGE
+	for control: Control in [about, slot, in_scene, place]:
+		control.visible = found.item_count > 0
+	var chosen := found.get_selected_items()
+	place.text = "Open the pack" if chosen and found.get_item_metadata(chosen[0]).is_pack else "Put in game"
+
+
+## The command that starts game-assets, or nothing when uv is not installed.
+func tool_command() -> PackedStringArray:
+	var settings := EditorInterface.get_editor_settings()
+	if settings.has_setting(COMMAND) and str(settings.get_setting(COMMAND)).strip_edges():
+		return [str(settings.get_setting(COMMAND)).strip_edges()]
+	var windows := OS.get_name() == "Windows"
+	var home := OS.get_environment("USERPROFILE" if windows else "HOME")
+	var folders := OS.get_environment("PATH").split(";" if windows else ":", false)
+	folders.append_array([home.path_join(".local/bin"), home.path_join(".cargo/bin"), "/opt/homebrew/bin", "/usr/local/bin"])  # an editor started from a menu often has a short PATH
+	for folder in folders:
+		var uvx := folder.path_join("uvx.exe" if windows else "uvx")
+		if FileAccess.file_exists(uvx):
+			return [uvx, "--from", "game-assets>=" + NEEDS, "game-assets"]
+	return []
+
+
+## Runs the tool. -> {"text": what it printed} or {"error": why it stopped}. Called beside the editor, so it touches no nodes.
+static func run(command: PackedStringArray, args: PackedStringArray) -> Dictionary:
+	var output := []
+	var rest := command.slice(1)
+	rest.append_array(args)
+	var code := OS.execute(command[0], rest, output, true)
+	var text := str(output[0]).strip_edges() if output else ""
+	if code == 0:
+		return {"text": text}
+	return {"error": text.get_slice("\n", text.get_slice_count("\n") - 1).left(300) if text else "game-assets could not be started."}
+
+
+## The one line of JSON in an answer; uvx may have printed that it installed something.
+static func parsed(answer: Dictionary) -> Dictionary:
+	if answer.has("error"):
+		return answer
+	for line: String in answer.text.split("\n"):
+		if line.begins_with("{"):
+			var data: Variant = JSON.parse_string(line)
+			if data is Dictionary:
+				return data
+	return {"error": "game-assets gave an answer this plugin can't read. Is it up to date?"}
+
+
+## work.call() runs beside the editor and gives a Dictionary; finish.call(result) runs in the editor.
+func start(work: Callable, finish: Callable, say: String) -> void:
+	if _thread:
+		return
+	says.text = say
+	_thread = Thread.new()
+	refresh_after(_thread.start(func() -> Dictionary:
+		var result: Dictionary = work.call()
+		_done.call_deferred(finish)
+		return result))
+
+
+func refresh_after(error: Error) -> void:
+	if error != OK:
+		_thread = null
+		says.text = "Godot could not start a thread."
+	refresh()
+
+
+func _done(finish: Callable) -> void:
+	if not _thread:
+		return
+	var result: Dictionary = _thread.wait_to_finish()
+	_thread = null
+	says.text = result.get("error", "")
+	if not result.has("error"):
+		finish.call(result)
+	refresh()
+
+
+## pack: the id of a pack to open, instead of the words.
+func look(wanted: int, pack := "") -> void:
+	var command := tool_command()
+	if command.is_empty():
+		says.text = "Install uv first: docs.astral.sh/uv. Then start Godot again."
+		return
+	if pack:
+		asked = ["--pack", pack, "--limit", str(PAGE), "--json"] + (["--credit"] if credit.button_pressed else []) + ["--", " "]  # Windows drops an argument that is empty
+	elif wanted == 1:
+		asked = ["--kind", KINDS.values()[kind.selected], "--limit", str(PAGE), "--json"] + (["--credit"] if credit.button_pressed else []) + ["--project", ProjectSettings.globalize_path("res://"), "--", words.text]
+	var args := PackedStringArray(["search", "--page", str(wanted)] + asked)
+	start(func() -> Dictionary:
+		var answer := parsed(run(command, args))
+		if answer.has("error"):
+			return answer
+		if answer.assets.is_empty():
+			return {"rows": [], "shown": {}, "note": "" if answer.problems.is_empty() else "\n" + str(answer.problems[0]).left(200)}
+		var ids := PackedStringArray(answer.assets.map(func(a: Dictionary) -> String: return a.id))
+		var shown := parsed(run(command, PackedStringArray(["preview", "--each", OS.get_cache_dir().path_join("game-assets-godot"), "--"]) + ids))
+		return {"rows": answer.assets, "shown": {} if shown.has("error") else shown},
+		func(result: Dictionary) -> void:
+			page = wanted
+			show_found(result.rows, result.shown)
+			if result.rows.is_empty():
+				says.text = ("Nothing found. Try one plain word." if page == 1 else "That was all.") + result.note, "Searching...")
+
+
+func show_found(rows: Array, shown: Dictionary) -> void:
+	found.clear()
+	for a: Dictionary in rows:
+		var picture: Texture2D = null
+		var path: String = shown.get(a.id, {}).get("picture", "")
+		if path:
+			var image := Image.load_from_file(path)
+			if image:
+				picture = ImageTexture.create_from_image(image)
+		var n := found.add_item(a.title, picture)
+		found.set_item_metadata(n, a)
+		found.set_item_tooltip(n, "%s by %s, %s\n%s" % [a.title, a.author, a.license, a.detail])
+	about.text = ""
+	slot.text = ""
+
+
+func choose(n: int) -> void:
+	var a: Dictionary = found.get_item_metadata(n)
+	about.text = "%s by %s, %s%s" % [a.title, a.author, a.license, ", made with AI" if a.ai_made else ""]
+	if a.is_pack:
+		about.text += "\nA whole pack: open it to pick from it."
+	slot.text = slot_of(a.title)
+	refresh()
+
+
+## A name the tool accepts.
+static func slot_of(title: String) -> String:
+	var other := RegEx.create_from_string("[^a-z0-9]+")
+	var name := title.to_lower()
+	if name.get_extension().length() in [3, 4] and not " " in name.get_extension():
+		name = name.get_basename()
+	return other.sub(name, "-", true).left(40).trim_prefix("-").trim_suffix("-")
+
+
+## What the game's list says now.
+static func listed() -> Dictionary:
+	var text := FileAccess.get_file_as_string("res://game-assets.json")
+	var data: Variant = JSON.parse_string(text) if text else null
+	return data if data is Dictionary else {}
+
+
+func put(agreed: Array = []) -> void:
+	if place.disabled and agreed.is_empty():
+		return
+	var a: Dictionary = found.get_item_metadata(found.get_selected_items()[0])
+	var name := slot.text.strip_edges()
+	var game := listed()
+	var used: Dictionary = game.get("assets", {}).get(name, {})
+	if a.is_pack:
+		look(1, a.id)
+	elif used and not "swap" in agreed:
+		question("%s is already %s by %s. Its files are deleted if you swap it." % [name, used.title, used.author], "Swap it", agreed + ["swap"])
+	elif a.asks_credit and not game.get("style", {}).get("credit", false) and not "credit" in agreed:
+		question("%s asks for credit (%s). Your game then has to show the line in ASSET_CREDITS.md. This allows such art in this game from now on." % [a.author, a.license], "I will credit them", agreed + ["credit"])
+	else:
+		_put(a, name, game, agreed)
+
+
+func question(text: String, yes: String, agreed: Array) -> void:
+	ask.dialog_text = text
+	ask.ok_button_text = yes
+	for old: Dictionary in ask.confirmed.get_connections():
+		if old.callable.get_object() == self:
+			ask.confirmed.disconnect(old.callable)
+	ask.confirmed.connect(put.bind(agreed), CONNECT_ONE_SHOT)
+	ask.popup_centered()
+
+
+func _put(a: Dictionary, name: String, game: Dictionary, agreed: Array) -> void:
+	var command := tool_command()
+	var args := PackedStringArray(["place", "--project", ProjectSettings.globalize_path("res://")])
+	if not game.get("style", {}).get("engine", ""):
+		args.append_array(["--engine", "godot"])
+	if "swap" in agreed:
+		args.append("--replace")
+	if "credit" in agreed:
+		args.append("--credit")
+	if "glb" in a.formats:
+		args.append_array(["--format", "glb"])
+	args.append_array(["--", a.id, name])
+	var root := EditorInterface.get_edited_scene_root() if in_scene.button_pressed else null
+	var meshes := EditorInterface.get_selection().get_selected_nodes().filter(func(n: Node) -> bool: return n is GeometryInstance3D)
+	start(run.bind(command, args), func(_result: Dictionary) -> void: _bring_in(a, name, root, meshes, "swap" in agreed), "Getting %s..." % a.title)
+
+
+func _bring_in(a: Dictionary, name: String, root: Variant, meshes: Array, swapped: bool) -> void:
+	var files: Array = listed().assets[name].files.keys().map(func(f: String) -> String: return "res://" + f)
+	says.text = "Godot is importing it..."
+	var system := EditorInterface.get_resource_filesystem()
+	var main := main_file(a.kind, files)
+	var end := Time.get_ticks_msec() + 120_000
+	while Time.get_ticks_msec() < end and _importing(system):  # a scan that started before the files were there
+		await get_tree().create_timer(0.1).timeout
+	system.scan()
+	await get_tree().create_timer(0.1).timeout
+	while Time.get_ticks_msec() < end and (_importing(system) or main and not ResourceLoader.exists(main)):
+		await get_tree().create_timer(0.1).timeout
+	if _importing(system):
+		says.text = "%s is in your game. Godot is still importing it." % name
+		return
+	var where := "%s is in your game: %s" % [name, (main if main else files[0]).trim_prefix("res://")]
+	if not main or not ResourceLoader.exists(main):
+		says.text = where
+		return
+	EditorInterface.get_file_system_dock().navigate_to_path(main)
+	if not is_instance_valid(root) or root != EditorInterface.get_edited_scene_root():  # none was open, or the user went to another one
+		says.text = where
+		return
+	if swapped and ([root] + root.find_children("*", "", true, false)).any(func(n: Node) -> bool: return n.scene_file_path == main):
+		says.text = where + "\nThe one in your scene is the new one now."
+		return
+	says.text = where + "\n" + into_scene(a, name, main, root, meshes.filter(func(m: Variant) -> bool: return is_instance_valid(m)))
+
+
+## Godot goes on drawing while it imports, so this dock runs in the middle of it. Loading something then can crash the editor.
+func _importing(system: EditorFileSystem) -> bool:
+	return system.is_scanning() or _reimporting or (system.has_method("is_importing") and system.call("is_importing"))
+
+
+## The file the game loads: a model's scene, a surface's material, a picture or a sound.
+static func main_file(kind_: String, files: Array) -> String:
+	var wanted := {"model": ["glb", "gltf", "fbx", "obj"], "animation": ["glb", "gltf", "fbx"], "texture": ["tres", "png", "jpg", "webp"], "hdri": ["hdr", "exr"],
+		"audio": ["ogg", "wav", "mp3"], "voice": ["ogg", "wav", "mp3"], "font": ["ttf", "otf", "woff2"]}
+	for ending: String in wanted.get(kind_, ["png", "webp", "jpg", "svg"]):
+		for file: String in files:
+			if file.get_extension().to_lower() == ending:
+				return file
+	return ""
+
+
+## Puts it in the scene, as one step the user can undo. -> what happened
+func into_scene(a: Dictionary, name: String, main: String, root: Node, meshes: Array) -> String:
+	var art := load(main)
+	var node: Node = null
+	if art is PackedScene:
+		node = art.instantiate(PackedScene.GEN_EDIT_STATE_INSTANCE)
+	elif a.kind == "texture":
+		if meshes.is_empty():
+			return "Select a mesh first to get a surface on it."
+		if art is Texture2D:
+			var plain := StandardMaterial3D.new()
+			plain.albedo_texture = art
+			art = plain
+		if not art is Material:
+			return ""
+		undo.create_action("Game Assets: %s" % name, UndoRedo.MERGE_DISABLE, root)
+		for mesh: GeometryInstance3D in meshes:
+			undo.add_do_property(mesh, "material_override", art)
+			undo.add_undo_property(mesh, "material_override", mesh.material_override)
+		undo.commit_action()
+		return "It is on the selected mesh." if meshes.size() == 1 else "It is on the %d selected meshes." % meshes.size()
+	elif a.kind == "hdri" and art is Texture2D:
+		return _sky(a, name, art, root)
+	elif art is AudioStream:
+		node = AudioStreamPlayer.new()
+		node.stream = art
+	elif a.kind in ["sprite", "background"] and art is Texture2D:
+		node = Sprite3D.new() if root is Node3D else Sprite2D.new()
+		node.texture = art
+	if not node:
+		return ""
+	_add(node, a, name, root)
+	return "It is in the scene as %s." % node.name
+
+
+func _add(node: Node, a: Dictionary, name: String, root: Node) -> void:
+	node.name = name.to_pascal_case()
+	node.set_meta("game_assets", {"id": a.id, "author": a.author, "license": a.license, "page": a.page})
+	undo.create_action("Game Assets: add %s" % name, UndoRedo.MERGE_DISABLE, root)
+	undo.add_do_method(root, "add_child", node, true)
+	undo.add_do_property(node, "owner", root)
+	undo.add_do_reference(node)
+	undo.add_undo_method(root, "remove_child", node)
+	undo.commit_action()
+	EditorInterface.get_selection().clear()
+	EditorInterface.get_selection().add_node(node)
+
+
+func _sky(a: Dictionary, name: String, picture: Texture2D, root: Node) -> String:
+	var world: WorldEnvironment = null
+	for n in [root] + root.find_children("*", "WorldEnvironment", true, true):
+		if n is WorldEnvironment:
+			world = n
+			break
+	var environment: Environment = world.environment.duplicate() if world and world.environment else Environment.new()  # its fog and the rest stay
+	environment.background_mode = Environment.BG_SKY
+	environment.sky = Sky.new()
+	environment.sky.sky_material = PanoramaSkyMaterial.new()
+	environment.sky.sky_material.panorama = picture
+	if not world:
+		world = WorldEnvironment.new()
+		world.environment = environment
+		_add(world, a, name, root)
+		return "It is the sky of your scene."
+	undo.create_action("Game Assets: %s" % name, UndoRedo.MERGE_DISABLE, root)
+	undo.add_do_property(world, "environment", environment)
+	undo.add_undo_property(world, "environment", world.environment)
+	undo.commit_action()
+	return "It is the sky of your scene."

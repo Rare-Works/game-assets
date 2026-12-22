@@ -925,6 +925,7 @@ def test_plugin_and_package_agree():
     assert registry["version"] == registry["packages"][0]["version"] == package["project"]["version"]
     blender = tomllib.loads((root / "tools/blender/blender_manifest.toml").read_text(encoding="utf-8"))
     assert blender["version"] == package["project"]["version"]
+    assert f'version="{package["project"]["version"]}"' in (root / "tools/godot/addons/game_assets/plugin.cfg").read_text(encoding="utf-8")
     assert registry["packages"][0]["identifier"] == package["project"]["name"] and len(registry["description"]) <= 100
     assert f"mcp-name: {registry['name']} -->" in (root / "README.md").read_text(encoding="utf-8")  # how the MCP Registry checks the PyPI package is ours
 
