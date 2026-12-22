@@ -160,7 +160,7 @@ def _by_picture(wanted, found):
     seen = [a for a in found[:PICTURED] if a.kind not in ("audio", "font")]
     own = {thing: alike.marks(wanted, thing) for thing in (True, False)}
     far = {}
-    for a, (im, *_) in zip(seen, preview.pictures([sources.find(a.id) for a in seen], draw=False), strict=True):
+    for a, (im, *_) in zip(seen, preview.pictures([(sources.SOURCES[a.source], a) for a in seen], draw=False), strict=True):
         if im:
             thing = a.kind in ("model", "sprite", "ui")
             far[a.id] = alike.far(own[thing], alike.marks(im, thing))
@@ -211,7 +211,11 @@ def _search(query, kind="", project="", source="", limit=24, option="", pack="",
         except Exception as e:  # one site that changed its answers must not stop the others
             return nothing or [], f"{s.name} failed: {e if isinstance(e, AssetError) else repr(e)}"
 
-    thing = {}  # {asset id: which of the things it is}
+    best = {}  # {asset id: (how well it matches, which of the things it is)}
+
+    def counts_for(a, t):
+        if a.score > best.get(a.id, (-1,))[0]:
+            best[a.id] = (a.score, things.index(t))
 
     def ask_each(s):
         """Each of the things on its own; an asset counts for the one it matches best."""
@@ -221,9 +225,9 @@ def _search(query, kind="", project="", source="", limit=24, option="", pack="",
             for i in range(0, len(asked_for), 2):
                 for t, (more, problem) in zip(asked_for[i:i + 2], two.map(lambda t: ask_with_labels(s, t), asked_for[i:i + 2])):
                     for a in more:
+                        counts_for(a, t)
                         if a.id not in got or a.score > got[a.id].score:
                             got[a.id] = a
-                            thing[a.id] = things.index(t)
                     if problem:
                         problems.append(problem)
                 if problems:
@@ -235,10 +239,10 @@ def _search(query, kind="", project="", source="", limit=24, option="", pack="",
         got = {}
         for t in things if several else [query]:
             for a in find(t):
+                if several:
+                    counts_for(a, t)
                 if a.id not in got or a.score > got[a.id].score:
                     got[a.id] = a
-                    if several:
-                        thing.setdefault(a.id, things.index(t))
         return list(got.values())
 
     def ask_with_labels(s, words=words):
@@ -302,6 +306,7 @@ def _search(query, kind="", project="", source="", limit=24, option="", pack="",
     twice = {a.ref["same"] if a.id in known and a.ref["same"] not in known else a.id for a in found if a.ref.get("same") in fits}
     found, unsaid = [a for a in found if a.id not in twice], {i: fields for i, fields in unsaid.items() if i not in twice}
     if several:
+        thing = {i: which for i, (_, which) in best.items()}
         found = _mixed(found, thing, things, choices.ELSE.get(things[0].lower().removesuffix("s"), "").split() if covers else ())
     compared = 0
     if wanted:

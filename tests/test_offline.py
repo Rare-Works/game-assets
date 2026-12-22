@@ -2213,6 +2213,8 @@ def test_several_things_in_one_search(library):
     names = [a.id.rpartition("/")[2][:-4] for a in found]
     assert names[:3] == ["bucket", "barrel", "jug"] and "sword" not in names and len(names) == len(set(names)) == 6
     assert "Of each: bucket " in text and "jug 1, lamp 0" in text
+    # An asset counts for the thing it matches best, not for the first one that finds it.
+    assert "Of each: barrel lid 1, bucket 4" in server._search("barrel lid, bucket", pack="library:a", kind="sprite")[0]
     pack = server._search("jug, bucket", pack="library:a", kind="sprite")[1]
     assert [a.id.rpartition("/")[2] for a in pack][:2] == ["jug.png", "bucket.png"]
     assert server._search("bucket,", kind="sprite", source="library")[0] == server._search("bucket", kind="sprite", source="library")[0]
@@ -2257,6 +2259,7 @@ def test_a_picture_sorts_what_the_words_found(library, monkeypatch, tmp_path):
     drawn("red", tall, "white").save(tmp_path / "mine.png")  # a photo has a backdrop, the art doesn't
     text, found, _ = server._search("gem", kind="sprite", source="library", picture=str(tmp_path / "mine.png"))
     assert [a.id.rpartition("_")[2] for a in found] == ["c.png", "b.png", "a.png"] and "look like mine.png: 3 of the first 3." in text
+    monkeypatch.setattr(sources, "find", lambda *a, **k: pytest.fail("asked for each asset again"))
     monkeypatch.setattr(preview, "pictures", lambda items, draw=True: [(None, None, "", "no")] * len(items))
     text, found, _ = server._search("gem", kind="sprite", source="library", picture=str(tmp_path / "mine.png"))
     assert len(found) == 3 and "0 of the first 3; the others have no picture ready" in text
