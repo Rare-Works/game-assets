@@ -916,7 +916,7 @@ def test_plugin_and_package_agree():
     assert not {"build-system", "tool"} & set(package)  # the Claude plugin directory refuses these beside a uv.lock
     registry = json.loads((root / "server.json").read_text(encoding="utf-8"))
     assert registry["version"] == registry["packages"][0]["version"] == package["project"]["version"]
-    blender = tomllib.loads((root / "addons/blender/blender_manifest.toml").read_text(encoding="utf-8"))
+    blender = tomllib.loads((root / "tools/blender/blender_manifest.toml").read_text(encoding="utf-8"))
     assert blender["version"] == package["project"]["version"]
     assert registry["packages"][0]["identifier"] == package["project"]["name"] and len(registry["description"]) <= 100
     assert f"mcp-name: {registry['name']} -->" in (root / "README.md").read_text(encoding="utf-8")  # how the MCP Registry checks the PyPI package is ours
@@ -2362,9 +2362,10 @@ def test_the_claude_desktop_file():
 
 
 def test_nothing_confuses_the_package_build():
-    # Without a [tool] table (the Claude plugin directory refuses those), a second folder that could be a package stops the build.
+    # Without a [tool] table (the Claude plugin directory refuses those), a second top folder that could be a package stops the build. These names it skips.
     root = Path(__file__).parent.parent
-    assert not {"skills", "plugins", "packs"} & {p.name for p in root.iterdir()} and "\n[tool" not in (root / "pyproject.toml").read_text(encoding="utf-8")
+    ours = {p.name for p in root.iterdir() if p.is_dir() and p.name.isidentifier() and any(p.rglob("*.*"))}
+    assert ours <= {"game_assets", "docs", "scripts", "tests", "tools", "build", "dist"} and "\n[tool" not in (root / "pyproject.toml").read_text(encoding="utf-8")
 
 
 def test_a_picked_pack_may_keep_its_files_in_lfs(monkeypatch):

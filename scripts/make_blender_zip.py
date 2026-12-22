@@ -14,6 +14,6 @@ if __name__ == "__main__":
     out.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
         for name in ("__init__.py", "blender_manifest.toml"):
-            z.write(ROOT / "addons" / "blender" / name, name)
+            z.write(ROOT / "tools" / "blender" / name, name)
         z.write(ROOT / "LICENSE", "LICENSE")
     print(f"{out}: {out.stat().st_size // 1024} KB")
