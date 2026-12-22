@@ -4,7 +4,7 @@ An MCP server that lets an AI agent (Claude, Codex, Cursor and others) find free
 
 No art to download first and no account needed: it searches online sources and fetches only the files you place.
 
-![A chat with an agent, beside a game. The user has a town of grey boxes and asks for low-poly vehicles, no tanks, nothing realistic. The agent shows six numbered options. The user turns down three and wants more like the tractor. The agent finds six from the same kit, then houses, shops, roads and trees that match. The town is drawn with all 31 models, and the agent has written a credits file with the maker and license of each.](https://raw.githubusercontent.com/Rare-Works/game-assets/main/docs/demo.gif)
+![A chat with an agent, beside a game. The user has a town of grey boxes and asks for low-poly vehicles, no tanks, nothing realistic. The agent shows six numbered options. The user turns down three and wants more like the tractor. The agent finds six from the same kit, then houses, shops, roads and trees that match. The town is drawn with all 31 models. The user then asks for a Ferris wheel and a hot air balloon. The agent finds two that need credit, asks first, adds them and writes a credits file with the lines the game must show.](https://raw.githubusercontent.com/Rare-Works/game-assets/main/docs/demo.gif)
 
 <!-- mcp-name: io.github.Rare-Works/game-assets -->
 
@@ -204,3 +204,5 @@ To suggest a source, open an issue with a link to the art and to the maker's CC0
 
 ## Credits
 All the artists above, who gave their work away. The related words for searching were made with [potion-base-8M](https://huggingface.co/minishlab/potion-base-8M) by Minish (MIT). The preview camera setup comes from [jbcom/game-asset-mcp](https://github.com/jbcom/game-asset-mcp) (MIT). The code here is under the [MIT license](LICENSE); the art it finds is CC0, or CC-BY and OGA-BY when you allow credit.
+
+The town in the demo is made of models by [Kenney](https://kenney.nl) (CC0), with ["Ferris wheel"](https://poly.pizza/m/cvRs_bHUF59) and ["Hot Air Balloon"](https://poly.pizza/m/ascrGCCFjFx) by jeremy, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), resized. The vehicles shown to choose from are by Kenney, Quaternius, GGBotNet and AliceCassie.
