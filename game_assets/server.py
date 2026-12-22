@@ -156,7 +156,7 @@ def asset_search(query: Annotated[str, _about("Short plain words, like 'barrel' 
             a = labels.apply(sources.narrowed(b), known)
             if sources.may_be(a, kind) and (a.id not in labeled or a.score > labeled[a.id].score):
                 labeled[a.id] = a
-    labeled = list(labeled.values())
+    labeled = [a for a in labeled.values() if a.ref.get("same") not in labeled]  # the same model from two sources comes once
     order = style | asked
     problems = [problem for _, problem in answers if problem]
     found, unsaid, left_out = games.sift(labeled, want, order)

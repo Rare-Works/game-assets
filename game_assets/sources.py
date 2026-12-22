@@ -1033,7 +1033,37 @@ class OpenGameArtBy(OpenGameArt):
         raise AssetError("the pack has no picture; open it")
 
 
-class Kenney3D(Source):
+class HubCopy(Source):
+    """Models read from a dataset on Hugging Face, pinned to a commit, each file checked against the checksum the index holds."""
+    def _dataset(self):
+        """"name@commit\""""
+        return self._index()["dataset"]
+
+    def _url(self, path):
+        dataset, commit = self._dataset().split("@")
+        return f"https://huggingface.co/datasets/{dataset}/resolve/{commit}/{urllib.parse.quote(path)}"
+
+    def _read(self, path, kind, expected):
+        data = net.get(self._url(path))
+        got = hashlib.sha256(data).hexdigest() if kind == "sha256" else hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
+        if got != expected:
+            raise AssetError(f"Damaged download (checksum differs): {path}")
+        return data
+
+    def origin(self, asset):
+        dataset, commit = self._dataset().split("@")
+        return {"dataset": f"https://huggingface.co/datasets/{dataset}", "commit": commit, "file": self._file(asset)[0]}
+
+    def fetch(self, asset, fmt, resolution):
+        if fmt != "glb":
+            raise AssetError(f"{self.name} models come as glb only.")
+        data = self._read(*self._file(asset))
+        if data[:4] != b"glTF":
+            raise AssetError(f"{asset.id} is not a glb file.")
+        return {"model.glb": data}
+
+
+class Kenney3D(HubCopy):
     """Every model of Kenney's 3D kits, from the copy codepawl keeps as a dataset on Hugging Face: plain GLB that needs no decoder.
     kenney.nl itself blocks AI agents and is never contacted. A kit is a pack, kenney3d:<kit>, and a model is kenney3d:<kit>:<model>."""
     name = "kenney3d"
@@ -1063,9 +1093,9 @@ class Kenney3D(Source):
         kit = pack["id"].rpartition(":")[2]
         return [k for k in self._models() if k.split("/")[0] == kit]
 
-    def _url(self, path):
-        dataset, commit = self._index()["dataset"].split("@")
-        return f"https://huggingface.co/datasets/{dataset}/resolve/{commit}/{urllib.parse.quote(path)}"
+    def _file(self, asset):
+        m = self._models()[asset.ref["key"]]
+        return m[6], *m[8]
 
     def _asset(self, key, score=0.0):
         title, kit, author, triangles, animated, rigged, glb_path, size, *_ = self._models()[key]
@@ -1089,39 +1119,79 @@ class Kenney3D(Source):
             raise AssetError(f"Unknown kit: {self.name}:{kit}. asset_sources with kenney3d lists them.")
         return [self._asset(k) for k in self.index({"id": kit})]
 
-    def _read(self, path, checksum):
-        data = net.get(self._url(path))
-        kind, expected = checksum
-        got = hashlib.sha256(data).hexdigest() if kind == "sha256" else hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
-        if got != expected:
-            raise AssetError(f"Damaged download (checksum differs): {path}")
-        return data
-
     def check_license(self, asset):
         """The dataset's license file at the pinned commit. kenney.nl, where Kenney gives his kits to CC0, can't be read."""
         url = self._url("LICENSES.md")
         return evidence(licenses.classify(net.get(url).decode("utf-8", "replace")), url,
                         stated_by="codepawl's copy of Kenney's kits on Hugging Face, which names Kenney and CC0 1.0")
 
-    def origin(self, asset):
-        m = self._models()[asset.ref["key"]]
-        return {"dataset": f"https://huggingface.co/datasets/{self._index()['dataset'].split('@')[0]}", "commit": self._index()["dataset"].split("@")[1],
-                "file": m[6]}
-
     def thumb(self, asset):
         m = self._models()[asset.ref["key"]]
         if not m[9]:
             raise AssetError("this model has no picture")
-        return self._read(m[9], m[10])
+        return self._read(m[9], *m[10])
 
-    def fetch(self, asset, fmt, resolution):
-        if fmt != "glb":
-            raise AssetError("Kenney's 3D kits come as glb only.")
-        m = self._models()[asset.ref["key"]]
-        data = self._read(m[6], m[8])
-        if data[:4] != b"glTF":
-            raise AssetError(f"{asset.id} is not a glb file.")
-        return {"model.glb": data}
+
+class Hub3D(HubCopy):
+    """One of the 3D sets codepawl keeps on Hugging Face as plain GLB (hf-3d-index.json, made by scripts/make_hf_3d.py)."""
+    def __init__(self, name, what, look="", credit="", made="", narrow="", note=""):
+        self.name, self.what, self.look, self.credit, self.made, self.narrow, self.note = name, what, look, credit, made, narrow, note
+
+    @property
+    def label(self):
+        return f"{self.what}: {len(self._models()):,} files, from the codepawl copy on Hugging Face" + (f", asks for credit ({self.credit})" if self.credit else "")
+
+    @staticmethod
+    @lru_cache(maxsize=1)
+    def _sets():
+        """{source: {"dataset": "name@commit", "models": {folder: [title, maker, words, triangles, [x, y, z] in metres, detail, checksum, page]}}}"""
+        return json.loads((Path(__file__).parent / "hf-3d-index.json").read_text(encoding="utf-8"))
+
+    def _index(self):
+        return self._sets()[self.name]
+
+    def _models(self):
+        return self._index()["models"]
+
+    def _file(self, asset):
+        key = asset.ref["key"]
+        checksum = self._models()[key][6]
+        return f"engine/{key}/{key}.glb", "sha256" if len(checksum) == 64 else "sha1", checksum
+
+    def _asset(self, key, score=0.0):
+        title, maker, words, triangles, size, detail, _, page = self._models()[key]
+        ref = {"key": key}
+        if self.name == "googlepoly":  # Poly Pizza took over many of these and kept their ids
+            page, ref["same"] = f"https://polygone.art/#page=model&guid={page}", f"polypizza:{page}"
+        # A license that asks for credit also asks to say what was changed.
+        return Asset(f"{self.name}:{key}", self.name, title, "model", f"{maker}, glb by CodePawl" if self.credit else maker,
+                     page or f"https://huggingface.co/datasets/{self._dataset().split('@')[0]}", look=self.look, view="3d", guessed=frozenset({"look"} if self.look else ()),
+                     triangles=triangles, tags=words, formats=["glb"], made=self.made, narrow=self.narrow, credit=self.credit, score=score, ref=ref,
+                     detail=", ".join(x for x in (" x ".join(f"{s:.2g}" for s in size) + " m" if size else "", detail, self.note) if x))
+
+    def search(self, query, kind):
+        if kind not in ("", "model"):
+            return []
+        return [self._asset(k, score) for k, m in self._models().items() if (score := match(query, m[0], m[2]))]
+
+    def get(self, rest):
+        if rest not in self._models():
+            raise AssetError(f"Unknown asset id: {self.name}:{rest}. Use an id from asset_search.")
+        return self._asset(rest)
+
+    def check_license(self, asset):
+        """What the copy states at the pinned commit: Google Poly's list has a line for each model, the other sets are under one license."""
+        if self.name == "googlepoly":
+            url, guid = self._url("LICENSES.md"), self._models()[asset.ref["key"]][7]
+            line = next((row for row in net.get(url).decode("utf-8", "replace").splitlines() if f"guid={guid})" in row), "")
+            text = line.partition(f"guid={guid})")[2]
+        else:
+            url = self._url("README.md")
+            text = next(iter(re.findall(r"(?m)^license: .+$", net.get(url).decode("utf-8", "replace").partition("\n---")[0])), "")
+        return evidence(licenses.classify(text), url, stated_by=f"codepawl's copy on Hugging Face, which names {self._models()[asset.ref['key']][1]}")
+
+    def thumb(self, asset):
+        return net.get(self._url(f"thumbs/{asset.ref['key']}.webp"))
 
 
 class Cleveland(Source):
@@ -1677,9 +1747,18 @@ class Library(Source):
         return pack_files(asset, fmt, self.scan(path)[0], read)
 
 
+BRANDS = "can show a real brand"
 SOURCES = {s.name: s for s in (
     PolyHaven(), AmbientCG(), PolyPizza(), OpenAssets(), Mint(), Avatars(), Smithsonian(), OpenGameArt(), OpenGameArtBy(), Kenney3D(), Cleveland(),
     ThreeDAssets(), Spritefetch(), FreeGame3D(), Polyfork(),
+    Hub3D("googlepoly", "Google Poly, the models its makers shared before it closed", look="lowpoly", credit="CC-BY-3.0"),
+    Hub3D("abo", "Amazon Berkeley Objects, furniture and household products in real size", look="realistic", credit="CC-BY-4.0", note=BRANDS),
+    Hub3D("simready", "NVIDIA SimReady, props, tools and food", look="realistic", credit="CC-BY-4.0", note=BRANDS),
+    Hub3D("scannedobjects", "Google Scanned Objects, household things scanned in real size", look="realistic", credit="CC-BY-4.0", note=BRANDS),
+    Hub3D("motion100", "The 100STYLE dataset, motion-captured walks, runs and idles in 100 styles on a rigged character", credit="CC-BY-4.0", narrow="animation"),
+    Hub3D("worldfish", "World Fish, fish of real species", look="realistic"),
+    Hub3D("pixelatlas", "Pixel Atlas, small voxel items made from AI-made pixel art", look="pixel", made="AI"),
+    Hub3D("quaternius3d", "More of Quaternius: kits the quaternius source doesn't have, like cars, spaceships, turrets and animated people", look="lowpoly"),
     GitPacks("quaternius", "Quaternius (files from a GitHub copy, license from quaternius.com)"), GitPacks("kaykit", "KayKit (the author's GitHub)"),
     GitPacks("superpowers", "Superpowers (the author's GitHub)"),
     GitPacks("gameicons", "game-icons.net (its GitHub): over 4,000 SVG icons, one pack per artist, most ask for credit (CC-BY 3.0)"), GitPacks("github", "CC0 art repos on GitHub", MY_REPOS), Library())}
