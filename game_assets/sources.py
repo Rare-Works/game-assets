@@ -631,7 +631,13 @@ class GitPacks(Source):
         return {"repo": f"https://github.com/{p['repo']}", "commit": p["ref"]}
 
     def thumb(self, asset):
-        return None if asset.kind == "model" else self._read(asset.ref["pack"], next(iter(asset.ref["files"].values())))
+        p, path = asset.ref["pack"], next(iter(asset.ref["files"].values()))
+        if asset.kind != "model":
+            return self._read(p, path)
+        # The repo's own picture of the model saves a render.
+        there, near = repo_tree(p["repo"], p["ref"]), f"{p['root']}{path.rpartition('.')[0]}_thumbnail.png"
+        picture = p.get("picture") or near
+        return self._read(p | {"root": ""}, picture) if picture in there else None
 
     def fetch(self, asset, fmt, resolution):
         p = asset.ref["pack"]
@@ -1194,6 +1200,48 @@ class Hub3D(HubCopy):
         return net.get(self._url(f"thumbs/{asset.ref['key']}.webp"))
 
 
+class Scenario(HubCopy):
+    """The models of Scenario's 3D collection that say in words what they are; the ones made from a picture have no name to find them by."""
+    name = "scenario"
+    LICENSE = "CC-BY-4.0"
+
+    @staticmethod
+    @lru_cache(maxsize=1)
+    def _index():
+        """{"dataset": "name@commit", "models": {id: [title, words, file, sha256, picture]}}"""
+        return json.loads((Path(__file__).parent / "scenario-index.json").read_text(encoding="utf-8"))
+
+    @property
+    def label(self):
+        return f"Scenario's 3D collection on Hugging Face, {len(self._index()['models'])} models from many AI generators, all AI-made, asks for credit ({self.LICENSE})"
+
+    def _asset(self, key, score=0.0):
+        title, words, *_ = self._index()["models"][key]
+        return Asset(f"{self.name}:{key}", self.name, title, "model", "Scenario", f"https://huggingface.co/datasets/{self._dataset().split('@')[0]}", view="3d", tags=words,
+                     formats=["glb"], made="AI", credit=self.LICENSE, score=score, ref={"key": key})
+
+    def _file(self, asset):
+        return self._index()["models"][asset.ref["key"]][2], "sha256", self._index()["models"][asset.ref["key"]][3]
+
+    def search(self, query, kind):
+        if kind not in ("", "model"):
+            return []
+        return [self._asset(k, score) for k, m in self._index()["models"].items() if (score := match(query, m[0], m[1]))]
+
+    def get(self, rest):
+        if rest not in self._index()["models"]:
+            raise AssetError(f"Unknown asset id: {self.name}:{rest}. Use an id from asset_search.")
+        return self._asset(rest)
+
+    def check_license(self, asset):
+        url = self._url("README.md")
+        text = next(iter(re.findall(r"(?m)^license: .+$", net.get(url).decode("utf-8", "replace").partition("\n---")[0])), "")
+        return evidence(licenses.classify(text), url, stated_by="Scenario, on the dataset's page")
+
+    def thumb(self, asset):
+        return net.get(self._url(self._index()["models"][asset.ref["key"]][4]))
+
+
 class Cleveland(Source):
     """The Cleveland Museum of Art's open access: each object says in its own record whether it is CC0, and only those are searched.
     Paintings, prints and drawings come as backgrounds, textiles as textures, the rest as photos of objects (sprites); all guessed."""
@@ -1314,6 +1362,43 @@ class Mint(Catalog):
         return [Asset(f"mint:{d['slug']}", self.name, d["name"], "model", "Mint", d["url"], look=self.LOOKS.get(d["style"], ""), view="3d",
                       tags=f"{d['categoryName']} {d['style']} {d.get('description') or ''}", formats=["glb"], triangles=d["triangles"], made="AI",
                       ref={"url": d["glbUrl"], "ext": "glb", "thumb": d["imageUrl"]}) for d in net.get_json(f"{self.REPO}/catalog.json", DAY)]
+
+
+class Grab3D(Catalog):
+    name = "grab3d"
+    label = "Grab3D (grab3d.com), whole catalog: over 3,800 CC0 models in real-world size, built by AI-written code or, where marked, by AI"
+    API = "https://grab3d.com/api/v1/models"
+    LOOKS = {"low-poly": "lowpoly", "cartoon": "lowpoly", "realistic": "realistic"}
+
+    def load(self):
+        out = []
+        for d in net.get_json(f"{self.API}.json", DAY)["models"]:
+            specs, kit = d["specs"], d["kit"] or {}
+            made = "AI" if d["origin"]["aiContent"] else "AI-written code"
+            still = Asset(f"grab3d:{d['slug']}", self.name, d["name"]["en"], "model", "Grab3D", d["page"], look=self.LOOKS.get(d["style"], ""), view="3d", pack=kit.get("name") or "",
+                          tags=f"{d['categoryName']} {' '.join(d['tags'])} {d['summary']}", formats=["glb"], made=made, ref={"slug": d["slug"], "ext": "glb", "thumb": d["media"]["thumbnailSmall"]})
+            size = _metres(specs.get("dimensionsMeters"))
+            for name, files, extra in ((still.id, d["files"], ""), (f"{still.id}~rigged", (d["rigged"] or {}).get("files", []), "rigged")):
+                glbs = {f["variant"]: f["url"] for f in files if f["format"] == "glb"}
+                if not glbs:
+                    continue
+                light = "light" in glbs
+                clips = f"rigged, clips: {', '.join(d['rigged']['animations'])}" if extra else ""
+                full = f"the full one has {specs['triangles']:,} triangles (resolution=2k)" if light else ""
+                out.append(replace(still, id=name, title=f"{still.title} (rigged)" if extra else still.title, triangles=(specs.get("trianglesLight") if light else specs["triangles"]) or 0,
+                                   detail=", ".join(x for x in (size, clips, full) if x), ref=still.ref | {"url": glbs.get("light") or glbs["full"], "full": glbs.get("full")}))
+        return out
+
+    def check_license(self, asset):
+        """Read again from the model's own record."""
+        url = f"{self.API}/{asset.ref['slug']}.json"
+        d = net.get_json(url, max_age=0)
+        return evidence(licenses.classify(d.get("model", d)["license"]), url, stated_by="Grab3D, in the model's record")
+
+    def fetch(self, asset, fmt, resolution):
+        if resolution != "1k" and asset.ref["full"]:
+            asset = replace(asset, ref=asset.ref | {"url": asset.ref["full"]})
+        return super().fetch(asset, fmt, resolution)
 
 
 class Avatars(Catalog):
@@ -1747,10 +1832,188 @@ class Library(Source):
         return pack_files(asset, fmt, self.scan(path)[0], read)
 
 
+class Icosa(Api):
+    """Icosa Gallery took over what people uploaded to Google Poly. Each upload names its own license, and the ones that allow no changes are left out.
+    Only models with a GLB file: the others are mostly brush paintings that need Open Brush's own shaders."""
+    name, site = "icosa", "Icosa Gallery"
+    label = "Icosa Gallery (icosa.gallery), over 100,000 models people uploaded, many from Google Poly, live; the best 100 matches of each word; nearly all ask for credit"
+    API = "https://api.icosa.gallery/v1/assets"
+    NAMES = re.compile(r"[A-Za-z0-9_-]{11}")
+
+    def rows(self, query, kind):
+        """Its search looks for the whole phrase, so each word is asked alone and match() ranks what comes back."""
+        if kind not in ("", "model"):
+            return
+        for word in [w for w in tokens(query) if w not in _STOP][-3:]:
+            ask = {"keywords": word, "license": "REMIXABLE", "orderBy": "BEST", "pageSize": 100}
+            yield from net.get_json(f"{self.API}?{urllib.parse.urlencode(ask)}", DAY)["assets"]
+
+    def record_url(self, rest):
+        return f"{self.API}/{rest}"
+
+    def terms(self, d):
+        by = d["license"] == "CREATIVE_COMMONS_BY"
+        return f"CC-BY {d['licenseVersion']}" if by and d.get("licenseVersion") else d["license"].replace("_", " ")
+
+    def _asset(self, d):
+        files = {f["formatType"]: f["root"]["url"] for f in d["formats"] if f.get("root")}
+        got = licenses.classify(self.terms(d))
+        if "GLB" not in files or not (got["license"] or got["credit"]):
+            return None
+        there = d["assetId"]
+        copy = _poly_ids().get(there)
+        return Asset(f"{self.name}:{there}", self.name, d["displayName"] or "Untitled", "model", d.get("authorName") or self.site, f"https://icosa.gallery/view/{there}",
+                     look="lowpoly" if "BLOCKS" in files else "", view="3d", guessed=frozenset({"look"}), tags=f"{' '.join(d.get('tags') or [])} {d.get('description') or ''}",
+                     formats=["glb"], triangles=d.get("triangleCount") or 0, credit=got["credit"] or "",
+                     ref={"url": files["GLB"], "thumb": (d.get("thumbnail") or {}).get("url")} | ({"same": f"googlepoly:{copy}"} if copy else {}))
+
+    def thumb(self, asset):
+        return net.get(asset.ref["thumb"]) if asset.ref["thumb"] else None
+
+    def fetch(self, asset, fmt, resolution):
+        files = super().fetch(asset, fmt, resolution)
+        if files["model.glb"][4:8] != b"\x02\0\0\0":
+            raise AssetError(f"{asset.id} is in the first version of glTF, which today's engines don't read. Pick another one.")
+        return files
+
+
+@lru_cache(maxsize=1)
+def _poly_ids():
+    """{id on Google Poly: its name in the googlepoly source}: the same model there has a checked copy."""
+    return {m[7]: key for key, m in Hub3D._sets()["googlepoly"]["models"].items()}
+
+
+class TheMet(Source):
+    """The Metropolitan Museum of Art's open access. Its search also returns objects that are not free, so each object's own record decides."""
+    name = "themet"
+    label = "The Metropolitan Museum of Art (metmuseum.org), its CC0 images: armor, weapons, paintings, prints, textiles and other objects, live; the best 40 matches of a search"
+    API = "https://collectionapi.metmuseum.org/public/collection"
+    KINDS = {"painting": "background", "drawing": "background", "print": "background", "photograph": "background", "miniature": "background",
+             "textile": "texture", "tapestr": "texture", "lace": "texture", "embroider": "texture"}
+
+    def _record(self, rest, max_age=DAY):
+        return net.get_json(f"{self.API}/v1/objects/{rest}", max_age)
+
+    def _asset(self, d, score=0.0):
+        if not d.get("isPublicDomain") or not d.get("primaryImage"):
+            return None
+        what = f"{d.get('classification') or ''} {d.get('objectName') or ''}"
+        kind = next((k for word, k in self.KINDS.items() if word in what.lower()), "sprite")
+        return Asset(f"{self.name}:{d['objectID']}", self.name, d["title"] or d["objectName"], kind, d.get("artistDisplayName") or "The Metropolitan Museum of Art", d["objectURL"],
+                     look="painted" if kind == "background" else "realistic", view="front", guessed=frozenset({"kind", "look", "view"}),
+                     tags=f"{what} {d.get('culture') or ''} {d.get('medium') or ''}", detail=", ".join(x for x in (d.get("objectDate"), d.get("objectName")) if x), score=score, ref={"data": d})
+
+    def search(self, query, kind):
+        if kind not in ("",) + tuple(labels.PICTURES) or not query.strip():
+            return []
+        ask = {"q": query, "hasImages": "true", "isPublicDomain": "true", "limit": 40}
+        ids = net.get_json(f"{self.API}/v1.1/search?{urllib.parse.urlencode(ask)}", DAY).get("objectIDs") or []
+
+        def read(i):
+            try:
+                return self._record(i)
+            except AssetError:  # the search still lists a few objects that are gone
+                return {}
+        with ThreadPoolExecutor(10) as pool:
+            found = list(pool.map(read, ids[:40]))
+        return of_kind([a for i, d in enumerate(found) if (a := self._asset(d, 2.0 - i / 40))], kind)
+
+    def get(self, rest):
+        if not rest.isdigit() or not (asset := self._asset(self._record(rest))):
+            raise AssetError(f"Unknown asset id: {self.name}:{rest}. Use an id from asset_search.")
+        return asset
+
+    def check_license(self, asset):
+        """The museum puts CC0 on the images of the objects it marks as public domain; the mark is read again here."""
+        rest = asset.id.partition(":")[2]
+        free = self._record(rest, max_age=0).get("isPublicDomain") is True
+        return evidence(licenses.classify("CC0" if free else "Not marked as public domain"), f"{self.API}/v1/objects/{rest}",
+                        stated_by="The Metropolitan Museum of Art: the object's record says isPublicDomain, which its open access policy puts under CC0")
+
+    def origin(self, asset):
+        return {"file": asset.ref["data"]["primaryImage"]}
+
+    def thumb(self, asset):
+        return net.get(asset.ref["data"].get("primaryImageSmall") or asset.ref["data"]["primaryImage"])
+
+    def fetch(self, asset, fmt, resolution):
+        d = asset.ref["data"]
+        data = net.get(d["primaryImage"] if resolution != "1k" else d.get("primaryImageSmall") or d["primaryImage"])
+        if data[:2] != b"\xff\xd8":
+            raise AssetError(f"{asset.id} has no jpg to download.")
+        return {f"{'color' if asset.kind == 'texture' else asset.kind}.jpg": data}
+
+
+class Iconify(Source):
+    """The icon sets that Iconify collects on GitHub, only the ones under CC0 or CC-BY. iconify-index.json holds the names; the drawings of a set come as one file, pinned to a commit."""
+    name = "iconify"
+    REPO = "https://raw.githubusercontent.com/iconify/icon-sets"
+
+    @staticmethod
+    @lru_cache(maxsize=1)
+    def _index():
+        """{"commit": ..., "sets": {set: [title, maker, page, credit, words, note, checksum, "every icon name"]}}"""
+        d = json.loads((Path(__file__).parent / "iconify-index.json").read_text(encoding="utf-8"))
+        return d | {"sets": {k: [*v[:7], v[7].split()] for k, v in d["sets"].items()}}
+
+    @property
+    def label(self):
+        sets = self._index()["sets"]
+        return f"Icon sets from Iconify's GitHub, {sum(len(s[7]) for s in sets.values()):,} SVG icons in {len(sets)} sets; most ask for credit"
+
+    def _asset(self, key, icon, score=0.0):
+        title, maker, page, credit, words, note, _, _ = self._index()["sets"][key]
+        return Asset(f"{self.name}:{key}:{icon}", self.name, icon, "ui", maker, page, look="", view="", pack=title, tags=f"icon {words}", formats=["svg"], credit=credit,
+                     detail=note, score=score, ref={"set": key, "icon": icon})
+
+    def search(self, query, kind):
+        if kind not in ("", "ui"):
+            return []
+        words = [w for w in tokens(query) if w not in _STOP and w != "icon"]
+        near = set(words).union(*(g for g in _SAME if g & set(words)))
+        return [self._asset(key, icon, score) for key, s in self._index()["sets"].items() for icon in s[7]
+                if any(w in icon for w in near) and (score := match(" ".join(words), icon, f"{s[0]} {s[4]}"))]
+
+    def get(self, rest):
+        key, _, icon = rest.partition(":")
+        if icon not in self._index()["sets"].get(key, [()] * 8)[7]:
+            raise AssetError(f"Unknown asset id: {self.name}:{rest}. Use an id from asset_search.")
+        return self._asset(key, icon)
+
+    def check_license(self, asset):
+        """Read again from the list as it is today: a set can change its license."""
+        url = f"{self.REPO}/master/collections.json"
+        told = net.get_json(url, max_age=0).get(asset.ref["set"], {}).get("license") or {}
+        return evidence(licenses.classify(f"{told.get('spdx') or told.get('title') or ''} {told.get('url') or ''}"), url, stated_by=f"Iconify, for the set {asset.pack} by {asset.author}")
+
+    @lru_cache(maxsize=4)
+    def _drawings(self, key):
+        data = net.get(self._url(key))
+        if hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest() != self._index()["sets"][key][6]:
+            raise AssetError(f"Damaged download (checksum differs): {key}.json")
+        return json.loads(data)
+
+    def _url(self, key):
+        return f"{self.REPO}/{self._index()['commit']}/json/{key}.json"
+
+    def origin(self, asset):
+        return {"repo": "https://github.com/iconify/icon-sets", "commit": self._index()["commit"], "file": f"json/{asset.ref['set']}.json"}
+
+    def thumb(self, asset):
+        d = self._drawings(asset.ref["set"])
+        icon = d["icons"][asset.ref["icon"]]
+        left, top, width, height = (icon.get(k, d.get(k, other)) for k, other in (("left", 0), ("top", 0), ("width", 16), ("height", 16)))
+        return (f'<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="{width}" height="{height}" '
+                f'viewBox="{left} {top} {width} {height}">{icon["body"]}</svg>\n').encode()
+
+    def fetch(self, asset, fmt, resolution):
+        return {"ui.svg": self.thumb(asset)}
+
+
 BRANDS = "can show a real brand"
 SOURCES = {s.name: s for s in (
     PolyHaven(), AmbientCG(), PolyPizza(), OpenAssets(), Mint(), Avatars(), Smithsonian(), OpenGameArt(), OpenGameArtBy(), Kenney3D(), Cleveland(),
-    ThreeDAssets(), Spritefetch(), FreeGame3D(), Polyfork(),
+    ThreeDAssets(), Spritefetch(), FreeGame3D(), Polyfork(), Grab3D(), Icosa(), TheMet(), Scenario(),
     Hub3D("googlepoly", "Google Poly, the models its makers shared before it closed", look="lowpoly", credit="CC-BY-3.0"),
     Hub3D("abo", "Amazon Berkeley Objects, furniture and household products in real size", look="realistic", credit="CC-BY-4.0", note=BRANDS),
     Hub3D("simready", "NVIDIA SimReady, props, tools and food", look="realistic", credit="CC-BY-4.0", note=BRANDS),
@@ -1761,7 +2024,9 @@ SOURCES = {s.name: s for s in (
     Hub3D("quaternius3d", "More of Quaternius: kits the quaternius source doesn't have, like cars, spaceships, turrets and animated people", look="lowpoly"),
     GitPacks("quaternius", "Quaternius (files from a GitHub copy, license from quaternius.com)"), GitPacks("kaykit", "KayKit (the author's GitHub)"),
     GitPacks("superpowers", "Superpowers (the author's GitHub)"),
-    GitPacks("gameicons", "game-icons.net (its GitHub): over 4,000 SVG icons, one pack per artist, most ask for credit (CC-BY 3.0)"), GitPacks("github", "CC0 art repos on GitHub", MY_REPOS), Library())}
+    GitPacks("gameicons", "game-icons.net (its GitHub): over 4,000 SVG icons, one pack per artist, most ask for credit (CC-BY 3.0)"), Iconify(),
+    GitPacks("khronos", "Khronos glTF sample models (their GitHub): test scenes and props for 3D engines, one pack per model, about half ask for credit"),
+    GitPacks("github", "CC0 art repos on GitHub", MY_REPOS), Library())}
 
 
 def _split(some_id):

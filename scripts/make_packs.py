@@ -1,15 +1,18 @@
 """Rebuilds packs.json, the list of CC0 packs read from GitHub, pinned to each repo's newest commit, and packs-index.json, their file lists.
 Also opengameart-index.json, what the OpenGameArt mirror holds. Run: uv run python -m scripts.make_packs   (then run the tests; a new commit can move files).
-Needs the GitHub CLI, signed in: it makes about 170 calls."""
+Needs the GitHub CLI, signed in: it makes about 200 calls.
+With --new it only adds the packs that packs.json doesn't have yet and leaves the others at their commit."""
 import json
 import re
 import subprocess
+import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from game_assets import sources
+from game_assets import licenses, sources
 from game_assets.sources import AUDIO_EXT, DATA_EXT, IMAGE_EXT, MODEL_EXT
 
 OUT = Path(sources.__file__).parent
@@ -17,6 +20,7 @@ OUT = Path(sources.__file__).parent
 SUPERPOWERS = "sparklinlabs/superpowers-asset-packs"
 QUATERNIUS = "trebeljahr/quaternius-showcase"
 GAME_ICONS = "game-icons/icons"
+KHRONOS = "KhronosGroup/glTF-Sample-Assets"
 # folder, title, look, view, tile size, search words (judged by eye from the previews, 2026-12-19)
 SUPERPOWERS_PACKS = [
     ("3d-character", "3D Character", "lowpoly", "3d", 0, "character boy street city"),
@@ -94,6 +98,57 @@ REPOS = {
     "zuujis-cc0/free-game-assets-cars": ZUUJIS | {"title": "Zuujis Cars", "tags": "car vehicle"},
     "zuujis-cc0/free-game-assets-aircraft": ZUUJIS | {"title": "Zuujis Aircraft", "view": "3d", "tags": "plane jet helicopter aircraft"},
     "zuujis-cc0/free-game-assets-sounds": ZUUJIS | {"title": "Zuujis Sounds", "tags": "laser explosion arcade space sound effect"},
+    # Looked at on 2026-12-21.
+    "ToxSam/cc0-models-Polygonal-Mind": {"title": "Polygonal Mind worlds", "author": "Polygonal Mind (glb by ToxSam)", "look": "lowpoly", "view": "3d",
+                                         "only": r"^projects/.*(\.glb|_thumbnail\.png)$", "tags": "medieval fair egypt tomb tower neon vaporwave garden museum christmas prop building"},
+    "RPicster/Godot-particle-and-vfx-textures": {"title": "Particle and VFX Textures", "author": "Raffaele Picca", "kind": "effect", "only": r"^textures/(1024|particle_examples)/[^/]+\.png$",
+                                                 "tags": "particle light flare spotlight glow smoke spark"},
+    "sgossner/VCSL": {"title": "Versilian Community Sample Library", "author": "Versilian Studios", "only": r"\.wav$", "tags": "instrument note piano harp organ drum bell flute horn sample"},
+    "amini-allight/backrooms-textures": {"title": "Backrooms Textures", "author": "Amini Allight", "look": "realistic", "view": "3d", "kind": "texture", "only": r"^img/",
+                                         "tags": "backrooms office wall carpet ceiling horror"},
+    "Nolram12345/DevTextures": {"title": "Dev Textures", "author": "Nolram12345", "view": "3d", "kind": "texture", "only": r"^(Grid|Surface Imperfections)/.*\.png$",
+                                "tags": "prototype grid checker dev placeholder scratches smudges"},
+    "kaplayjs/crew": {"title": "KAPLAY Crew", "author": "KAPLAY", "look": "pixel", "only": r"^packs/(KAWorld|Icons)/.*\.(png|ttf)$", "skip": r"-o\.png$", "tags": "cartoon character item food icon cute"},
+    "PanderMusubi/sound-effects-library-weapons": {"title": "Weapon Sounds", "author": "PanderMusubi", "only": r"^samples/.*\.ogg$", "tags": "weapon sword gun medieval sound effect"},
+    "meritite-union/input-prompts": {"title": "Input Prompts", "author": "The Meritite Union", "kind": "ui", "only": r"^svg/", "tags": "button key keyboard mouse controller gamepad xbox ps playstation ns switch prompt icon"},
+    "loochlabs/vector_art": {"title": "Looch Labs game art", "author": "Looch Labs", "look": "painted", "view": "side", "only": r"\.png$", "tags": "animation frame monster boss environment effect"},
+    "tarrend/Simple-Space-Assets": {"title": "Simple Space Assets", "author": "Tarrend", "only": r"^Assets/", "tags": "space ship planet ufo bullet arcade shooter"},
+    "DJKuhleb/LowPolyModels": {"title": "LowPolix", "author": "DJKuhleb", "look": "lowpoly", "view": "3d", "only": r"\.fbx$", "tags": "scifi panel floor computer terminal house window modular"},
+    "andreaabellera/CC-Assets-and-Sprite-Packs#Farmony-Asset-Pack": {"title": "Farmony", "author": "Andrea Abellera", "root": "Farmony-Asset-Pack/", "license_file": "Farmony-Asset-Pack/LICENSE",
+                                                                     "tags": "farm plant crop character item fence"},
+    "andreaabellera/CC-Assets-and-Sprite-Packs#Recollection-Day-Asset-Pack": {
+        "title": "Recollection Day", "author": "Andrea Abellera", "root": "Recollection-Day-Asset-Pack/", "license_file": "Recollection-Day-Asset-Pack/LICENSE", "tags": "cave player room adventure"},
+    "Calinou/quakeworld-simple-items": {"title": "Simple Item Icons", "author": "Hugo Locurcio", "kind": "ui", "only": r"\.svg$", "tags": "shooter pickup armor health ammo weapon icon"},
+    "dphfox/Accessible-Textures": {"title": "Accessible Textures", "author": "dphfox", "kind": "texture", "only": r"^textures/.*\.png$", "tags": "pattern stripes dots color blind"},
+    "ace-dent/8x8.me": {"title": "8x8 Patterns", "author": "Andrew C.E. Dent", "look": "pixel", "kind": "texture", "only": r"^\d\d-[^/]+/png/", "tags": "pattern fill tile 1-bit black white retro 8px"},
+    "linea-io/Linea-Iconset": {"title": "Linea", "author": "Dario Ferrando", "kind": "ui", "only": r"/_SVG/.*\.svg$", "tags": "icon outline line weather music arrow software shop"},
+    "paomedia/small-n-flat": {"title": "Small-n-flat", "author": "Paomedia", "kind": "ui", "only": r"^svg/", "tags": "icon flat colored"},
+    "foxssake/plenticons": {"title": "Plenticons", "author": "Fox's Sake Studio", "kind": "ui", "only": r"^icons/.*\.svg$", "tags": "icon godot node creature shape"},
+    "adafruit/Adafruit-Sound-Samples": {"title": "Adafruit Sound Samples", "author": "Adafruit and freesound.org makers", "license_file": "README.md", "tags": "drum loop bass ambient machine sound effect"},
+    "PurpBatBoi/N64-Styled-Texture-Repository": {"title": "N64-Styled Textures", "author": "PurpBatBoi", "look": "lowpoly", "view": "3d", "kind": "texture", "only": r"\.png$",
+                                                 "tags": "n64 retro low resolution wall floor water fence decal"},
+    "GDQuest/game-sprites": {"title": "GDQuest Game Sprites", "author": "GDQuest", "license_file": "README.md", "only": r"\.(svg|png)$", "tags": "prototype character weapon grid button panel"},
+    "rostock/3DModels": {"title": "Rostock street furniture", "author": "City of Rostock", "look": "realistic", "view": "3d", "only": r"\.glb$",
+                         "tags": "germany road traffic sign verkehrszeichen light ampel street lamp beleuchtung billboard city"},
+    "avreference/terrabandiere": {"title": "Terrabandiere", "author": "avreference", "look": "pixel", "kind": "ui", "only": r"\.png$", "skip": r"-iso/", "tags": "flag country state pixel"},
+    "stebrech/MiniFlatFlags": {"title": "Mini Flat Flags", "author": "stebrech", "kind": "ui", "only": r"^SVG/", "tags": "flag country europe icon"},
+    "redien/The-Open-Bundle-Sprite-Sheets": {"title": "The Open Bundle sheets", "author": "The Open Bundle artists", "only": r"^output/.*\.(png|json)$", "tags": "sprite sheet tower defense enemy explosion spark item"},
+    "MckAudio/MckSamplePacks": {"title": "Mck Drum Machines", "author": "MckAudio", "only": r"\.wav$", "tags": "drum kick snare hat clap percussion sample"},
+    "Yale-OMI/sample-pack-vol-1": {"title": "OMI Sample Pack", "author": "Yale Open Music Initiative", "only": r"\.wav$", "tags": "drum loop bass synth riser laser sample"},
+    "quedayone/Bontempi-X201": {"title": "Bontempi X201 Keyboard", "author": "quedayone", "only": r"^samples/.*\.wav$", "tags": "keyboard organ piano strings note toy sample"},
+    "Auseawesome/Minecraft-Textures": {"title": "Block Game Items", "author": "Auseawesome", "look": "pixel", "only": r"\.png$", "tags": "ingot gem dust rod book item 16px"},
+    "Zuzu-Typ/free-graphics": {"title": "Zuzu Graphics", "author": "Zuzu-Typ", "kind": "ui", "only": r"\.svg$", "tags": "icon symbol"},
+    "Icosahunter/balmy-icon-set": {"title": "Balmy", "author": "Icosahunter", "kind": "ui", "only": r"^src/.*\.svg$", "tags": "icon pastel folder app"},
+    "shapespark/shapespark-assets": {"title": "Shapespark Plants", "author": "Shapespark", "look": "realistic", "view": "3d", "only": r"plants-kit/", "tags": "plant tree grass flower bush pot"},
+    "sevmeyer/mno16": {"title": "Mno16", "author": "Severin Meyer", "look": "pixel", "only": r"\.ttf$", "tags": "font pixel monospace"},
+    "froyotam/Fantasma": {"title": "Fantasma", "author": "Froyo Tam", "only": r"\.(ttf|otf)$", "tags": "font display fantasy"},
+    "Marcogouv/Diamond-Grotesk-Typeface": {"title": "Diamond Grotesk", "author": "Beatriz Lima, Marco Antunes and others", "only": r"\.(ttf|otf)$", "tags": "font sans grotesk"},
+    "thevangelist/tie": {"title": "Tie", "author": "thevangelist", "only": r"\.(ttf|otf)$", "tags": "font finnish road traffic sign"},
+    "Battleroid/deflect-font": {"title": "Deflect", "author": "Battleroid", "only": r"\.(ttf|otf)$", "tags": "font stencil military vehicle"},
+    "plodger/technical-ev": {"title": "Technical EV", "author": "plodger", "only": r"\.(ttf|otf)$", "tags": "font technical drawing blueprint"},
+    "ryo-a/TRTA-Numbers-Font": {"title": "TRTA Numbers", "author": "Ryo Ando", "only": r"\.(ttf|otf)$", "tags": "font number subway tokyo"},
+    "ryo-a/Open-Runway-Fonts": {"title": "Open Runway", "author": "Ryo Ando", "only": r"\.(ttf|otf)$", "tags": "font runway taxiway airport"},
+    "szabadkai/c64-keyboard-font": {"title": "C64 Keyboard", "author": "szabadkai", "only": r"^fonts/.*\.(ttf|otf)$", "tags": "font commodore retro keycap"},
 }
 
 
@@ -104,7 +159,7 @@ def github(path):
 def useful(pack, path, tree=()):
     """Files the tool can need: the pack's art, what belongs to it, and every text that can name a license.
     A .txt is frame data only beside a picture of the same name, like spritesheet.txt beside spritesheet.png. tree: every path, in lower case."""
-    if path == pack.get("license_file") or path.startswith(pack["root"]) and sources.license_files([path]):
+    if path in (pack.get("license_file"), pack.get("picture")) or path.startswith(pack["root"]) and sources.license_files([path]):
         return True
     stem, _, ends = path.rpartition(".")
     ends = ends.lower()
@@ -158,6 +213,30 @@ def game_icons(ref):
     return packs
 
 
+def khronos(ref, pool):
+    """One pack per model: each has its own makers and license in its metadata.json. Only models with a GLB whose parts are all under the same free license;
+    that leaves out the ones that carry a company's logo."""
+    def read(path):
+        with urllib.request.urlopen(f"https://raw.githubusercontent.com/{KHRONOS}/{ref}/Models/{path}", timeout=30) as r:
+            return r.read().decode("utf-8")
+
+    def one(m):
+        if "glTF-Binary" not in m["variants"]:
+            return None
+        try:
+            text = read(f"{urllib.parse.quote(m['name'])}/metadata.json")
+        except urllib.error.HTTPError:
+            return None
+        legal, got = json.loads(text)["legal"], licenses.classify(text)
+        if not (got["license"] or got["credit"]) or len({part["license"] for part in legal}) != 1:
+            return None
+        return {"id": f"khronos/{m['name'].replace(' ', '')}", "source": "khronos", "title": m["label"], "author": ", ".join(dict.fromkeys(part["artist"] or part["owner"] for part in legal)),
+                "repo": KHRONOS, "ref": ref, "root": f"Models/{m['name']}/glTF-Binary/", "license_file": f"Models/{m['name']}/metadata.json",
+                "page": f"https://github.com/{KHRONOS}/tree/main/Models/{urllib.parse.quote(m['name'])}", "look": "", "view": "3d", "tile_px": 0,
+                "tags": f"{m['label']} gltf sample", "picture": f"Models/{m['name']}/{m['screenshot']}"} | ({"credit": got["credit"]} if got["credit"] else {})
+    return [p for p in pool.map(one, json.loads(read("model-index.json"))) if p]
+
+
 def write_lines(name, data):
     """One entry per line, so a change shows up as a readable diff."""
     def lines(d):
@@ -166,10 +245,12 @@ def write_lines(name, data):
     (OUT / name).write_text(lines(data) + "\n", encoding="utf-8", newline="\n")
 
 
-def main():
-    def head(repo):
-        return github(f"repos/{repo}/commits/HEAD")["sha"]
+def head(repo):
+    return github(f"repos/{repo}/commits/HEAD")["sha"]
 
+
+def collections():
+    """The packs of the sources with a repo of their own."""
     packs, ref = [], head(SUPERPOWERS)
     for folder, title, look, view, tile, tags in SUPERPOWERS_PACKS:
         packs.append({"id": f"superpowers/{folder}", "source": "superpowers", "title": title, "author": "Pixel-boy (Sparklin Labs)",
@@ -194,13 +275,21 @@ def main():
                       "tile_px": 0, "tags": "stylized"})
 
     packs += game_icons(head(GAME_ICONS))
+    return packs
+
+
+def main():
+    new = "--new" in sys.argv
+    kept = json.loads((OUT / "packs.json").read_text(encoding="utf-8")) if new else []
+    have = {p["id"] for p in kept}
 
     def repo_pack(item):
-        repo, about = item
+        key, about = item
+        repo = key.partition("#")[0]  # "repo#folder": one of several packs in a repo
         ref = head(repo)
         files = [f["path"] for f in github(f"repos/{repo}/git/trees/{ref}")["tree"]]
         license_file = next((f for f in files if re.fullmatch(r"(licen[cs]e|copying)(\.\w+)?", f, re.I)), "")
-        return {"id": f"github/{repo}", "source": "github", "author": repo.split("/")[0], "repo": repo, "ref": ref, "root": "", "license_file": license_file,
+        return {"id": f"github/{key.replace('#', '/')}", "source": "github", "author": repo.split("/")[0], "repo": repo, "ref": ref, "root": "", "license_file": license_file,
                 "page": f"https://github.com/{repo}", "look": "", "view": "", "tile_px": 0} | about
 
     def tree(repo_ref):
@@ -209,17 +298,20 @@ def main():
         return "{}@{}".format(*repo_ref), {f["path"]: f["sha"] for f in got["tree"] if f["type"] == "blob"}
 
     with ThreadPoolExecutor(8) as pool:
-        opengameart(pool)
-        packs += pool.map(repo_pack, REPOS.items())
+        if not new:
+            opengameart(pool)
+        packs = [] if new else collections()
+        packs += [p for p in khronos(head(KHRONOS), pool) if p["id"] not in have]
+        packs += pool.map(repo_pack, [(k, about) for k, about in REPOS.items() if f"github/{k.replace('#', '/')}" not in have])
         trees = dict(pool.map(tree, sorted({(p["repo"], p["ref"]) for p in packs})))
-    index = {}
+    index = json.loads((OUT / "packs-index.json").read_text(encoding="utf-8")) if new else {}
     for p in packs:
         key = f"{p['repo']}@{p['ref']}"
         lower = {f.lower() for f in trees[key]}
         index.setdefault(key, {}).update({f: sha for f, sha in trees[key].items() if useful(p, f, lower)})
-    (OUT / "packs.json").write_text(json.dumps(packs, indent=1) + "\n", encoding="utf-8", newline="\n")
+    (OUT / "packs.json").write_text(json.dumps(kept + packs, indent=1) + "\n", encoding="utf-8", newline="\n")
     write_lines("packs-index.json", index)
-    print(f"{len(packs)} packs, {sum(map(len, index.values())):,} files")
+    print(f"{len(kept + packs)} packs, {len(packs)} written now, {sum(map(len, index.values())):,} files")
 
 
 if __name__ == "__main__":
