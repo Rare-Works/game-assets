@@ -1,6 +1,11 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.24.0 - 2026-12-22
+### Added
+- An add-on for Blender 4.2 and newer: search in the sidebar of the 3D view, click a picture, and the model, surface or sky is in your scene, with its maker and license on it. `game-assets-blender.zip` is on every release (#63).
+- For programs: `game-assets search --json` and `game-assets preview --each <folder>` (#63).
+
 ## 0.23.0 - 2026-12-22
 ### Added
 - Models that come as FBX or OBJ only are turned into GLB when you ask for GLB and Blender is installed, with their textures and animations inside. The game's list and the credit line say so (#61).

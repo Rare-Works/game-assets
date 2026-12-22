@@ -14,6 +14,7 @@ from bpy.props import BoolProperty, CollectionProperty, EnumProperty, IntPropert
 
 KINDS = [("model", "Models", "Objects, buildings, characters"), ("texture", "Surfaces", "Wood, stone, metal: a material on the selected object"), ("hdri", "Skies", "Light and background for the world")]
 MAPS = {"color": "Base Color", "roughness": "Roughness", "metalness": "Metallic", "opacity": "Alpha"}
+NEEDS = "0.24.0"  # the first version that answers programs
 _pictures = None
 _job = {"thread": None, "done": None, "say": ""}
 
@@ -23,7 +24,7 @@ def tool(prefs):
     if prefs.command.strip():
         return [prefs.command.strip()]
     uvx = shutil.which("uvx") or next((str(p) for p in (Path.home() / ".local/bin/uvx.exe", Path.home() / ".local/bin/uvx") if p.exists()), None)
-    return [uvx, "game-assets"] if uvx else None
+    return [uvx, "--from", f"game-assets>={NEEDS}", "game-assets"] if uvx else None
 
 
 def call(command, *args):
