@@ -159,7 +159,7 @@ def _search(query, kind="", project="", source="", limit=24, option="", pack="",
         except Exception as e:  # one site that changed its answers must not stop the others
             return nothing or [], f"{s.name} failed: {e if isinstance(e, AssetError) else repr(e)}"
 
-    def ask_with_labels(s):
+    def ask_with_labels(s, words=words):
         # An effect is a sprite or a texture, a voice a sound: ask for those, and a pack that is two of them comes once.
         got, problem = ask(s, lambda: list({a.id: a for k in sources.base_kinds(kind) for a in s.search(words, k)}.values()))
         if kind:
@@ -171,11 +171,34 @@ def _search(query, kind="", project="", source="", limit=24, option="", pack="",
             problem = "\n".join(p for p in (problem, other_problem) if p)
         return got, problem
 
+    def ask_related(s, tried):
+        found = []
+        for _, _, other in tried:
+            more, problem = ask_with_labels(s, other)
+            found += more
+            if problem:  # it refuses for now: the other words can wait
+                return found, problem
+        return found, ""
+
+    order = style | asked
+
+    def usable(found):
+        """What is left of it after the labels and filters."""
+        return games.sift([a for a in (labels.apply(sources.narrowed(b), known) for b in found) if sources.may_be(a, kind)], want, order)[0]
+
+    tried = []
     if pack:
         answers = [(sources.in_pack(pack, query), "")]
     else:
         with ThreadPoolExecutor(12) as pool:
-            answers = list(pool.map(ask_with_labels, [sources.SOURCES[source]] if source else sources.SOURCES.values()))
+            asked_sources = [sources.SOURCES[source]] if source else list(sources.SOURCES.values())
+            answers = list(pool.map(ask_with_labels, asked_sources))
+            # Few things are called a jail, but there are prisons too. Less than a page of them: look for those as well.
+            got = {a.id for found, _ in answers for a in found}
+            tried = [] if like else sources.other_words(words, usable(a for found, _ in answers for a in found), 1 if source else 24)
+            again = [s for s, (_, problem) in zip(asked_sources, answers, strict=True) if not problem and not getattr(s, "few_searches", False)]
+            for more, problem in pool.map(lambda s: ask_related(s, tried), again if tried else []):
+                answers.append(([replace(a, score=a.score * 0.6) for a in more if a.id not in got], problem))
         if like and source in ("", picked.source):
             answers.append(ask(sources.SOURCES[picked.source], lambda: sources.pack_of(picked, query, kind)))
     if kind in ("animation", "model", "") and query.strip() and not like:  # "jump" finds the libraries that hold a jump
@@ -189,7 +212,6 @@ def _search(query, kind="", project="", source="", limit=24, option="", pack="",
     if like:
         labeled = {i: replace(a, score=sources.goes_with(picked, a)) for i, a in labeled.items() if i != picked.id}
     labeled = list(labeled.values())
-    order = style | asked
     problems = [problem for _, problem in answers if problem]
     found, unsaid, left_out = games.sift(labeled, want, order)
     filtered_out = len(labeled) - len(found)
@@ -203,6 +225,9 @@ def _search(query, kind="", project="", source="", limit=24, option="", pack="",
         raise AssetError(f"There is no page {page}: {len(found)} found, {limit} on a page." + "".join(f"\n{p}" for p in problems))
     out = [f"{len(found)} found" + (f", {start + 1} to {min(start + limit, len(found))} shown, page={page + 1} for more" if len(found) > start + limit else "")
            + (f", ordered for: {order.get('look', 'any look')}, {order.get('view', 'any view')}" if order else "")]
+    if tried:
+        out.append("Little is named exactly that, so words that mean about the same were tried too, ranked lower: " + "; ".join(
+            f"{word}: {', '.join(near for w, near, _ in tried if w == word)}" for word in dict.fromkeys(w for w, _, _ in tried)))
     if unsaid:
         missing = {field for fields in unsaid.values() for field in fields}
         out.append(f"{len(unsaid)} of them are marked NOT SURE: they don't state what you filter by."

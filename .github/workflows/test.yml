@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest, macos-26-intel]  # macos-latest is Apple silicon: no machine free for hours on 2026-12-22
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:

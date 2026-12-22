@@ -717,7 +717,7 @@ def test_a_kind_label_asks_its_source_nothing_more(library, monkeypatch):
     asked = []
     search = sources.SOURCES["library"].search
     monkeypatch.setattr(sources.SOURCES["library"], "search", lambda query, kind: asked.append(kind) or search(query, kind))
-    assert "art/ground.png" in search_library(monkeypatch, "ground", kind="ui") and asked == ["ui"]
+    assert "art/ground.png" in search_library(monkeypatch, "ground", kind="ui") and set(asked) == {"ui"}
     server.asset_label(["library:a"], kind="background")
     assert "art/ground.png" in search_library(monkeypatch, "ground", kind="ui")                 # its own label wins
     assert search_library(monkeypatch, "", pack="library:a").startswith("1 found")
@@ -2563,3 +2563,43 @@ def test_preview_gives_programs_one_picture_each(library, monkeypatch, capsys, t
     server.main()
     got = json.loads(capsys.readouterr().out)
     assert Image.open(got[good]["picture"]).size[0] >= 32 and got[bad]["why"]
+
+
+def test_a_rare_word_also_finds_what_means_the_same(library):
+    put(sources.LIBRARY / "Kit", {"License.txt": KENNEY, "PNG/sofa.png": PNG, "PNG/car_red.png": PNG, "PNG/red_door.png": PNG})
+    text, found, _ = server._search("couch", source="library")
+    assert [a.title for a in found] == ["sofa.png"] and "couch: sofa" in text
+    text, found, _ = server._search("red automobile", source="library")
+    assert {a.title for a in found} >= {"car_red.png", "red_door.png"} and "automobile: automotive, car, vehicle" in text and "red:" not in text
+    text, found, _ = server._search("sofa", source="library")
+    assert found[0].title == "sofa.png"
+    assert sources.other_words("zzgrl", [], 3) == [] and sources.other_words("couch", [replace(found[0], title="couch")] * 3, 3) == []
+
+
+def test_related_words_count_only_what_the_filters_leave_and_report_failures(monkeypatch):
+    def art(name, **more):
+        return sources.Asset(id=f"library:{name}", title=name, kind="model", source="library", author="x", page="", score=1.0, **more)
+    asked = []
+
+    def search(query, kind):
+        asked.append(query)
+        if query == "furniture":
+            raise AssetError("too many requests")
+        return [art("couch", made="AI")] if query == "couch" else [art("sofa")] if query == "sofa" else []
+    monkeypatch.setattr(sources.SOURCES["library"], "search", search)
+    monkeypatch.setattr(sources, "_related", lambda: {"couch": "sofa furniture seat"})
+    text, found, problems = server._search("couch", kind="model", source="library", no_ai=True)
+    assert [a.title for a in found] == ["sofa"] and "too many requests" in problems[0] and "too many requests" in text
+    assert "seat" not in asked  # a source that failed is left alone
+
+
+def test_related_words_are_words_the_search_looks_up():
+    for word, near in sources._related().items():
+        assert sources.tokens(word) == [word] and all(sources.tokens(n) == [n] and n != word for n in near.split()), word
+
+
+def test_final_art_for_a_godot_surface_needs_no_material(game):
+    project.set_style(game, {"engine": "godot"})
+    project._place(game, project.load(game), "wall", "texture", {"color.png": PNG, "normal.png": PNG}, {"title": "Wall", "author": "x", "license": "CC0-1.0", "source": "x", "status": "placeholder"})
+    put(game.parent / "mine", {"color.png": PNG, "normal.png": PNG})
+    assert any(p.endswith("material.tres") for p in project.finalize(game, "wall", str(game.parent / "mine"), "Sam", "owned", "made here"))

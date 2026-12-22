@@ -1,6 +1,12 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.25.0 - 2026-12-22
+### Added
+- Searching for a jail also finds prisons. When less than a page of art is named with a word, words that mean about the same are tried too, ranked lower, and the answer says which. Nothing to install, nothing sent anywhere (#66).
+### Fixed
+- Final art for a Godot surface was refused unless it brought its own `material.tres` (#66).
+
 ## 0.24.0 - 2026-12-22
 ### Added
 - An add-on for Blender 4.2 and newer: search in the sidebar of the 3D view, click a picture, and the model, surface or sky is in your scene, with its maker and license on it. `game-assets-blender.zip` is on every release (#63).

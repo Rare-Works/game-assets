@@ -20,6 +20,7 @@ from . import AssetError, glb, labels, licenses, net, sources
 
 MANIFEST = "game-assets.json"
 CREDITS = "ASSET_CREDITS.md"
+WRITTEN = {"material.tres"}  # added to a surface by this tool, never part of the art itself
 UNDECIDED = "undecided"
 LOOKS = ("pixel", "lowpoly", "realistic", "painted")
 VIEWS = ("3d", "topdown", "side", "isometric", "front")
@@ -444,7 +445,7 @@ def finalize(root, slot, path, author, license, source, title=""):
         raise AssetError(f"No such file or folder: {path}")
     # Compare what the code loads before and after; the paths are the promise slots make.
     option, _, name = slot.rpartition("/")
-    before = {rel.removeprefix(f"{_folder(data, option, old['kind'])}/{name}") for rel in old["files"]}
+    before = {rel.removeprefix(f"{_folder(data, option, old['kind'])}/{name}") for rel in old["files"] if rel.rpartition("/")[2] not in WRITTEN}
     after = {"." + n.rsplit(".", 1)[-1] for n in files} if len(files) == 1 else {"/" + n for n in files}
     if not before <= after:
         raise AssetError(f"The new art must keep the same file names and types, or the game's paths break. Slot {slot} has: {', '.join(sorted(old['files']))}. "
