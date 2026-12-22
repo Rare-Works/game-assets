@@ -17,7 +17,9 @@ _SHADERS = {"urp": "{fileID: 4800000, guid: 933532a4fcc9baf4fa0491de14d08ed7, ty
 _URP_PIPELINE = "bf2edee5c58d82540a51f03df9d42094"  # the script of every URP pipeline file
 # What Unity itself adds when it saves a material (6000.6, URP 17.6). It does so by itself as soon as it opens a URP project.
 _ADDED = {
-    "m_CustomRenderQueue": "-1", "m_EnableInstancingVariants": "0", "m_DoubleSidedGI": "0", "m_LightmapFlags": "4", "m_Parent": "{fileID: 0}", "m_LockedProperties": "",
+    "m_ObjectHideFlags": "0", "m_CorrespondingSourceObject": "{fileID: 0}", "m_PrefabInstance": "{fileID: 0}", "m_PrefabAsset": "{fileID: 0}", "m_Parent": "{fileID: 0}",
+    "m_ModifiedSerializedProperties": "0", "m_InvalidKeywords": "[]", "m_LightmapFlags": "4", "m_EnableInstancingVariants": "0", "m_DoubleSidedGI": "0", "m_CustomRenderQueue": "-1",
+    "m_LockedProperties": "", "m_Ints": "[]", "m_BuildTextureStacks": "[]", "m_AllowLocking": "1",
     "_AddPrecomputedVelocity": "0", "_AlphaClip": "0", "_AlphaToMask": "0", "_Blend": "0", "_BlendModePreserveSpecular": "1", "_ClearCoatMask": "0",
     "_ClearCoatSmoothness": "0", "_Cull": "2", "_Cutoff": "0.5", "_DetailAlbedoMapScale": "1", "_DetailNormalMapScale": "1", "_DstBlend": "0", "_DstBlendAlpha": "0",
     "_EnvironmentReflections": "1", "_GlossMapScale": "0", "_Glossiness": "0", "_GlossyReflections": "0", "_Metallic": "0", "_Parallax": "0.005", "_QueueOffset": "0",
@@ -126,10 +128,15 @@ def material(name, guids, kind):
     return "\n".join(lines).encode()
 
 
+# These differ per renderer.
+_ADDED_EITHER = {"stringTagMap": ("{}", "RenderType: Opaque"), "disabledShaderPasses": ("[]", "- MOTIONVECTORS")}
+
+
 def _settings(text):
-    """{setting: value} of a material: its shader, keywords, textures, numbers and colors."""
+    """{setting: value} of everything in a material, its textures, numbers and colors by their own names."""
     text = "\n".join(text.partition("--- !u!21 ")[2].partition("\n--- ")[0].splitlines())
-    out = {k: v for k, v in re.findall(r"^  (m_(?:Shader|Parent|CustomRenderQueue|EnableInstancingVariants|DoubleSidedGI|LightmapFlags|LockedProperties)): ?(.*)$", text, re.M)}
+    out = {k: " ".join(v.split()) for k, v in re.findall(r"^  (\w+):(.*(?:\n(?:  - |    ).*)*)", text, re.M) if k not in ("serializedVersion", "m_ValidKeywords", "m_SavedProperties")}
+    out |= dict(re.findall(r"^    (m_Ints): ?(.*)$", text, re.M))
     out["keywords"] = sorted(re.findall(r"^  - (\w+)$", text.partition("m_ValidKeywords:")[2].partition("\n  m_")[0], re.M))
     for name, picture, scale, offset in re.findall(r"^    - (\w+):\n +m_Texture: (.*)\n +m_Scale: (.*)\n +m_Offset: (.*)$", text, re.M):
         out[name] = (picture, scale, offset)
@@ -147,7 +154,8 @@ def edited(path, digest):
         return True
     ours, theirs = _settings(made.decode()), _settings(now.decode("utf-8", "replace"))
     empty = ("{fileID: 0}", "{x: 1, y: 1}", "{x: 0, y: 0}")
-    return not ours.keys() <= theirs.keys() or any(v != ours.get(k, empty if isinstance(v, tuple) else _ADDED.get(k)) for k, v in theirs.items())
+    return not ours.keys() <= theirs.keys() or any(
+        v != ours[k] if k in ours else v != empty if isinstance(v, tuple) else v not in _ADDED_EITHER.get(k, (_ADDED.get(k),)) for k, v in theirs.items())
 
 
 def rejoin(kept, before, after):
