@@ -235,7 +235,7 @@ def made(name, kind="model", **k):
     (made("a", "sprite", view="side"), {"view": "topdown"}, "left out"), (made("a", "tileset", tile_px=32), {"tile_px": 16}, "left out"),
     (made("a", "sprite"), {"tile_px": 16}, "fits"), (made("a", "sprite", guessed=frozenset({"kind"})), {"kind": "tileset", "tile_px": 16}, "not sure"), (made("a", triangles=900), {"max_triangles": 1000}, "fits"),
     (made("a", triangles=1001), {"max_triangles": 1000}, "left out"), (made("a"), {"max_triangles": 1000}, "not sure"),
-    (made("a", made="AI"), {"no_ai": True}, "left out"), (made("a"), {"no_ai": True}, "fits"), (made("a", made="AI-written code"), {"no_ai": True}, "fits"),
+    (made("a", made="AI"), {"no_ai": True}, "left out"), (made("a"), {"no_ai": True}, "fits"), (made("a", made="AI-written code"), {"no_ai": True}, "left out"),
     (made("a", credit="CC-BY-3.0"), {}, "left out"), (made("a", credit="CC-BY-3.0"), {"credit": True}, "fits")])
 def test_only_art_that_states_something_else_is_left_out(asset, want, result):
     shown, unsaid, left_out = project.sift([asset], want, {})
