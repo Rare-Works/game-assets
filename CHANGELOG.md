@@ -1,6 +1,10 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.29.0 - 2026-12-22
+### Added
+- Search in other languages (#83): `Schwert`, `espada`, `меч` and `剣` all find swords. The result says how a word was read. It knows everyday things in 30 other languages, from a word list that comes with the tool, so there is no AI model to download. Whole sentences and unusual words are still best in English. The names come from Wikidata (CC0).
+
 ## 0.28.1 - 2026-12-22
 ### Changed
 - `no_ai` also leaves out models built by code that an AI wrote, like most of Grab3D (#81). They still show in every other search, marked as before.
