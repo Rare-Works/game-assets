@@ -1,0 +1,37 @@
+{
+  "name": "game-assets",
+  "displayName": "Game Assets",
+  "description": "Free game art for you and your AI agent: search it, see it, and put it in your game with its license checked.",
+  "version": "0.35.0",
+  "publisher": "rare-works",
+  "license": "MIT",
+  "repository": {"type": "git", "url": "https://github.com/Rare-Works/game-assets"},
+  "icon": "icon.png",
+  "categories": ["AI", "Other"],
+  "keywords": ["game assets", "gamedev", "mcp", "cc0", "godot", "unity"],
+  "engines": {"vscode": "^1.101.0"},
+  "main": "./extension.js",
+  "extensionKind": ["workspace"],
+  "capabilities": {
+    "untrustedWorkspaces": {"supported": false, "description": "It starts a program and puts files in the folder."},
+    "virtualWorkspaces": false
+  },
+  "contributes": {
+    "mcpServerDefinitionProviders": [{"id": "game-assets", "label": "Game Assets"}],
+    "commands": [
+      {"command": "gameAssets.browse", "title": "Browse Free Art", "category": "Game Assets"},
+      {"command": "gameAssets.key", "title": "Save a Key", "category": "Game Assets"}
+    ],
+    "configuration": {
+      "title": "Game Assets",
+      "properties": {
+        "gameAssets.command": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "markdownDescription": "Path of the game-assets program. Empty: `uvx game-assets@latest`, which needs [uv](https://docs.astral.sh/uv/)."
+        }
+      }
+    }
+  }
+}
