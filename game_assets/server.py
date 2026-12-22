@@ -15,7 +15,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import Field
 
-from . import CACHE, LIBRARY, AssetError, alike, browse, choices, keys, labels, licenses, net, preview, project as games, sources
+from . import CACHE, LIBRARY, AssetError, alike, browse, choices, keys, labels, languages, licenses, net, preview, project as games, sources
 
 INSTRUCTIONS = """Free game art (CC0, and credit-only CC-BY when the user allows it), for any game project. Use it whenever a game needs tilesets, models, textures, skies, sprites, effects, UI, sounds, voices or animations,
 above all for placeholders: the game gets a real look now, and the art is swapped later when someone makes or generates the final version.
@@ -107,7 +107,7 @@ def _row(a):
 
 
 @tool(read_only=True, online=True)
-def asset_search(query: Annotated[str, _about("Short plain words, like 'barrel' or 'grass'. Several things at once with commas: 'bucket, barrel, jug'. A minus leaves out what is named so: 'tank -water'. Empty lists everything of that kind.")],
+def asset_search(query: Annotated[str, _about("Short plain words, like 'barrel' or 'grass', best in English. Several things at once with commas: 'bucket, barrel, jug'. A minus leaves out what is named so: 'tank -water'. Empty lists everything of that kind.")],
                  kind: Kind = "", project: Annotated[str, _about("Full path of the game's folder; its style decides the order. Empty: no order by style.")] = "",
                  source: Annotated[str, _about("One source only, by the name asset_sources shows. Empty: all.")] = "",
                  limit: Annotated[int, _about("Results per page.")] = 24, option: Option = "",
@@ -172,6 +172,12 @@ def _search(query, kind="", project="", source="", limit=24, option="", pack="",
     """-> (what asset_search says, the assets on this page, what went wrong at a source)"""
     _check_labels(look, view, kind)
     wanted = alike.opened(picture) if picture else None
+    listed = {part.strip() for part in re.split("[,、，،]", query) if re.search(r"(?<!\S)[^\s-]", part)}
+    if len(listed) > THINGS:  # counted as typed: a word with two meanings is still one thing
+        raise AssetError(f"At most {THINGS} things in one search.")
+    query, read_as, unread = languages.read(query, sources.is_english)
+    if unread and not query:
+        raise AssetError(f"Could not read {', '.join(unread)}. Use plain English words; the names of the assets are in English.")
     minus = r"(?<!\S)-([A-Za-z][\w'-]*)"
     unwanted = [set(sources.tokens(term)) for term in re.findall(minus, query)]
     query = re.sub(minus, "", query).strip()
@@ -186,9 +192,8 @@ def _search(query, kind="", project="", source="", limit=24, option="", pack="",
         raise AssetError("option needs the project too.")
     style = games.style_for(games.load(games.root_of(project)), option) if project else {}
     things = list(dict.fromkeys(t for t in (" ".join(t.split()) for t in query.split(",")) if t))
-    if len(things) > THINGS:
-        raise AssetError(f"At most {THINGS} things in one search.")
-    covers = choices.COVERS.get(" ".join(sources.tokens(query)), "") if len(things) == 1 and not like else ""
+    meant = [t for t in things if t not in dict(read_as)]
+    covers = choices.COVERS.get(" ".join(sources.tokens(meant[0])), "") if len(meant) == 1 and not like else ""
     if covers:  # what is named vehicle, and cars and trucks
         things += [t for t in covers.split(", ") if set(sources.tokens(t)) not in unwanted]
     several = len(things) > 1
@@ -324,6 +329,8 @@ def _search(query, kind="", project="", source="", limit=24, option="", pack="",
         raise AssetError(f"There is no page {page}: {len(found)} found, {limit} on a page." + "".join(f"\n{p}" for p in problems))
     out = [f"{len(found)} found" + (f", {start + 1} to {min(start + limit, len(found))} shown, page={page + 1} for more" if len(found) > start + limit else "")
            + (f", ordered for: {order.get('look', 'any look')}, {order.get('view', 'any view')}" if order else "")]
+    if read_as or unread:
+        out.append("; ".join([f"{said} read as {' or '.join(words.split()).replace('_', ' ')}" for said, words in read_as] + [f"{word} could not be read, so it was left out" for word in unread]) + ".")
     if several:
         count = [sum(thing[a.id] == n for a in found) for n in range(len(things))]
         few = [s.name for s in sources.SOURCES.values() if getattr(s, "few_searches", False) and source in ("", s.name)] if len(things) > 2 and not pack else []
@@ -675,8 +682,8 @@ def _browse(args):
     def search(words, kind, look, credit, no_ai, pack, page):
         text, found, problems = _search(words, kind=kind, look=look, credit=credit, no_ai=no_ai, pack=pack, page=page, project=game)
         first, _, rest = text.partition("\n")
-        tried = rest.partition("\n")[0]
-        return {"total": int(first.partition(" ")[0]), "tried": tried if tried.startswith("Little is named") or "Of each: " in tried else "", "assets": [_row(a) for a in found], "problems": problems,
+        tried = [line for line in rest.split("\n")[:3] if line.startswith("Little is named") or "Of each: " in line or " read as " in line or " could not be read" in line]
+        return {"total": int(first.partition(" ")[0]), "tried": " ".join(tried), "assets": [_row(a) for a in found], "problems": problems,
                 "more": ", page=" in first}
 
     def place(asset_id, slot, replace, credit):
@@ -701,7 +708,9 @@ def _command(args):
     elif args.command == "search":
         text, found, problems = _search(args.query, kind=args.kind, source=args.source, look=args.look, like=args.like, picture=args.picture, limit=args.limit, page=args.page, credit=args.credit, no_ai=args.no_ai,
                               project=str(Path(args.project).resolve()) if args.project else "")
-        print(json.dumps({"says": text.partition("\n")[0], "assets": [_row(a) for a in found], "problems": problems}, ensure_ascii=False) if args.json else text)
+        first, _, rest = text.partition("\n")
+        notes = [line for line in rest.split("\n")[:1] if " read as " in line or " could not be read" in line]  # how another language was read
+        print(json.dumps({"says": "\n".join([first, *notes]), "assets": [_row(a) for a in found], "problems": problems}, ensure_ascii=False) if args.json else text)
     elif args.command == "browse":
         _browse(args)
     elif args.command == "folder":

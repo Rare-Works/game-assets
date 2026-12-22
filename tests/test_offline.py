@@ -24,7 +24,7 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
-from game_assets import AssetError, alike, browse, choices, convert, glb, keys, labels, licenses, net, packs, preview, project, server, sources
+from game_assets import AssetError, alike, browse, choices, convert, glb, keys, labels, languages, licenses, net, packs, preview, project, server, sources
 
 KENNEY = "Tiny Town (1.1)\nCreated/distributed by Kenney (www.kenney.nl)\nLicense: (Creative Commons Zero, CC0)\nhttp://creativecommons.org/publicdomain/zero/1.0/"
 
@@ -2222,8 +2222,8 @@ def test_several_things_in_one_search(library):
     assert server._search("bucket,", kind="sprite", source="library")[0] == server._search("bucket", kind="sprite", source="library")[0]
     with pytest.raises(AssetError, match="At most 8"):
         server.asset_search("a, b, c, d, e, f, g, h, i")
-    with pytest.raises(AssetError, match="Not: 桶"):
-        server.asset_search("bucket, 桶")
+    with pytest.raises(AssetError, match=r"Not: \?\?"):
+        server.asset_search("bucket, ??")
 
 
 def test_a_list_loads_a_catalog_once(monkeypatch):
@@ -2885,3 +2885,51 @@ def test_browse_lets_nobody_else_in(page, game):
 def test_a_pack_is_marked_for_programs():
     pack = sources.SOURCES["opengameart"].search("footsteps", "audio")[0]
     assert server._row(pack)["is_pack"] and not server._row(replace(pack, ref=pack.ref | {"files": {}}))["is_pack"]
+
+
+def test_other_languages(library):
+    names = ("sword", "shield", "wooden table", "wood", "tree", "red car", "truck", "tank", "bench", "barrel")
+    library("a", {"License.txt": KENNEY, **{f"art/{n}.png": PNG + n.encode() for n in names}})
+
+    def search(query):
+        text, found, _ = server._search(query, kind="sprite", source="library")
+        return text, [a.title.lower().removesuffix(".png") for a in found]
+    for said in ("Schwert", "espada", "espadas", "épée", "miecz", "меч", "剣", "검", "السيف"):
+        text, found = search(said)
+        assert found[:1] == ["sword"] and f"{said} read as sword" in text, (said, text)
+    assert search("Bäume")[1] == ["tree"] and search("木の剣")[1][0] in ("wood", "sword")
+    assert search("Schwert, Schild")[1] == ["sword", "shield"]
+    assert set(search("Fahrzeug")[1]) >= {"red car", "truck"} and "tank" not in search("Fahrzeug -Panzer")[1]
+    assert languages.read("Fahrzeug -Panzer", sources.is_english)[0].startswith("vehicle")
+    assert "wooden table" in search("mesa de madera")[1] and languages.read("mesa de madera", sources.is_english)[0] == "table wood"
+    text, found = search("剣, ґґґґ")
+    assert found == ["sword"] and "ґґґґ could not be read" in text
+    with pytest.raises(AssetError, match="Could not read ґґґґ"):
+        search("ґґґґ")
+
+
+def test_other_languages_phrases_and_leftovers(library, monkeypatch, capsys):
+    def read(query):
+        return languages.read(query, sources.is_english)
+    assert read("pozione curativa")[0].startswith("health potion")  # a whole name, though "curativa" alone isn't one
+    assert read("Fahrzeug -Schatztruhe")[0] == "vehicle -treasure-chest"
+    assert read("剣 -木の剣")[0] == "sword -wooden-sword"
+    assert read("剣士") == ("sword", [("剣", "sword")], ["士"]) and read("木の剣")[2] == read("赤い車")[2] == []
+    library("a", {"License.txt": KENNEY, **{f"art/{n}.png": PNG + n.encode() for n in ("treasure chest", "treasure map", "sword")}})
+    found = server._search("tesoro -Schatztruhe", kind="sprite", source="library")[1]
+    assert [a.title.lower().removesuffix(".png") for a in found] == ["treasure map"]
+    eight = "Schwert, Schild, mesa, madera, coche, gato, hacha, замок"  # the last one is a castle and a lock
+    assert "замок read as castle or lock" in server._search(eight, source="library")[0]
+    with pytest.raises(AssetError, match="At most 8"):
+        server._search(eight + ", espada", source="library")
+    monkeypatch.setattr(sys, "argv", ["game-assets", "search", "剣士", "--source", "library", "--json"])
+    server.main()
+    says = json.loads(capsys.readouterr().out)["says"]
+    assert "剣 read as sword" in says and "士 could not be read" in says
+
+
+def test_english_is_never_read_as_another_language():
+    words = [*choices.COVERS, *(w for c in choices.COVERS.values() for w in c.split(", ")), *sources.SOURCES, "Kenney", "Quaternius", "Poly Haven", "window", "barrels", "low poly", "sci-fi crate",
+             "tank -water", "loot, health bar", "turn", "son", "ember particles", "space shuttle", "chapel window", "dungeon tileset", "top-down", "8bit", "a, , b", ""]
+    for said in words:
+        assert languages.read(said, sources.is_english) == (said, [], []), said

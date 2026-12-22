@@ -126,6 +126,11 @@ def _related():
     return json.loads((Path(__file__).parent / "related-words.json").read_text(encoding="utf-8"))
 
 
+def is_english(word):
+    """A word assets are named with, so it isn't looked up in other languages."""
+    return word.isascii() and (word in _related() or all(w in _related() or w in _STOP or w.isdigit() for w in tokens(word)))
+
+
 def other_words(query, found, enough):
     """The query again with related words, for each word that fewer than enough found assets are named with. -> [(word, related word, new query)]"""
     named = [{*tokens(a.title), *tokens(f"{a.pack} {a.tags} {a.id}")} for a in found]
