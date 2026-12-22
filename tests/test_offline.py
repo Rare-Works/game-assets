@@ -2542,7 +2542,17 @@ def test_search_answers_programs_in_json(library, monkeypatch, capsys):
     monkeypatch.setattr(sys, "argv", ["game-assets", "search", "torch", "--source", "library", "--json"])
     server.main()
     got = json.loads(capsys.readouterr().out)
-    assert got["says"].startswith("1 found") and got["assets"][0]["title"] == "torch.png" and got["assets"][0]["license"] == "CC0-1.0"
+    assert got["problems"] == [] and got["says"].startswith("1 found") and got["assets"][0]["title"] == "torch.png" and got["assets"][0]["license"] == "CC0-1.0"
+
+
+def test_search_in_json_says_when_a_source_failed(library, monkeypatch, capsys):
+    def down(*a, **k):
+        raise AssetError("the site is down")
+    monkeypatch.setattr(sources.SOURCES["library"], "search", down)
+    monkeypatch.setattr(sys, "argv", ["game-assets", "search", "torch", "--source", "library", "--json"])
+    server.main()
+    got = json.loads(capsys.readouterr().out)
+    assert got["assets"] == [] and "the site is down" in got["problems"][0]
 
 
 def test_preview_gives_programs_one_picture_each(library, monkeypatch, capsys, tmp_path):

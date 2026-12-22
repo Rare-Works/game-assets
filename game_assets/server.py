@@ -129,7 +129,7 @@ def asset_search(query: Annotated[str, _about("Short plain words, like 'barrel' 
 
 def _search(query, kind="", project="", source="", limit=24, option="", pack="", look="", view="", tile_px=0, no_ai=False, max_triangles=0, credit=False, min_size_m=0, max_size_m=0,
             like="", page=1):
-    """-> (what asset_search says, the assets on this page)"""
+    """-> (what asset_search says, the assets on this page, what went wrong at a source)"""
     _check_labels(look, view, kind)
     if source and source not in sources.SOURCES:
         raise AssetError(f"source must be one of: {', '.join(sources.SOURCES)}")
@@ -217,7 +217,7 @@ def _search(query, kind="", project="", source="", limit=24, option="", pack="",
     out += problems
     if not found:
         out.append("Try one plain word (tree, wall, sword), another kind, or no kind. source_find looks for more repos on GitHub.")
-    return "\n".join(out), shown
+    return "\n".join(out), shown, problems
 
 
 @tool(idempotent=True, online=True)
@@ -518,9 +518,9 @@ def _command(args):
     if args.command == "key":
         keys.ask_and_save(args.site)
     elif args.command == "search":
-        text, found = _search(args.query, kind=args.kind, source=args.source, look=args.look, like=args.like, limit=args.limit, page=args.page, credit=args.credit, no_ai=args.no_ai,
+        text, found, problems = _search(args.query, kind=args.kind, source=args.source, look=args.look, like=args.like, limit=args.limit, page=args.page, credit=args.credit, no_ai=args.no_ai,
                               project=str(Path(args.project).resolve()) if args.project else "")
-        print(json.dumps({"says": text.partition("\n")[0], "assets": [_row(a) for a in found]}, ensure_ascii=False) if args.json else text)
+        print(json.dumps({"says": text.partition("\n")[0], "assets": [_row(a) for a in found], "problems": problems}, ensure_ascii=False) if args.json else text)
     elif args.command == "folder":
         found = sources.SOURCES["library"].add_folder(args.path)
         print(f"Added. {len(found)} packs found" + (f": {', '.join(found[:20])}" + (" ..." if len(found) > 20 else "") if found else ". It is searched as soon as it holds zips, Unity packages or art."))

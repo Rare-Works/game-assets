@@ -16,7 +16,7 @@ KINDS = [("model", "Models", "Objects, buildings, characters"), ("texture", "Sur
 MAPS = {"color": "Base Color", "roughness": "Roughness", "metalness": "Metallic", "opacity": "Alpha"}
 NEEDS = "0.24.0"  # the first version that answers programs
 _pictures = None
-_job = {"thread": None, "done": None, "say": ""}
+_job = {"thread": None, "timer": None, "say": ""}
 
 
 def tool(prefs):
@@ -57,7 +57,7 @@ def start(work, finish, say):
     def look():
         if _job["thread"].is_alive():
             return 0.2
-        _job.update(thread=None, say=box.get("error", ""))
+        _job.update(thread=None, timer=None, say=box.get("error", ""))
         if "result" in box:
             try:
                 finish(box["result"])
@@ -68,6 +68,7 @@ def start(work, finish, say):
                 if area.type == "VIEW_3D":
                     area.tag_redraw()
         return None
+    _job["timer"] = look
     bpy.app.timers.register(look)
     return True
 
@@ -77,39 +78,50 @@ def slot_of(asset_id):
     return re.sub(r"[^a-z0-9]+", "-", asset_id.lower()).strip("-")[-60:].strip("-")
 
 
-def material_from(name, folder):
-    """A material that joins the maps in a folder."""
+def material_from(name, files):
+    """A material that joins the maps of a surface. One picture alone is its color."""
     material = bpy.data.materials.new(name)
     material.use_nodes = True
     nodes, links = material.node_tree.nodes, material.node_tree.links
     surface = next(n for n in nodes if n.type == "BSDF_PRINCIPLED")
-    for path in sorted(Path(folder).iterdir()):
-        if path.stem not in MAPS and path.stem != "normal" or path.suffix.lower() not in (".png", ".jpg", ".jpeg", ".webp", ".exr"):
+    pictures = [f for f in sorted(files) if f.suffix.lower() in (".png", ".jpg", ".jpeg", ".webp", ".exr")]
+    for path in pictures:
+        stem = "color" if len(pictures) == 1 else path.stem
+        if stem not in MAPS and stem != "normal":
             continue
         picture = nodes.new("ShaderNodeTexImage")
         picture.image = bpy.data.images.load(str(path), check_existing=True)
-        if path.stem != "color":
+        if stem != "color":
             picture.image.colorspace_settings.name = "Non-Color"
-        if path.stem == "normal":
+        if stem == "normal":
             bend = nodes.new("ShaderNodeNormalMap")
             links.new(picture.outputs["Color"], bend.inputs["Color"])
             links.new(bend.outputs["Normal"], surface.inputs["Normal"])
         else:
-            links.new(picture.outputs["Color"], surface.inputs[MAPS[path.stem]])
+            links.new(picture.outputs["Color"], surface.inputs[MAPS[stem]])
     return material
 
 
-def bring_in(context, asset, files):
-    """Puts placed files into the scene. asset: the search result; files: absolute paths."""
+def target_of(context):
+    """Where the user wanted it when they clicked. Names, because an undo during the download makes old objects invalid."""
+    return {"scene": context.scene.name, "at": context.scene.cursor.location.copy(), "objects": [o.name for o in context.selected_objects if o.type == "MESH"]}
+
+
+def bring_in(target, asset, files):
+    """Puts placed files into the scene. target: from target_of(); asset: the search result; files: absolute paths."""
+    scene = bpy.data.scenes.get(target["scene"])
+    if not scene:
+        raise RuntimeError("The scene it was meant for is gone. The files are in your folder.")
     marks = {"game_assets_id": asset["id"], "game_assets_author": asset["author"], "game_assets_license": asset["license"], "game_assets_page": asset["page"]}
     model = next((f for f in files if f.suffix.lower() in (".glb", ".gltf")), None)
     if model:
         before = set(bpy.data.objects)
-        bpy.ops.import_scene.gltf(filepath=str(model))
+        with bpy.context.temp_override(scene=scene, view_layer=scene.view_layers[0], collection=scene.collection):
+            bpy.ops.import_scene.gltf(filepath=str(model))
         made = [o for o in bpy.data.objects if o not in before]
         for top in (o for o in made if o.parent not in made):
             top.name = asset["title"]
-            top.location = top.location + context.scene.cursor.location
+            top.location = top.location + target["at"]
     elif asset["kind"] == "hdri":
         sky = next(f for f in files if f.suffix.lower() in (".hdr", ".exr"))
         world = bpy.data.worlds.new(asset["title"])
@@ -118,20 +130,24 @@ def bring_in(context, asset, files):
         light.image = bpy.data.images.load(str(sky), check_existing=True)
         ground = next(n for n in world.node_tree.nodes if n.type == "BACKGROUND")
         world.node_tree.links.new(light.outputs["Color"], ground.inputs["Color"])
-        context.scene.world = world
+        scene.world = world
         made = [world]
     else:
-        made = [material_from(asset["title"], files[0].parent)] if files[0].parent.name == slot_of(asset["id"]) else []
-        if not made:
-            raise RuntimeError("This one is a single picture; it is saved in your folder.")
-        for o in context.selected_objects:
-            if o.type == "MESH":
-                o.data.materials.clear()
-                o.data.materials.append(made[0])
+        made = [material_from(asset["title"], files)]
+        for o in filter(None, map(bpy.data.objects.get, target["objects"])):
+            o.data.materials.clear()
+            o.data.materials.append(made[0])
     for thing in made:
         for key, value in marks.items():
             thing[key] = value
     return made
+
+
+def cannot_start(context):
+    """Why nothing can be fetched now, or ''."""
+    if not bpy.app.online_access:
+        return "Turn on Allow Online Access in Preferences, System"
+    return "" if tool(prefs_of(context)) else "Install uv first: docs.astral.sh/uv"
 
 
 class Found(bpy.types.PropertyGroup):
@@ -146,16 +162,16 @@ class GAMEASSETS_OT_search(bpy.types.Operator):
 
     def execute(self, context):
         scene, command = context.scene, tool(prefs_of(context))
-        if not bpy.app.online_access:
-            self.report({"ERROR"}, "Turn on Allow Online Access in Preferences, System")
-            return {"CANCELLED"}
-        if not command:
-            self.report({"ERROR"}, "Install uv first: docs.astral.sh/uv")
+        if why := cannot_start(context):
+            self.report({"ERROR"}, why)
             return {"CANCELLED"}
         args = [scene.game_assets_words, "--kind", scene.game_assets_kind, "--limit", "12", "--page", str(self.page), "--json", *(["--credit"] if scene.game_assets_credit else [])]
 
         def work():
-            rows = json.loads(call(command, "search", *args))["assets"]
+            answer = json.loads(call(command, "search", *args))
+            rows = answer["assets"]
+            if not rows and answer["problems"]:
+                raise RuntimeError(answer["problems"][0])
             folder = Path(tempfile.gettempdir()) / "game-assets-blender"
             shown = json.loads(call(command, "preview", *[r["id"] for r in rows], "--each", str(folder))) if rows else {}
             return rows, shown
@@ -187,6 +203,10 @@ class GAMEASSETS_OT_bring(bpy.types.Operator):
         return f"{a['title']} by {a['author']}, {a['license']}. {a['detail']}"
 
     def execute(self, context):
+        if why := cannot_start(context):
+            self.report({"ERROR"}, why)
+            return {"CANCELLED"}
+        target = target_of(context)
         asset, prefs = json.loads(context.scene.game_assets_found[self.number].row), prefs_of(context)
         command, folder, slot = tool(prefs), Path(bpy.path.abspath(prefs.folder)).resolve(), slot_of(asset["id"])
 
@@ -195,7 +215,7 @@ class GAMEASSETS_OT_bring(bpy.types.Operator):
             args = ["--project", str(folder), "--engine", "other", "--replace", *(["--credit"] if asset["asks_credit"] else []), *(["--format", "glb"] if asset["kind"] in ("model", "animation") else [])]
             call(command, "place", asset["id"], slot, *args)
             return [folder / f for f in json.loads((folder / "game-assets.json").read_text(encoding="utf-8"))["assets"][slot]["files"]]
-        start(work, lambda files: bring_in(bpy.context, asset, files), f"Getting {asset['title']}...")
+        start(work, lambda files: bring_in(target, asset, files), f"Getting {asset['title']}...")
         return {"FINISHED"}
 
 
@@ -255,6 +275,9 @@ def register():
 
 
 def unregister():
+    if _job["timer"] and bpy.app.timers.is_registered(_job["timer"]):  # a download that is still running must not touch the scene anymore
+        bpy.app.timers.unregister(_job["timer"])
+    _job.update(thread=None, timer=None, say="")
     for name in ("words", "kind", "credit", "page", "found"):
         delattr(bpy.types.Scene, f"game_assets_{name}")
     for c in reversed(CLASSES):
