@@ -35,7 +35,13 @@ startup_timeout_sec = 60
 tool_timeout_sec = 300
 ```
 
-**Cursor, Claude Desktop and other MCP clients:**
+**Claude Desktop:** download [game-assets.mcpb](https://github.com/Rare-Works/game-assets/releases/latest/download/game-assets.mcpb) and open it. It needs nothing else installed. A new version is a new download.
+
+**Gemini CLI, Copilot CLI, Windsurf, Cline, OpenCode, Zed, Antigravity, Kilo Code, Continue, JetBrains, LM Studio and Warp:** see [docs/install.md](https://github.com/Rare-Works/game-assets/blob/main/docs/install.md).
+
+**Agents that take skills**, without MCP: `npx skills add Rare-Works/game-assets`. The agent then uses the [command line](#without-an-agent).
+
+**Other MCP clients:**
 ```json
 {"mcpServers": {"game-assets": {"command": "uvx", "args": ["game-assets@latest"]}}}
 ```
@@ -152,9 +158,9 @@ uvx game-assets place kenney3d:pirate-kit:barrel barrel --project path/to/game -
 | GitHub | 89 art repos kept by their makers: Duelyst, Polygonal Mind's worlds, Kenney's starter kits, button prompts, icons, fonts, sounds, instruments, street signs and more | the repo's license file or README |
 | [OpenGameArt](https://opengameart.org) | 14,000 packs its uploaders marked CC0, Kenney's 2D packs included: tilesets, sprites, music, sounds, models. Read from the [zuujis-cc0](https://github.com/zuujis-cc0/cc0-mirror) mirror on GitHub | the uploader's CC0 mark as the mirror recorded it; a text in the pack that names another license blocks it |
 | OpenGameArt CC-BY (`opengameart_by`) | about 10,000 entries under CC-BY 3.0, CC-BY 4.0 or OGA-BY 3.0: sprites, tilesets, music, sounds, models. Shown when you allow credit. Read from the [nyuuzyou copies](https://huggingface.co/nyuuzyou) on Hugging Face (April 2025), only the files you pick | the uploader's license as the copy recorded it; a text in the pack that refuses or names another license blocks it |
-| Library | optional: zips you already have, in `~/.game-assets/library` | the license file in the zip |
+| Library | optional: packs you already have: zips, folders and Unity packages in `~/.game-assets/library`, or in a folder you add with `uvx game-assets folder D:/Art` (it is only read) | the license file in the pack |
 
-`asset_sources` with a source name lists its packs. `source_find` searches GitHub for more CC0 repos, and `source_add` adds one for all your projects. It also suggests other sites with free art from the [Free Game Dev Assets](https://github.com/TMHSDigital/Free-Game-Dev-Assets) catalog (176 CC0 and CC-BY sites, with the license as the catalog read it): the tool can't download from those, so you download a pack in a browser and put the zip in the library folder. GitHub packs are pinned to a commit and every file is checked against its checksum.
+`asset_sources` with a source name lists its packs. `source_find` searches GitHub for more CC0 repos, and `source_add` adds one for all your projects. It also suggests other sites with free art from the [Free Game Dev Assets](https://github.com/TMHSDigital/Free-Game-Dev-Assets) catalog (176 CC0 and CC-BY sites, with the license as the catalog read it): the tool can't download from those, so you download a pack in a browser and put it in the library folder. GitHub packs are pinned to a commit and every file is checked against its checksum.
 
 ## What it runs, fetches and writes
 - It runs on your computer, and starts Blender only to draw a model that has no picture.
@@ -169,7 +175,7 @@ The tool does not judge taste. It lists what is there, and you and your agent de
 Share-alike (BY-SA), GPL, non-commercial (NC) and no-derivatives (ND) licenses are always refused: their terms reach too far or rule out normal game use. Anything unclear or mixed is refused too. A license check can only read what the owner wrote, so look twice at art that resembles a known brand or game. This is not legal advice.
 
 **Left out on purpose:**
-- The sites kenney.nl and opengameart.org block AI agents in their robots.txt, so the tool never contacts them. It reads a public GitHub mirror of the CC0 art, a Hugging Face copy of Kenney's 3D kits and the Hugging Face copies of the CC-BY art instead. For a pack that isn't there, download the zip yourself and put it in the library folder.
+- The sites kenney.nl and opengameart.org block AI agents in their robots.txt, so the tool never contacts them. It reads a public GitHub mirror of the CC0 art, a Hugging Face copy of Kenney's 3D kits and the Hugging Face copies of the CC-BY art instead. For a pack that isn't there, download it yourself and put it in the library folder.
 - Openverse, Freesound and Wikimedia Commons block agents too. itch.io and the Unity Asset Store have no public way to fetch assets.
 - [SFXMint](https://sfxmint.com) has 12,000 CC0 sounds and its own MCP server; its downloads need an account, so add that one beside this if you want it.
 

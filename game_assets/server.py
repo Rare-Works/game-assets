@@ -215,7 +215,7 @@ def asset_label(ids: Annotated[list[str], _about("Asset ids from asset_search, o
     """Save what art looks like, for art that doesn't state it or states it wrong. Every later search in every project on this computer uses it.
     Use it after asset_preview, for results marked NOT SURE or labeled wrong. Only label what you saw; leave out what you can't tell.
     It writes only to this computer's label file, never to the art. Labels other users shared through the game-assets repo also count; the user's own win.
-    For zips in the library folder, library_note says more."""
+    For packs the user already has, library_note says more."""
     _check_labels(look, view, kind)
     changes = {k: v for k, v in {"look": look, "view": view, "tile_px": tile_px, "kind": kind}.items() if v}
     if not ids or bool(changes) == clear:
@@ -381,7 +381,7 @@ def asset_sources(source: Annotated[str, _about("quaternius, kaykit, superpowers
                          for p in packs)
     out = [f"{s.name}: {s.label}" for s in sources.SOURCES.values()]
     library = sources.SOURCES["library"]
-    out.append(f"\nLibrary folder: {LIBRARY}")
+    out.append(f"\nLibrary folder: {LIBRARY}" + "".join(f"\nAlso read: {f}" + ("" if f.is_dir() else " (gone)") for f in library.folders()))
     for key, path in library.zips().items():
         try:
             count, packs = len(library.scan(path)[1]), {t[0] for t in library.scan(path)[2]}
@@ -429,20 +429,20 @@ def source_add(repo: Annotated[str, _about("owner/name of a GitHub repo, like on
 
 
 @tool(idempotent=True)
-def library_note(zip_name: Annotated[str, _about("The zip's name as asset_sources shows it.")], look: Look = "", view: View = "", tile_px: TilePx = 0,
+def library_note(zip_name: Annotated[str, _about("The pack's name as asset_sources shows it.")], look: Look = "", view: View = "", tile_px: TilePx = 0,
                  tags: Tags = "", author: Annotated[str, _about("Who made the art.")] = "",
                  page: Annotated[str, _about("The https link the license was read on.")] = "",
-                 license: Annotated[str, _about("Only for a zip with no license file: what the download page says, like CC0 or CC-BY 4.0.")] = "",
+                 license: Annotated[str, _about("Only for a pack with no license file: what the download page says, like CC0 or CC-BY 4.0.")] = "",
                  stated_by: Annotated[str, _about("Who read the license on that page, like 'the user'.")] = "") -> str:
-    """Describe a zip the user put in the library folder. look, view, tile_px and tags make it easier to find: set them after a preview.
-    It writes a note file beside the zip, never the zip. license, page and stated_by are only for a zip with no license file inside:
+    """Describe a pack the user already has: a zip, folder or Unity package in the library folder, or in a folder added with `game-assets folder`. look, view, tile_px and tags make it easier to find: set them after a preview.
+    It writes a note file in the library folder, never in the pack. license, page and stated_by are only for a pack with no license file inside:
     the user reads the license on the download page and says what it is.
     CC0, or a credit-only license (CC-BY, OGA-BY 3.0) that a project can allow with project_style(credit=true).
-    Never fill those in from a guess or from memory. A license file inside the zip always wins."""
+    Never fill those in from a guess or from memory. A license file inside the pack always wins."""
     library = sources.SOURCES["library"]
     path = library.zips().get(zip_name)
     if not path:
-        raise AssetError(f"No zip called {zip_name}. There are: {', '.join(library.zips()) or 'none yet'}.")
+        raise AssetError(f"No pack called {zip_name}. There are: {', '.join(library.zips()) or 'none yet'}.")
     _check_labels(look, view)
     if license:
         if not (page.startswith("https://") and stated_by.strip()):
@@ -483,6 +483,8 @@ def main():
     place.add_argument("--replace", action="store_true")
     place.add_argument("--engine", default="", help="web, unity, godot, unreal or other; needed the first time in a game")
     place.add_argument("--credit", action="store_true", help="from now on, also allow art in this game that needs a credit line")
+    folder = commands.add_parser("folder", help="also search the packs in a folder of yours; nothing in it is changed")
+    folder.add_argument("path")
     commands.add_parser("sources", help="list the sources")
     commands.add_parser("key", help="save or remove an API key in this computer's password store").add_argument("site", choices=keys.SITES)
     args = parser.parse_args()
@@ -503,6 +505,9 @@ def _command(args):
     elif args.command == "search":
         print(asset_search(args.query, kind=args.kind, source=args.source, look=args.look, like=args.like, limit=args.limit, page=args.page, credit=args.credit, no_ai=args.no_ai,
                            project=str(Path(args.project).resolve()) if args.project else ""))
+    elif args.command == "folder":
+        found = sources.SOURCES["library"].add_folder(args.path)
+        print(f"Added. {len(found)} packs found" + (f": {', '.join(found[:20])}" + (" ..." if len(found) > 20 else "") if found else ". It is searched as soon as it holds zips, Unity packages or art."))
     elif args.command == "preview":
         if len(args.ids) > 16:
             raise AssetError("Give 1 to 16 ids.")

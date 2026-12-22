@@ -1,6 +1,13 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.21.0 - 2026-12-21
+### Added
+- One-click file for Claude Desktop: `game-assets.mcpb` on every release (#54).
+- Setup steps for twelve more agents in docs/install.md, and a skill for agents that take skills (#54).
+- The library reads folders and Unity packages, not only zips (#53). An unpacked pack in the library folder is searched as it is.
+- `game-assets folder <path>` also searches the packs in a folder of yours, like `D:/Art`. Nothing is copied, and nothing in it is changed.
+
 ## 0.20.0 - 2026-12-21
 ### Added
 - Real sizes (#51): `asset_search(min_size_m=..., max_size_m=...)` filters models by their longest side, for the sources that state a real size. Models without one stay in, marked NOT SURE.

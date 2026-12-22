@@ -17,7 +17,7 @@ from dataclasses import dataclass, field, replace
 from functools import cache, lru_cache
 from pathlib import Path
 
-from . import LIBRARY, MY_REPOS, AssetError, glb, keys, labels, licenses, net
+from . import FOLDERS, LIBRARY, MY_REPOS, AssetError, glb, keys, labels, licenses, net, packs
 
 DAY = 86400
 KINDS = ("model", "texture", "hdri", "tileset", "sprite", "background", "ui", "audio", "font", "effect", "voice", "animation")
@@ -1701,35 +1701,48 @@ def nearest(roots, path):
 
 class Library(Source):
     name = "library"
-    label = "Optional: zips the user put in the library folder"
+    label = "Optional: packs the user already has. Zips, folders and Unity packages in the library folder, and folders added with `game-assets folder`"
+
+    @staticmethod
+    def folders():
+        return [Path(p) for p in json.loads(FOLDERS.read_text(encoding="utf-8"))] if FOLDERS.exists() else []
+
+    def add_folder(self, path):
+        path = Path(path).expanduser().resolve()
+        if not path.is_dir():
+            raise AssetError(f"Not a folder: {path}")
+        with net.locked(FOLDERS):
+            net.write_atomic(FOLDERS, json.dumps(sorted({str(p) for p in [*self.folders(), path]}), indent=1, ensure_ascii=False).encode())
+        return [key for key, p in self.zips().items() if p.is_relative_to(path)]
 
     def zips(self):
-        return {p.relative_to(LIBRARY).as_posix()[:-4]: p for p in sorted(LIBRARY.rglob("*.zip"))}
+        return packs.find(LIBRARY, self.folders(), lambda name: bool(kind_of(name)) or bool(license_files([name])))
 
     @staticmethod
     @lru_cache(maxsize=512)
-    def _scan(path, _mtime):
+    def _scan(path, _changed):
         try:
-            with zipfile.ZipFile(path) as z:
+            with packs.opened(Path(path), MAX_MEMBER) as z:
                 names = [n for n in z.namelist() if not n.endswith("/")]
                 texts = [(n, read_member(z, n).decode("utf-8", "replace")) for n in license_files(names)]
         except (zipfile.BadZipFile, OSError, RuntimeError, NotImplementedError) as e:  # the last two: a password, an unknown compression
             raise AssetError(f"Can't open {path}: {e}") from e
         # A bundle holds many packs, each in a folder with its own license file. Index and license them one by one.
         roots = {posixpath.dirname(n) for n, _ in texts} | {""}
-        packs, index = {}, {}
+        inside, index = {}, {}
         for n in names:
-            packs.setdefault(nearest(roots, n), []).append(n)
-        for members in packs.values():
+            inside.setdefault(nearest(roots, n), []).append(n)
+        for members in inside.values():
             index |= index_files(members)
         return names, index, [(posixpath.dirname(n), n, licenses.classify_file(posixpath.basename(n), t), "kenney.nl" in t.lower()) for n, t in texts]
 
     def scan(self, path):
-        return self._scan(str(path), path.stat().st_mtime)
+        return self._scan(str(path), packs.changed(path))
 
     @staticmethod
     def note_path(path):
-        return path.with_name(path.name + ".source.json")
+        inside = path.is_relative_to(LIBRARY)  # nothing is written in a folder the user keeps somewhere else
+        return path.with_name(path.name + ".source.json") if inside else LIBRARY / f"{path.name}-{hashlib.sha256(str(path).encode()).hexdigest()[:8]}.source.json"
 
     def note(self, path):
         side = self.note_path(path)
@@ -1749,19 +1762,19 @@ class Library(Source):
                 return "", None
 
     def pack_license(self, path, inner=""):
-        """The license file in the zip decides. A recorded note only fills in when the zip says nothing."""
+        """The license file in the pack decides. A recorded note only fills in when the pack says nothing."""
         _, text = self._license_text(path, inner)
         if text:
             return evidence(text[2], f"{path.name} > {text[1]}")
         note = self.note(path)
         if note.get("license"):
             return evidence(licenses.classify(note["license"]), note["page"], stated_by=note["stated_by"])
-        return evidence({"license": None, "reason": "no license in the zip and none recorded; ask the user, then use library_note", "quote": ""}, path.name)
+        return evidence({"license": None, "reason": "no license in the pack and none recorded; ask the user, then use library_note", "quote": ""}, path.name)
 
     def about(self, path, inner=""):
         root, text = self._license_text(path, inner)
         kenney = bool(text and text[3])
-        name = posixpath.basename(root) or path.stem
+        name = posixpath.basename(root) or (path.name if path.is_dir() else path.stem)
         title = re.sub(r"[-_]+", " ", re.sub(r"^kenney[-_]", "", name, flags=re.I)).strip()
         return {"title": title, "author": "Kenney" if kenney else "unknown", "page": "https://kenney.nl/assets" if kenney else "",
                 "look": "", "view": "", "tile_px": 0, "tags": ""} | {k: v for k, v in self.note(path).items() if v}
@@ -1816,11 +1829,13 @@ class Library(Source):
 
     def origin(self, asset):
         path = Path(asset.ref["zip"])
+        if path.is_dir():
+            return {"folder": path.name, "file": next(iter(asset.ref["files"].values()))}
         with path.open("rb") as f:
             return {"zip": path.name, "zip_sha256": hashlib.file_digest(f, "sha256").hexdigest()}
 
     def _read(self, asset, name):
-        with zipfile.ZipFile(asset.ref["zip"]) as z:
+        with packs.opened(Path(asset.ref["zip"]), MAX_MEMBER) as z:
             try:
                 return read_member(z, name)
             except KeyError as e:
