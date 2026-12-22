@@ -1,10 +1,12 @@
 # On a published GitHub release: the package goes to PyPI, then the server to the MCP Registry.
 # Both log in through GitHub's OIDC token: no password or API token is stored anywhere.
+# Started by hand (gh workflow run publish.yml), it is a practice run: everything except logging in and sending.
 name: publish
 
 on:
   release:
     types: [published]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -17,16 +19,17 @@ jobs:
       - uses: astral-sh/setup-uv@v7
       - name: The tag, pyproject.toml and server.json name the same version
         run: |
-          tag="${GITHUB_REF_NAME#v}"
-          test "$tag" = "$(uv version --short)"
-          test "$tag" = "$(jq -r .version server.json)"
-          test "$tag" = "$(jq -r '.packages[0].version' server.json)"
+          version="$(uv version --short)"
+          if [ "$GITHUB_EVENT_NAME" = release ]; then test "${GITHUB_REF_NAME#v}" = "$version"; fi
+          test "$version" = "$(jq -r .version server.json)"
+          test "$version" = "$(jq -r '.packages[0].version' server.json)"
       - run: uv build
       - uses: actions/upload-artifact@v7
         with: {name: dist, path: dist/}
 
   pypi:
     needs: build
+    if: github.event_name == 'release'
     runs-on: ubuntu-latest
     environment: pypi
     permissions:
@@ -37,7 +40,9 @@ jobs:
       - uses: pypa/gh-action-pypi-publish@release/v1
 
   mcp-registry:
-    needs: pypi
+    needs: [build, pypi]
+    # A practice run skips the pypi job; a release must have finished it.
+    if: ${{ !cancelled() && needs.build.result == 'success' && (needs.pypi.result == 'success' || github.event_name == 'workflow_dispatch') }}
     runs-on: ubuntu-latest
     permissions:
       id-token: write
@@ -47,6 +52,13 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: "Practice run: the built package arrives"
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/download-artifact@v8
+        with: {name: dist, path: dist/}
+      - name: "Practice run: it holds a wheel and a source package"
+        if: github.event_name == 'workflow_dispatch'
+        run: ls -l dist/*.whl dist/*.tar.gz
       - name: Download and verify mcp-publisher
         run: |
           set -euo pipefail
@@ -59,8 +71,11 @@ jobs:
             --certificate-oidc-issuer "https://token.actions.githubusercontent.com" "$archive"
           tar xzf "$archive" mcp-publisher
       - name: Wait until PyPI serves this version
+        if: github.event_name == 'release'
         timeout-minutes: 10
         run: |
           until curl --fail --silent --output /dev/null "https://pypi.org/pypi/game-assets/${GITHUB_REF_NAME#v}/json"; do sleep 15; done
-      - run: ./mcp-publisher login github-oidc
-      - run: ./mcp-publisher publish
+      - if: github.event_name == 'release'
+        run: ./mcp-publisher login github-oidc
+      - if: github.event_name == 'release'
+        run: ./mcp-publisher publish
