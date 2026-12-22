@@ -16,11 +16,11 @@ from contextlib import contextmanager
 from functools import wraps
 from pathlib import Path
 
-from . import AssetError, glb, labels, licenses, motion, net, sources
+from . import AssetError, glb, labels, licenses, motion, net, sources, unity
 
 MANIFEST = "game-assets.json"
 CREDITS = "ASSET_CREDITS.md"
-WRITTEN = {"material.tres"}  # added to a surface by this tool, never part of the art itself
+WRITTEN = {"material.tres", unity.MATERIAL, unity.PACKED}  # added to a surface by this tool, never part of the art itself
 UNDECIDED = "undecided"
 LOOKS = ("pixel", "lowpoly", "realistic", "painted")
 VIEWS = ("3d", "topdown", "side", "isometric", "front")
@@ -323,7 +323,7 @@ def rank(assets, style):
 def _unchanged(root, entry, slot):
     for rel, digest in entry["files"].items():
         path = inside(root, rel)
-        if path.exists() and sha(path) != digest:
+        if rel != entry.get("material") and path.exists() and sha(path) != digest:  # Unity saves a material again by itself
             raise AssetError(f"{rel} (slot {slot}) was changed by hand since it was placed. Look at it first; nothing was replaced.")
 
 
@@ -351,27 +351,35 @@ def _place(root, data, slot, kind, files, entry):
     style_for(data, option)
     if slot not in data["assets"] and any(k.rpartition("/")[2] == name and bool(k.rpartition("/")[0]) != bool(option) for k in data["assets"]):
         raise AssetError(f"Slot {name} is used both inside and outside the options, which would clash after picking one. Use another name.")
-    folder = _folder(data, option, kind)
-    if data["style"]["engine"] == "godot" and kind == "texture" and len(files) > 1 and any(f.startswith("color.") for f in files) and "material.tres" not in files:
+    folder, old, metas = _folder(data, option, kind), data["assets"].get(slot), {}
+    old_files = old["files"] if old else {}
+    surface = kind == "texture" and len(files) > 1 and any(f.startswith("color.") for f in files)
+    if surface and data["style"]["engine"] == "godot" and "material.tres" not in files:
         files = files | {"material.tres": godot_material(files)}
+    if surface and data["style"]["engine"] == "unity":
+        mine = f"{folder}/{name}/{unity.MATERIAL}"
+        changed = old and old.get("material") == mine and inside(root, mine).exists() and sha(inside(root, mine)) != old_files[mine]
+        more, metas = unity.dress(root, inside(root, f"{folder}/{name}"), files, [rel.rpartition("/")[2] for rel in old_files], inside(root, mine).read_bytes() if changed else None)
+        files, metas = files | more, {f"{folder}/{name}/{file}": content for file, content in metas.items()}
+        if more:
+            entry = entry | {"material": mine}
     if len(files) == 1:
         file, content = next(iter(files.items()))
         placed = {f"{folder}/{name}.{file.rsplit('.', 1)[-1]}": content}
     else:
         placed = {f"{folder}/{name}/{file}": content for file, content in files.items()}
-    old = data["assets"].get(slot)
-    old_files = old["files"] if old else {}
     for rel in placed:
         if inside(root, rel).exists() and rel not in old_files:
             raise AssetError(f"{rel} already exists and this tool did not put it there. Pick another slot name.")
     gone = [rel for rel in old_files if rel not in placed]
     data["assets"][slot] = entry | {"kind": kind, "added": datetime.date.today().isoformat(),
                                     "files": {rel: hashlib.sha256(c).hexdigest() for rel, c in placed.items()}}
-    with all_or_nothing(root, [*placed, *gone]):
-        for rel, content in placed.items():
+    with all_or_nothing(root, [*placed, *metas, *gone, *(f"{rel}.meta" for rel in gone)]):
+        for rel, content in (metas | placed).items():  # the .meta first, so Unity never makes up its own
             net.write_atomic(inside(root, rel), content)
         for rel in gone:
             inside(root, rel).unlink(missing_ok=True)
+            inside(root, f"{rel}.meta").unlink(missing_ok=True)
         save(root, data)
     return list(placed), gone
 
@@ -587,9 +595,10 @@ def remove(root, slot):
     _unchanged(root, entry, slot)
     gone = list(entry["files"])
     del data["assets"][slot]
-    with all_or_nothing(root, gone):
+    with all_or_nothing(root, [*gone, *(f"{rel}.meta" for rel in gone)]):
         for rel in gone:
             inside(root, rel).unlink(missing_ok=True)
+            inside(root, f"{rel}.meta").unlink(missing_ok=True)
         save(root, data)
     for folder in sorted({inside(root, rel).parent for rel in gone}, key=lambda p: -len(p.parts)):  # a model's own folder, once empty
         try:
