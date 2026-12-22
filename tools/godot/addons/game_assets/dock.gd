@@ -25,7 +25,7 @@ var ask := ConfirmationDialog.new()
 var page := 1
 var asked: Array = []  # what the shown results were searched with
 var _thread: Thread
-var _program := 0  # the running game-assets, so that closing Godot can stop it
+var _program := 0  # the running game-assets, so that closing Godot can stop it. Not while it places: that has to finish its files
 var _closing := false
 var _bringing := false  # Godot still imports what was placed last
 var _reimporting := false
@@ -132,14 +132,14 @@ func run(command: PackedStringArray, args: PackedStringArray) -> Dictionary:
 		var pipes: Dictionary = OS.call("execute_with_pipe", command[0], rest)
 		if pipes.is_empty():
 			return {"error": "game-assets could not be started."}
-		_program = pipes.pid
+		_program = 0 if args[0] == "place" else pipes.pid
 		var errors := Thread.new()  # read side by side: a program stops when nobody empties one of them
 		errors.start(_all_of.bind(pipes.stderr))
 		text = _all_of(pipes.stdio)
 		wrong = errors.wait_to_finish()
-		while OS.is_process_running(_program):
+		while OS.is_process_running(pipes.pid):
 			OS.delay_msec(10)
-		code = OS.call("get_process_exit_code", _program)
+		code = OS.call("get_process_exit_code", pipes.pid)
 		_program = 0
 	else:
 		var output := []
@@ -352,6 +352,7 @@ func _bring_in(a: Dictionary, name: String, root: Variant, meshes: Array, swappe
 ## Gives every node that shows this slot the new art. -> was there one?
 func _swap(a: Dictionary, name: String, main: String, root: Node) -> bool:
 	var there := false
+	var changes: Array[Array] = []  # node, its property, the new art
 	for node: Node in [root] + root.find_children("*", "", true, false):
 		if node.scene_file_path == main:  # Godot has changed it already
 			there = true
@@ -361,16 +362,19 @@ func _swap(a: Dictionary, name: String, main: String, root: Node) -> bool:
 			if node.get(property).resource_path != main and node.get_meta("game_assets", {}).get("slot", "") != name:
 				continue
 			var art := load(main)
-			if not (art is Texture2D if property == "texture" else art is AudioStream):
-				continue
-			there = true
-			undo.create_action("Game Assets: swap %s" % name, UndoRedo.MERGE_DISABLE, root)
-			undo.add_do_property(node, property, art)
-			undo.add_undo_property(node, property, node.get(property))
-			undo.add_do_method(node, "set_meta", "game_assets", _about(a, name))
-			undo.add_undo_method(node, "set_meta", "game_assets", node.get_meta("game_assets", {}))
-			undo.commit_action()
-	return there
+			if art is Texture2D if property == "texture" else art is AudioStream:
+				changes.append([node, property, art])
+	if changes.is_empty():
+		return there
+	undo.create_action("Game Assets: swap %s" % name, UndoRedo.MERGE_DISABLE, root)  # one step, however many nodes show it
+	for change in changes:
+		var node: Node = change[0]
+		undo.add_do_property(node, change[1], change[2])
+		undo.add_undo_property(node, change[1], node.get(change[1]))
+		undo.add_do_method(node, "set_meta", "game_assets", _about(a, name))
+		undo.add_undo_method(node, "set_meta", "game_assets", node.get_meta("game_assets", {}))
+	undo.commit_action()
+	return true
 
 
 static func _about(a: Dictionary, name: String) -> Dictionary:
