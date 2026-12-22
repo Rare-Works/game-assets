@@ -120,6 +120,20 @@ def is_animation(motion):
     return bool(motion["clips"]) and (not motion["mesh"] or len(motion["clips"]) >= 5)
 
 
+@cache
+def _related():
+    """{word: words assets are named with that mean about the same}; see scripts/make_related.py."""
+    return json.loads((Path(__file__).parent / "related-words.json").read_text(encoding="utf-8"))
+
+
+def other_words(query, found, enough):
+    """The query again with related words, for each word that fewer than enough found assets are named with. -> [(word, related word, new query)]"""
+    named = [{*tokens(a.title), *tokens(f"{a.pack} {a.tags} {a.id}")} for a in found]
+    words = tokens(query)
+    rare = [w for w in dict.fromkeys(words) if w not in _STOP and w in _related() and sum(w in n for n in named) < enough][:2]
+    return [(w, r, " ".join(r if x == w else x for x in words)) for w in rare for r in [r for r in _related()[w].split() if r not in words][:3 if len(rare) == 1 else 2]]
+
+
 def words_of(asset):
     return " ".join(tokens(f"{asset.title} {asset.pack} {asset.id.partition(':')[2]}"))
 
@@ -1893,6 +1907,7 @@ class Polyfork(Api):
 
 class Smithsonian(Source):
     name = "smithsonian"
+    few_searches = True  # about 30 an hour without a key, so it isn't asked again with related words
     label = "Smithsonian Open Access (3d.si.edu), 3D scans of museum objects, CC0 ones only, live"
     API = "https://api.si.edu/openaccess/api/v1.0"
 

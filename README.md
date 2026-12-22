@@ -108,7 +108,7 @@ Not sure? Ask your AI "what can I ask for?" and it shows you this list. Found to
 
 ## How an agent uses it
 1. `project_style`: read or set the game's look, view, engine, tile size and reference pictures.
-2. `asset_search`: results that fit the style come first. Filters (look, view, triangles, real size in metres, AI-made) leave out only art that states something else, and `page` reaches the rest. `like` finds what goes with a piece already picked.
+2. `asset_search`: results that fit the style come first. Looking for a jail also finds prisons. Filters (look, view, triangles, real size in metres, AI-made) leave out only art that states something else, and `page` reaches the rest. `like` finds what goes with a piece already picked.
 3. `asset_preview`: one picture of up to 16 candidates beside the game's own pictures. Sounds show as a waveform with their length, and sprite sheets with the frame size they seem to have.
    `asset_label` saves what the agent saw, for one asset or a whole pack.
 4. `asset_place`: checks the license, then writes the files into a *slot*, a fixed name and path the game code uses.
@@ -197,4 +197,4 @@ Everything it keeps lives in `~/.game-assets` (move it with `GAME_ASSETS_HOME`).
 To suggest a source, open an issue with a link to the art and to the maker's CC0 statement. Want to change the code? See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Credits
-All the artists above, who gave their work away. The preview camera setup comes from [jbcom/game-asset-mcp](https://github.com/jbcom/game-asset-mcp) (MIT). The code here is under the [MIT license](LICENSE); the art it finds is CC0, or CC-BY and OGA-BY when you allow credit.
+All the artists above, who gave their work away. The related words for searching were made with [potion-base-8M](https://huggingface.co/minishlab/potion-base-8M) by Minish (MIT). The preview camera setup comes from [jbcom/game-asset-mcp](https://github.com/jbcom/game-asset-mcp) (MIT). The code here is under the [MIT license](LICENSE); the art it finds is CC0, or CC-BY and OGA-BY when you allow credit.
