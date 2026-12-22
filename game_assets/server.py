@@ -222,8 +222,9 @@ def _search(query, kind="", project="", source="", limit=24, option="", pack="",
         got, problems = {}, []
         asked_for = things[:2] if getattr(s, "few_searches", False) else things
         with ThreadPoolExecutor(2) as two:  # no more at once: some are small sites
-            for i in range(0, len(asked_for), 2):
-                for t, (more, problem) in zip(asked_for[i:i + 2], two.map(lambda t: ask_with_labels(s, t), asked_for[i:i + 2])):
+            # The first on its own: it loads the source's catalog, which the others then share.
+            for pair in [asked_for[:1], *(asked_for[i:i + 2] for i in range(1, len(asked_for), 2))]:
+                for t, (more, problem) in zip(pair, two.map(lambda t: ask_with_labels(s, t), pair), strict=True):
                     for a in more:
                         counts_for(a, t)
                         if a.id not in got or a.score > got[a.id].score:
@@ -669,7 +670,7 @@ def _browse(args):
         text, found, problems = _search(words, kind=kind, look=look, credit=credit, no_ai=no_ai, pack=pack, page=page, project=game)
         first, _, rest = text.partition("\n")
         tried = rest.partition("\n")[0]
-        return {"total": int(first.partition(" ")[0]), "tried": tried if tried.startswith("Little is named") else "", "assets": [_row(a) for a in found], "problems": problems,
+        return {"total": int(first.partition(" ")[0]), "tried": tried if tried.startswith("Little is named") or "Of each: " in tried else "", "assets": [_row(a) for a in found], "problems": problems,
                 "more": ", page=" in first}
 
     def place(asset_id, slot, replace, credit):

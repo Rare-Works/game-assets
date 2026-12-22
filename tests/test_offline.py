@@ -2224,6 +2224,25 @@ def test_several_things_in_one_search(library):
         server.asset_search("bucket, 桶")
 
 
+def test_a_list_loads_a_catalog_once(monkeypatch):
+    loads, busy = [], []
+
+    class Slow(sources.Catalog):
+        name = "slow"
+
+        def load(self):
+            loads.append(1)
+            time.sleep(0.2)
+            return [sources.Asset(f"slow:{n}", "slow", n, "sprite", "Sam", "") for n in ("bucket", "barrel", "jug", "crate")]
+
+        def search(self, query, kind):
+            busy.append(query)
+            return super().search(query, kind)
+    monkeypatch.setitem(sources.SOURCES, "slow", Slow())
+    assert len(server._search("bucket, barrel, jug, crate", kind="sprite", source="slow")[1]) == 4
+    assert len(loads) == 1 and sorted(busy) == ["barrel", "bucket", "crate", "jug"]
+
+
 def test_a_broad_word_finds_what_it_covers(library):
     library("a", {"License.txt": KENNEY, **{f"art/{n}.png": PNG + n.encode() for n in ("vehicle one", "vehicle two", "red car", "truck", "lamp")}})
     text, found, _ = server._search("Vehicles", kind="sprite", source="library")
@@ -2811,6 +2830,7 @@ def test_browse_shows_finds_and_places(page, game):
     assert "Placed lamp.png" in page("/place", {"id": lamp, "slot": "light", "replace": True})[1]["says"]
     assert page("/sound?" + urllib.parse.urlencode({"id": page("/search?words=step&kind=audio")[1]["assets"][0]["id"]})) == (200, b"RIFF")
     assert "short name" in page("/place", {"id": lamp, "slot": "../out"})[1]["error"]
+    assert "Of each: torch 1, lamp 1" in page("/search?words=torch,lamp")[1]["tried"]  # the page says what was searched
 
 
 def test_browse_does_not_wait_for_blender_to_show_the_rest(page, library, monkeypatch, tmp_path):
