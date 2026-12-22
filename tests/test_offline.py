@@ -2335,3 +2335,9 @@ def test_the_claude_desktop_file():
     assert manifest["version"] == version and f"game-assets=={version}" in made["pyproject.toml"].decode()
     assert manifest["server"]["entry_point"] in made and manifest["icon"] in made
     assert manifest["user_config"]["poly_pizza_key"]["sensitive"]  # the app keeps it out of sight
+
+
+def test_nothing_confuses_the_package_build():
+    # Without a [tool] table (the Claude plugin directory refuses those), a second folder that could be a package stops the build.
+    root = Path(__file__).parent.parent
+    assert not {"skills", "plugins", "packs"} & {p.name for p in root.iterdir()} and "\n[tool" not in (root / "pyproject.toml").read_text(encoding="utf-8")
