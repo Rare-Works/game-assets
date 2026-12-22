@@ -2235,7 +2235,7 @@ def test_like_works_with_kinds_labels_and_one_source(library, monkeypatch):
     for name, source in sources.SOURCES.items():
         if name != "library":
             monkeypatch.setattr(source, "search", lambda query, kind, name=name: asked.append(name) or [])
-    library("Magic", {"fire explosion.png": PNG, "fire burst.png": PNG, "sword.png": PNG, "fire voice/fire shout.ogg": b"Ogg"})
+    library("Magic", {"fire explosion.png": PNG, "fire burst.png": PNG, "sword.png": PNG, "stone tileset.png": PNG, "fire voice/fire shout.ogg": b"Ogg"})
     library("Other", {"fire explosion 2.png": PNG, "blob.png": PNG})
     like = {"like": "library:Magic:fire explosion.png"}
     out = server.asset_search("", kind="effect", **like)
@@ -2245,6 +2245,8 @@ def test_like_works_with_kinds_labels_and_one_source(library, monkeypatch):
     assert "blob.png" in server.asset_search("blob", kind="effect", **like)
     asked.clear()
     assert "burst" in server.asset_search("", source="library", **like) and asked == []
+    more = server.asset_search("", source="library", like="library:Magic:sword.png")
+    assert "NOT SURE: kind" in more.split("library:Magic:stone tileset.png")[1].split("library:")[0]  # its kind was read from its name
 
 
 def put(folder, files):
