@@ -4,6 +4,7 @@ Version numbers follow [Semantic Versioning](https://semver.org): while it start
 ## 0.23.0 - 2026-12-22
 ### Added
 - Models that come as FBX or OBJ only are turned into GLB when you ask for GLB and Blender is installed, with their textures and animations inside. The game's list and the credit line say so (#61).
+- LazyTextures' 297 models: buildings, rooms, streets and nature. Pictures named after a material are joined to it (#61).
 - Godot: a placed surface comes with a `material.tres` that joins its maps (#61).
 ### Changed
 - An FBX brings the textures it names along, wherever they lie in its pack.

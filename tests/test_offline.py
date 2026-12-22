@@ -2510,3 +2510,23 @@ normal_texture = ExtResource("2")
 """
     placed, _ = project._place(game, project.load(game), "dust", "texture", {"normal.png": PNG, "height.png": PNG}, {"title": "Dust", "author": "x", "license": "CC0-1.0", "source": "x", "status": "placeholder"})
     assert not any(p.endswith(".tres") for p in placed)
+
+
+def test_lazytextures_models_bring_pictures_named_after_their_materials(monkeypatch):
+    def f(name):
+        return {"name": name, "path": f"/A/{name}"}
+    record = {"models": [f("Mesh.abc"), f("Mesh.fbx")], "textures": {"4K": {"Color": [f("Top_Color.png"), f("Wall_BaseColor.png")], "Metal": [f("Wall_Metal.png")], "Height": [f("Wall_Height.exr")]}}}
+    row = {"name": "House01", "tags": ["House01"], "basePath": "/A"}
+    monkeypatch.setattr(net, "get_json", lambda url, age=None: {"data": record if "/Asset/" in url else [row] if url.endswith("Models") else []})
+    monkeypatch.setattr(net, "get", lambda url, max_age=None: b"fbx" if url.endswith(".fbx") else PNG)
+    monkeypatch.setattr(sources, "scaled", lambda data, side: data)
+    given = []
+    monkeypatch.setattr(convert, "to_glb", lambda files, sets: given.append((sorted(files), sets)) or GLB)
+    source = sources.SOURCES["lazytextures"]
+    house = source.search("house", "model")[0]
+    assert source.fetch(house, "glb", "1k") == {"model.glb": GLB}
+    assert given == [(["Top_Color.png", "Wall_BaseColor.png", "Wall_Metal.png", "model.fbx"],
+                      {"Top": {"color": "Top_Color.png"}, "Wall": {"color": "Wall_BaseColor.png", "metalness": "Wall_Metal.png"}})]
+    assert sorted(source.fetch(house, "fbx", "1k")) == given[0][0]
+    with pytest.raises(AssetError, match="No obj version"):
+        source.fetch(house, "obj", "1k")
