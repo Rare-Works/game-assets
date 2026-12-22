@@ -5,6 +5,7 @@ open in the same browser can neither read from it nor place anything."""
 import json
 import mimetypes
 import secrets
+import socketserver
 import threading
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -15,6 +16,14 @@ from . import CACHE, AssetError, preview, sources
 
 PICTURES = CACHE / "browse"
 _drawing = threading.Lock()  # one Blender at a time
+
+
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def server_bind(self):
+        socketserver.TCPServer.server_bind(self)  # HTTPServer also looks up this computer's name, which can take a Mac half a minute
+        self.server_name, self.server_port = self.server_address
 
 
 def app(search, place, project=""):
@@ -100,10 +109,9 @@ def app(search, place, project=""):
 def serve(search, place, project="", port=0, show=True):
     page, secret = app(search, place, project)
     try:
-        server = ThreadingHTTPServer(("127.0.0.1", port), page)
+        server = Server(("127.0.0.1", port), page)
     except OSError as e:
         raise AssetError(f"Port {port} can't be used: {e.strerror}. Leave --port out to take a free one.") from e
-    server.daemon_threads = True
     address = f"http://127.0.0.1:{server.server_address[1]}/?key={secret}"
     print(f"Look through the art at {address}\nOnly this computer can open it. Ctrl+C stops it.", flush=True)
     if show:

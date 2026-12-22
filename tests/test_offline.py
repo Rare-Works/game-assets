@@ -2621,14 +2621,15 @@ def page(library, game, monkeypatch, tmp_path):
         handler, started["key"] = make(*args)
         return handler, started["key"]
 
-    class Server(browse.ThreadingHTTPServer):
+    class Server(browse.Server):
         def __init__(self, *args):
             super().__init__(*args)
             started["server"] = self
             ready.set()
     ready = threading.Event()
     monkeypatch.setattr(browse, "app", app)
-    monkeypatch.setattr(browse, "ThreadingHTTPServer", Server)
+    monkeypatch.setattr(browse, "Server", Server)
+    monkeypatch.setattr("socket.getfqdn", lambda *_: pytest.fail("looked up this computer's name"))
     monkeypatch.setattr(sys, "argv", ["game-assets", "browse", "--project", str(game), "--no-open"])
     running = threading.Thread(target=server.main, daemon=True)
     running.start()

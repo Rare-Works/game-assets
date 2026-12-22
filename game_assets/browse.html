@@ -52,7 +52,7 @@ audio { width: 100%; }
 <button id="more" hidden>Show more</button>
 <script>
 const KEY = "{{secret}}", PROJECT = "{{project}}", $ = id => document.getElementById(id);
-let turn = 0, page = 1, asked = {}, before = null;
+let turn = 0, page = 1, asked = {}, before = null, shown = {};  // shown: the last search that finished
 const get = async (path, ask) => { const r = await fetch(path + "?" + new URLSearchParams({...ask, key: KEY})), d = await r.json(); if (!r.ok) throw Error(d.error); return d; };
 const make = (tag, text, parent) => { const e = document.createElement(tag); if (text) e.textContent = text; if (parent) parent.append(e); return e; };
 
@@ -67,7 +67,7 @@ function card(a) {
   const act = make("div", "", about), note = make("p", "", about); act.className = "do"; note.setAttribute("role", "status");
   if (a.is_pack) {
     const open = make("button", "Look inside", act); open.type = "button";
-    open.onclick = () => { before = {asked, page, nodes: [...$("grid").childNodes], says: $("says").textContent, more: !$("more").hidden, top: scrollY}; show({words: "", kind: "", look: "", credit: asked.credit, no_ai: asked.no_ai, pack: a.id}); };
+    open.onclick = () => { before = {asked, ...shown, nodes: [...$("grid").childNodes], top: scrollY}; show({words: "", kind: "", look: "", credit: asked.credit, no_ai: asked.no_ai, pack: a.id}); };
     return;
   }
   if (a.kind === "audio" || a.kind === "voice") {
@@ -97,14 +97,15 @@ function card(a) {
 
 async function show(ask) {  // without ask: the next page of what was asked last
   const mine = ++turn; page = ask ? 1 : page + 1;
-  if (ask) { asked = ask; $("grid").replaceChildren(); $("back").hidden = !asked.pack; }
+  if (ask) { asked = ask; shown = {page: 0, more: false}; $("grid").replaceChildren(); $("back").hidden = !asked.pack; }
   $("more").hidden = true; $("says").textContent = "Searching";
   let got;
-  try { got = await get("/search", {...asked, page}); } catch (e) { if (mine === turn) $("says").textContent = e.message; return; }
+  try { got = await get("/search", {...asked, page}); } catch (e) { if (mine === turn) { $("says").textContent = e.message; page = shown.page; $("more").hidden = !shown.more; } return; }
   if (mine !== turn) return;
   got.assets.forEach(card);
   $("says").textContent = [got.total ? got.total.toLocaleString() + " found, " + $("grid").childElementCount + " shown" : "Nothing found. Try one plain word, or another kind.", got.tried, ...got.problems].filter(Boolean).join("\n");
   $("more").hidden = !got.more;
+  shown = {page, says: $("says").textContent, more: got.more};
   draw(mine);
 }
 
@@ -123,7 +124,7 @@ async function draw(mine) {  // the pictures still missing, a few at a time
 }
 $("ask").onsubmit = e => { e.preventDefault(); show({words: $("words").value, kind: $("kind").value, look: $("look").value, credit: $("credit").checked ? "yes" : "", no_ai: $("no_ai").checked ? "yes" : "", pack: ""}); };
 $("more").onclick = () => show();
-$("back").onclick = () => { turn++; ({asked, page} = before); $("grid").replaceChildren(...before.nodes); $("says").textContent = before.says; $("more").hidden = !before.more; $("back").hidden = true; scrollTo(0, before.top); draw(turn); };
+$("back").onclick = () => { turn++; ({asked, page} = before); shown = {page, says: before.says, more: before.more}; $("grid").replaceChildren(...before.nodes); $("says").textContent = before.says; $("more").hidden = !before.more; $("back").hidden = true; scrollTo(0, before.top); draw(turn); };
 </script>
 </body>
 </html>
