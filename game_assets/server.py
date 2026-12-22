@@ -172,8 +172,9 @@ def _search(query, kind="", project="", source="", limit=24, option="", pack="",
     """-> (what asset_search says, the assets on this page, what went wrong at a source)"""
     _check_labels(look, view, kind)
     wanted = alike.opened(picture) if picture else None
-    unwanted = set(sources.tokens(" ".join(re.findall(r"(?<!\S)-([A-Za-z]+)", query))))
-    query = re.sub(r"(?<!\S)-[A-Za-z]+", "", query).strip()
+    minus = r"(?<!\S)-([A-Za-z][\w'-]*)"
+    unwanted = [set(sources.tokens(term)) for term in re.findall(minus, query)]
+    query = re.sub(minus, "", query).strip()
     if source and source not in sources.SOURCES:
         raise AssetError(f"source must be one of: {', '.join(sources.SOURCES)}")
     if option and not project:
@@ -298,7 +299,7 @@ def _search(query, kind="", project="", source="", limit=24, option="", pack="",
                 labeled[a.id] = a
     if like:
         labeled = {i: replace(a, score=sources.goes_with(picked, a)) for i, a in labeled.items() if i != picked.id}
-    labeled = [a for a in labeled.values() if not unwanted & set(sources.tokens(f"{a.title} {a.pack}"))]
+    labeled = [a for a in labeled.values() if not any(term <= set(sources.tokens(f"{a.title} {a.pack}")) for term in unwanted)]
     problems = [problem for _, problem in answers if problem]
     found, unsaid, left_out = games.sift(labeled, want, order)
     filtered_out = len(labeled) - len(found)

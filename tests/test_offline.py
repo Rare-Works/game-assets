@@ -2262,6 +2262,9 @@ def test_other_meanings_come_last_or_are_left_out(library):
     assert search("plants") == ["house plant", "tree", "small fern", "bottle", "power plant"]
     assert search("tank -water") == ["army tank"] and len(search("tank")) == 2
     assert search("plant, tank -water -power") == ["house plant", "army tank"]
+    library("b", {"License.txt": KENNEY, "art/sci-fi tank.png": PNG + b"s"})
+    assert "sci-fi tank" in search("tank") and search("tank -sci-fi -water") == ["army tank"]
+    assert len(search("tank -water-tank")) == 2  # only what is named both
 
 
 def test_a_picture_sorts_what_the_words_found(library, monkeypatch, tmp_path):
