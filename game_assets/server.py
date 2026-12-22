@@ -15,7 +15,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import Field
 
-from . import CACHE, LIBRARY, AssetError, browse, choices, keys, labels, licenses, net, preview, project as games, sources
+from . import CACHE, LIBRARY, AssetError, alike, browse, choices, keys, labels, licenses, net, preview, project as games, sources
 
 INSTRUCTIONS = """Free game art (CC0, and credit-only CC-BY when the user allows it), for any game project. Use it whenever a game needs tilesets, models, textures, skies, sprites, effects, UI, sounds, voices or animations,
 above all for placeholders: the game gets a real look now, and the art is swapped later when someone makes or generates the final version.
@@ -117,23 +117,41 @@ def asset_search(query: Annotated[str, _about("Short plain words, like 'barrel' 
                  min_size_m: Annotated[float, _about("Leave out models whose longest side is shorter than this many metres. 0: no limit.")] = 0,
                  max_size_m: Annotated[float, _about("Leave out models whose longest side is longer than this many metres. 0: no limit.")] = 0,
                  like: Annotated[str, _about("The id of an asset already picked: finds what goes with it, of the same kind unless you give another. An empty query looks for more of the same.")] = "",
-                 page: Annotated[int, _about("2 and up for the next results.")] = 1) -> str:
+                 page: Annotated[int, _about("2 and up for the next results.")] = 1,
+                 picture: Annotated[str, _about("Full path of a picture of what is wanted: the best matches for the words are then sorted by how much they look like it.")] = "") -> str:
     """Search free game assets (CC0; credit-only CC-BY too with credit=true): models, textures, skies (hdri), tilesets, sprites, backgrounds, ui, audio, fonts.
     kind: model, texture, hdri, tileset, sprite, background, ui, audio, font, effect (fire, smoke, sparks, explosions: sheets and particles) voice (spoken lines, grunts, shouts, announcers) or animation (clips for 3D characters: search a clip like "jump"); empty for all. An empty query lists everything of that kind.
     project: full path of the game's folder; its style then decides the order. option: order for one of the looks being compared. source: one source only (see asset_sources).
     pack: look inside one pack. OpenGameArt results (opengameart, opengameart_by) are packs: pass that id here, with an empty query to list everything in it.
     Filters, when the user wants only that: look, view, tile_px (tilesets), max_triangles, min_size_m and max_size_m (models), no_ai (leaves out what its maker says is AI-made).
     like: more art that goes with one already picked: its pack first, then the same maker, look and weight. With a query, like "chair", chairs that go with it.
+    picture: a screenshot, a sketch or a piece of the game. Look at it yourself, search for what it shows, and pass it to sort by its colors and shape.
     credit: also show art that asks for a credit line (CC-BY, OGA-BY). Placing it needs project_style(credit=true).
     They leave out only art that states something else. Art that doesn't state it stays in, marked NOT SURE: see asset_label. page: 2 and up for the rest.
     Use it first for any art a game needs; source_find only when nothing here fits. Next: asset_preview the good ones before choosing."""
     return _search(**locals())[0]
 
 
+PICTURED = 48  # how many of the best matches a picture sorts: each one's own picture has to be downloaded
+
+
+def _by_picture(wanted, found):
+    """-> (found, the ones that look most like the wanted picture first; how many could be compared)"""
+    seen = [a for a in found[:PICTURED] if a.kind not in ("audio", "font")]
+    own = {thing: alike.marks(wanted, thing) for thing in (True, False)}
+    far = {}
+    for a, (im, *_) in zip(seen, preview.pictures([sources.find(a.id) for a in seen], draw=False), strict=True):
+        if im:
+            thing = a.kind in ("model", "sprite", "ui")
+            far[a.id] = alike.far(own[thing], alike.marks(im, thing))
+    return sorted((a for a in seen if a.id in far), key=lambda a: far[a.id]) + [a for a in found if a.id not in far], len(far)
+
+
 def _search(query, kind="", project="", source="", limit=24, option="", pack="", look="", view="", tile_px=0, no_ai=False, max_triangles=0, credit=False, min_size_m=0, max_size_m=0,
-            like="", page=1):
+            like="", page=1, picture=""):
     """-> (what asset_search says, the assets on this page, what went wrong at a source)"""
     _check_labels(look, view, kind)
+    wanted = alike.opened(picture) if picture else None
     if source and source not in sources.SOURCES:
         raise AssetError(f"source must be one of: {', '.join(sources.SOURCES)}")
     if option and not project:
@@ -222,12 +240,18 @@ def _search(query, kind="", project="", source="", limit=24, option="", pack="",
     fits = {a.id for a in found}
     twice = {a.ref["same"] if a.id in known and a.ref["same"] not in known else a.id for a in found if a.ref.get("same") in fits}
     found, unsaid = [a for a in found if a.id not in twice], {i: fields for i, fields in unsaid.items() if i not in twice}
+    compared = 0
+    if wanted:
+        found, compared = _by_picture(wanted, found)
     page = max(page, 1)
     start = (page - 1) * limit
     if page > 1 and start >= len(found):
         raise AssetError(f"There is no page {page}: {len(found)} found, {limit} on a page." + "".join(f"\n{p}" for p in problems))
     out = [f"{len(found)} found" + (f", {start + 1} to {min(start + limit, len(found))} shown, page={page + 1} for more" if len(found) > start + limit else "")
            + (f", ordered for: {order.get('look', 'any look')}, {order.get('view', 'any view')}" if order else "")]
+    if wanted:
+        out.append(f"Sorted by how much they look like {Path(picture).name}: {compared} of the first {min(len(found), PICTURED)}"
+                   + ("" if compared == min(len(found), PICTURED) else "; the others have no picture ready and come after them") + ".")
     if tried:
         out.append("Little is named exactly that, so words that mean about the same were tried too, ranked lower: " + "; ".join(
             f"{word}: {', '.join(near for w, near, _ in tried if w == word)}" for word in dict.fromkeys(w for w, _, _ in tried)))
@@ -517,6 +541,7 @@ def main():
     find.add_argument("--source", default="")
     find.add_argument("--look", default="")
     find.add_argument("--like", default="", help="an asset id: find what goes with it")
+    find.add_argument("--picture", default="", help="a picture of what you want: the best matches are sorted by how much they look like it")
     find.add_argument("--limit", type=int, default=24)
     find.add_argument("--page", type=int, default=1)
     find.add_argument("--credit", action="store_true", help="also art that asks for a credit line")
@@ -594,7 +619,7 @@ def _command(args):
     if args.command == "key":
         keys.ask_and_save(args.site)
     elif args.command == "search":
-        text, found, problems = _search(args.query, kind=args.kind, source=args.source, look=args.look, like=args.like, limit=args.limit, page=args.page, credit=args.credit, no_ai=args.no_ai,
+        text, found, problems = _search(args.query, kind=args.kind, source=args.source, look=args.look, like=args.like, picture=args.picture, limit=args.limit, page=args.page, credit=args.credit, no_ai=args.no_ai,
                               project=str(Path(args.project).resolve()) if args.project else "")
         print(json.dumps({"says": text.partition("\n")[0], "assets": [_row(a) for a in found], "problems": problems}, ensure_ascii=False) if args.json else text)
     elif args.command == "browse":

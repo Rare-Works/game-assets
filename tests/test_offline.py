@@ -24,7 +24,7 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
-from game_assets import AssetError, browse, choices, convert, glb, keys, labels, licenses, net, packs, preview, project, server, sources
+from game_assets import AssetError, alike, browse, choices, convert, glb, keys, labels, licenses, net, packs, preview, project, server, sources
 
 KENNEY = "Tiny Town (1.1)\nCreated/distributed by Kenney (www.kenney.nl)\nLicense: (Creative Commons Zero, CC0)\nhttp://creativecommons.org/publicdomain/zero/1.0/"
 
@@ -2205,6 +2205,39 @@ def test_preview_shows_art_at_the_size_the_game_draws_it(monkeypatch):
     assert "can't show its size in the game (no picture in it)" in look_at(Image.new("RGBA", (128, 128), "green"), look="pixel", ref=ref)[1][0]
     with pytest.raises(AssetError, match="8 to 256"):
         server.asset_preview([base.id], drawn_px=1000)
+
+
+def test_a_picture_sorts_what_the_words_found(library, monkeypatch, tmp_path):
+    def drawn(color, box, back=(0, 0, 0, 0)):
+        im = Image.new("RGBA", (64, 64), back)
+        im.paste(color, box)
+        return im
+
+    def png(im):
+        im.save(out := io.BytesIO(), "PNG")
+        return out.getvalue()
+    tall, wide = (24, 4, 40, 60), (4, 24, 60, 40)
+    library("a", {"License.txt": KENNEY, "art/gem_a.png": png(drawn("blue", wide)), "art/gem_b.png": png(drawn("green", tall)), "art/gem_c.png": png(drawn("red", tall))})
+    drawn("red", tall, "white").save(tmp_path / "mine.png")  # a photo has a backdrop, the art doesn't
+    text, found, _ = server._search("gem", kind="sprite", source="library", picture=str(tmp_path / "mine.png"))
+    assert [a.id.rpartition("_")[2] for a in found] == ["c.png", "b.png", "a.png"] and "look like mine.png: 3 of the first 3." in text
+    monkeypatch.setattr(preview, "pictures", lambda items, draw=True: [(None, None, "", "no")] * len(items))
+    text, found, _ = server._search("gem", kind="sprite", source="library", picture=str(tmp_path / "mine.png"))
+    assert len(found) == 3 and "0 of the first 3; the others have no picture ready" in text
+    (tmp_path / "broken.png").write_bytes(b"no picture")
+    for name in ("broken.png", "gone.png"):
+        with pytest.raises(AssetError, match="Can't open the picture"):
+            server.asset_search("gem", picture=str(tmp_path / name))
+
+
+def test_alike_leaves_out_a_plain_backdrop():
+    thing = Image.new("RGBA", (64, 64))
+    thing.paste("red", (20, 10, 44, 54))
+    on_blue = Image.new("RGBA", (64, 64), "blue")
+    on_blue.alpha_composite(thing)
+    assert alike.far(alike.marks(thing), alike.marks(on_blue)) < 0.2
+    assert alike.far(alike.marks(thing), alike.marks(thing)) < 0.001
+    assert alike.marks(on_blue, thing=False)[1] is None
 
 
 def test_why_an_asset_was_picked_is_kept(library, game):
