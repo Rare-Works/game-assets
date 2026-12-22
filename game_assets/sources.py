@@ -19,7 +19,7 @@ from pathlib import Path
 
 from PIL import Image
 
-from . import FOLDERS, LIBRARY, MY_REPOS, AssetError, glb, keys, labels, licenses, net, packs
+from . import FOLDERS, LIBRARY, MY_REPOS, AssetError, convert, glb, keys, labels, licenses, net, packs
 
 DAY = 86400
 KINDS = ("model", "texture", "hdri", "tileset", "sprite", "background", "ui", "audio", "font", "effect", "voice", "animation")
@@ -275,6 +275,8 @@ def model_files(files, fmt, paths, read):
     if fmt == "glb" and "gltf" in files:
         base = posixpath.dirname(files["gltf"])
         return {"model.glb": glb.pack(read(files["gltf"]), lambda rel: read(posixpath.normpath(posixpath.join(base, rel))))}
+    if fmt == "glb" and (have := next((f for f in ("fbx", "obj") if f in files), None)):
+        return {"model.glb": convert.to_glb(model_files(files, have, paths, read))}
     if fmt == "gltf" or fmt not in files:
         raise AssetError(f"No {fmt} version. This model comes as: {', '.join(formats_of('model', files))}.")
     out = {f"model.{fmt}": read(files[fmt])}
@@ -282,8 +284,13 @@ def model_files(files, fmt, paths, read):
         return obj_files(files["obj"], out["model.obj"], paths, read)
     base = posixpath.dirname(files[fmt])
     near = [p for p in paths if posixpath.dirname(p) == base and p.rsplit(".", 1)[-1].lower() in IMAGE_EXT]
-    if len(near) <= 4:
-        out.update({posixpath.basename(p): read(p) for p in near})
+    if len(near) > 4:
+        near = []
+    if fmt == "fbx":  # it names its pictures, often by a path on the artist's own computer
+        named = {n.decode("latin-1").lower() for n in re.findall(rb"[\w .()-]+\.(?:png|jpe?g|webp)", out["model.fbx"], re.I)}
+        at = Counter(posixpath.basename(p).lower() for p in paths)
+        near += [p for p in paths if p not in near and posixpath.basename(p).lower() in named and at[posixpath.basename(p).lower()] == 1][:16]
+    out.update({posixpath.basename(p): read(p) for p in near})
     return out
 
 

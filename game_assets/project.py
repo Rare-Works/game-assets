@@ -386,8 +386,11 @@ def place(root, asset_id, slot, fmt="", resolution="1k", replace=False):
     model = next((c for f, c in files.items() if f.endswith(".glb")), None)
     if model and (clips := _clips(model)):
         entry["clips"] = clips  # the names the game code plays them by
-    if proof["credit"]:
-        entry["credit"] = licenses.credit_line(asset.pack or asset.title, asset.author, asset.page, proof["credit"])
+    changed = asset.kind == "model" and fmt == "glb" and bool(asset.formats) and "glb" not in asset.formats
+    if changed:
+        entry["changed"] = f"turned from {'fbx' if 'fbx' in asset.formats else 'obj'} into glb with Blender"
+    if proof["credit"]:  # these licenses also ask to say what was changed
+        entry["credit"] = licenses.credit_line(asset.pack or asset.title, asset.author, asset.page, proof["credit"]) + (f" ({entry['changed']})" if changed else "")
     if asset.kind in ("texture", "hdri", "model") and asset.source in ("polyhaven", "ambientcg"):
         entry["resolution"] = resolution
     with net.locked(root):

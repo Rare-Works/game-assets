@@ -21,7 +21,7 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
-from game_assets import AssetError, choices, glb, keys, labels, licenses, net, packs, preview, project, server, sources
+from game_assets import AssetError, choices, convert, glb, keys, labels, licenses, net, packs, preview, project, server, sources
 
 KENNEY = "Tiny Town (1.1)\nCreated/distributed by Kenney (www.kenney.nl)\nLicense: (Creative Commons Zero, CC0)\nhttp://creativecommons.org/publicdomain/zero/1.0/"
 
@@ -1122,7 +1122,7 @@ def test_a_redirect_is_checked_and_never_carries_the_key(monkeypatch, tmp_path, 
 
 
 def test_preview_never_writes_outside_its_folder(monkeypatch, tmp_path):
-    monkeypatch.setattr(preview, "blender", lambda: "blender")
+    monkeypatch.setattr(convert, "blender", lambda: "blender")
     monkeypatch.setattr(preview, "CACHE", tmp_path / "cache")
     victim = tmp_path / "victim.png"
     victim.write_bytes(b"mine")
@@ -2463,3 +2463,30 @@ def test_lazytextures_and_texturecan(monkeypatch, game):
     pages["terms"] = b"All rights reserved."
     with pytest.raises(AssetError):
         project.place(game, "texturecan:7", "planks2")
+
+
+def test_an_fbx_becomes_a_glb(library, game, monkeypatch):
+    fbx = b"Kaydara FBX Binary C:\\art\\Bark.png \x00 other.png"
+    put(sources.LIBRARY / "Trees", {"License.txt": KENNEY, "FBX/oak.fbx": fbx, "Textures/bark.png": PNG, "Textures/unused.png": PNG})
+    asset = sources.SOURCES["library"].search("oak", "model")[0]
+    monkeypatch.setattr(convert, "blender", lambda: None)
+    project.set_style(game, {"engine": "web"})
+    with pytest.raises(AssetError, match="needs Blender"):
+        project.place(game, asset.id, "oak")
+    given = []
+
+    def fake(exe, script, jobs, folder):
+        given.append(sorted(p.name for p in Path(folder).iterdir()))
+        Path(jobs[0]["out"]).write_bytes(GLB)
+    monkeypatch.setattr(convert, "blender", lambda: "blender")
+    monkeypatch.setattr(convert, "run", fake)
+    placed, *_ = project.place(game, asset.id, "oak")
+    assert (game / placed[0]).read_bytes() == GLB and given == [["bark.png", "model.fbx"]]
+    assert "from fbx into glb" in project.load(game)["assets"]["oak"]["changed"]
+    project.place(game, asset.id, "oak2")
+    assert len(given) == 1  # the second time comes from the cache
+    monkeypatch.setattr(convert, "run", lambda *a: "Error: broken")
+    with pytest.raises(AssetError, match="Error: broken"):
+        convert.to_glb({"model.fbx": b"other"})
+    with pytest.raises(AssetError, match="leads out"):
+        convert.to_glb({"model.obj": b"", "../x.png": PNG})
