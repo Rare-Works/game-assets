@@ -1,6 +1,15 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.17.0 - 2026-12-21
+### Added
+- Four sources with open APIs that welcome AI agents (#43), none of which needs a key:
+  - `3dassets`: 3dassets.dev, CC0 models in real-world size, made with AI and checked by people.
+  - `spritefetch`: CC0 sprites, sprite sheets and tilesets, with the frame size in the result.
+  - `freegame3d`: Free Game 3D Assets, CC0 models, materials, decals, matcaps and 360 degree sky pictures.
+  - `polyfork`: Polyfork's free low-poly models, some rigged. CC-BY 4.0, so they show when the project allows credit. Its paid models are never read.
+- The license of each is read from the asset's own record at every placement, never from a cached copy. 3dassets and Polyfork models are marked AI-made, so `no_ai` leaves them out.
+
 ## 0.16.0 - 2026-12-21
 ### Added
 - Shared labels (#6): `game_assets/labels/<source>.json` holds looks, views, kinds and tile sizes that users' agents saw and the maintainers reviewed. Every copy of the tool reads them from the repo's main once a day, with the copy in the package when offline. A merged label counts as known, not NOT SURE; the user's own labels still win, and only known fields and values are used.

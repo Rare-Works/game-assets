@@ -66,6 +66,10 @@ def evidence(result, url, stated_by=""):
 
 
 class Source:
+    def now(self, rest):
+        """The asset as its source states it right now, for a placement. Sources that keep a record per asset read it past the cache."""
+        return self.get(rest)
+
     def origin(self, asset):
         """Where exactly the files came from, for the record; {} when the asset's page says it all."""
         return {}
@@ -1270,6 +1274,207 @@ class Avatars(Catalog):
         return evidence(licenses.classify(self._projects()[asset.ref["project"]]["license"]), self.LICENSE)
 
 
+# ---------- libraries with an open JSON API, one record per asset ----------
+
+def _metres(sizes):
+    return " x ".join(f"{s:.2f}" for s in sizes) + " m" if sizes else ""
+
+
+class Api(Source):
+    """Subclasses give NAMES (what an id looks like), rows(query, kind), record_url(rest), _asset(record) and terms(record).
+    A search is one call per kind. A placement reads the asset's record once, past the cache, and takes the license, the files and the AI mark from that one reading."""
+
+    def record(self, rest, max_age):
+        return net.get_json(self.record_url(rest), max_age)
+
+    def search(self, query, kind):
+        found = {a.id: a for row in self.rows(query, kind) if (a := self._asset(row)) and kind in ("", a.kind)}
+        return [replace(a, score=score) for a in found.values() if (score := match(query, a.title, a.tags))]
+
+    def get(self, rest, max_age=DAY):
+        if not self.NAMES.fullmatch(rest) or not (asset := self._asset(d := self.record(rest, max_age))):
+            raise AssetError(f"Unknown asset id: {self.name}:{rest}. Use an id from asset_search.")
+        asset.ref["terms"] = self.terms(d)
+        return asset
+
+    def now(self, rest):
+        return self.get(rest, max_age=0)
+
+    def check_license(self, asset):
+        """asset comes from now(), so its terms were read a moment ago."""
+        return evidence(licenses.classify(asset.ref["terms"]), self.record_url(asset.id.partition(":")[2]), stated_by=f"{self.site}, in the asset's record")
+
+    def origin(self, asset):
+        return {"file": asset.ref["url"]} if asset.ref.get("url") else {}
+
+    def thumb(self, asset):
+        return net.get(asset.ref["thumb"])
+
+    def _file(self, asset, url, sha256=""):
+        data = net.get(url)
+        if sha256 and hashlib.sha256(data).hexdigest() != sha256:
+            data = net.get(url, max_age=0)  # the site can have changed the file since it was cached
+            if hashlib.sha256(data).hexdigest() != sha256:
+                raise AssetError(f"Damaged download (checksum differs): {url}")
+        if asset.kind == "model" and data[:4] != b"glTF":
+            raise AssetError(f"{self.name} did not send a model for {asset.id}.")
+        return data
+
+    def fetch(self, asset, fmt, resolution):
+        if asset.kind == "model" and fmt != "glb":
+            raise AssetError(f"{asset.title} comes as glb only.")
+        name = "model.glb" if asset.kind == "model" else f"{asset.kind}.png"
+        return {name: self._file(asset, asset.ref["url"], asset.ref.get("sha256", ""))}
+
+
+class ThreeDAssets(Api):
+    name, site = "3dassets", "3dassets.dev"
+    label = "3dassets.dev, CC0 models in real-world size, made with AI and checked by people, live; the best 100 matches of a search"
+    API = "https://3dassets.dev/api/v1/assets"
+    NAMES = re.compile(r"[a-z0-9-]+")
+
+    def rows(self, query, kind):
+        if kind not in ("", "model"):
+            return []
+        return net.get_json(f"{self.API}?{urllib.parse.urlencode({'q': query, 'limit': 100})}", DAY)["data"]
+
+    def record_url(self, rest):
+        return f"{self.API}/{rest}"
+
+    def record(self, rest, max_age):
+        return super().record(rest, max_age)["data"]
+
+    def terms(self, d):
+        return f"{d['license']['name']} {d['license']['url']}"
+
+    def _asset(self, d):
+        stats, tags = d["stats"], [t["slug"] for t in d["tags"]]
+        packed = [what for flag, what in (("hasDraco", "Draco-compressed"), ("hasMeshopt", "meshopt-compressed"), ("hasKTX2", "KTX2 textures")) if stats.get(flag)]
+        if "EXT_texture_webp" in stats.get("extensionsUsed", []):
+            packed.append("WebP textures")
+        return Asset(f"{self.name}:{d['slug']}", self.name, d["title"], "model", self.site, d["url"], look="lowpoly" if "low-poly" in tags else "realistic" if "realistic" in tags else "",
+                     view="3d", tags=f"{d['category']['title']} {' '.join(tags)} {d.get('summary') or ''}", formats=["glb"], triangles=stats.get("triangles") or 0,
+                     detail=", ".join(x for x in (_metres(stats.get("sizeMeters")), "animated" if stats.get("animations") else "", *packed) if x),
+                     made="AI" if d.get("aiGenerated") else "", ref={"url": d["cdnUrl"], "thumb": d["thumbnailUrl"]})
+
+
+class Spritefetch(Api):
+    name, site = "spritefetch", "Spritefetch"
+    label = "Spritefetch (spritefetch.com), CC0 sprites, sprite sheets and tilesets with their frame sizes, live"
+    API = "https://api.spritefetch.dev/v1"
+    NAMES = re.compile(r"asset_[a-z0-9]+")
+    TYPES = {"sprite_sheet": "sprite", "static": "sprite", "tileset": "tileset", "ui": "ui"}
+    LOOKS = {"pixel-art": "pixel", "hand-drawn": "painted"}
+    VIEWS = {"side": "side", "front": "front", "top-down": "topdown", "isometric": "isometric"}
+
+    def rows(self, query, kind):
+        types = [t for t, k in self.TYPES.items() if kind in ("", k)]
+        if not types or not query.strip():
+            return []
+        return net.get_json(f"{self.API}/search?{urllib.parse.urlencode({'q': query[:200], 'type': ','.join(types), 'limit': 50})}", DAY)["results"]
+
+    def record_url(self, rest):
+        return f"{self.API}/assets/{rest}/latest"
+
+    def terms(self, d):
+        return d["license_spdx"]
+
+    def _asset(self, d):
+        kind, cut, size = self.TYPES.get(d["type"]), d.get("slicing") or {}, d.get("dimensions") or {}
+        if not kind:
+            return None
+        frame = f"frames {cut['frame_width']}x{cut['frame_height']}px" if cut.get("frame_width") and cut.get("frame_height") else ""
+        # A search row has no author, only the credit text: '<name> by <author>, <pack> (CC0, credit appreciated)'.
+        author = d.get("author") or re.sub(r" \(CC0.*", "", d["attribution_text"].removeprefix(d["name"])).strip().removeprefix("by ").removeprefix("from ")
+        return Asset(f"{self.name}:{d['id']}", self.name, d["name"], kind, author, d["page_url"],
+                     look=self.LOOKS.get(d.get("style"), ""), view=self.VIEWS.get(d.get("perspective"), ""), tile_px=cut.get("tile_width") or 0 if kind == "tileset" else 0,
+                     tags=" ".join([d["type"], d.get("category") or "", d.get("style") or "", *(d.get("tags") or [])]), formats=["png"],
+                     detail=", ".join(x for x in (f"{size['width']}x{size['height']}px" if size else "", frame) if x),
+                     made="AI" if d.get("ai_generated") else "",  # only the record says it, not a search: a placement always reads the record
+                     narrow="effect" if d.get("category") == "effects" and kind == "sprite" else "",
+                     ref={"url": d["file_url"], "sha256": d["sha256"], "thumb": d["thumbnail_url"]})
+
+
+class FreeGame3D(Api):
+    name, site = "freegame3d", "Free Game 3D Assets"
+    label = "Free Game 3D Assets (3d.freegameui.net), CC0 models, materials, decals, matcaps and sky pictures, live; the best 200 matches of each word"
+    API = "https://3d-api.freegameui.net/v1/assets"
+    KINDS = {"model": "model", "material": "texture", "matcap": "texture", "decal": "sprite", "skybox": "background"}
+    NAMES = re.compile(rf"(?:{'|'.join(KINDS)})/[a-z0-9-]+")
+    MAPS = {"basecolor": "color", "normal": "normal", "roughness": "roughness", "metallic": "metalness", "ao": "ao", "height": "height"}
+    ABOUT = {"decal": "decal, see-through", "matcap": "matcap: a ball of light and color, not a surface", "skybox": "360 degree sky picture, does not light the scene"}
+
+    def rows(self, query, kind):
+        """Its search looks for the whole phrase, so each word is asked alone (the last ones first, usually the noun) and match() ranks what comes back."""
+        words = [w for w in tokens(query) if w not in _STOP]
+        named = [w for w in words if w in self.KINDS]  # "gold matcap"
+        for theirs in named or ([k for k, ours in self.KINDS.items() if kind == ours] if kind else [""]):
+            for word in [w for w in words if w not in named][-3:] or [""]:
+                yield from net.get_json(f"{self.API}?{urllib.parse.urlencode({'q': word, 'limit': 200} | ({'kind': theirs} if theirs else {}))}", DAY)["items"]
+
+    def record_url(self, rest):
+        return f"{self.API}/{rest}"
+
+    def terms(self, d):
+        return d["license"]
+
+    def _asset(self, d):
+        theirs, meta, tags = d["kind"], d["meta"], [t.partition(":")[2] for t in d["tags"]]
+        if theirs not in self.KINDS:
+            return None
+        stats = meta.get("stats") or {}
+        size = "x".join(str(x) for x in meta["size_px"]) + "px" if meta.get("size_px") else f"{meta['resolution']}px" if meta.get("resolution") else ""
+        return Asset(f"{self.name}:{d['id']}", self.name, d["name"], self.KINDS[theirs], self.site, f"https://3d.freegameui.net/en/{'skyboxes' if theirs == 'skybox' else theirs + 's'}/{d['slug']}",
+                     look="realistic" if "style:realistic" in d["tags"] else "", view="" if theirs in ("decal", "skybox") else "3d", tags=f"{theirs} {d['slug']} {' '.join(tags)}",
+                     formats=["glb"] if theirs == "model" else ["png"], triangles=stats.get("triangles") or 0,
+                     detail=", ".join(x for x in (self.ABOUT.get(theirs, ""), size, _metres(stats.get("size_m") or meta.get("size_m"))) if x),
+                     ref={"thumb": d["thumb_png_url"], "files": {f["role"]: f for f in d.get("files", []) if f["downloadable"]}})  # a search row has no files
+
+    def origin(self, asset):
+        return {"file": self.record_url(asset.id.partition(":")[2])}
+
+    def fetch(self, asset, fmt, resolution):
+        theirs, files = asset.id.partition(":")[2].split("/")[0], asset.ref["files"]
+        if theirs == "model" and fmt != "glb":
+            raise AssetError(f"{asset.title} is placed as glb only.")
+        names = {f"map_{m}": f"{ours}.png" for m, ours in self.MAPS.items()} if theirs == "material" else \
+            {"glb": "model.glb"} if theirs == "model" else {"image": "matcap.png" if theirs == "matcap" else f"{asset.kind}.png"}
+        out = {name: self._file(asset, files[role]["download_url"], files[role]["sha256"]) for role, name in names.items() if role in files}
+        if not out or theirs == "material" and "color.png" not in out:
+            raise AssetError(f"Found no file to download for {asset.id}.")
+        return out
+
+
+class Polyfork(Api):
+    """Only the free models, and only their glb: the site gives those CC-BY 4.0. Its paid HD models and its code modules have their own license and are never read."""
+    name, site = "polyfork", "Polyfork"
+    label = "Polyfork (polyfork.dev), its free low-poly models in real-world size, AI-made as code, ask for credit (CC-BY 4.0), live; the best 100 matches of a search"
+    API = "https://polyfork.dev/api/assets"
+    NAMES = re.compile(r"[a-z0-9-]+")
+
+    def rows(self, query, kind):
+        if kind not in ("", "model"):
+            return []
+        return net.get_json(f"{self.API}?{urllib.parse.urlencode({'q': query, 'free': 1, 'per_page': 100})}", DAY)["assets"]
+
+    def record_url(self, rest):
+        return f"{self.API}/{rest}"
+
+    def terms(self, d):
+        """The record names two licenses: one for the free mesh files, one for the code and the HD models. Only the words about the mesh files count."""
+        mesh = re.match(r"Mesh files \(GLB\b[^)]*\): (.*?), or the Polyfork licence", d["license"])
+        return mesh[1] if mesh and d["free"] else ""
+
+    def _asset(self, d):
+        if not d["free"] or not d["download"].get("glb"):
+            return None
+        size = d.get("size_m") or {}
+        return Asset(f"{self.name}:{d['id']}", self.name, d["title"], "model", self.site, d["page"], look="lowpoly", view="3d", tags=f"{d['class']} {d.get('kit') or ''}",
+                     formats=["glb"], triangles=d.get("triangles") or 0, made="AI", credit="CC-BY-4.0",
+                     detail=", ".join(x for x in (_metres([size[a] for a in "xyz"]) if size else "", "rigged" if d.get("has_skeleton") else "", f"kit {d['kit']}" if d.get("kit") else "") if x),
+                     ref={"url": d["download"]["glb"], "thumb": d["thumbnail"]})
+
+
 # ---------- Smithsonian: official API ----------
 
 class Smithsonian(Source):
@@ -1474,6 +1679,7 @@ class Library(Source):
 
 SOURCES = {s.name: s for s in (
     PolyHaven(), AmbientCG(), PolyPizza(), OpenAssets(), Mint(), Avatars(), Smithsonian(), OpenGameArt(), OpenGameArtBy(), Kenney3D(), Cleveland(),
+    ThreeDAssets(), Spritefetch(), FreeGame3D(), Polyfork(),
     GitPacks("quaternius", "Quaternius (files from a GitHub copy, license from quaternius.com)"), GitPacks("kaykit", "KayKit (the author's GitHub)"),
     GitPacks("superpowers", "Superpowers (the author's GitHub)"),
     GitPacks("gameicons", "game-icons.net (its GitHub): over 4,000 SVG icons, one pack per artist, most ask for credit (CC-BY 3.0)"), GitPacks("github", "CC0 art repos on GitHub", MY_REPOS), Library())}
@@ -1487,9 +1693,9 @@ def _split(some_id):
     return source, some_id if isinstance(source, GitPacks) else some_id.split(":", 1)[-1]
 
 
-def find(asset_id):
+def find(asset_id, now=False):
     source, inner = _split(asset_id)
-    return source, source.get(inner)
+    return source, source.now(inner) if now else source.get(inner)
 
 
 def labelable(some_id):

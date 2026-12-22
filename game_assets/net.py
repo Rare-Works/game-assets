@@ -27,6 +27,7 @@ ALLOWED = {
     "openassets.antgames.ai", "mint.gg", "cdn.mint.gg", "api.si.edu", "3d-api.si.edu", "ids.si.edu",
     "arweave.net", "dweb.link", "gateway.pinata.cloud", "huggingface.co",
     "openaccess-api.clevelandart.org", "openaccess-cdn.clevelandart.org",
+    "3dassets.dev", "cdn.3dassets.dev", "api.spritefetch.dev", "3d-api.freegameui.net", "polyfork.dev",
 }
 # These send every file from a subdomain named after its content; Hugging Face sends its files from its own CDN.
 ALLOWED_PARENTS = (".arweave.net", ".ipfs.dweb.link", ".hf.co")
