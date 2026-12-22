@@ -134,7 +134,7 @@ def asset_search(query: Annotated[str, _about("Short plain words, like 'barrel' 
     if like:
         _, picked = sources.find(like)
         picked = labels.apply(sources.narrowed(picked), known)
-        kind = kind or picked.narrow or picked.kind
+        want["kind"] = kind = kind or picked.narrow or picked.kind
         asked |= {k: v for k, v in {"look": picked.look, "view": picked.view}.items() if v and k not in asked}  # only the order: want is already made
     words = picked.title if like and not query.strip() else query
     limit = max(1, min(limit, 80))
