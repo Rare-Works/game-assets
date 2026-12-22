@@ -249,6 +249,16 @@ def index_files(paths):
     return groups
 
 
+def name_of(key):
+    """The file's name, or its folder's when the file is only called model or scene."""
+    name, above = posixpath.basename(key), posixpath.dirname(key)
+    if not re.fullmatch(r"(model|scene|untitled)([-_ ]?\d+)?", name, re.I):
+        return name
+    while re.fullmatch(r"gl(tf|b)|ve|pngs?|models?|thumbnails?|raw files|exports?|final.*|\d+", posixpath.basename(above).strip(), re.I):
+        above = posixpath.dirname(above)
+    return posixpath.basename(above).strip() or name
+
+
 def formats_of(kind, files):
     """A .gltf with loose parts is offered as glb, because it gets packed into one file."""
     if kind != "model":
@@ -583,7 +593,7 @@ class GitPacks(Source):
         narrow = p.get("kind") if kind in NARROW.get(p.get("kind"), ()) else ""  # the user said what the pack holds: no guess
         if kind in NAMED_KINDS and kind != p.get("kind") and not narrow:
             guessed.add("kind")
-        return Asset(f"{p['id']}:{key}", self.name, posixpath.basename(key), kind, p["author"], p["page"], look=p["look"],
+        return Asset(f"{p['id']}:{key}", self.name, name_of(key), kind, p["author"], p["page"], look=p["look"],
                      view=view, guessed=frozenset(guessed),
                      tile_px=p["tile_px"] if kind == "tileset" else 0, pack_tile_px=p["tile_px"], pack=p["title"], tags=p["tags"], formats=formats_of(kind, files),
                      made=p.get("made", ""), credit=p.get("credit", ""), narrow=narrow, score=score, ref={"pack": p, "files": files})
@@ -592,7 +602,7 @@ class GitPacks(Source):
         out = []
         for p in self.packs:
             for key in self.index(p):
-                score = match(query, posixpath.basename(key), f"{p['title']} {p['tags']} {posixpath.dirname(key)}")
+                score = match(query, name_of(key), f"{p['title']} {p['tags']} {posixpath.dirname(key)}")
                 if score:
                     out.append(self._asset(p, key, score))
         return of_kind(out, kind)
@@ -614,6 +624,11 @@ class GitPacks(Source):
         if hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest() != sha:
             raise AssetError(f"Damaged download (checksum differs): {full}")
         if data.startswith(b"version https://git-lfs"):
+            if p.get("lfs") and (oid := re.search(rb"^oid sha256:([0-9a-f]{64})$", data, re.M)):  # only packs picked by hand: the repo's owner has a limit on these downloads
+                data = net.get(f"https://media.githubusercontent.com/media/{p['repo']}/{p['ref']}/{urllib.parse.quote(full)}")
+                if hashlib.sha256(data).hexdigest() != oid[1].decode():
+                    raise AssetError(f"Damaged download (checksum differs): {full}")
+                return data
             raise AssetError(f"{path} is not in the repo itself: it keeps its big files in Git LFS, which this tool can't read. Pick another one.")
         return data
 

@@ -2343,3 +2343,25 @@ def test_nothing_confuses_the_package_build():
     # Without a [tool] table (the Claude plugin directory refuses those), a second folder that could be a package stops the build.
     root = Path(__file__).parent.parent
     assert not {"skills", "plugins", "packs"} & {p.name for p in root.iterdir()} and "\n[tool" not in (root / "pyproject.toml").read_text(encoding="utf-8")
+
+
+def test_a_picked_pack_may_keep_its_files_in_lfs(monkeypatch):
+    source = sources.SOURCES["github"]
+    p = next(p for p in source.packs if p.get("lfs"))
+    path = next(iter(source.index(p).values()))[1].popitem()[1]
+    stub = f"version https://git-lfs.github.com/spec/v1\noid sha256:{hashlib.sha256(GLB).hexdigest()}\nsize {len(GLB)}\n".encode()
+    monkeypatch.setattr(sources, "repo_tree", lambda repo, ref: {p["root"] + path: hashlib.sha1(b"blob %d\0" % len(stub) + stub).hexdigest()})
+    sent = [stub, GLB]
+    monkeypatch.setattr(net, "get", lambda url: sent[1] if url.startswith("https://media.") else sent[0])
+    assert source._read(p, path) == GLB
+    sent[1] = GLB + b"changed"
+    with pytest.raises(AssetError, match="Damaged"):
+        source._read(p, path)
+    with pytest.raises(AssetError, match="Git LFS"):  # not for a repo somebody added
+        source._read({k: v for k, v in p.items() if k != "lfs"}, path)
+
+
+@pytest.mark.parametrize("key, name", [("ships/Gold Sloop/model", "Gold Sloop"), ("ships/Red Sloop/VE/20240127/model", "Red Sloop"), ("Bush/GLTF/Scene 1", "Bush"),
+                                       ("props/crate", "crate"), ("model", "model"), ("props/model_open", "model_open")])
+def test_a_file_only_called_model_takes_its_folders_name(key, name):
+    assert sources.name_of(key) == name

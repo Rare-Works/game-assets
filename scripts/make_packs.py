@@ -40,6 +40,11 @@ KENNEY = {"author": "Kenney", "license_file": "README.md", "only": r"^(models|sp
 # Repos kept by the people who made the art, each one looked at on 2026-12-19. Left out: repos that re-upload art from other sites under a CC0 label
 # they can't back up, and copies of kenney.nl and opengameart.org. Kenney's own repos are his: there his README gives the art to CC0, his code is MIT.
 REPOS = {
+    "proofofplay/piratenation-art": {"title": "Pirate Nation", "author": "Proof of Play", "look": "lowpoly", "view": "3d", "root": "Voxel Game Assets/", "lfs": True, "once": True,
+                                     "only": r"\.gltf$",  # without the numbered NFT characters, badges, puzzle pieces and work files
+                                     "skip": r"^(PFP|Avatar|IOU Pirates|Events|Pirate Skins|Lore Characters|Achievements |ship_shards)/|blueprint|achievement|depr[ei]c|ds_store|template|raffle"
+                                             r"|/old|test|\(\d\)\.",
+                                     "tags": "voxel pirate ship boat sea ocean island monster fantasy"},
     "open-duelyst/duelyst": {"title": "Duelyst", "author": "Counterplay Games", "look": "pixel", "root": "app/resources/", "skip": r"\.(ttf|otf)$|^(shop|fonts)/|@2x",
                              "tags": "fantasy card battle tactics unit monster general spell effect animated spritesheet"},
     "doficia/project-cordon-sprites": {"title": "Project Cordon", "author": "Doficia and contributors", "look": "pixel", "only": r"^sprites/",
@@ -234,6 +239,20 @@ def khronos(ref, pool):
     return [p for p in pool.map(one, json.loads(read("model-index.json"))) if p]
 
 
+def whole_tree(repo, ref):
+    """-> {path: git sha} of every file. Of a big repo GitHub cuts the list off, so that one is read folder by folder."""
+    got = github(f"repos/{repo}/git/trees/{ref}?recursive=1")
+    if not got["truncated"]:
+        return {f["path"]: f["sha"] for f in got["tree"] if f["type"] == "blob"}
+    files = {}
+    for f in github(f"repos/{repo}/git/trees/{ref}")["tree"]:
+        if f["type"] == "blob":
+            files[f["path"]] = f["sha"]
+        elif f["type"] == "tree":
+            files |= {f"{f['path']}/{p}": sha for p, sha in whole_tree(repo, f["sha"]).items()}
+    return files
+
+
 def write_lines(name, data):
     """One entry per line, so a change shows up as a readable diff."""
     def lines(d):
@@ -290,9 +309,7 @@ def main():
                 "page": f"https://github.com/{repo}", "look": "", "view": "", "tile_px": 0} | about
 
     def tree(repo_ref):
-        got = github("repos/{}/git/trees/{}?recursive=1".format(*repo_ref))
-        assert not got["truncated"], repo_ref
-        return "{}@{}".format(*repo_ref), {f["path"]: f["sha"] for f in got["tree"] if f["type"] == "blob"}
+        return "{}@{}".format(*repo_ref), whole_tree(*repo_ref)
 
     with ThreadPoolExecutor(8) as pool:
         if not new:
@@ -305,7 +322,10 @@ def main():
     for p in packs:
         key = f"{p['repo']}@{p['ref']}"
         lower = {f.lower() for f in trees[key]}
-        index.setdefault(key, {}).update({f: sha for f, sha in trees[key].items() if useful(p, f, lower)})
+        mine = {f: sha for f, sha in trees[key].items() if useful(p, f, lower)}
+        if p.get("once"):  # its makers kept work copies of the same file
+            mine = {f: sha for sha, f in {sha: f for f, sha in sorted(mine.items(), key=lambda x: (-len(x[0]), x[0]))}.items()}
+        index.setdefault(key, {}).update(mine)
     (OUT / "packs.json").write_text(json.dumps(kept + packs, indent=1) + "\n", encoding="utf-8", newline="\n")
     write_lines("packs-index.json", index)
     print(f"{len(kept + packs)} packs, {len(packs)} written now, {sum(map(len, index.values())):,} files")
