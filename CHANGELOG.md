@@ -4,6 +4,7 @@ Version numbers follow [Semantic Versioning](https://semver.org): while it start
 ## 0.28.0 - 2026-12-22
 ### Added
 - `asset_search` takes several things at once, `bucket, barrel, bottle, jug`, and mixes the results: some of each, so a broad request like "water containers" finds what it covers (#76).
+- Broad words find what they cover: "vehicle" also finds cars, trucks and buses, "furniture" chairs and tables. 26 such words, also on the browse page (#78).
 - `asset_search` takes a `picture`: the best 48 matches for the words are sorted by how much they look like it, by color and shape. It is compared on your computer, with no AI model (#75).
 
 ## 0.27.0 - 2026-12-22

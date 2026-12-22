@@ -174,6 +174,9 @@ def _search(query, kind="", project="", source="", limit=24, option="", pack="",
     things = list(dict.fromkeys(t for t in (" ".join(t.split()) for t in query.split(",")) if t))
     if len(things) > THINGS:
         raise AssetError(f"At most {THINGS} things in one search.")
+    covers = choices.COVERS.get(" ".join(sources.tokens(query)), "") if len(things) == 1 and not like else ""
+    if covers:  # what is named vehicle, and cars and trucks
+        things += covers.split(", ")
     several = len(things) > 1
     if several and (vague := [t for t in things if not sources.tokens(t)]):
         raise AssetError(f"Use plain English words; the names of the assets are in English. Not: {', '.join(vague)}")
@@ -205,18 +208,18 @@ def _search(query, kind="", project="", source="", limit=24, option="", pack="",
     def ask_each(s):
         """Each of the things on its own; an asset counts for the one it matches best."""
         got, problems = {}, []
-        few = things[:2] if getattr(s, "few_searches", False) else things
-        for t in few:
-            more, problem = ask_with_labels(s, t)
-            for a in more:
-                if a.id not in got or a.score > got[a.id].score:
-                    got[a.id] = a
-                    thing[a.id] = things.index(t)
-            if problem:
-                problems.append(problem)
-                break  # it refuses for now
-        if len(few) < len(things) and not problems:
-            problems.append(f"{s.name} allows few searches, so it was only asked for: {', '.join(few)}.")
+        asked_for = things[:2] if getattr(s, "few_searches", False) else things
+        with ThreadPoolExecutor(2) as two:  # no more at once: some are small sites
+            for i in range(0, len(asked_for), 2):
+                for t, (more, problem) in zip(asked_for[i:i + 2], two.map(lambda t: ask_with_labels(s, t), asked_for[i:i + 2])):
+                    for a in more:
+                        if a.id not in got or a.score > got[a.id].score:
+                            got[a.id] = a
+                            thing[a.id] = things.index(t)
+                    if problem:
+                        problems.append(problem)
+                if problems:
+                    break  # it refuses for now
         return list(got.values()), "\n".join(problems)
 
     def one_of(find):
@@ -303,7 +306,9 @@ def _search(query, kind="", project="", source="", limit=24, option="", pack="",
            + (f", ordered for: {order.get('look', 'any look')}, {order.get('view', 'any view')}" if order else "")]
     if several:
         count = [sum(thing[a.id] == n for a in found) for n in range(len(things))]
-        out.append("Of each: " + ", ".join(f"{t} {n}" for t, n in zip(things, count, strict=True)))
+        few = [s.name for s in sources.SOURCES.values() if getattr(s, "few_searches", False) and source in ("", s.name)] if len(things) > 2 and not pack else []
+        out.append((f"{things[0].capitalize()} is broad, so what it covers was searched too. Name one thing to narrow it. " if covers else "") + "Of each: " + ", ".join(f"{t} {n}" for t, n in zip(things, count, strict=True))
+                   + (f". {', '.join(few)} allow few searches, so only {things[0]} and {things[1]} were looked for there" if few else ""))
     if wanted:
         out.append(f"Sorted by how much they look like {Path(picture).name}: {compared} of the first {min(len(found), PICTURED)}"
                    + ("" if compared == min(len(found), PICTURED) else "; the others have no picture ready and come after them") + ".")

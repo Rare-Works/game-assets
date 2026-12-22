@@ -2222,6 +2222,16 @@ def test_several_things_in_one_search(library):
         server.asset_search("bucket, 桶")
 
 
+def test_a_broad_word_finds_what_it_covers(library):
+    library("a", {"License.txt": KENNEY, **{f"art/{n}.png": PNG + n.encode() for n in ("vehicle one", "vehicle two", "red car", "truck", "lamp")}})
+    text, found, _ = server._search("Vehicles", kind="sprite", source="library")
+    assert [a.id.rpartition("/")[2][:-4] for a in found] == ["vehicle one", "red car", "truck", "vehicle two"]
+    assert "Vehicles is broad" in text and "Of each: Vehicles 2, car 1, truck 1, bus 0" in text
+    assert "is broad" not in server._search("red vehicle", kind="sprite", source="library")[0]
+    for word, covers in choices.COVERS.items():
+        assert word == " ".join(sources.tokens(word)) and 1 < len(covers.split(", ")) < server.THINGS
+
+
 def test_a_picture_sorts_what_the_words_found(library, monkeypatch, tmp_path):
     def drawn(color, box, back=(0, 0, 0, 0)):
         im = Image.new("RGBA", (64, 64), back)

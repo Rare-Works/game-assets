@@ -40,3 +40,34 @@ def text():
                       "Where they go: look, view, tile size and these filters in project_style for the whole game, or in asset_search for one search; kind in asset_search;\n"
                       "themes are search words.",
                       "Things the user could say", *(f"  {p}" for p in PROMPTS)])
+
+
+# What a broad word covers, for a search with that word alone. Written as sources.tokens makes them: no plural s.
+COVERS = {
+    "vehicle": "car, truck, bus, van, motorcycle, tractor, tank",
+    "aircraft": "plane, helicopter, jet, airship, drone",
+    "watercraft": "boat, ship, raft, canoe, submarine",
+    "furniture": "chair, table, bed, sofa, shelf, cabinet, desk",
+    "seating": "chair, bench, stool, sofa, throne",
+    "weapon": "sword, axe, bow, spear, gun, dagger, hammer",
+    "firearm": "pistol, rifle, shotgun, revolver, cannon",
+    "armor": "helmet, shield, chestplate, gauntlet, boots",
+    "tool": "hammer, pickaxe, shovel, saw, wrench, axe",
+    "container": "crate, barrel, box, chest, bucket, jar, basket",
+    "water container": "bucket, barrel, bottle, jug, canteen, jerrycan",
+    "animal": "dog, cat, horse, bird, fish, deer, cow",
+    "livestock": "cow, pig, sheep, chicken, goat, horse",
+    "insect": "bee, spider, ant, butterfly, beetle",
+    "monster": "skeleton, zombie, slime, goblin, orc, dragon, ghost",
+    "food": "bread, apple, meat, cheese, cake, fish, carrot",
+    "fruit": "apple, banana, orange, pear, grape, strawberry",
+    "vegetable": "carrot, potato, tomato, pumpkin, cabbage, corn",
+    "drink": "bottle, mug, cup, soda, beer, coffee",
+    "plant": "tree, bush, flower, grass, fern, cactus",
+    "building": "house, tower, castle, barn, church, shop, hut",
+    "kitchenware": "pot, pan, plate, cup, knife, spoon",
+    "light source": "lamp, torch, lantern, candle, campfire",
+    "treasure": "coin, gem, chest, crown, ring, goblet",
+    "musical instrument": "guitar, drum, piano, violin, flute, trumpet",
+    "electronic": "computer, television, radio, phone, camera",
+}
