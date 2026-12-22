@@ -277,7 +277,7 @@ func _bring_in(a: Dictionary, name: String, root: Variant, meshes: Array, swappe
 	var end := Time.get_ticks_msec() + 120_000
 	while Time.get_ticks_msec() < end and _importing(system):  # a scan that started before the files were there
 		await get_tree().create_timer(0.1).timeout
-	system.scan()
+	system.scan_sources()  # after scan() Godot 4.8 imports a model's own textures twice at once, and can crash
 	await get_tree().create_timer(0.1).timeout
 	while Time.get_ticks_msec() < end and (_importing(system) or main and not ResourceLoader.exists(main)):
 		await get_tree().create_timer(0.1).timeout
