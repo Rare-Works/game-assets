@@ -2368,7 +2368,7 @@ def test_nothing_confuses_the_package_build():
 def test_a_picked_pack_may_keep_its_files_in_lfs(monkeypatch):
     source = sources.SOURCES["github"]
     p = next(p for p in source.packs if p.get("lfs"))
-    path = next(iter(source.index(p).values()))[1].popitem()[1]
+    path = next(iter(next(iter(source.index(p).values()))[1].values()))
     stub = f"version https://git-lfs.github.com/spec/v1\noid sha256:{hashlib.sha256(GLB).hexdigest()}\nsize {len(GLB)}\n".encode()
     monkeypatch.setattr(sources, "repo_tree", lambda repo, ref: {p["root"] + path: hashlib.sha1(b"blob %d\0" % len(stub) + stub).hexdigest()})
     sent = [stub, GLB]
@@ -2447,7 +2447,7 @@ def test_lazytextures_and_texturecan(monkeypatch, game):
             z.writestr(f"wood_0001_{made}_1k.png", PNG + made.encode())
     pages = {"PublicAPI": b"All assets are published under the CC0 1.0 Universal license.", "terms": b"All the PBR textures, graphics and photos are under the Creative Commons CC0 1.0 Universe License.",
              "details": b'href="/downloads/wood_0001/wood_0001_1k_xY1.zip"', ".zip": zipped.getvalue()}
-    monkeypatch.setattr(net, "get", lambda url, age=None: next((v for k, v in pages.items() if k in url), out.getvalue()))
+    monkeypatch.setattr(net, "get", lambda url, max_age=None: next((v for k, v in pages.items() if k in url), out.getvalue()))
     monkeypatch.setattr(sources.TextureCan, "_index", staticmethod(lambda: {"7": ["Oak Planks", "wood_0001", "brown floor"]}))
     project.set_style(game, {"engine": "web"})
     lazy, can = sources.SOURCES["lazytextures"], sources.SOURCES["texturecan"]

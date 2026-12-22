@@ -735,8 +735,9 @@ def pack_paths(p):
 
 
 # Sites this tool already searches, so source_find doesn't suggest them again.
-SEARCHED_HOSTS = ("polyhaven.com", "ambientcg.com", "poly.pizza", "quaternius.com", "kenney.nl", "opengameart.org", "game-icons.net", "clevelandart.org",
-                  "si.edu", "opensourceavatars.com", "mint.gg", "antgames.ai")
+SEARCHED_HOSTS = ("polyhaven.com", "ambientcg.com", "lazytextures.com", "texturecan.com", "poly.pizza", "quaternius.com", "kenney.nl", "opengameart.org", "game-icons.net", "clevelandart.org",
+                  "si.edu", "opensourceavatars.com", "mint.gg", "antgames.ai", "3dassets.dev", "spritefetch.dev", "freegameui.net", "polyfork.dev", "grab3d.com",
+                  "icosa.gallery", "metmuseum.org")
 
 
 @lru_cache(maxsize=1)
@@ -1729,7 +1730,7 @@ class LazyTextures(Source):
 
     def check_license(self, asset):
         url = "https://www.lazytextures.com/PublicAPI"
-        text = licenses.plain(net.get(url, DAY).decode("utf-8", "replace"))
+        text = licenses.plain(net.get(url, max_age=0).decode("utf-8", "replace"))
         start = text.find("All assets are published under")
         return evidence(licenses.classify(text[start:start + 150] if start >= 0 else ""), url)
 
@@ -1800,7 +1801,7 @@ class TextureCan(Source):
 
     def check_license(self, asset):
         url = f"{self.SITE}/terms/"
-        text = licenses.plain(net.get(url, DAY).decode("utf-8", "replace"))
+        text = licenses.plain(net.get(url, max_age=0).decode("utf-8", "replace"))
         start = text.find("All the PBR textures")
         return evidence(licenses.classify(text[start:start + 200] if start >= 0 else ""), url)
 
