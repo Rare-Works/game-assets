@@ -1170,7 +1170,7 @@ class Hub3D(HubCopy):
     @staticmethod
     @lru_cache(maxsize=1)
     def _sets():
-        """{source: {"dataset": "name@commit", "models": {folder: [title, maker, words, triangles, [x, y, z] in metres, detail, checksum, page]}}}"""
+        """{source: {"dataset": "name@commit", "models": {folder: [title, maker, words, triangles, [x, y, z] in metres, detail, checksum, page, and for objaverse the license that asks for credit]}}}"""
         return json.loads((Path(__file__).parent / "hf-3d-index.json").read_text(encoding="utf-8"))
 
     def _index(self):
@@ -1185,14 +1185,15 @@ class Hub3D(HubCopy):
         return f"engine/{key}/{key}.glb", "sha256" if len(checksum) == 64 else "sha1", checksum
 
     def _asset(self, key, score=0.0):
-        title, maker, words, triangles, size, detail, _, page = self._models()[key]
+        title, maker, words, triangles, size, detail, _, page, *own = self._models()[key]
+        credit = own[0] if own else self.credit
         ref = {"key": key}
         if self.name == "googlepoly":  # Poly Pizza took over many of these and kept their ids
             page, ref["same"] = f"https://polygone.art/#page=model&guid={page}", f"polypizza:{page}"
         # A license that asks for credit also asks to say what was changed.
-        return Asset(f"{self.name}:{key}", self.name, title, "model", f"{maker}, glb by CodePawl" if self.credit else maker,
+        return Asset(f"{self.name}:{key}", self.name, title, "model", f"{maker}, glb by CodePawl" if credit else maker,
                      page or f"https://huggingface.co/datasets/{self._dataset().split('@')[0]}", look=self.look, view="3d", guessed=frozenset({"look"} if self.look else ()),
-                     triangles=triangles, metres=tuple(size or ()), tags=words, formats=["glb"], made=self.made, narrow=self.narrow, credit=self.credit, score=score, ref=ref,
+                     triangles=triangles, metres=tuple(size or ()), tags=words, formats=["glb"], made=self.made, narrow=self.narrow, credit=credit, score=score, ref=ref,
                      detail=", ".join(x for x in (" x ".join(f"{s:.2g}" for s in size) + " m" if size else "", detail, self.note) if x))
 
     def search(self, query, kind):
@@ -1206,11 +1207,12 @@ class Hub3D(HubCopy):
         return self._asset(rest)
 
     def check_license(self, asset):
-        """What the copy states at the pinned commit: Google Poly's list has a line for each model, the other sets are under one license."""
-        if self.name == "googlepoly":
-            url, guid = self._url("LICENSES.md"), self._models()[asset.ref["key"]][7]
-            line = next((row for row in net.get(url).decode("utf-8", "replace").splitlines() if f"guid={guid})" in row), "")
-            text = line.partition(f"guid={guid})")[2]
+        """What the copy states at the pinned commit: Google Poly and Objaverse have a list with a line for each model, the other sets are under one license."""
+        if self.name in ("googlepoly", "objaverse"):
+            page = self._models()[asset.ref["key"]][7]
+            url, link = self._url("LICENSES.md"), f"guid={page})" if self.name == "googlepoly" else f"]({page})"
+            line = next((row for row in net.get(url).decode("utf-8", "replace").splitlines() if link in row), "")
+            text = line.partition(link)[2]
         else:
             url = self._url("README.md")
             text = next(iter(re.findall(r"(?m)^license: .+$", net.get(url).decode("utf-8", "replace").partition("\n---")[0])), "")
@@ -2119,6 +2121,7 @@ SOURCES = {s.name: s for s in (
     Hub3D("abo", "Amazon Berkeley Objects, furniture and household products in real size", look="realistic", credit="CC-BY-4.0", note=BRANDS),
     Hub3D("simready", "NVIDIA SimReady, props, tools and food", look="realistic", credit="CC-BY-4.0", note=BRANDS),
     Hub3D("scannedobjects", "Google Scanned Objects, household things scanned in real size", look="realistic", credit="CC-BY-4.0", note=BRANDS),
+    Hub3D("objaverse", "Objaverse, the best of what people shared on Sketchfab, sorted out by CodePawl: characters, props, vehicles and scenes; most ask for credit (CC-BY-4.0); anyone could upload, so look twice at what resembles a known game"),
     Hub3D("motion100", "The 100STYLE dataset, motion-captured walks, runs and idles in 100 styles on a rigged character", credit="CC-BY-4.0", narrow="animation"),
     Hub3D("worldfish", "World Fish, fish of real species", look="realistic"),
     Hub3D("pixelatlas", "Pixel Atlas, small voxel items made from AI-made pixel art", look="pixel", made="AI"),

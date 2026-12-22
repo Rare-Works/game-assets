@@ -2395,3 +2395,17 @@ def test_fsd50k_keeps_only_free_clips(monkeypatch, game):
     monkeypatch.setattr(net, "get", lambda url: json.dumps(terms).encode() if "/metadata/" in url else sound + b"x")
     with pytest.raises(AssetError, match="Damaged"):
         project.place(game, free.id, "thunder3")
+
+
+def test_objaverse_reads_each_models_own_license(monkeypatch):
+    source = sources.SOURCES["objaverse"]
+    models = source._models()
+    free, by = (next(k for k, m in models.items() if m[8] == credit) for credit in ("", "CC-BY-4.0"))
+    assert {m[8] for m in models.values()} == {"", "CC-BY-4.0"} and all(m[1] and m[7].startswith("https://sketchfab.com/") for m in models.values())
+    rows = {free: "CC0-1.0", by: "CC-BY-4.0"}
+    listed = "\n".join(f"| [x CC0-1.0]({models[k][7]}) | {name} | [someone](https://sketchfab.com/someone) |" for k, name in rows.items())
+    monkeypatch.setattr(net, "get", lambda url: listed.encode())
+    assert source.get(free).credit == "" and source.check_license(source.get(free))["license"] == "CC0-1.0"
+    assert source.get(by).credit == "CC-BY-4.0" and source.check_license(source.get(by))["credit"] == "CC-BY-4.0" and source.check_license(source.get(by))["license"] is None
+    monkeypatch.setattr(net, "get", lambda url: b"nothing here")
+    assert not source.check_license(source.get(free))["license"]

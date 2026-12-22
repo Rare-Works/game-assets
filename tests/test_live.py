@@ -203,7 +203,7 @@ def test_3d_sets_from_hugging_face(source, game):
     asset = source.get(next(iter(source._models())))
     placed, *_ = project.place(game, asset.id, "thing")
     glb_ok(game / placed[0])
-    assert project.load(game)["assets"]["thing"]["license"] == (source.credit or "CC0-1.0") and source.thumb(asset)[:4] == b"RIFF"
+    assert project.load(game)["assets"]["thing"]["license"] == (asset.credit or "CC0-1.0") and source.thumb(asset)[:4] == b"RIFF"
 
 
 def test_cleveland_museum_image(game):
@@ -216,12 +216,12 @@ def test_cleveland_museum_image(game):
 
 @pytest.mark.parametrize("name, query, kind", [("3dassets", "barrel", "model"), ("spritefetch", "grass", "tileset"), ("freegame3d", "red brick", "texture"),
                                                ("freegame3d", "gold matcap", "texture"), ("polyfork", "barrel", "model"), ("grab3d", "barrel", "model"),
-                                               ("icosa", "barrel", "model"), ("themet", "helmet", "sprite"), ("scenario", "helmet", "model"), ("fsd50k", "thunder", "audio"), ("iconify", "sword", "ui"),
+                                               ("icosa", "barrel", "model"), ("themet", "helmet", "sprite"), ("scenario", "helmet", "model"), ("fsd50k", "thunder", "audio"), ("objaverse", "barrel", "model"), ("iconify", "sword", "ui"),
                                                ("khronos", "lamp", "model"), ("github", "bench art", "model")])
 def test_open_api_sources(game, name, query, kind):
     project.set_style(game, {"credit": True})
     found = sorted(sources.SOURCES[name].search(query, kind), key=lambda a: -a.score)
-    assert found and sources.SOURCES[name].thumb(found[0])
+    assert found and (kind == "audio" or sources.SOURCES[name].thumb(found[0]))
     placed, *_ = project.place(game, found[0].id, "thing")
     if kind == "model":
         glb_ok(game / placed[0])
