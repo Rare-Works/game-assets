@@ -38,7 +38,9 @@ def main():
         if not prompt or not glb or ORDER.match(prompt) or not licenses.classify(row["license"].replace("-4.0", " 4.0"))["credit"] or glb["sha256"] in seen:
             continue
         seen.add(glb["sha256"])
-        models[re.sub(r"[^A-Za-z0-9]+", "-", row["id"].partition(":")[2])] = [title_of(prompt), prompt[:300], glb["path"], glb["sha256"], row["preview_file"]["path"]]
+        key = re.sub(r"[^A-Za-z0-9]+", "-", row["id"].removeprefix("scenario:")).strip("-")
+        assert key and key not in models, row["id"]
+        models[key] = [title_of(prompt), prompt[:300], glb["path"], glb["sha256"], row["preview_file"]["path"]]
     write_lines("scenario-index.json", {"dataset": f"{DATASET}@{commit}", "models": models})
     print(len(models), "of", table.num_rows)
 

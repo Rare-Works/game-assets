@@ -9,7 +9,7 @@ Version numbers follow [Semantic Versioning](https://semver.org): while it start
   - `themet`: The Metropolitan Museum of Art's CC0 images, live.
   - `iconify`: 96,000 icons from the 68 sets in Iconify's collection that are CC0 or CC-BY.
   - `khronos`: 85 of Khronos' glTF sample models, each with its own makers and license.
-  - `scenario`: 265 AI-made models from Scenario's 3D collection, CC-BY 4.0.
+  - `scenario`: 311 AI-made models from Scenario's 3D collection, CC-BY 4.0.
 - 38 more CC0 repos in `github`: Polygonal Mind's worlds (991 models), button prompts, particle textures, 4,231 instrument samples, street signs and lamps, pixel flags, fonts and more.
 - A model in a repo that comes with its own picture is previewed with it, without Blender.
 ### Fixed

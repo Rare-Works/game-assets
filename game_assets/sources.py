@@ -1397,9 +1397,13 @@ class Grab3D(Catalog):
         d = net.get_json(url, max_age=0)
         return evidence(licenses.classify(d.get("model", d)["license"]), url, stated_by="Grab3D, in the model's record")
 
+    def get(self, rest):
+        a = super().get(rest)
+        return replace(a, ref=dict(a.ref))  # its own copy: fetch notes in it which file it took
+
     def fetch(self, asset, fmt, resolution):
         if resolution != "1k" and asset.ref["full"]:
-            asset = replace(asset, ref=asset.ref | {"url": asset.ref["full"]})
+            asset.ref["url"] = asset.ref["full"]
         return super().fetch(asset, fmt, resolution)
 
 
@@ -1939,14 +1943,15 @@ class TheMet(Source):
                         stated_by="The Metropolitan Museum of Art: the object's record says isPublicDomain, which its open access policy puts under CC0")
 
     def origin(self, asset):
-        return {"file": asset.ref["data"]["primaryImage"]}
+        return {"file": asset.ref.get("file") or asset.ref["data"]["primaryImage"]}
 
     def thumb(self, asset):
         return net.get(asset.ref["data"].get("primaryImageSmall") or asset.ref["data"]["primaryImage"])
 
     def fetch(self, asset, fmt, resolution):
         d = asset.ref["data"]
-        data = net.get(d["primaryImage"] if resolution != "1k" else d.get("primaryImageSmall") or d["primaryImage"])
+        asset.ref["file"] = d["primaryImage"] if resolution != "1k" else d.get("primaryImageSmall") or d["primaryImage"]
+        data = net.get(asset.ref["file"])
         if data[:2] != b"\xff\xd8":
             raise AssetError(f"{asset.id} has no jpg to download.")
         return {f"{'color' if asset.kind == 'texture' else asset.kind}.jpg": data}
@@ -1980,7 +1985,7 @@ class Iconify(Source):
         words = [w for w in tokens(query) if w not in _STOP and w != "icon"]
         near = set(words).union(*(g for g in _SAME if g & set(words)))
         return [self._asset(key, icon, score) for key, s in self._index()["sets"].items() for icon in s[7]
-                if any(w in icon for w in near) and (score := match(" ".join(words), icon, f"{s[0]} {s[4]}"))]
+                if (not words or any(w in icon for w in near)) and (score := match(" ".join(words), icon, f"{s[0]} {s[4]}"))]
 
     def get(self, rest):
         key, _, icon = rest.partition(":")
