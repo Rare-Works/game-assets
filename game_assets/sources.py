@@ -1313,7 +1313,9 @@ class Api(Source):
     def _file(self, asset, url, sha256=""):
         data = net.get(url)
         if sha256 and hashlib.sha256(data).hexdigest() != sha256:
-            raise AssetError(f"Damaged download (checksum differs): {url}")
+            data = net.get(url, max_age=0)  # the site can have changed the file since it was cached
+            if hashlib.sha256(data).hexdigest() != sha256:
+                raise AssetError(f"Damaged download (checksum differs): {url}")
         if asset.kind == "model" and data[:4] != b"glTF":
             raise AssetError(f"{self.name} did not send a model for {asset.id}.")
         return data

@@ -1730,6 +1730,33 @@ def test_open_api_placement_ignores_the_cached_record(monkeypatch, tmp_path, gam
     assert project.load(game)["assets"]["knight"]["license"] == "CC0-1.0"
 
 
+def test_open_api_file_changed_at_the_same_address(monkeypatch, tmp_path, game):
+    """With the real cache: the old bytes don't match the new record, so the file is fetched once more. Bytes that never match are still refused."""
+    monkeypatch.setattr(net, "CACHE", tmp_path / "cache")
+    served, asked = {"file": PNG}, []
+
+    class Reply(io.BytesIO):
+        headers = {}
+        def __enter__(self): return self
+        def __exit__(self, *a): pass
+
+    def answer(request, timeout):
+        asked.append(request.full_url)
+        return Reply(json.dumps(served["record"]).encode() if "/latest" in request.full_url else served["file"])
+    monkeypatch.setattr(net._opener, "open", answer)
+    project.set_style(game, {"engine": "web"})
+    served["record"] = spritefetch()
+    project.place(game, "spritefetch:asset_1a", "old")
+    served["file"] = PNG + b" redrawn"
+    served["record"] = spritefetch(sha256=hashlib.sha256(served["file"]).hexdigest())
+    placed, *_ = project.place(game, "spritefetch:asset_1a", "new")
+    assert (game / placed[0]).read_bytes() == served["file"]
+    served["record"], asked[:] = spritefetch(sha256="0" * 64), []
+    with pytest.raises(AssetError, match="checksum differs"):
+        project.place(game, "spritefetch:asset_1a", "bad")
+    assert sum(url.endswith("a.png") for url in asked) == 1
+
+
 def test_free_game_3d_kinds(web, game):
     source = sources.SOURCES["freegame3d"]
     web.rows, web.records = [free_game_3d()], {"/red-brick": free_game_3d()}
