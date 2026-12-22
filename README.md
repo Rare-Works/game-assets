@@ -4,7 +4,7 @@ An MCP server that lets an AI agent (Claude, Codex, Cursor and others) find free
 
 No art to download first and no account needed: it searches online sources and fetches only the files you place.
 
-![An agent turns a grey-box dungeon into a tiled room: it searches free tilesets ordered for the game's style, previews four side by side, places Kenney's CC0 dungeon tiles at a fixed path with the license checked, and the room is drawn with them.](https://raw.githubusercontent.com/Rare-Works/game-assets/main/docs/demo.gif)
+![A chat with an agent, beside a game. The user has a town of grey boxes and asks for low-poly vehicles, no tanks, nothing realistic. The agent shows six numbered options. The user turns down three and wants more like the tractor. The agent finds six from the same kit, then houses, shops, roads and trees that match. The town is drawn with all 31 models, and the agent has written a credits file with the maker and license of each.](https://raw.githubusercontent.com/Rare-Works/game-assets/main/docs/demo.gif)
 
 <!-- mcp-name: io.github.Rare-Works/game-assets -->
 
