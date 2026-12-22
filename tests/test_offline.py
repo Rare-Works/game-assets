@@ -26,7 +26,7 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
-from game_assets import AssetError, alike, browse, choices, convert, glb, keys, labels, languages, licenses, motion, net, packs, preview, project, server, sources
+from game_assets import AssetError, alike, browse, choices, convert, glb, keys, labels, languages, licenses, motion, net, packs, preview, project, server, sources, unity
 
 KENNEY = "Tiny Town (1.1)\nCreated/distributed by Kenney (www.kenney.nl)\nLicense: (Creative Commons Zero, CC0)\nhttp://creativecommons.org/publicdomain/zero/1.0/"
 
@@ -3008,6 +3008,48 @@ def test_related_words_count_only_what_the_filters_leave_and_report_failures(mon
 def test_related_words_are_words_the_search_looks_up():
     for word, near in sources._related().items():
         assert sources.tokens(word) == [word] and all(sources.tokens(n) == [n] and n != word for n in near.split()), word
+
+
+def test_a_surface_in_unity_gets_a_material_its_ids_and_its_smoothness(game):
+    def pic(color, mode="RGB"):
+        Image.new(mode, (4, 4), color).save(out := io.BytesIO(), "PNG")
+        return out.getvalue()
+
+    def put_wall(files, slot="wall", status="placeholder"):
+        return project._place(game, project.load(game), slot, "texture", files, {"title": "Wall", "author": "x", "license": "CC0-1.0", "source": "x", "status": status, "asset_id": "a:b"})[0]
+    project.set_style(game, {"engine": "unity"})
+    put(game, {"Packages/manifest.json": b'{"dependencies": {"com.unity.render-pipelines.universal": "17.0.0"}}'})
+    put_wall({"color.png": pic("red"), "normal.png": pic("blue"), "roughness.png": pic(55, "L"), "ao.png": pic(200, "L")})
+    wall = game / "Assets/GameAssets/textures/wall"
+    ids = {p.name: unity.guid_in(p.read_bytes()) for p in wall.glob("*.meta")}
+    text = (wall / "material.mat").read_text()
+    assert "_METALLICSPECGLOSSMAP" in text and "933532a4fcc9baf4fa0491de14d08ed7" in text and "_BaseMap" in text and "m_Name: wall" in text
+    assert all(ids[f"{n}.png.meta"] in text for n in ("color", "normal", "metallic_smoothness", "ao")) and ids["roughness.png.meta"] not in text
+    assert "textureType: 1" in (wall / "normal.png.meta").read_text() and "sRGBTexture: 1" in (wall / "color.png.meta").read_text() and "sRGBTexture: 0" in (wall / "ao.png.meta").read_text()
+    assert Image.open(wall / "metallic_smoothness.png").getpixel((0, 0)) == (0, 0, 0, 200)
+
+    (wall / "material.mat").write_text(text + "# Unity saved it again")  # it does that by itself, so it is no change by hand
+    assert project.audit(game)[1] == []
+    put_wall({"color.jpg": pic("green"), "normal.png": pic("blue")})  # the same ids, and the changed material stays
+    assert unity.guid_in((wall / "color.jpg.meta").read_bytes()) == ids["color.png.meta"] and "saved it again" in (wall / "material.mat").read_text()
+    assert not (wall / "color.png.meta").exists() and not (wall / "roughness.png.meta").exists()
+    put(game.parent / "mine", {"color.jpg": pic("white"), "normal.png": pic("blue")})
+    project.finalize(game, "wall", str(game.parent / "mine"), "Sam", "owned", "made here")  # the material is not asked of the user
+    assert (wall / "material.mat").exists()
+
+    project.set_option(game, "dark", {})
+    put_wall({"color.png": pic("red"), "metalness.png": pic(255, "L")}, "dark/floor")
+    project.pick(game, "dark")
+    floor = game / "Assets/GameAssets/textures/floor"
+    assert (floor / "material.mat.meta").exists() and project.load(game)["assets"]["floor"]["material"] == "Assets/GameAssets/textures/floor/material.mat"
+    project.remove(game, "floor")
+    assert not floor.exists()
+    put(game, {"Packages/manifest.json": b'{"dependencies": {"com.unity.render-pipelines.high-definition": "17.0.0"}}'})
+    assert not any(p.endswith(".mat") for p in put_wall({"color.png": pic("red"), "ao.png": pic(1, "L")}, "hd"))
+    put(game, {"Packages/manifest.json": b"{}"})
+    put_wall({"color.png": pic("red"), "metalness.exr": b"not read"}, "old")
+    old = (game / "Assets/GameAssets/textures/old/material.mat").read_text()
+    assert "fileID: 46" in old and "_MainTex" in old and "_BaseMap" not in old
 
 
 def test_final_art_for_a_godot_surface_needs_no_material(game):

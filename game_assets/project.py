@@ -176,7 +176,7 @@ def pick(root, option, why=""):
             passed[name] = s | {"assets": {k.split("/")[1]: a["asset_id"] for k, a in others.items() if k.split("/")[0] == name}}
     data["style"] = style
     data["assets"] = {k: a for k, a in data["assets"].items() if "/" not in k} | {
-        slot: a | {"files": {moves[rel]: digest for rel, digest in a["files"].items()}} for slot, a in mine.items()}
+        slot: a | {"files": {moves[rel]: digest for rel, digest in a["files"].items()}} | ({"material": moves[a["material"]]} if a.get("material") else {}) for slot, a in mine.items()}
     dropped = [rel for a in others.values() for rel in a["files"]]
     with all_or_nothing(root, [rel + end for rel in (*moves, *moves.values(), *dropped) for end in ("", ".meta")]):
         for old, new in moves.items():
@@ -618,7 +618,7 @@ def audit(root):
             path = inside(root, rel)
             if not path.exists():
                 problems.append(f"missing: {rel} (slot {slot})")
-            elif sha(path) != digest:
+            elif sha(path) != digest and rel != a.get("material"):
                 problems.append(f"changed since it was placed: {rel} (slot {slot})")
         if not (a.get("license") and a.get("source")):
             problems.append(f"no license or source: {slot}")
