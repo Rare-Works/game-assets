@@ -30,7 +30,7 @@ ALLOWED = {
     "3dassets.dev", "cdn.3dassets.dev", "api.spritefetch.dev", "3d-api.freegameui.net", "polyfork.dev",
     "grab3d.com", "api.icosa.gallery", "s3.us-east-005.backblazeb2.com", "web.archive.org",  # Icosa keeps its files on the last two
     "lazytextures.net", "www.lazytextures.com", "www.texturecan.com",
-    "api.sketchfab.com", "media.sketchfab.com", "sketchfab-prod-media.s3.amazonaws.com",
+    "api.itch.io", "api.sketchfab.com", "media.sketchfab.com", "sketchfab-prod-media.s3.amazonaws.com",
     "collectionapi.metmuseum.org", "images.metmuseum.org", "images2.metmuseum.org",
 }
 # These send every file from a subdomain named after its content; Hugging Face sends its files from its own CDN.
@@ -39,7 +39,8 @@ ALLOWED_PARENTS = (".arweave.net", ".ipfs.dweb.link", ".hf.co")
 REFUSED = {"kenney.nl", "opengameart.org"}
 # host: (environment variable, header, key used when none is set, what the header says before the key)
 KEYED = {"api.poly.pizza": ("POLY_PIZZA_API", "x-auth-token", "", ""), "static.poly.pizza": ("POLY_PIZZA_API", "x-auth-token", "", ""),
-         "api.si.edu": ("SMITHSONIAN_API", "x-api-key", "DEMO_KEY", ""), "api.sketchfab.com": ("SKETCHFAB_API", "Authorization", "", "Token ")}
+         "api.si.edu": ("SMITHSONIAN_API", "x-api-key", "DEMO_KEY", ""), "api.sketchfab.com": ("SKETCHFAB_API", "Authorization", "", "Token "),
+         "api.itch.io": ("ITCH_API", "Authorization", "", "Bearer ")}
 MAX_BYTES = 400 * 1024 * 1024
 
 

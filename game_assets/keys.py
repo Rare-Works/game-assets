@@ -7,7 +7,7 @@ import keyring
 import keyring.errors
 
 SITES = {"poly-pizza": ("POLY_PIZZA_API", "https://poly.pizza/settings/api"), "smithsonian": ("SMITHSONIAN_API", "https://api.data.gov/signup/"),
-         "sketchfab": ("SKETCHFAB_API", "https://sketchfab.com/settings/password")}
+         "sketchfab": ("SKETCHFAB_API", "https://sketchfab.com/settings/password"), "itch": ("ITCH_API", "https://itch.io/user/settings/api-keys")}
 SERVICE = "game-assets"
 
 

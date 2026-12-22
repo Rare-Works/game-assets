@@ -1,6 +1,10 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.33.0 - 2026-12-22
+### Added
+- `source_find` also lists the asset packs you own on itch.io that match your words, once you save your key with `uvx game-assets key itch` (#91). You download the pack and put it in the library folder; its license is checked like any other.
+
 ## 0.32.0 - 2026-12-22
 ### Added
 - Unity: a placed surface comes with a `material.mat` for the project's own renderer (URP or built-in), with metal and smoothness packed the way Unity reads them and the normal map marked as one (#65). Swapping the surface keeps the same ids, so nothing in a scene comes loose. HDRP projects get the pictures only.
