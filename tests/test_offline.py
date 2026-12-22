@@ -2306,6 +2306,14 @@ def test_a_folder_somewhere_else(library, game, tmp_path, monkeypatch, capsys):
         sources.SOURCES["library"].add_folder(tmp_path / "nothing")
 
 
+def test_a_big_folder_is_hashed_once_a_search(library, monkeypatch):
+    put(sources.LIBRARY / "Kit", {f"PNG/tree {n}.png": PNG for n in range(300)})
+    hashed, real = [], hashlib.sha256
+    monkeypatch.setattr(packs.hashlib, "sha256", lambda data=b"": hashed.append(len(data)) or real(data))
+    assert len(sources.SOURCES["library"].search("tree", "")) == 300
+    assert sum(size > 5000 for size in hashed) <= 6  # a few listings, not one for each picture
+
+
 def test_a_name_never_leads_out_of_a_folder(library, tmp_path):
     put(tmp_path, {"secret.png": PNG})
     put(sources.LIBRARY / "Kit", {"a.png": PNG})
@@ -2321,7 +2329,8 @@ def test_a_unity_package_is_a_pack(library, game):
     assert [a.id for a in sources.SOURCES["library"].search("well", "")] == ["library:Village:Assets/Village/well.png"]
     placed, *_ = project.place(game, "library:Village:Assets/Village/well.png", "well")
     assert (game / placed[0]).read_bytes() == PNG and project.load(game)["assets"]["well"]["origin"]["zip"] == "Village.unitypackage"
-    assert not any("evil" in name for name in packs.opened(path, 10**6).namelist())
+    with packs.opened(path, 10**6) as z:
+        assert not any("evil" in name for name in z.namelist()) and all(i.compress_type == zipfile.ZIP_DEFLATED for i in z.infolist())
     unity_package(path, {"Assets/Village/License.txt": KENNEY.encode(), "Assets/Village/barn.png": PNG})
     os.utime(path, (1, 1))
     assert sources.SOURCES["library"].search("barn", "") and len(list((packs.CACHE / "unity").iterdir())) <= 2  # the new zip and maybe its lock
