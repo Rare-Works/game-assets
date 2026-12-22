@@ -1,6 +1,20 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.19.0 - 2026-12-21
+### Added
+- Seven sources, none of which needs a key (#49):
+  - `grab3d`: Grab3D's whole catalog, over 3,800 CC0 models in real-world size, some rigged. `resolution="2k"` takes the full version where there is also a light one.
+  - `icosa`: Icosa Gallery, over 100,000 models people uploaded, live. Nearly all are CC-BY, so they show when the project allows credit. A model that Google Poly also has comes once.
+  - `themet`: The Metropolitan Museum of Art's CC0 images, live.
+  - `iconify`: 96,000 icons from the 68 sets in Iconify's collection that are CC0 or CC-BY.
+  - `khronos`: 85 of Khronos' glTF sample models, each with its own makers and license.
+  - `scenario`: 265 AI-made models from Scenario's 3D collection, CC-BY 4.0.
+- 38 more CC0 repos in `github`: Polygonal Mind's worlds (991 models), button prompts, particle textures, 4,231 instrument samples, street signs and lamps, pixel flags, fonts and more.
+- A model in a repo that comes with its own picture is previewed with it, without Blender.
+### Fixed
+- A file that a repo keeps in Git LFS is refused with the reason. Before, the small text file GitHub sends in its place was taken for the art.
+
 ## 0.18.0 - 2026-12-21
 ### Added
 - Nearly 29,000 more 3D files, from eight sets codepawl keeps on Hugging Face as plain glb (#45). Each is pinned to a commit, and each model is checked against its checksum:

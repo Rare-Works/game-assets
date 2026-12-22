@@ -610,6 +610,8 @@ class GitPacks(Source):
         data = net.get(f"https://raw.githubusercontent.com/{p['repo']}/{p['ref']}/{urllib.parse.quote(full)}")
         if hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest() != sha:
             raise AssetError(f"Damaged download (checksum differs): {full}")
+        if data.startswith(b"version https://git-lfs"):
+            raise AssetError(f"{path} is not in the repo itself: it keeps its big files in Git LFS, which this tool can't read. Pick another one.")
         return data
 
     def check_license(self, asset):
@@ -1836,7 +1838,7 @@ class Icosa(Api):
     """Icosa Gallery took over what people uploaded to Google Poly. Each upload names its own license, and the ones that allow no changes are left out.
     Only models with a GLB file: the others are mostly brush paintings that need Open Brush's own shaders."""
     name, site = "icosa", "Icosa Gallery"
-    label = "Icosa Gallery (icosa.gallery), over 100,000 models people uploaded, many from Google Poly, live; the best 100 matches of each word; nearly all ask for credit"
+    label = "Icosa Gallery (icosa.gallery), over 100,000 models people uploaded, many from Google Poly, live; the best 100 matches of each word; nearly all ask for credit; anyone could upload, so look twice at what resembles a known game"
     API = "https://api.icosa.gallery/v1/assets"
     NAMES = re.compile(r"[A-Za-z0-9_-]{11}")
 
@@ -1871,7 +1873,13 @@ class Icosa(Api):
         return net.get(asset.ref["thumb"]) if asset.ref["thumb"] else None
 
     def fetch(self, asset, fmt, resolution):
-        files = super().fetch(asset, fmt, resolution)
+        try:
+            files = super().fetch(asset, fmt, resolution)
+        except AssetError as e:
+            if "HTTP Error 503" not in str(e):
+                raise
+            time.sleep(3)  # most files are kept by the Internet Archive, which is often busy for a moment
+            files = super().fetch(asset, fmt, resolution)
         if files["model.glb"][4:8] != b"\x02\0\0\0":
             raise AssetError(f"{asset.id} is in the first version of glTF, which today's engines don't read. Pick another one.")
         return files

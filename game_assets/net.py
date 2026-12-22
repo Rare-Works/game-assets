@@ -29,7 +29,7 @@ ALLOWED = {
     "openaccess-api.clevelandart.org", "openaccess-cdn.clevelandart.org",
     "3dassets.dev", "cdn.3dassets.dev", "api.spritefetch.dev", "3d-api.freegameui.net", "polyfork.dev",
     "grab3d.com", "api.icosa.gallery", "s3.us-east-005.backblazeb2.com", "web.archive.org",  # Icosa keeps its files on the last two
-    "collectionapi.metmuseum.org", "images.metmuseum.org",
+    "collectionapi.metmuseum.org", "images.metmuseum.org", "images2.metmuseum.org",
 }
 # These send every file from a subdomain named after its content; Hugging Face sends its files from its own CDN.
 ALLOWED_PARENTS = (".arweave.net", ".ipfs.dweb.link", ".hf.co")

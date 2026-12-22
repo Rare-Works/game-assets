@@ -125,6 +125,9 @@ In the game's folder it writes `game-assets.json` (style, slots, file hashes, li
 | [Spritefetch](https://spritefetch.com) | sprites, sprite sheets and tilesets, with their frame sizes | the asset's record, read again on every placement |
 | [Free Game 3D Assets](https://3d.freegameui.net) (`freegame3d`) | models, materials, decals, matcaps and sky pictures. The site doesn't say how its art is made | the asset's record, read again on every placement |
 | [Polyfork](https://polyfork.dev) | its free low-poly models in real-world size, AI-made as code; some are rigged. Shown when you allow credit (CC-BY 4.0). Its paid models are never read | the model's record, read again on every placement |
+| [Grab3D](https://grab3d.com) | over 3,800 models in real-world size, some rigged: built by AI-written code, and the ones made by an AI model are marked | the model's record, read again on every placement |
+| [Icosa Gallery](https://icosa.gallery) (`icosa`) | over 100,000 models people uploaded, many from Google Poly. Nearly all show when you allow credit (CC-BY 3.0 or 4.0); the ones that allow no changes are left out | the model's record, read again on every placement |
+| [The Met](https://www.metmuseum.org/about-the-met/policies-and-documents/open-access) (`themet`) | The Metropolitan Museum of Art's CC0 images: armor, weapons, paintings and prints (as backgrounds), textiles (as textures) and other objects | the object's record, read again on every placement |
 | [Quaternius](https://quaternius.com) | 33 low-poly packs, files from `trebeljahr/quaternius-showcase` | the pack's page on quaternius.com |
 | [KayKit](https://github.com/KayKit-Game-Assets), [Superpowers](https://github.com/sparklinlabs/superpowers-asset-packs) | low-poly packs; pixel-art packs | the repo's license file |
 | Kenney 3D kits (`kenney3d`) | all 4,451 models of Kenney's 46 3D kits (castle, city, space, food, furniture, nature and more), as plain glb. Read from the [codepawl copy](https://huggingface.co/datasets/codepawl/kenney-glb) on Hugging Face, pinned to a commit, each file checked against its checksum | the copy's license file (Kenney, CC0 1.0) |
@@ -134,7 +137,10 @@ In the game's folder it writes `game-assets.json` (style, slots, file hashes, li
 | World Fish, Pixel Atlas (`worldfish`, `pixelatlas`) | [121 fish of real species](https://huggingface.co/datasets/codepawl/world-fish-glb); [6,194 small voxel items](https://huggingface.co/datasets/codepawl/pixel-atlas-glb) made from AI-made pixel art, marked AI-made | the license each copy states (CC0) |
 | More Quaternius (`quaternius3d`) | [233 models](https://huggingface.co/datasets/codepawl/quaternius-glb) from kits the `quaternius` source doesn't have: cars, spaceships, turrets, animated people and more | the license the copy states (CC0) |
 | [game-icons.net](https://game-icons.net) | over 4,000 SVG icons (weapons, spells, items, creatures), one pack per artist. Most ask for credit (CC-BY 3.0), two artists are CC0. Read from [its GitHub repo](https://github.com/game-icons/icons) | the repo's license file, line by artist |
-| GitHub | 51 art repos kept by their makers: Duelyst, Kenney's starter kits, icons, fonts, sounds, buildings and more | the repo's license file or README |
+| [Iconify](https://github.com/iconify/icon-sets) | 96,000 SVG icons in 68 sets: interface, maps, weather, flags, emoji, logos. Only the sets under CC0 or CC-BY; most show when you allow credit. Sets of logos say that they can show a real brand | Iconify's license list, read again on every placement |
+| [Khronos sample models](https://github.com/KhronosGroup/glTF-Sample-Assets) (`khronos`) | 85 models and test scenes for checking how an engine draws glTF; about half show when you allow credit (CC-BY 4.0) | the model's own metadata file |
+| [Scenario](https://huggingface.co/datasets/scenario-labs/3d-collection) | 265 models from many AI generators, all marked AI-made. Shown when you allow credit (CC-BY 4.0) | the license the collection states |
+| GitHub | 89 art repos kept by their makers: Duelyst, Polygonal Mind's worlds, Kenney's starter kits, button prompts, icons, fonts, sounds, instruments, street signs and more | the repo's license file or README |
 | [OpenGameArt](https://opengameart.org) | 14,000 packs its uploaders marked CC0, Kenney's 2D packs included: tilesets, sprites, music, sounds, models. Read from the [zuujis-cc0](https://github.com/zuujis-cc0/cc0-mirror) mirror on GitHub | the uploader's CC0 mark as the mirror recorded it; a text in the pack that names another license blocks it |
 | OpenGameArt CC-BY (`opengameart_by`) | about 10,000 entries under CC-BY 3.0, CC-BY 4.0 or OGA-BY 3.0: sprites, tilesets, music, sounds, models. Shown when you allow credit. Read from the [nyuuzyou copies](https://huggingface.co/nyuuzyou) on Hugging Face (April 2025), only the files you pick | the uploader's license as the copy recorded it; a text in the pack that refuses or names another license blocks it |
 | Library | optional: zips you already have, in `~/.game-assets/library` | the license file in the zip |
@@ -143,7 +149,7 @@ In the game's folder it writes `game-assets.json` (style, slots, file hashes, li
 
 ## What it runs, fetches and writes
 - It runs on your computer, and starts Blender only to draw a model that has no picture.
-- It sends your search words to Poly Haven, ambientCG, Poly Pizza, the Smithsonian, the Cleveland Museum of Art, 3dassets.dev, Spritefetch, Free Game 3D Assets, Polyfork and GitHub (`source_find`), and downloads lists, pictures and files from the sources above. Nothing else leaves your computer: no tracking, no project files, no accounts.
+- It sends your search words to Poly Haven, ambientCG, Poly Pizza, the Smithsonian, the Cleveland Museum of Art, 3dassets.dev, Spritefetch, Free Game 3D Assets, Polyfork, Icosa Gallery, the Metropolitan Museum of Art and GitHub (`source_find`), and downloads lists, pictures and files from the sources above. Nothing else leaves your computer: no tracking, no project files, no accounts.
 - It writes to the asset folder and the two record files in your game, and to `~/.game-assets`.
 
 ## What to expect
