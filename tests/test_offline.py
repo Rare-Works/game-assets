@@ -2908,6 +2908,26 @@ def test_other_languages(library):
         search("ґґґґ")
 
 
+def test_other_languages_phrases_and_leftovers(library, monkeypatch, capsys):
+    def read(query):
+        return languages.read(query, sources.is_english)
+    assert read("pozione curativa")[0].startswith("health potion")  # a whole name, though "curativa" alone isn't one
+    assert read("Fahrzeug -Schatztruhe")[0] == "vehicle -treasure-chest"
+    assert read("剣 -木の剣")[0] == "sword -wooden-sword"
+    assert read("剣士") == ("sword", [("剣", "sword")], ["士"]) and read("木の剣")[2] == read("赤い車")[2] == []
+    library("a", {"License.txt": KENNEY, **{f"art/{n}.png": PNG + n.encode() for n in ("treasure chest", "treasure map", "sword")}})
+    found = server._search("tesoro -Schatztruhe", kind="sprite", source="library")[1]
+    assert [a.title.lower().removesuffix(".png") for a in found] == ["treasure map"]
+    eight = "Schwert, Schild, mesa, madera, coche, gato, hacha, замок"  # the last one is a castle and a lock
+    assert "замок read as castle or lock" in server._search(eight, source="library")[0]
+    with pytest.raises(AssetError, match="At most 8"):
+        server._search(eight + ", espada", source="library")
+    monkeypatch.setattr(sys, "argv", ["game-assets", "search", "剣士", "--source", "library", "--json"])
+    server.main()
+    says = json.loads(capsys.readouterr().out)["says"]
+    assert "剣 read as sword" in says and "士 could not be read" in says
+
+
 def test_english_is_never_read_as_another_language():
     words = [*choices.COVERS, *(w for c in choices.COVERS.values() for w in c.split(", ")), *sources.SOURCES, "Kenney", "Quaternius", "Poly Haven", "window", "barrels", "low poly", "sci-fi crate",
              "tank -water", "loot, health bar", "turn", "son", "ember particles", "space shuttle", "chapel window", "dungeon tileset", "top-down", "8bit", "a, , b", ""]

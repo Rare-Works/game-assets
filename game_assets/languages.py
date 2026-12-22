@@ -23,6 +23,7 @@ def _names():
 
 # "mesa de madera": the small words between two that were read.
 _BETWEEN = set("a al la le les lo il el los las un una une uno der die das den dem ein eine einen de del della des di do da dos du von mit aus en et e y i und og och na con com".split())
+_PARTICLES = set("のにとをはがでやもへない的之和与")  # small words and endings in Japanese and Chinese
 _JOINED = re.compile("[\u0e00-\u0e7f\u3040-\u30ff\u3400-\u9fff]")  # Thai, Japanese and Chinese write words without spaces
 
 
@@ -64,14 +65,17 @@ def _own():
 
 
 def _pieces(word):
-    """A word in a script without spaces -> [(the longest name that fits, its English words)]"""
-    names, out, i = _names()["names"], [], 0
+    """A word in a script without spaces -> ([(the longest name that fits, its English words)], [what is left between them])"""
+    names, out, left, i = _names()["names"], [], [""], 0
     while i < len(word):
         size = next((n for n in range(min(len(word) - i, 12), 0, -1) if word[i:i + n] in names and (n > 1 or "\u3400" <= word[i] <= "\u9fff")), 0)
         if size:
             out.append((word[i:i + size], names[word[i:i + size]]))
+            left.append("")
+        else:
+            left[-1] += word[i]
         i += size or 1
-    return out
+    return out, [rest for rest in left if set(rest) - _PARTICLES and re.search(r"\w", rest)]
 
 
 def read(query, english):
@@ -86,13 +90,16 @@ def read(query, english):
             minus = "-" if words[i][0] == "-" and len(words[i]) > 1 else ""
             for n in (3, 2, 1):
                 said = " ".join(words[i:i + n])[len(minus):]
-                if i + n <= len(words) and not (in_english and said.isascii()) and (found := _look_up(said, english) or minus and _names()["names"].get(plain(said))):  # "Fahrzeug -Panzer": the rest shows which language
+                kept = in_english and said.isascii() and (n == 1 or all(english(w) for w in plain(said).split()))  # "pozione curativa" is a name as a whole
+                if i + n <= len(words) and not kept and (found := _look_up(said, english) or minus and _names()["names"].get(plain(said))):  # "Fahrzeug -Panzer": the rest shows which language
                     out.append((minus, said, found))
                     break
             else:
                 n, key = 1, plain(words[i][len(minus):])
-                if found := _pieces(key) if _JOINED.search(key) else []:
-                    out += [(minus, said, word) for said, word in found]
+                found, left = _pieces(key) if _JOINED.search(key) else ([], [])
+                if found:
+                    out += [("", said, word) for said, word in found] if not minus else [(minus, words[i][1:], "_".join(word.split()[0] for _, word in found))]
+                    unread += left
                 elif re.search("[a-z0-9]", key) or not re.search(r"\w", key):
                     out.append((minus, "", words[i][len(minus):]))
                     small.append(len(out) - 1) if key in _BETWEEN else None
@@ -108,7 +115,7 @@ def read(query, english):
             if out[0][1].isascii() and not re.search("[,、，،]", query):
                 done.append(out[0][1])  # it could be a rare English word after all
         else:
-            done.append(" ".join(minus + (found.split()[0].replace("_", " ") if said else found) for minus, said, found in out))
+            done.append(" ".join(minus + (found.split()[0].replace("_", "-" if minus else " ") if said else found) for minus, said, found in out))
     if not read_as and not unread:
         return query, [], []
     return ", ".join(d for d in done if d), list(dict.fromkeys(read_as)), unread

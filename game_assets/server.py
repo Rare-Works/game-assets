@@ -172,6 +172,9 @@ def _search(query, kind="", project="", source="", limit=24, option="", pack="",
     """-> (what asset_search says, the assets on this page, what went wrong at a source)"""
     _check_labels(look, view, kind)
     wanted = alike.opened(picture) if picture else None
+    listed = {part.strip() for part in re.split("[,、，،]", query) if re.search(r"(?<!\S)[^\s-]", part)}
+    if len(listed) > THINGS:  # counted as typed: a word with two meanings is still one thing
+        raise AssetError(f"At most {THINGS} things in one search.")
     query, read_as, unread = languages.read(query, sources.is_english)
     if unread and not query:
         raise AssetError(f"Could not read {', '.join(unread)}. Use plain English words; the names of the assets are in English.")
@@ -189,8 +192,6 @@ def _search(query, kind="", project="", source="", limit=24, option="", pack="",
         raise AssetError("option needs the project too.")
     style = games.style_for(games.load(games.root_of(project)), option) if project else {}
     things = list(dict.fromkeys(t for t in (" ".join(t.split()) for t in query.split(",")) if t))
-    if len(things) > THINGS:
-        raise AssetError(f"At most {THINGS} things in one search.")
     meant = [t for t in things if t not in dict(read_as)]
     covers = choices.COVERS.get(" ".join(sources.tokens(meant[0])), "") if len(meant) == 1 and not like else ""
     if covers:  # what is named vehicle, and cars and trucks
@@ -707,7 +708,9 @@ def _command(args):
     elif args.command == "search":
         text, found, problems = _search(args.query, kind=args.kind, source=args.source, look=args.look, like=args.like, picture=args.picture, limit=args.limit, page=args.page, credit=args.credit, no_ai=args.no_ai,
                               project=str(Path(args.project).resolve()) if args.project else "")
-        print(json.dumps({"says": text.partition("\n")[0], "assets": [_row(a) for a in found], "problems": problems}, ensure_ascii=False) if args.json else text)
+        first, _, rest = text.partition("\n")
+        notes = [line for line in rest.split("\n")[:1] if " read as " in line or " could not be read" in line]  # how another language was read
+        print(json.dumps({"says": "\n".join([first, *notes]), "assets": [_row(a) for a in found], "problems": problems}, ensure_ascii=False) if args.json else text)
     elif args.command == "browse":
         _browse(args)
     elif args.command == "folder":
