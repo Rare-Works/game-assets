@@ -2539,4 +2539,14 @@ def test_search_answers_programs_in_json(library, monkeypatch, capsys):
     monkeypatch.setattr(sys, "argv", ["game-assets", "search", "torch", "--source", "library", "--json"])
     server.main()
     got = json.loads(capsys.readouterr().out)
-    assert got["says"].startswith("1 found") and got["assets"][0]["title"].lower() == "torch" and got["assets"][0]["license"] == "CC0-1.0"
+    assert got["says"].startswith("1 found") and got["assets"][0]["title"] == "torch.png" and got["assets"][0]["license"] == "CC0-1.0"
+
+
+def test_preview_gives_programs_one_picture_each(library, monkeypatch, capsys, tmp_path):
+    Image.new("RGB", (32, 32), "red").save(out := io.BytesIO(), "PNG")
+    put(sources.LIBRARY / "Kit", {"License.txt": KENNEY, "PNG/torch.png": out.getvalue(), "PNG/broken.png": b"no picture"})
+    good, bad = (sources.SOURCES["library"].search(w, "")[0].id for w in ("torch", "broken"))
+    monkeypatch.setattr(sys, "argv", ["game-assets", "preview", good, bad, "--each", str(tmp_path / "small")])
+    server.main()
+    got = json.loads(capsys.readouterr().out)
+    assert Image.open(got[good]["picture"]).size[0] >= 32 and got[bad]["why"]

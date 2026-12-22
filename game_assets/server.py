@@ -488,6 +488,7 @@ def main():
     look = commands.add_parser("preview", help="make a picture of up to 16 assets side by side")
     look.add_argument("ids", nargs="+")
     look.add_argument("-o", "--out", default="preview.png")
+    look.add_argument("--each", default="", metavar="FOLDER", help="for programs: one picture per asset in this folder, and a JSON answer that says which is which")
     place = commands.add_parser("place", help="check the license, then put an asset in a game")
     place.add_argument("id")
     place.add_argument("slot", help="the name the game knows it by, like tree-oak")
@@ -526,6 +527,8 @@ def _command(args):
     elif args.command == "preview":
         if len(args.ids) > 16:
             raise AssetError("Give 1 to 16 ids.")
+        if args.each:
+            return print(json.dumps(preview.each([sources.find(i) for i in args.ids], args.each), ensure_ascii=False))
         png, notes = preview.sheet([sources.find(i) for i in args.ids])
         Path(args.out).write_bytes(png)
         print("\n".join([f"Saved {args.out}", *notes]))

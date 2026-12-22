@@ -97,8 +97,8 @@ def _waveform(data):
     return im, f"{int(seconds // 60)}:{int(seconds % 60):02} min" if seconds >= 60 else f"{seconds:.1f} s"
 
 
-def sheet(items, references=()):
-    """items: [(source, asset)]; references: image paths from the game. -> (png bytes, notes)"""
+def pictures(items):
+    """items: [(source, asset)]. -> [(picture or None, its real size or None, length of a sound, why there is no picture)]"""
     def thumb(item):
         source, asset = item
         try:
@@ -112,15 +112,8 @@ def sheet(items, references=()):
         thumbs = list(pool.map(thumb, items))
     models = [item for item, (data, _) in zip(items, thumbs, strict=True) if item[1].kind == "model" and data is None and not _model_key(item[1]).exists()]
     failed = _render_models(models) if models else {}
-    cells, notes = [], []
-    for path in references:
-        try:
-            im, size = _open(path)
-            cells.append((im, "YOUR GAME", Path(path).name))
-        except OSError as e:
-            notes.append(f"Can't open reference {path}: {e}")
-
-    for n, ((_, asset), (data, why)) in enumerate(zip(items, thumbs, strict=True), 1):
+    out = []
+    for (_, asset), (data, why) in zip(items, thumbs, strict=True):
         im = size = None
         length = ""
         try:
@@ -133,8 +126,35 @@ def sheet(items, references=()):
                 im, size = _open(_model_key(asset))
         except (OSError, ValueError, miniaudio.MiniaudioError) as e:  # ValueError: a broken svg
             why = "this sound can't be read here" if isinstance(e, miniaudio.MiniaudioError) else str(e)
+        out.append((im, size, length, failed.get(asset.id) or why))
+    return out
+
+
+def each(items, folder):
+    """One small picture for each asset, for a program that shows them itself. -> {asset id: path, or why there is none}"""
+    Path(folder).mkdir(parents=True, exist_ok=True)
+    out = {}
+    for (_, asset), (im, _, _, why) in zip(items, pictures(items), strict=True):
+        path = Path(folder).resolve() / f"{hashlib.sha256(asset.id.encode()).hexdigest()[:24]}.png"
+        if im:
+            _fit(im).save(path)
+        out[asset.id] = {"picture": str(path)} if im else {"why": why}
+    return out
+
+
+def sheet(items, references=()):
+    """items: [(source, asset)]; references: image paths from the game. -> (png bytes, notes)"""
+    cells, notes = [], []
+    for path in references:
+        try:
+            im, size = _open(path)
+            cells.append((im, "YOUR GAME", Path(path).name))
+        except OSError as e:
+            notes.append(f"Can't open reference {path}: {e}")
+
+    for n, ((_, asset), (im, size, length, why)) in enumerate(zip(items, pictures(items), strict=True), 1):
         if im is None:
-            notes.append(f"{n}. {asset.id}: no preview ({failed.get(asset.id) or why})")
+            notes.append(f"{n}. {asset.id}: no preview ({why})")
         real_size = f" {size[0]}x{size[1]}px" if size and asset.kind in ("tileset", "sprite", "background", "ui") else ""
         if im and size == im.size and asset.kind in ("sprite", "tileset") and (cut := sheets.frames(im)):
             notes.append(f"{n}. {asset.title}: looks like {cut[2]} x {cut[3]} frames of {cut[0]}x{cut[1]}px (a guess: check it)")
