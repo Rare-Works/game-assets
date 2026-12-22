@@ -1,6 +1,10 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.32.0 - 2026-12-22
+### Added
+- Unity: a placed surface comes with a `material.mat` for the project's own renderer (URP or built-in), with metal and smoothness packed the way Unity reads them and the normal map marked as one (#65). Swapping the surface keeps the same ids, so nothing in a scene comes loose, and a material you changed is kept and never deleted. HDRP projects get the pictures only.
+
 ## 0.31.0 - 2026-12-22
 ### Added
 - Sketchfab as a source (`sketchfab`, #88): its CC0 models, and the CC-BY ones when you allow credit, searched live. It needs your own free API token, saved with `game-assets key sketchfab`. Models tagged NoAI are never shown or downloaded, and those whose maker says AI made them are marked.

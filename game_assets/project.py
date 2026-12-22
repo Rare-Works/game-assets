@@ -16,11 +16,11 @@ from contextlib import contextmanager
 from functools import wraps
 from pathlib import Path
 
-from . import AssetError, glb, labels, licenses, motion, net, sources
+from . import AssetError, glb, labels, licenses, motion, net, sources, unity
 
 MANIFEST = "game-assets.json"
 CREDITS = "ASSET_CREDITS.md"
-WRITTEN = {"material.tres"}  # added to a surface by this tool, never part of the art itself
+WRITTEN = {"material.tres", unity.MATERIAL, unity.PACKED}  # added to a surface by this tool, never part of the art itself
 UNDECIDED = "undecided"
 LOOKS = ("pixel", "lowpoly", "realistic", "painted")
 VIEWS = ("3d", "topdown", "side", "isometric", "front")
@@ -158,7 +158,7 @@ def pick(root, option, why=""):
     if final:
         raise AssetError(f"These hold final art, which is never deleted here. Move it somewhere safe first: {', '.join(final)}")
     for slot, a in mine.items():
-        _unchanged(root, a, f"{option}/{slot}")
+        _unchanged(root, a, f"{option}/{slot}", stays=True)
         for rel in a["files"]:
             if not inside(root, rel).exists():
                 raise AssetError(f"{rel} is missing. Place it again first; nothing was changed.")
@@ -176,7 +176,7 @@ def pick(root, option, why=""):
             passed[name] = s | {"assets": {k.split("/")[1]: a["asset_id"] for k, a in others.items() if k.split("/")[0] == name}}
     data["style"] = style
     data["assets"] = {k: a for k, a in data["assets"].items() if "/" not in k} | {
-        slot: a | {"files": {moves[rel]: digest for rel, digest in a["files"].items()}} for slot, a in mine.items()}
+        slot: a | {"files": {moves[rel]: digest for rel, digest in a["files"].items()}} | ({"material": moves[a["material"]]} if a.get("material") else {}) for slot, a in mine.items()}
     dropped = [rel for a in others.values() for rel in a["files"]]
     with all_or_nothing(root, [rel + end for rel in (*moves, *moves.values(), *dropped) for end in ("", ".meta")]):
         for old, new in moves.items():
@@ -320,10 +320,15 @@ def rank(assets, style):
     return first + rest
 
 
-def _unchanged(root, entry, slot):
+def _unchanged(root, entry, slot, stays=False):
+    """stays: a material the user changed is no problem, because it is kept."""
     for rel, digest in entry["files"].items():
         path = inside(root, rel)
-        if path.exists() and sha(path) != digest:
+        if rel == entry.get("material"):
+            changed = not stays and path.exists() and unity.edited(path, digest)
+        else:
+            changed = path.exists() and sha(path) != digest
+        if changed:
             raise AssetError(f"{rel} (slot {slot}) was changed by hand since it was placed. Look at it first; nothing was replaced.")
 
 
@@ -351,27 +356,39 @@ def _place(root, data, slot, kind, files, entry):
     style_for(data, option)
     if slot not in data["assets"] and any(k.rpartition("/")[2] == name and bool(k.rpartition("/")[0]) != bool(option) for k in data["assets"]):
         raise AssetError(f"Slot {name} is used both inside and outside the options, which would clash after picking one. Use another name.")
-    folder = _folder(data, option, kind)
-    if data["style"]["engine"] == "godot" and kind == "texture" and len(files) > 1 and any(f.startswith("color.") for f in files) and "material.tres" not in files:
+    folder, old, metas = _folder(data, option, kind), data["assets"].get(slot), {}
+    old_files = old["files"] if old else {}
+    surface = kind == "texture" and len(files) > 1 and any(f.startswith("color.") for f in files)
+    if surface and data["style"]["engine"] == "godot" and "material.tres" not in files:
         files = files | {"material.tres": godot_material(files)}
+    mine = f"{folder}/{name}/{unity.MATERIAL}"
+    changed = old and old.get("material") == mine and inside(root, mine).exists() and unity.edited(inside(root, mine), old_files[mine])
+    if surface and data["style"]["engine"] == "unity":
+        more, metas = unity.dress(root, inside(root, f"{folder}/{name}"), files, [rel.rpartition("/")[2] for rel in old_files], inside(root, mine).read_bytes() if changed else None)
+        files, metas = files | more, {f"{folder}/{name}/{file}": content for file, content in metas.items()}
+        if more:
+            entry = entry | {"material": mine}
+    if changed and entry.get("material") != mine:
+        raise AssetError(f"{mine} (slot {slot}) was changed by hand, and the new files would take its place. Move it somewhere safe first; nothing was replaced.")
     if len(files) == 1:
         file, content = next(iter(files.items()))
         placed = {f"{folder}/{name}.{file.rsplit('.', 1)[-1]}": content}
     else:
         placed = {f"{folder}/{name}/{file}": content for file, content in files.items()}
-    old = data["assets"].get(slot)
-    old_files = old["files"] if old else {}
     for rel in placed:
         if inside(root, rel).exists() and rel not in old_files:
             raise AssetError(f"{rel} already exists and this tool did not put it there. Pick another slot name.")
     gone = [rel for rel in old_files if rel not in placed]
     data["assets"][slot] = entry | {"kind": kind, "added": datetime.date.today().isoformat(),
                                     "files": {rel: hashlib.sha256(c).hexdigest() for rel, c in placed.items()}}
-    with all_or_nothing(root, [*placed, *gone]):
-        for rel, content in placed.items():
+    if changed:  # the hash of what the tool made, not of the user's version: that is how it is known as theirs next time too
+        data["assets"][slot]["files"][mine] = old_files[mine]
+    with all_or_nothing(root, [*placed, *metas, *gone, *(f"{rel}.meta" for rel in gone)]):
+        for rel, content in (metas | placed).items():  # the .meta first, so Unity never makes up its own
             net.write_atomic(inside(root, rel), content)
         for rel in gone:
             inside(root, rel).unlink(missing_ok=True)
+            inside(root, f"{rel}.meta").unlink(missing_ok=True)
         save(root, data)
     return list(placed), gone
 
@@ -382,7 +399,7 @@ def _check_free(root, data, slot, replace):
             raise AssetError(f"Slot {slot} is taken by {data['assets'][slot]['title']}. Pass replace=true to swap it.")
         if data["assets"][slot]["status"] == "final":
             raise AssetError(f"Slot {slot} holds final art. A placeholder can't replace it.")
-        _unchanged(root, data["assets"][slot], slot)
+        _unchanged(root, data["assets"][slot], slot, stays=True)
 
 
 def _check_allowed(data, asset, proof):
@@ -493,7 +510,7 @@ def finalize(root, slot, path, author, license, source, title=""):
         raise AssetError(f"No slot called {slot}. Slots: {', '.join(data['assets']) or 'none'}.")
     if not (author.strip() and license.strip() and source.strip()):
         raise AssetError("author, license and source are all required, for example: Sam Lee / owned by the studio / made in Blender.")
-    _unchanged(root, old, slot)
+    _unchanged(root, old, slot, stays=True)
     new = Path(path)
     if new.is_file():
         files = {new.name: new.read_bytes()}
@@ -587,9 +604,10 @@ def remove(root, slot):
     _unchanged(root, entry, slot)
     gone = list(entry["files"])
     del data["assets"][slot]
-    with all_or_nothing(root, gone):
+    with all_or_nothing(root, [*gone, *(f"{rel}.meta" for rel in gone)]):
         for rel in gone:
             inside(root, rel).unlink(missing_ok=True)
+            inside(root, f"{rel}.meta").unlink(missing_ok=True)
         save(root, data)
     for folder in sorted({inside(root, rel).parent for rel in gone}, key=lambda p: -len(p.parts)):  # a model's own folder, once empty
         try:
@@ -609,7 +627,7 @@ def audit(root):
             path = inside(root, rel)
             if not path.exists():
                 problems.append(f"missing: {rel} (slot {slot})")
-            elif sha(path) != digest:
+            elif rel != a.get("material") and sha(path) != digest:
                 problems.append(f"changed since it was placed: {rel} (slot {slot})")
         if not (a.get("license") and a.get("source")):
             problems.append(f"no license or source: {slot}")
