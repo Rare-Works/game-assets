@@ -13,7 +13,7 @@ import miniaudio
 import resvg_py
 from PIL import Image, ImageDraw, ImageFont
 
-from . import CACHE, AssetError, net, sheets
+from . import CACHE, AssetError, net, packs, sheets
 from .project import inside
 
 CELL, LABEL, COLUMNS = 256, 34, 4
@@ -29,7 +29,7 @@ def blender():
 
 def _model_key(asset):
     """ref names the exact files (a commit, checksums, a link); a zip can be replaced in place, so its date counts too."""
-    changed = Path(asset.ref["zip"]).stat().st_mtime_ns if "zip" in asset.ref else ""
+    changed = packs.changed(Path(asset.ref["zip"])) if "zip" in asset.ref else ""
     return CACHE / "renders" / (hashlib.sha256(f"{asset.id}|{asset.ref}|{changed}".encode()).hexdigest() + ".png")
 
 

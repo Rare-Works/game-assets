@@ -7,6 +7,7 @@ import os
 import re
 import struct
 import sys
+import tarfile
 import time
 import tomllib
 import urllib.response
@@ -18,7 +19,7 @@ from pathlib import Path
 
 import pytest
 
-from game_assets import AssetError, choices, glb, keys, labels, licenses, net, preview, project, server, sources
+from game_assets import AssetError, choices, glb, keys, labels, licenses, net, packs, preview, project, server, sources
 
 KENNEY = "Tiny Town (1.1)\nCreated/distributed by Kenney (www.kenney.nl)\nLicense: (Creative Commons Zero, CC0)\nhttp://creativecommons.org/publicdomain/zero/1.0/"
 
@@ -113,11 +114,14 @@ def library(tmp_path, monkeypatch):
     folder = tmp_path / "library"
     folder.mkdir()
     monkeypatch.setattr(sources, "LIBRARY", folder)
+    monkeypatch.setattr(sources, "FOLDERS", tmp_path / "folders.json")
+    monkeypatch.setattr(packs, "CACHE", tmp_path / "cache")
 
     def add(name, files):
         with zipfile.ZipFile(folder / f"{name}.zip", "w") as z:
             for n, data in files.items():
                 z.writestr(n, data)
+        packs._walked.clear()
     return add
 
 
@@ -2221,3 +2225,84 @@ def test_the_met_stops_at_a_refusal(monkeypatch):
     code = "403: Forbidden"
     with pytest.raises(AssetError, match="403"):
         met.search("helmet", "")
+
+
+def put(folder, files):
+    for name, data in files.items():
+        (folder / name).parent.mkdir(parents=True, exist_ok=True)
+        (folder / name).write_bytes(data.encode() if isinstance(data, str) else data)
+    packs._walked.clear()
+
+
+def unity_package(path, files):
+    with tarfile.open(path, "w:gz") as tar:
+        for n, (name, data) in enumerate(files.items()):
+            for part, content in (("asset", data), ("asset.meta", b"guid"), ("pathname", name.encode() + b"\n00")):
+                info = tarfile.TarInfo(f"{n:032x}/{part}")
+                info.size = len(content)
+                tar.addfile(info, io.BytesIO(content))
+    packs._walked.clear()
+
+
+def test_a_folder_in_the_library_is_a_pack(library, game):
+    root = sources.LIBRARY
+    put(root / "Dungeon Kit", {"License.txt": KENNEY, "PNG/torch.png": PNG, "Models/chest.glb": GLB, ".git/torch.png": PNG})
+    put(root / "Loot", {"torch.png": PNG})  # says nothing about its license
+    found = {a.id for a in sources.SOURCES["library"].search("torch", "")}
+    assert found == {"library:Dungeon Kit:PNG/torch.png", "library:Loot:torch.png"}
+    placed, _, asset, proof = project.place(game, "library:Dungeon Kit:PNG/torch.png", "torch")
+    assert (game / placed[0]).read_bytes() == PNG and asset.author == "Kenney"
+    assert project.load(game)["assets"]["torch"]["origin"] == {"folder": "Dungeon Kit", "file": "PNG/torch.png"}
+    with pytest.raises(AssetError, match="no license"):
+        project.place(game, "library:Loot:torch.png", "torch2")
+    server.library_note("Loot", license="CC0", page="https://example.com/loot", stated_by="the user")
+    assert (root / "Loot.source.json").exists() and project.place(game, "library:Loot:torch.png", "torch2")
+    library("Loot", {"License.txt": KENNEY, "torch.png": PNG})  # the zip it came from: listed once
+    assert [k for k in sources.SOURCES["library"].zips() if "Loot" in k] == ["Loot"]
+
+
+def test_a_folder_somewhere_else(library, game, tmp_path, monkeypatch, capsys):
+    art, one = tmp_path / "My Art", tmp_path / "One Pack"
+    put(art, {"Trees/License.txt": KENNEY, "Trees/oak.png": PNG, "Rocks/PNG/oak rock.png": PNG, "notes/todo.doc": "x"})
+    with zipfile.ZipFile(art / "Bushes.zip", "w") as z:
+        z.writestr("oak bush.png", PNG)
+    put(one, {"License.txt": KENNEY, "PNG/oak.png": PNG})
+    for folder in (art, one):
+        monkeypatch.setattr(sys, "argv", ["game-assets", "folder", str(folder)])
+        server.main()
+    assert "3 packs" in capsys.readouterr().out
+    assert set(sources.SOURCES["library"].zips()) == {"My Art/Trees", "My Art/Rocks", "My Art/Bushes", "One Pack"}
+    assert {a.id for a in sources.SOURCES["library"].search("oak", "")} == {
+        "library:My Art/Trees:oak.png", "library:My Art/Rocks:PNG/oak rock.png", "library:My Art/Bushes:oak bush.png", "library:One Pack:PNG/oak.png"}
+    assert project.place(game, "library:One Pack:PNG/oak.png", "oak")
+    before = sorted(p for p in art.rglob("*"))
+    server.library_note("My Art/Rocks", look="pixel")
+    assert sorted(p for p in art.rglob("*")) == before  # the note goes in the library folder
+    assert sources.find("library:My Art/Rocks:PNG/oak rock.png")[1].look == "pixel"
+    assert str(art) in server.asset_sources()
+    with pytest.raises(AssetError, match="Not a folder"):
+        sources.SOURCES["library"].add_folder(tmp_path / "nothing")
+
+
+def test_a_name_never_leads_out_of_a_folder(library, tmp_path):
+    put(tmp_path, {"secret.png": PNG})
+    put(sources.LIBRARY / "Kit", {"a.png": PNG})
+    kit = packs.Folder(sources.LIBRARY / "Kit")
+    for name in ("../../secret.png", str(tmp_path / "secret.png")):
+        with pytest.raises(KeyError):
+            kit.read(name)
+
+
+def test_a_unity_package_is_a_pack(library, game):
+    path = sources.LIBRARY / "Village.unitypackage"
+    unity_package(path, {"Assets/Village/License.txt": KENNEY.encode(), "Assets/Village/well.png": PNG, "../../evil.png": PNG, "Assets/Village/Well.cs": b"code"})
+    assert [a.id for a in sources.SOURCES["library"].search("well", "")] == ["library:Village:Assets/Village/well.png"]
+    placed, *_ = project.place(game, "library:Village:Assets/Village/well.png", "well")
+    assert (game / placed[0]).read_bytes() == PNG and project.load(game)["assets"]["well"]["origin"]["zip"] == "Village.unitypackage"
+    assert not any("evil" in name for name in packs.opened(path, 10**6).namelist())
+    unity_package(path, {"Assets/Village/License.txt": KENNEY.encode(), "Assets/Village/barn.png": PNG})
+    os.utime(path, (1, 1))
+    assert sources.SOURCES["library"].search("barn", "") and len(list((packs.CACHE / "unity").iterdir())) <= 2  # the new zip and maybe its lock
+    path.write_bytes(b"not a package")
+    packs._walked.clear()
+    assert sources.SOURCES["library"].search("barn", "") == [] and "Can't open" in server.asset_sources()
