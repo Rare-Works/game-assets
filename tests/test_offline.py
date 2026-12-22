@@ -2432,8 +2432,8 @@ def test_sketchfab_shows_what_may_be_used_and_downloads_with_the_users_token(mon
     by_id, asked, token = {d["uid"]: d for d in made}, [], ["mine"]
     barrel = rigged(["hips"])
 
-    def answer(url, max_age=None):
-        asked.append((url, max_age))
+    def answer(url, max_age=None, keep=True):
+        asked.append((url, keep))
         if "/search?" in url:
             wanted = "CC0 Public Domain" if "license=cc0" in url else "CC Attribution"
             rows = [d | {"license": {"label": d["license"]["label"]}, "archives": {"glb": {"size": 2**21}}} for d in made if d["license"]["label"].startswith(wanted)]
@@ -2452,13 +2452,31 @@ def test_sketchfab_shows_what_may_be_used_and_downloads_with_the_users_token(mon
         site.now(made[2]["uid"])
     project.set_style(game, {"credit": True})
     project.place(game, found["Barrel of a robot"].id, "barrel")
-    assert asked[-2] == (f"https://api.sketchfab.com/v3/models/{made[1]['uid']}/download", 0)  # its links only work for minutes
+    assert [keep for url, keep in asked if url.endswith("/download") or "amazonaws" in url] == [False, False]  # its links only work for minutes
+    made[0]["tags"].append({"name": "NoAI"})  # the maker adds it after the search
+    before = len(asked)
+    for use in (lambda: site.thumb(found["Oak barrel"]), lambda: site.fetch(found["Oak barrel"], "glb", "")):
+        with pytest.raises(AssetError, match="Unknown asset id"):
+            use()
+    assert not any("media." in url or "/download" in url for url, _ in asked[before:])
+    made[0]["tags"].pop()
     line = project.credits(project.load(game))[0]
     assert "Ann Maker" in line and "https://sketchfab.com/3d-models/" in line and "signed" not in (game / "game-assets.json").read_text()
     token[0] = ""
     assert site.search("barrel", "") == [] and "game-assets key sketchfab" in site.label
     with pytest.raises(AssetError, match="needs the user's own free API token"):
         site.fetch(found["Oak barrel"], "glb", "")
+
+
+def test_a_link_that_is_good_for_a_moment_leaves_no_copy(monkeypatch, tmp_path):
+    monkeypatch.setattr(net, "CACHE", tmp_path)
+
+    def fake(request, timeout):
+        return urllib.response.addinfourl(io.BytesIO(b"{}"), email.message.Message(), request.full_url, 200)
+    monkeypatch.setattr(net._opener, "open", fake)
+    url = "https://api.sketchfab.com/v3/models/x/download"
+    assert net.get_json(url, keep=False) == {} and not list(tmp_path.rglob("*"))
+    assert net.get_json(url) == {} and list(tmp_path.rglob("*"))
 
 
 def test_the_sketchfab_token_is_sent_as_a_token(monkeypatch, tmp_path):

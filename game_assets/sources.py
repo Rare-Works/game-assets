@@ -2222,23 +2222,32 @@ class Sketchfab(Api):
                      detail=", ".join(x for x in ("animated" if d.get("animationCount") else "", f"{max(size / 2**20, 0.1):.1f} MB" if size else "") if x),
                      made="AI" if plain & self.AI else "", credit=got["credit"] or "", ref={"thumb": thumbs[0]["url"] if thumbs else ""})
 
+    def _still(self, asset):
+        """The asset as its record is right now: a maker can add the NoAI tag at any time, and a search is up to a day old."""
+        return self.now(asset.id.partition(":")[2])
+
     def thumb(self, asset):
-        return net.get(asset.ref["thumb"]) if asset.ref["thumb"] else None
+        link = self._still(asset).ref["thumb"]
+        return net.get(link) if link else None
 
     def fetch(self, asset, fmt, resolution):
         if fmt != "glb":
             raise AssetError("Sketchfab models come as glb here.")
         if not keys.get(self.KEY):
             raise AssetError(f"Sketchfab {self.NO_KEY}")
+        self._still(asset)
         try:
-            links = net.get_json(f"{self.record_url(asset.id.partition(':')[2])}/download", 0)  # good for five minutes
+            links = net.get_json(f"{self.record_url(asset.id.partition(':')[2])}/download", keep=False)  # good for five minutes
         except AssetError as e:
             if "HTTP Error 401" in str(e) or "HTTP Error 403" in str(e):
                 raise AssetError(f"Sketchfab refused the saved API token for {asset.id}. The user can save it again: uvx game-assets key sketchfab") from e
             raise
         if not links.get("glb"):
             raise AssetError(f"{asset.id} has no glb file. Pick another one.")
-        return {"model.glb": self._file(asset, links["glb"]["url"])}
+        data = net.get(links["glb"]["url"], keep=False)  # another address every time
+        if data[:4] != b"glTF":
+            raise AssetError(f"Sketchfab did not send a model for {asset.id}.")
+        return {"model.glb": data}
 
 
 @lru_cache(maxsize=1)

@@ -131,12 +131,12 @@ def _cached(url):
     return CACHE / "http" / hashlib.sha256(url.encode()).hexdigest()
 
 
-def get(url, max_age=None):
-    """Bytes at url. max_age: seconds a cached copy stays good; None keeps it for good."""
+def get(url, max_age=None, keep=True):
+    """Bytes at url. max_age: seconds a cached copy stays good; None keeps it for good. keep=False never reads or writes a copy, for links that are only good for a moment."""
     check_url(url)
     path = _cached(url)
     # max_age=0 never reads the cache: on Windows a file written a moment ago can look newer than time.time()
-    if path.exists() and (max_age is None or (max_age > 0 and time.time() - path.stat().st_mtime < max_age)):
+    if keep and path.exists() and (max_age is None or (max_age > 0 and time.time() - path.stat().st_mtime < max_age)):
         return path.read_bytes()
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     if keyed := KEYED.get(urllib.parse.urlsplit(url).hostname):
@@ -152,7 +152,8 @@ def get(url, max_age=None):
         raise AssetError(f"{url} is over {MAX_BYTES // 2**20} MB. Pick a lower resolution.")
     if len(data) < size:
         raise AssetError(f"Download cut off: {url}. Try again.")
-    write_atomic(path, data)
+    if keep:
+        write_atomic(path, data)
     return data
 
 
@@ -178,9 +179,9 @@ def get_range(url, start, size):
     return data
 
 
-def get_json(url, max_age=None):
+def get_json(url, max_age=None, keep=True):
     try:
-        return json.loads(get(url, max_age))
+        return json.loads(get(url, max_age) if keep else get(url, keep=False))
     except ValueError as e:
         _cached(url).unlink(missing_ok=True)
         raise AssetError(f"{url} did not answer with data. Try again later.") from e
