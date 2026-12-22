@@ -1689,12 +1689,20 @@ def scaled(data, side):
         return out.getvalue()
 
 
+def map_of(word):
+    """Which map a file is, however its maker spells it: "base_color", "baseColor" and "Diffuse" are color; "" for one we don't place."""
+    return _MAPS.get(re.sub(r"[^a-z]", "", word.lower()).removeprefix("scificlassic"), "")
+
+
+_MAPS = {spelled: ours for ours, words in {"color": "color basecolor diffuse albedo", "normal": "normal normalopengl normalgl", "roughness": "roughness", "ao": "ao ambientocclusion",
+                                           "metalness": "metalness metallic", "opacity": "opacity alpha", "emission": "emission emissive emissiv",
+                                           "height": "height displacement bump"}.items() for spelled in words.split()}
+
+
 class LazyTextures(Source):
     name = "lazytextures"
     API = "https://lazytextures.net:3000"
     KINDS = {"materials": ("Materials", "texture"), "textures": ("Textures", "texture"), "hdris": ("HDRIs", "hdri")}
-    MAPS = {"color": "color", "diffuse": "color", "basecolor": "color", "normal": "normal", "roughness": "roughness", "ao": "ao", "metallic": "metalness", "metalness": "metalness",
-            "alpha": "opacity", "opacity": "opacity", "emissive": "emission", "emission": "emission"}
     label = "LazyTextures (lazytextures.com), CC0 materials, overlays like dust, grunge and window light, and skies, live"
 
     def _rows(self, theirs):
@@ -1706,7 +1714,7 @@ class LazyTextures(Source):
         kind = self.KINDS[theirs][1]
         return Asset(f"{self.name}:{theirs}/{d['name']}", self.name, title, kind, "Damongraphics (LazyTextures)", f"https://www.lazytextures.com/{self.KINDS[theirs][0]}", look="realistic", view="3d",
                      tags=" ".join(dict.fromkeys(t for t in d["tags"] if t != d["name"])), score=score, ref={"theirs": theirs, "name": d["name"], "base": d["basePath"]},
-                     detail="8k exr, over 100 MB" if kind == "hdri" else "overlay" if theirs == "textures" else "")
+                     detail="8k exr, over 100 MB" if kind == "hdri" else "overlay" if theirs == "textures" or d["name"].startswith(("Scratch", "Waterdrops")) else "")
 
     def search(self, query, kind):
         found = (self._asset(t, d) for t, (_, ours) in self.KINDS.items() if kind in ("", ours) for d in self._rows(t))
@@ -1739,24 +1747,32 @@ class LazyTextures(Source):
         sizes = net.get_json(self.origin(asset)["file"], DAY)["data"]["textures"]
         if not sizes:
             raise AssetError(f"Found no pictures to download for {asset.id}.")
-        want = int(re.match(r"\d+", resolution)[0])
-        size = min(sizes, key=lambda s: (int(s[:-1]) < want, abs(int(s[:-1]) - want)))
-        files = {made.lower(): f for made, maps in sizes[size].items() for f in maps}
+        want, side = int(resolution[0]), lambda s: int(s[:-1] or 4)  # a few have no size written on them
+        size = min(sizes, key=lambda s: (side(s) < want, abs(side(s) - want)))
+        files = {made: f for made, maps in sizes[size].items() for f in maps[:1]}
         if asset.kind == "hdri":
             f = next((f for f in files.values() if f["name"].lower().endswith((".exr", ".hdr"))), None)
-            if f:
-                return {f"hdri.{f['name'].rpartition('.')[2].lower()}": net.get(self._url(f["path"]))}
-        out = {f"{self.MAPS[made]}.png": scaled(net.get(self._url(f["path"])), want * 1024) for made, f in files.items() if made in self.MAPS and f["name"].lower().endswith(".png")}
-        if not out and asset.ref["theirs"] == "textures":  # an overlay is one picture: Light, Dust, Grunge...
-            out = {"color.png": scaled(net.get(self._url(f["path"])), want * 1024) for f in list(files.values())[:1] if f["name"].lower().endswith(".png")}
-        if not out:
-            raise AssetError(f"Found no pictures to download for {asset.id}.")
+            if not f:
+                raise AssetError(f"Found no sky to download for {asset.id}.")
+            return {f"hdri.{f['name'].rpartition('.')[2].lower()}": net.get(self._url(f["path"]))}
+        files = {made: f for made, f in files.items() if f["name"].lower().endswith((".png", ".jpg"))}  # exr heights are left out: up to 80 MB each
+        picks = {}
+        for made in sorted(files, key=lambda m: m.lower() == "bump"):  # a real height goes before a bump
+            if map_of(made):
+                picks.setdefault(map_of(made), files[made])
+        if not picks and len(files) == 1:  # one picture: the light through a window
+            picks = {"color": next(iter(files.values()))}
+        if not picks or "color" not in picks and "overlay" not in asset.detail:
+            raise AssetError(f"{asset.id} has no color map to download.")
+        out = {}
+        for ours, f in picks.items():
+            data = scaled(net.get(self._url(f["path"])), want * 1024)
+            out[f"{ours}.{'jpg' if data[:2] == b'\xff\xd8' else 'png'}"] = data
         return out
 
 
 class TextureCan(Source):
     name, SITE = "texturecan", "https://www.texturecan.com"
-    MAPS = {"color": "color", "normal_opengl": "normal", "roughness": "roughness", "ao": "ao", "height": "height", "metallic": "metalness", "opacity": "opacity", "alpha": "opacity"}
 
     @staticmethod
     @lru_cache(maxsize=1)
@@ -1803,10 +1819,10 @@ class TextureCan(Source):
             for n in z.namelist():
                 stem, _, ext = posixpath.basename(n).lower().rpartition(".")
                 made = stem.removeprefix(asset.ref["name"] + "_").removesuffix(f"_{resolution}")
-                if made in self.MAPS and ext in ("png", "jpg"):
-                    out[f"{self.MAPS[made]}.{ext}"] = read_member(z, n)
-        if not out:
-            raise AssetError(f"Nothing usable inside the zip of {asset.id}.")
+                if map_of(made) and ext in ("png", "jpg"):
+                    out[f"{map_of(made)}.{ext}"] = read_member(z, n)
+        if not any(name.startswith("color.") for name in out):
+            raise AssetError(f"Found no color map in the zip of {asset.id}.")
         return out
 
 

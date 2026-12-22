@@ -2439,11 +2439,11 @@ def test_lazytextures_and_texturecan(monkeypatch, game):
     im.save(out := io.BytesIO(), "PNG")
     files = {made: [{"name": f"Oak01_{made}.{ext}", "path": f"/A/Oak01_{made}.{ext}"}] for made, ext in (("Color", "png"), ("Normal", "png"), ("Displacement", "exr"))}
     rows = {"Materials": {"name": "Oak01", "tags": ["Oak01", "Wood"], "basePath": "/A"}, "Textures": {"name": "Dust01", "tags": ["Dust"], "basePath": "/B"}}
-    monkeypatch.setattr(net, "get_json", lambda url, age=None: {"data": {"textures": {"4K": files, "8K": {}} if "Oak" in url else {"4K": {"Light": files["Color"]}}}} if "/Asset/" in url
+    monkeypatch.setattr(net, "get_json", lambda url, age=None: {"data": {"textures": {"4K": files, "": files} if "Oak" in url else {"4K": {"Light": files["Color"]}}}} if "/Asset/" in url
                         else {"data": [rows[k] for k in rows if url.endswith(k)]})
     zipped = io.BytesIO()
     with zipfile.ZipFile(zipped, "w") as z:
-        for made in ("color", "normal_directx", "normal_opengl", "preview"):
+        for made in ("base_color", "normal_directx", "normal_opengl", "preview"):
             z.writestr(f"wood_0001_{made}_1k.png", PNG + made.encode())
     pages = {"PublicAPI": b"All assets are published under the CC0 1.0 Universal license.", "terms": b"All the PBR textures, graphics and photos are under the Creative Commons CC0 1.0 Universe License.",
              "details": b'href="/downloads/wood_0001/wood_0001_1k_xY1.zip"', ".zip": zipped.getvalue()}
