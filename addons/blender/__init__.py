@@ -108,6 +108,7 @@ def bring_in(context, asset, files):
         bpy.ops.import_scene.gltf(filepath=str(model))
         made = [o for o in bpy.data.objects if o not in before]
         for top in (o for o in made if o.parent not in made):
+            top.name = asset["title"]
             top.location = top.location + context.scene.cursor.location
     elif asset["kind"] == "hdri":
         sky = next(f for f in files if f.suffix.lower() in (".hdr", ".exr"))
