@@ -202,3 +202,15 @@ def test_cleveland_museum_image(game):
     placed, *_ = project.place(game, found[0].id, "painting")
     assert (game / placed[0]).read_bytes()[:3] == b"\xff\xd8\xff"
     assert project.load(game)["assets"]["painting"]["license"] == "CC0-1.0"
+
+
+@pytest.mark.parametrize("name, query, kind", [("3dassets", "barrel", "model"), ("spritefetch", "grass", "tileset"), ("freegame3d", "red brick", "texture"),
+                                               ("freegame3d", "gold matcap", "texture"), ("polyfork", "barrel", "model")])
+def test_open_api_sources(game, name, query, kind):
+    project.set_style(game, {"credit": True})
+    found = sorted(sources.SOURCES[name].search(query, kind), key=lambda a: -a.score)
+    assert found and sources.SOURCES[name].thumb(found[0])
+    placed, *_ = project.place(game, found[0].id, "thing")
+    if kind == "model":
+        glb_ok(game / placed[0])
+    assert project.load(game)["assets"]["thing"]["license"] == ("CC-BY-4.0" if name == "polyfork" else "CC0-1.0")

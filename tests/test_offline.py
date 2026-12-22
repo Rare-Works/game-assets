@@ -1606,7 +1606,7 @@ def test_cleveland_only_cc0_and_checked_again_on_placing(cleveland, game, monkey
     found = sources.SOURCES["cleveland"].search("castle", "")
     assert "&limit=100" in asked[0] and "best 100" in sources.SOURCES["cleveland"].label
     readme = (Path(__file__).parent.parent / "README.md").read_text(encoding="utf-8")
-    assert "Cleveland Museum of Art and GitHub" in readme.split("It sends your search words to")[1].split("\n")[0]  # where searches go
+    assert "the Cleveland Museum of Art, 3dassets.dev, Spritefetch, Free Game 3D Assets, Polyfork and GitHub" in readme.split("It sends your search words to")[1].split("\n")[0]  # where searches go
     assert [(a.id, a.kind, a.author) for a in found] == [("cleveland:1", "background", "Ann Painter"), ("cleveland:3", "texture", "Ann Painter")]
     project.set_style(game, {"engine": "web"})
     project.place(game, "cleveland:1", "wall")
@@ -1614,6 +1614,137 @@ def test_cleveland_only_cc0_and_checked_again_on_placing(cleveland, game, monkey
     cleveland[3]["share_license_status"] = "Copyrighted"  # changed since the search
     with pytest.raises(AssetError, match="Blocked"):
         project.place(game, "cleveland:3", "cloth")
+
+
+GLB = b"glTF" + b"\0" * 20
+PNG = b"\x89PNG art"
+
+
+def three_d_assets(**new):
+    return {"slug": "oak-barrel", "title": "Oak Barrel", "summary": "A stave barrel.", "url": "https://3dassets.dev/assets/oak-barrel", "cdnUrl": "https://cdn.3dassets.dev/1/model.glb",
+            "thumbnailUrl": "https://cdn.3dassets.dev/1/thumb.webp", "category": {"title": "Props"}, "tags": [{"slug": "low-poly"}], "aiGenerated": True,
+            "license": {"name": "CC0 1.0 Universal", "url": "https://creativecommons.org/publicdomain/zero/1.0/"},
+            "stats": {"triangles": 560, "sizeMeters": [0.656, 1.651, 0.656], "animations": [], "extensionsUsed": ["EXT_texture_webp"]}} | new
+
+
+def spritefetch(**new):
+    return {"id": "asset_1a", "name": "Knight Walk", "type": "sprite_sheet", "category": "characters", "style": "pixel-art", "perspective": "side", "license_spdx": "CC0-1.0",
+            "attribution_text": "Knight Walk by zwonky, from Somewhere (CC0, credit appreciated)", "slicing": {"frame_width": 16, "frame_height": 24}, "dimensions": {"width": 128, "height": 24},
+            "page_url": "https://spritefetch.com/assets/asset_1a/", "file_url": "https://api.spritefetch.dev/files/a.png", "sha256": hashlib.sha256(PNG).hexdigest(),
+            "thumbnail_url": "https://api.spritefetch.dev/files/t.png"} | new
+
+
+def free_game_3d(kind="material", slug="red-brick", **new):
+    roles = {"material": ["map_basecolor", "map_normal", "map_metallic"], "model": ["glb", "fbx_zip"]}.get(kind, ["image"])
+    files = [{"role": r, "downloadable": True, "download_url": f"https://3d-api.freegameui.net/files/{r}", "sha256": hashlib.sha256(GLB if r == "glb" else PNG).hexdigest()} for r in roles]
+    return {"id": f"{kind}/{slug}", "kind": kind, "slug": slug, "name": slug.replace("-", " ").title(), "tags": ["style:realistic"], "license": "CC0-1.0",
+            "thumb_png_url": "https://3d-api.freegameui.net/t.png", "meta": {"resolution": 2048, "size_m": [1.92, 1.92]}, "files": files} | new
+
+
+POLYFORK_LICENSE = ("Mesh files (GLB, FBX, USD, OBJ): CC BY 4.0 with the line in `credit`, or the Polyfork licence with no credit and no redistribution, your choice. "
+                    "The .mjs source and the HD edition: Polyfork licence only, commercial use, no attribution, no redistribution. https://polyfork.dev/licensing")
+
+
+def polyfork(**new):
+    return {"id": "barrel-8d", "title": "Barrel", "class": "prop", "triangles": 552, "kit": "pirate-cove", "free": True, "page": "https://polyfork.dev/asset/barrel-8d",
+            "thumbnail": "https://polyfork.dev/files/hero.png", "has_skeleton": True, "size_m": {"x": 0.67, "y": 0.9, "z": 0.67},
+            "download": {"glb": "https://polyfork.dev/cdn/barrel-8d.glb"}, "license": POLYFORK_LICENSE} | new
+
+
+@pytest.fixture
+def web(monkeypatch):
+    """The open APIs: rows is what a search answers, records what an asset's own address answers."""
+    class Web:
+        asked, rows, records = [], [], {}
+
+        def get_json(self, url, max_age=None):
+            self.asked.append((url, max_age))
+            if "?" in url:
+                return dict.fromkeys(("data", "results", "items", "assets"), self.rows)
+            return next(r for end, r in self.records.items() if url.endswith(end))
+    fake = Web()
+    fake.asked, fake.rows, fake.records = [], [], {}
+    monkeypatch.setattr(net, "get_json", fake.get_json)
+    monkeypatch.setattr(net, "get", lambda url, max_age=None: GLB if url.endswith(("glb", "/glb")) else PNG)
+    return fake
+
+
+def test_3dassets_model(web, game):
+    web.rows, web.records = [three_d_assets()], {"/oak-barrel": {"data": three_d_assets()}}
+    asset, = sources.SOURCES["3dassets"].search("barrel", "model")
+    assert (asset.id, asset.look, asset.triangles, asset.made, asset.detail) == ("3dassets:oak-barrel", "lowpoly", 560, "AI", "0.66 x 1.65 x 0.66 m, WebP textures")
+    assert sources.SOURCES["3dassets"].search("barrel", "sprite") == []
+    project.set_style(game, {"engine": "web"})
+    project.place(game, asset.id, "barrel")
+    assert project.load(game)["assets"]["barrel"]["license"] == "CC0-1.0"
+    assert web.asked[-1][1] == 0  # the license is never read from a cached copy
+    project.set_style(game, {"no_ai": True})
+    with pytest.raises(AssetError):
+        project.place(game, asset.id, "other")
+
+
+def test_spritefetch_sheet(web, game):
+    web.rows, web.records = [spritefetch()], {"/asset_1a/latest": spritefetch(author="zwonky")}
+    asset, = sources.SOURCES["spritefetch"].search("knight", "sprite")
+    assert (asset.kind, asset.look, asset.view, asset.author, asset.detail) == ("sprite", "pixel", "side", "zwonky, from Somewhere", "128x24px, frames 16x24px")
+    assert "type=sprite_sheet%2Cstatic&" in web.asked[0][0]
+    project.set_style(game, {"engine": "web"})
+    project.place(game, asset.id, "knight")
+    assert project.load(game)["assets"]["knight"]["author"] == "zwonky"
+    web.records["/asset_1a/latest"] = spritefetch(sha256="0" * 64)
+    with pytest.raises(AssetError, match="checksum differs"):
+        project.place(game, asset.id, "knight2")
+    tiles = sources.SOURCES["spritefetch"]._asset(spritefetch(type="tileset", slicing={"tile_width": 32}))
+    assert (tiles.kind, tiles.tile_px) == ("tileset", 32)
+    assert sources.SOURCES["spritefetch"]._asset(spritefetch(category="effects")).narrow == "effect"
+
+
+def test_free_game_3d_kinds(web, game):
+    source = sources.SOURCES["freegame3d"]
+    web.rows, web.records = [free_game_3d()], {"/red-brick": free_game_3d()}
+    asset, = source.search("old red bricks", "texture")  # found once, though three words and two of its kinds were asked
+    assert [a[0].split("q=")[1] for a in web.asked] == [f"{w}&limit=200&kind={k}" for k in ("material", "matcap") for w in ("old", "red", "brick")]
+    assert (asset.id, asset.detail) == ("freegame3d:material/red-brick", "2048px, 1.92 x 1.92 m")
+    project.set_style(game, {"engine": "web"})
+    placed, *_ = project.place(game, asset.id, "wall")
+    assert sorted(p.rpartition("/")[2] for p in placed) == ["color.png", "metalness.png", "normal.png"]
+    web.asked.clear()
+    source.search("gold matcap", "")
+    assert [a[0].split("q=")[1] for a in web.asked] == ["gold&limit=200&kind=matcap"]
+    for kind, ours, file in (("model", "model", "model.glb"), ("decal", "sprite", "sprite.png"), ("skybox", "background", "background.png"), ("matcap", "texture", "matcap.png")):
+        web.records["/thing"] = free_game_3d(kind, "thing")
+        found = source.get(f"{kind}/thing")
+        assert found.page.split("/")[-2] in ("models", "decals", "skyboxes", "matcaps")  # its pages
+        assert found.kind == ours and list(source.fetch(found, "glb", "1k")) == [file]
+    web.records["/thing"] = free_game_3d("model", "thing")
+    with pytest.raises(AssetError, match="glb only"):
+        source.fetch(source.get("model/thing"), "fbx", "1k")
+
+
+def test_polyfork_free_models_ask_for_credit(web, game):
+    source = sources.SOURCES["polyfork"]
+    web.rows, web.records = [polyfork(), polyfork(id="barrel-hd", free=False)], {"/barrel-8d": polyfork(), "/barrel-hd": polyfork(id="barrel-hd", free=False)}
+    asset, = source.search("barrel", "")
+    assert (asset.credit, asset.made, asset.detail) == ("CC-BY-4.0", "AI", "0.67 x 0.90 x 0.67 m, rigged, kit pirate-cove")
+    project.set_style(game, {"engine": "web"})
+    with pytest.raises(AssetError):  # the user has not agreed to credit
+        project.place(game, asset.id, "barrel")
+    project.set_style(game, {"credit": True})
+    project.place(game, asset.id, "barrel")
+    assert project.load(game)["assets"]["barrel"]["credit"].startswith('"Barrel" by Polyfork (https://polyfork.dev/asset/barrel-8d), CC BY 4.0')
+    with pytest.raises(AssetError, match="Unknown asset id"):  # a paid one
+        source.get("barrel-hd")
+    for changed in ("Polyfork licence only", POLYFORK_LICENSE.replace("CC BY 4.0", "CC BY-NC 4.0"), "The .mjs source: CC BY 4.0. " + POLYFORK_LICENSE):
+        web.records["/barrel-8d"] = polyfork(license=changed)
+        with pytest.raises(AssetError, match="Blocked"):
+            project.place(game, asset.id, "again")
+
+
+@pytest.mark.parametrize("bad", ["3dassets:../licenses", "spritefetch:knight", "freegame3d:red-brick", "freegame3d:addon/x", "polyfork:a/b?free=0"])
+def test_open_api_ids_never_reach_another_address(web, bad):
+    with pytest.raises(AssetError, match="Unknown asset id"):
+        sources.find(bad)
+    assert not web.asked
 
 
 def test_source_find_suggests_catalog_sites_not_already_searched(monkeypatch):
