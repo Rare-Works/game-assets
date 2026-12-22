@@ -30,15 +30,16 @@ ALLOWED = {
     "3dassets.dev", "cdn.3dassets.dev", "api.spritefetch.dev", "3d-api.freegameui.net", "polyfork.dev",
     "grab3d.com", "api.icosa.gallery", "s3.us-east-005.backblazeb2.com", "web.archive.org",  # Icosa keeps its files on the last two
     "lazytextures.net", "www.lazytextures.com", "www.texturecan.com",
+    "api.sketchfab.com", "media.sketchfab.com", "sketchfab-prod-media.s3.amazonaws.com",
     "collectionapi.metmuseum.org", "images.metmuseum.org", "images2.metmuseum.org",
 }
 # These send every file from a subdomain named after its content; Hugging Face sends its files from its own CDN.
 ALLOWED_PARENTS = (".arweave.net", ".ipfs.dweb.link", ".hf.co")
 # robots.txt on both sites names and blocks AI agents (read 2026-12-19). Do not add them to ALLOWED.
 REFUSED = {"kenney.nl", "opengameart.org"}
-# host: (environment variable, header, key used when none is set)
-KEYED = {"api.poly.pizza": ("POLY_PIZZA_API", "x-auth-token", ""), "static.poly.pizza": ("POLY_PIZZA_API", "x-auth-token", ""),
-         "api.si.edu": ("SMITHSONIAN_API", "x-api-key", "DEMO_KEY")}
+# host: (environment variable, header, key used when none is set, what the header says before the key)
+KEYED = {"api.poly.pizza": ("POLY_PIZZA_API", "x-auth-token", "", ""), "static.poly.pizza": ("POLY_PIZZA_API", "x-auth-token", "", ""),
+         "api.si.edu": ("SMITHSONIAN_API", "x-api-key", "DEMO_KEY", ""), "api.sketchfab.com": ("SKETCHFAB_API", "Authorization", "", "Token ")}
 MAX_BYTES = 400 * 1024 * 1024
 
 
@@ -130,17 +131,18 @@ def _cached(url):
     return CACHE / "http" / hashlib.sha256(url.encode()).hexdigest()
 
 
-def get(url, max_age=None):
-    """Bytes at url. max_age: seconds a cached copy stays good; None keeps it for good."""
+def get(url, max_age=None, keep=True):
+    """Bytes at url. max_age: seconds a cached copy stays good; None keeps it for good. keep=False never reads or writes a copy, for links that are only good for a moment."""
     check_url(url)
     path = _cached(url)
     # max_age=0 never reads the cache: on Windows a file written a moment ago can look newer than time.time()
-    if path.exists() and (max_age is None or (max_age > 0 and time.time() - path.stat().st_mtime < max_age)):
+    if keep and path.exists() and (max_age is None or (max_age > 0 and time.time() - path.stat().st_mtime < max_age)):
         return path.read_bytes()
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     if keyed := KEYED.get(urllib.parse.urlsplit(url).hostname):
-        name, header, default = keyed
-        request.add_unredirected_header(header, keys.get(name) or default)  # never sent on to another host
+        name, header, default, before = keyed
+        if key := keys.get(name) or default:
+            request.add_unredirected_header(header, before + key)  # never sent on to another host
     try:
         with _opener.open(request, timeout=60) as r:
             data, size = r.read(MAX_BYTES + 1), int(r.headers.get("Content-Length") or 0)
@@ -150,7 +152,8 @@ def get(url, max_age=None):
         raise AssetError(f"{url} is over {MAX_BYTES // 2**20} MB. Pick a lower resolution.")
     if len(data) < size:
         raise AssetError(f"Download cut off: {url}. Try again.")
-    write_atomic(path, data)
+    if keep:
+        write_atomic(path, data)
     return data
 
 
@@ -176,9 +179,9 @@ def get_range(url, start, size):
     return data
 
 
-def get_json(url, max_age=None):
+def get_json(url, max_age=None, keep=True):
     try:
-        return json.loads(get(url, max_age))
+        return json.loads(get(url, max_age) if keep else get(url, keep=False))
     except ValueError as e:
         _cached(url).unlink(missing_ok=True)
         raise AssetError(f"{url} did not answer with data. Try again later.") from e

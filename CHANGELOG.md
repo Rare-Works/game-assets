@@ -1,6 +1,10 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.31.0 - 2026-12-22
+### Added
+- Sketchfab as a source (`sketchfab`, #88): its CC0 models, and the CC-BY ones when you allow credit, searched live. It needs your own free API token, saved with `game-assets key sketchfab`. Models tagged NoAI are never shown or downloaded, and those whose maker says AI made them are marked.
+
 ## 0.30.0 - 2026-12-22
 ### Added
 - Put an animation on another character (#86): `asset_place` takes `moves`, the id of another asset, and `clips`, like "Walk_Loop, Sword_Attack". The character comes with those clips in its file, fitted to its own body, with no need for Blender. It works for characters with two arms and two legs whose bones have common names; otherwise it says which bones it could not find. Both licenses are checked, and both makers are recorded.

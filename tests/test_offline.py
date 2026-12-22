@@ -1723,7 +1723,7 @@ def test_cleveland_only_cc0_and_checked_again_on_placing(cleveland, game, monkey
     found = sources.SOURCES["cleveland"].search("castle", "")
     assert "&limit=100" in asked[0] and "best 100" in sources.SOURCES["cleveland"].label
     readme = (Path(__file__).parent.parent / "README.md").read_text(encoding="utf-8")
-    assert "the Cleveland Museum of Art, 3dassets.dev, Spritefetch, Free Game 3D Assets, Polyfork, Icosa Gallery, the Metropolitan Museum of Art and GitHub" in readme.split("It sends your search words to")[1].split("\n")[0]  # where searches go
+    assert "the Cleveland Museum of Art, 3dassets.dev, Spritefetch, Free Game 3D Assets, Polyfork, Icosa Gallery, Sketchfab (when you saved a token), the Metropolitan Museum of Art and GitHub" in readme.split("It sends your search words to")[1].split("\n")[0]  # where searches go
     assert [(a.id, a.kind, a.author) for a in found] == [("cleveland:1", "background", "Ann Painter"), ("cleveland:3", "texture", "Ann Painter")]
     project.set_style(game, {"engine": "web"})
     project.place(game, "cleveland:1", "wall")
@@ -2416,6 +2416,82 @@ def test_a_style_is_saved_under_the_project_lock(game, monkeypatch):
     monkeypatch.setattr(net, "locked", locked)
     monkeypatch.setattr(project, "load", lambda root: load(root) if held else pytest.fail("read without the lock"))
     project.set_style(game, {"theme": "castle", "why": "it suits the story"})
+
+
+def on_sketchfab(name, license="CC Attribution", tags=(), **more):
+    urls = {"CC Attribution": "http://creativecommons.org/licenses/by/4.0/", "CC0 Public Domain": "http://creativecommons.org/publicdomain/zero/1.0/",
+            "CC Attribution-NonCommercial": "http://creativecommons.org/licenses/by-nc/4.0/"}
+    uid = hashlib.md5(name.encode()).hexdigest()
+    return {"uid": uid, "name": name, "isDownloadable": True, "tags": [{"name": t} for t in tags], "user": {"username": "ann", "displayName": "Ann Maker"}, "faceCount": 900,
+            "animationCount": 0, "license": {"label": license, "url": urls[license]}, "thumbnails": {"images": [{"width": 256, "url": "https://media.sketchfab.com/a.jpeg"}]}} | more
+
+
+def test_sketchfab_shows_what_may_be_used_and_downloads_with_the_users_token(monkeypatch, game):
+    made = [on_sketchfab("Oak barrel", "CC0 Public Domain", ["low-poly"]), on_sketchfab("Barrel of a robot", tags=["CreatedWithAI"]), on_sketchfab("Barrel, not for AI", tags=["NoAI"]),
+            on_sketchfab("Barrel for free games", "CC Attribution-NonCommercial"), on_sketchfab("Barrel for adults", isAgeRestricted=True), on_sketchfab("Barrel to look at", isDownloadable=False)]
+    by_id, asked, token = {d["uid"]: d for d in made}, [], ["mine"]
+    barrel = rigged(["hips"])
+
+    def answer(url, max_age=None, keep=True):
+        asked.append((url, keep))
+        if "/search?" in url:
+            wanted = "CC0 Public Domain" if "license=cc0" in url else "CC Attribution"
+            rows = [d | {"license": {"label": d["license"]["label"]}, "archives": {"glb": {"size": 2**21}}} for d in made if d["license"]["label"].startswith(wanted)]
+            return json.dumps({"results": rows}).encode()
+        if url.endswith("/download"):
+            return json.dumps({"glb": {"url": "https://sketchfab-prod-media.s3.amazonaws.com/x.glb?signed"}}).encode()
+        return barrel if "amazonaws" in url else json.dumps(by_id[url.rpartition("/")[2]]).encode()
+    monkeypatch.setattr(net, "get", answer)
+    monkeypatch.setattr(sources.keys, "get", lambda name: token[0])
+    site = sources.SOURCES["sketchfab"]
+    found = {a.title: a for a in site.search("barrel", "")}
+    assert set(found) == {"Oak barrel", "Barrel of a robot"}
+    assert (found["Oak barrel"].credit, found["Oak barrel"].look, found["Oak barrel"].detail) == ("", "lowpoly", "2.0 MB")
+    assert (found["Barrel of a robot"].credit, found["Barrel of a robot"].made) == ("CC-BY-4.0", "AI")
+    with pytest.raises(AssetError, match="Unknown asset id"):  # also not by its id
+        site.now(made[2]["uid"])
+    project.set_style(game, {"credit": True})
+    project.place(game, found["Barrel of a robot"].id, "barrel")
+    assert [keep for url, keep in asked if url.endswith("/download") or "amazonaws" in url] == [False, False]  # its links only work for minutes
+    made[0]["tags"].append({"name": "NoAI"})  # the maker adds it after the search
+    before = len(asked)
+    for use in (lambda: site.thumb(found["Oak barrel"]), lambda: site.fetch(found["Oak barrel"], "glb", "")):
+        with pytest.raises(AssetError, match="Unknown asset id"):
+            use()
+    assert not any("media." in url or "/download" in url for url, _ in asked[before:])
+    made[0]["tags"].pop()
+    line = project.credits(project.load(game))[0]
+    assert "Ann Maker" in line and "https://sketchfab.com/3d-models/" in line and "signed" not in (game / "game-assets.json").read_text()
+    token[0] = ""
+    assert site.search("barrel", "") == [] and "game-assets key sketchfab" in site.label
+    with pytest.raises(AssetError, match="needs the user's own free API token"):
+        site.fetch(found["Oak barrel"], "glb", "")
+
+
+def test_a_link_that_is_good_for_a_moment_leaves_no_copy(monkeypatch, tmp_path):
+    monkeypatch.setattr(net, "CACHE", tmp_path)
+
+    def fake(request, timeout):
+        return urllib.response.addinfourl(io.BytesIO(b"{}"), email.message.Message(), request.full_url, 200)
+    monkeypatch.setattr(net._opener, "open", fake)
+    url = "https://api.sketchfab.com/v3/models/x/download"
+    assert net.get_json(url, keep=False) == {} and not list(tmp_path.rglob("*"))
+    assert net.get_json(url) == {} and list(tmp_path.rglob("*"))
+
+
+def test_the_sketchfab_token_is_sent_as_a_token(monkeypatch, tmp_path):
+    sent = []
+    monkeypatch.setattr(net, "CACHE", tmp_path)
+
+    def fake(request, timeout):
+        sent.append((request.unredirected_hdrs.get("Authorization"), request.headers.get("Authorization")))
+        raise TimeoutError("stop")
+    monkeypatch.setattr(net._opener, "open", fake)
+    for key in ("SECRET", ""):
+        monkeypatch.setattr(net.keys, "get", lambda name, key=key: key)
+        with pytest.raises(AssetError):
+            net.get("https://api.sketchfab.com/v3/me")
+    assert sent == [("Token SECRET", None), (None, None)]
 
 
 def test_a_character_is_placed_with_animations_of_another_asset(library, game):

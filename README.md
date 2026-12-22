@@ -53,9 +53,10 @@ Optional: install [Blender](https://www.blender.org/download/) to get pictures o
 **Try it before installing:** its [Glama listing](https://glama.ai/mcp/servers/Rare-Works/game-assets) shows every tool and its quality score, and you can run it online there with the [MCP Inspector](https://glama.ai/mcp/inspector).
 
 ## API keys
-Every source works without a key except one:
+Every source works without a key except two:
 
 - **Poly Pizza needs your own free key.** Without it that source is off and everything else works. Get a key at [poly.pizza/settings/api](https://poly.pizza/settings/api).
+- **Sketchfab needs your own free API token**, because its terms ask that everyone downloads with their own account. You find it at the bottom of [your password settings](https://sketchfab.com/settings/password) there.
 - Smithsonian works without a key, for about 30 new searches an hour. A [free key](https://api.data.gov/signup/) raises that.
 
 **Save a key safely.** Don't paste it into the chat and don't put it in a project file.
@@ -63,13 +64,14 @@ Every source works without a key except one:
 Run this in your own terminal. It asks for the key without showing it, and saves it in your computer's password store (Windows Credential Manager, macOS Keychain, or the Secret Service on Linux). It works for every client:
 ```sh
 uvx game-assets key poly-pizza
+uvx game-assets key sketchfab
 uvx game-assets key smithsonian
 ```
 Run it again and press Enter to remove a key.
 
 With the Claude Code plugin you can also type `/plugin configure game-assets@rare-works` and fill in the hidden Poly Pizza field. Claude Code then keeps the key with its own sign-in: in the Keychain on a Mac, in `~/.claude/.credentials.json` on Windows and Linux.
 
-On a system with no password store, set the environment variable `POLY_PIZZA_API` or `SMITHSONIAN_API` instead.
+On a system with no password store, set the environment variable `POLY_PIZZA_API`, `SKETCHFAB_API` or `SMITHSONIAN_API` instead.
 
 A key is sent only to the site it belongs to, over HTTPS. It is never logged, shown to the agent, or written to your project.
 
@@ -153,6 +155,7 @@ Search, listen to sounds, look inside packs, and press a button to place what yo
 | [Polyfork](https://polyfork.dev) | its free low-poly models in real-world size, AI-made as code; some are rigged. Shown when you allow credit (CC-BY 4.0). Its paid models are never read | the model's record, read again on every placement |
 | [Grab3D](https://grab3d.com) | over 3,800 models in real-world size, some rigged: built by AI-written code, and the ones made by an AI model are marked | the model's record, read again on every placement |
 | [Icosa Gallery](https://icosa.gallery) (`icosa`) | over 100,000 models people uploaded, many from Google Poly. Nearly all show when you allow credit (CC-BY 3.0 or 4.0); the ones that allow no changes are left out | the model's record, read again on every placement |
+| [Sketchfab](https://sketchfab.com) | its CC0 models, and the CC-BY ones when you allow credit, live (needs your own token). Models tagged NoAI are never shown or downloaded, and the ones tagged as made with AI are marked. Anyone could upload, so look twice at what resembles a known game | the model's record, read again on every placement |
 | [The Met](https://www.metmuseum.org/about-the-met/policies-and-documents/open-access) (`themet`) | The Metropolitan Museum of Art's CC0 images: armor, weapons, paintings and prints (as backgrounds), textiles (as textures) and other objects | the object's record, read again on every placement |
 | [Quaternius](https://quaternius.com) | 33 low-poly packs, files from `trebeljahr/quaternius-showcase` | the pack's page on quaternius.com |
 | [KayKit](https://github.com/KayKit-Game-Assets), [Superpowers](https://github.com/sparklinlabs/superpowers-asset-packs) | low-poly packs; pixel-art packs | the repo's license file |
@@ -177,7 +180,7 @@ Search, listen to sounds, look inside packs, and press a button to place what yo
 
 ## What it runs, fetches and writes
 - It runs on your computer, and starts Blender only to draw a model that has no picture or to turn one into GLB.
-- It sends your search words to Poly Haven, ambientCG, LazyTextures, Poly Pizza, the Smithsonian, the Cleveland Museum of Art, 3dassets.dev, Spritefetch, Free Game 3D Assets, Polyfork, Icosa Gallery, the Metropolitan Museum of Art and GitHub (`source_find`), and downloads lists, pictures and files from the sources above. Nothing else leaves your computer: no tracking, no project files, no accounts.
+- It sends your search words to Poly Haven, ambientCG, LazyTextures, Poly Pizza, the Smithsonian, the Cleveland Museum of Art, 3dassets.dev, Spritefetch, Free Game 3D Assets, Polyfork, Icosa Gallery, Sketchfab (when you saved a token), the Metropolitan Museum of Art and GitHub (`source_find`), and downloads lists, pictures and files from the sources above. Nothing else leaves your computer: no tracking, no project files, no accounts.
 - It writes to the asset folder and the two record files in your game, and to `~/.game-assets`.
 
 ## What to expect
