@@ -107,7 +107,7 @@ Not sure? Ask your AI "what can I ask for?" and it shows you this list. Found to
 **Nothing is left out for having no label.** A lot of free art doesn't say what look it has. It is shown anyway, marked NOT SURE. Your AI can look at it and label it, and every later search on your computer knows it. Labels shared through this repo count for everyone ([how to share yours](CONTRIBUTING.md#sharing-labels)).
 
 ## How an agent uses it
-1. `project_style`: read or set the game's look, view, engine, tile size and reference pictures.
+1. `project_style`: read or set the game's look, view, engine, tile size and reference pictures, and why it was picked, so the next session keeps to it.
 2. `asset_search`: results that fit the style come first. Looking for a jail also finds prisons, and everyday things can be named in 30 other languages: `espada` and `剣` find swords. Filters (look, view, triangles, real size in metres, AI-made) leave out only art that states something else, and `page` reaches the rest. `like` finds what goes with a piece already picked. Asked for something broad, like "water containers", the agent lists what it covers (`bucket, barrel, bottle, jug`) and gets some of each. `tank -water` leaves water tanks out. Give it a picture of what you want and the best matches are sorted by its colors and shape, on your own computer.
 3. `asset_preview`: one picture of up to 16 candidates beside the game's own pictures. Sounds show as a waveform with their length, and sprite sheets with the frame size they seem to have. Told how big the game draws it, it also shows each piece at that size and says what turns blurry or uneven.
    `asset_label` saves what the agent saw, for one asset or a whole pack.

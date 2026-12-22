@@ -2306,6 +2306,22 @@ def test_alike_leaves_out_a_plain_backdrop():
     assert alike.marks(on_blue, thing=False)[1] is None
 
 
+def test_why_a_style_was_picked_is_kept(library, game):
+    def style(**changes):
+        return json.loads(server.project_style(str(game), **changes))
+    assert style(why="top-down,  16 px,\nfrom the screenshots in docs")["why"] == "top-down, 16 px, from the screenshots in docs"
+    assert style(notes="autumn")["why"] == style(look="pixel")["why"] == style()["why"]  # nothing about the look changed
+    assert "why" not in style(tile_px=32)  # the reason was for 16 px
+    assert style(view="side", why="the user asked for a platformer")["why"] == "the user asked for a platformer"
+    library("a", {"License.txt": KENNEY, "tree.png": PNG})
+    for option in ("one", "two"):
+        server.style_option(str(game), option, notes=option)
+        server.asset_place(str(game), "library:a:tree.png", "tree", option=option)
+    assert "why" not in json.loads(server.style_option(str(game), "one"))["one"]
+    server.style_pick(str(game), "one", why="the user likes the warm colors")
+    assert style()["why"] == "the user likes the warm colors" and style()["notes"] == "one"
+
+
 def test_why_an_asset_was_picked_is_kept(library, game):
     library("a", {"License.txt": KENNEY, "art/crate.png": PNG, "art/box.png": PNG})
     server.asset_place(str(game), "library:a:art/crate.png", "crate", why="same warm wood\n  as the barrels")

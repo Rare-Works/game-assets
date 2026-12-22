@@ -130,13 +130,13 @@ def _move(old, new):
 
 
 @exclusive
-def pick(root, option):
+def pick(root, option, why=""):
     """The chosen look becomes the project's style and its files move to the normal paths. The other looks' placeholders are removed;
     what they were made of stays in the manifest, so any of them can be built again."""
     data = load(root)
     if not option:
         raise AssetError("Say which option was picked.")
-    style = style_for(data, option)
+    style = {k: v for k, v in style_for(data, option).items() if k != "why"} | ({"why": _reason(why)} if _reason(why) else {})
     base = data["style"]["asset_dir"]
     mine, others = {}, {}
     for key, a in data["assets"].items():
@@ -186,12 +186,19 @@ def pick(root, option):
 
 
 @exclusive
+def _reason(why):
+    return " ".join(why.split())[:300]
+
+
 def set_style(root, changes):
     data = load(root)
+    changes = changes | {"why": _reason(changes.get("why", ""))}
     style = {"look": UNDECIDED, "view": UNDECIDED} | data["style"] | {k: v for k, v in changes.items() if v not in ("", 0, None)}
     for k in FILTERS:
         if changes.get(k) in (0, False):  # 0 and false turn a filter off; left out, it stays as it was
             style.pop(k, None)
+    if not changes["why"] and any(style.get(k) != data["style"].get(k) for k in ("look", "view", "tile_px")):
+        style.pop("why", None)  # it was the reason for another style
     _check_look(style)
     if style.get("engine") not in ENGINES:
         raise AssetError(f"engine must be one of: {', '.join(ENGINES)}")
@@ -382,7 +389,7 @@ def _check_allowed(data, asset, proof):
 
 def place(root, asset_id, slot, fmt="", resolution="1k", replace=False, why=""):
     data = load(root)
-    why = " ".join(why.split())[:300]
+    why = _reason(why)
     _check_free(root, data, slot, replace)
     source, asset = sources.find(asset_id, now=True)
     _check_allowed(data, asset, None)

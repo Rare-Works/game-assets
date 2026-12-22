@@ -22,6 +22,7 @@ above all for placeholders: the game gets a real look now, and the art is swappe
 Don't leave grey boxes or build stand-in art in code when something here fits.
 
 1. project_style: read the project's style. None yet? Look at the game (its docs, a screenshot, its art), set it, and tell the user in one line what you set.
+   Say in why what you took it from ("side view, 64 px, from the three screenshots in docs"), so the next session keeps it.
 2. asset_search with the project path, so results that fit the style come first. Short plain words work best: "barrel", "grass".
    Something broad, like "water containers"? List what it covers: "bucket, barrel, bottle, jug". The user gave a picture of what they want? Pass it as picture.
    The user wants only one look or view, nothing AI-made, or light models? Use the filters, or keep them in project_style for every search.
@@ -432,14 +433,15 @@ def project_style(project: Project, look: Look = "", view: View = "",
                   only_matching: Annotated[bool | None, _about("Leave out art that states another look, view or tile size, in every search.")] = None,
                   no_ai: Annotated[bool | None, _about("No art its maker says is made by AI, or by code an AI wrote, in searches and placements.")] = None,
                   max_triangles: Annotated[int | None, _about("Leave out heavier models in every search. 0 turns it off.")] = None,
-                  credit: Annotated[bool | None, _about("Also use CC-BY and OGA-BY art, which needs a credit line in the game. Only when the user agrees.")] = None) -> str:
+                  credit: Annotated[bool | None, _about("Also use CC-BY and OGA-BY art, which needs a credit line in the game. Only when the user agrees.")] = None,
+                  why: Annotated[str, _about("One line on why this style: the pictures, docs or wish of the user it comes from. Kept for the next session.")] = "") -> str:
     """Read a game's style, or set it by passing look, view and engine (later calls can change one value). Call it first in every project.
     With only project it just reads. Setting writes game-assets.json and ASSET_CREDITS.md in the project, nothing else.
     Still undecided? Set only the engine, then compare looks with style_option. The filters apply to every search in this project; false or 0 turns one off.
     With credit, asset_place writes each credit line in ASSET_CREDITS.md."""
     root = games.root_of(project)
     changes = {"look": look, "view": view, "engine": engine, "tile_px": tile_px, "asset_dir": asset_dir.strip("/"), "notes": notes, "references": None if references is None else references[:4],
-               "only_matching": only_matching, "no_ai": no_ai, "max_triangles": max_triangles, "credit": credit}
+               "only_matching": only_matching, "no_ai": no_ai, "max_triangles": max_triangles, "credit": credit, "why": why}
     if any(v not in ("", 0, None) for v in changes.values()) or any(changes[k] is not None for k in games.FILTERS):
         style = games.set_style(root, changes)
     else:
@@ -463,10 +465,11 @@ def style_option(project: Project, option: Annotated[str, _about("The look's nam
 
 
 @tool(destructive=True)
-def style_pick(project: Project, option: Annotated[str, _about("The look the user chose, by its style_option name.")]) -> str:
+def style_pick(project: Project, option: Annotated[str, _about("The look the user chose, by its style_option name.")],
+               why: Annotated[str, _about("One line on why the user chose it, in their words. Kept for the next session.")] = "") -> str:
     """The user chose a look: it becomes the project's style, its files move to the normal paths, and the other options' placeholders are removed
     (the manifest keeps what they were made of). Only call this when the user has picked. Final art is never removed."""
-    style, files, passed = games.pick(games.root_of(project), option)
+    style, files, passed = games.pick(games.root_of(project), option, why)
     base = style["asset_dir"]
     return "\n".join([f"{option} is now the style. Its files:", *(f"  {f}" for f in files),
                       f"In the code, change {base}/options/{option}/ to {base}/ and take out the switch and the other looks' data.",
