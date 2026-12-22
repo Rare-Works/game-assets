@@ -2532,3 +2532,11 @@ def test_lazytextures_models_bring_pictures_named_after_their_materials(monkeypa
     assert sorted(source.fetch(house, "fbx", "1k")) == given[0][0]
     with pytest.raises(AssetError, match="No obj version"):
         source.fetch(house, "obj", "1k")
+
+
+def test_search_answers_programs_in_json(library, monkeypatch, capsys):
+    put(sources.LIBRARY / "Kit", {"License.txt": KENNEY, "PNG/torch.png": PNG})
+    monkeypatch.setattr(sys, "argv", ["game-assets", "search", "torch", "--source", "library", "--json"])
+    server.main()
+    got = json.loads(capsys.readouterr().out)
+    assert got["says"].startswith("1 found") and got["assets"][0]["title"].lower() == "torch" and got["assets"][0]["license"] == "CC0-1.0"
