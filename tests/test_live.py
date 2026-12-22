@@ -216,7 +216,7 @@ def test_cleveland_museum_image(game):
 
 @pytest.mark.parametrize("name, query, kind", [("3dassets", "barrel", "model"), ("spritefetch", "grass", "tileset"), ("freegame3d", "red brick", "texture"),
                                                ("freegame3d", "gold matcap", "texture"), ("polyfork", "barrel", "model"), ("grab3d", "barrel", "model"),
-                                               ("icosa", "barrel", "model"), ("themet", "helmet", "sprite"), ("scenario", "helmet", "model"), ("fsd50k", "thunder", "audio"), ("objaverse", "barrel", "model"), ("iconify", "sword", "ui"),
+                                               ("icosa", "barrel", "model"), ("themet", "helmet", "sprite"), ("scenario", "helmet", "model"), ("fsd50k", "thunder", "audio"), ("objaverse", "barrel", "model"), ("lazytextures", "wood", "texture"), ("texturecan", "wood", "texture"), ("iconify", "sword", "ui"),
                                                ("khronos", "lamp", "model"), ("github", "bench art", "model")])
 def test_open_api_sources(game, name, query, kind):
     project.set_style(game, {"credit": True})

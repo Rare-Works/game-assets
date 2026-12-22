@@ -17,6 +17,8 @@ from dataclasses import dataclass, field, replace
 from functools import cache, lru_cache
 from pathlib import Path
 
+from PIL import Image
+
 from . import FOLDERS, LIBRARY, MY_REPOS, AssetError, glb, keys, labels, licenses, net, packs
 
 DAY = 86400
@@ -29,7 +31,7 @@ _NARROW_WORDS = {"effect": re.compile(r"\b(?:vfx|fx|particle|effect|explosion|sm
                  "animation": re.compile(r"\b(?:animation|anim|mocap)\b")}
 ANIMATION_WORDS = _NARROW_WORDS["animation"]
 # Materials and museum pictures: a "smoke" there is a wood color and "sparks" a photograph, never an effect.
-_NEVER_NARROW = ("polyhaven", "ambientcg", "cleveland")
+_NEVER_NARROW = ("polyhaven", "ambientcg", "cleveland", "lazytextures", "texturecan")
 MODEL_EXT = ("glb", "gltf", "fbx", "obj", "blend", "dae")
 IMAGE_EXT = ("png", "jpg", "jpeg", "webp", "svg")
 AUDIO_EXT = ("ogg", "wav", "mp3", "m4a")
@@ -1673,6 +1675,141 @@ class FreeGame3D(Api):
         return out
 
 
+def scaled(data, side):
+    """A picture no larger than side, as png; it stays as it is when it already fits."""
+    with Image.open(io.BytesIO(data)) as im:
+        if max(im.size) <= side:
+            return data
+        if im.mode.startswith("I"):  # 16 bits of gray
+            im = im.convert("I").point(lambda v: v * (1 / 256))
+        im = im.convert("RGBA" if "A" in im.mode or "transparency" in im.info else "L" if im.mode[0] in "1LI" else "RGB")
+        im.thumbnail((side, side), Image.LANCZOS)
+        out = io.BytesIO()
+        im.save(out, "PNG")
+        return out.getvalue()
+
+
+class LazyTextures(Source):
+    name = "lazytextures"
+    API = "https://lazytextures.net:3000"
+    KINDS = {"materials": ("Materials", "texture"), "textures": ("Textures", "texture"), "hdris": ("HDRIs", "hdri")}
+    MAPS = {"color": "color", "diffuse": "color", "basecolor": "color", "normal": "normal", "roughness": "roughness", "ao": "ao", "metallic": "metalness", "metalness": "metalness",
+            "alpha": "opacity", "opacity": "opacity", "emissive": "emission", "emission": "emission"}
+    label = "LazyTextures (lazytextures.com), CC0 materials, overlays like dust, grunge and window light, and skies, live"
+
+    def _rows(self, theirs):
+        """The whole list of one kind; it is short, and its own search guesses at spelling."""
+        return net.get_json(f"{self.API}/previews{self.KINDS[theirs][0]}", DAY)["data"]
+
+    def _asset(self, theirs, d, score=0.0):
+        title = re.sub(r"(?<=[a-z])(?=[A-Z0-9])|_", " ", d["name"]).strip()
+        kind = self.KINDS[theirs][1]
+        return Asset(f"{self.name}:{theirs}/{d['name']}", self.name, title, kind, "Damongraphics (LazyTextures)", f"https://www.lazytextures.com/{self.KINDS[theirs][0]}", look="realistic", view="3d",
+                     tags=" ".join(dict.fromkeys(t for t in d["tags"] if t != d["name"])), score=score, ref={"theirs": theirs, "name": d["name"], "base": d["basePath"]},
+                     detail="8k exr, over 100 MB" if kind == "hdri" else "overlay" if theirs == "textures" else "")
+
+    def search(self, query, kind):
+        found = (self._asset(t, d) for t, (_, ours) in self.KINDS.items() if kind in ("", ours) for d in self._rows(t))
+        return [replace(a, score=score) for a in found if (score := match(query, a.title, a.tags))]
+
+    def get(self, rest):
+        theirs, _, name = rest.partition("/")
+        row = next((d for d in self._rows(theirs) if d["name"] == name), None) if theirs in self.KINDS else None
+        if not row:
+            raise AssetError(f"Unknown asset id: {self.name}:{rest}. Use an id from asset_search.")
+        return self._asset(theirs, row)
+
+    def check_license(self, asset):
+        url = "https://www.lazytextures.com/PublicAPI"
+        text = licenses.plain(net.get(url, DAY).decode("utf-8", "replace"))
+        start = text.find("All assets are published under")
+        return evidence(licenses.classify(text[start:start + 150] if start >= 0 else ""), url)
+
+    def _url(self, path):
+        return self.API + urllib.parse.quote(path)
+
+    def origin(self, asset):
+        return {"file": f"{self.API}/Asset/{asset.ref['theirs']}/{urllib.parse.quote(asset.ref['name'])}"}
+
+    def thumb(self, asset):
+        return net.get(self._url(f"{asset.ref['base']}/Preview.png"))
+
+    def fetch(self, asset, fmt, resolution):
+        """Its maps start at 4k, so they are scaled down to the size asked for."""
+        sizes = net.get_json(self.origin(asset)["file"], DAY)["data"]["textures"]
+        if not sizes:
+            raise AssetError(f"Found no pictures to download for {asset.id}.")
+        want = int(re.match(r"\d+", resolution)[0])
+        size = min(sizes, key=lambda s: (int(s[:-1]) < want, abs(int(s[:-1]) - want)))
+        files = {made.lower(): f for made, maps in sizes[size].items() for f in maps}
+        if asset.kind == "hdri":
+            f = next((f for f in files.values() if f["name"].lower().endswith((".exr", ".hdr"))), None)
+            if f:
+                return {f"hdri.{f['name'].rpartition('.')[2].lower()}": net.get(self._url(f["path"]))}
+        out = {f"{self.MAPS[made]}.png": scaled(net.get(self._url(f["path"])), want * 1024) for made, f in files.items() if made in self.MAPS and f["name"].lower().endswith(".png")}
+        if not out and asset.ref["theirs"] == "textures":  # an overlay is one picture: Light, Dust, Grunge...
+            out = {"color.png": scaled(net.get(self._url(f["path"])), want * 1024) for f in list(files.values())[:1] if f["name"].lower().endswith(".png")}
+        if not out:
+            raise AssetError(f"Found no pictures to download for {asset.id}.")
+        return out
+
+
+class TextureCan(Source):
+    name, SITE = "texturecan", "https://www.texturecan.com"
+    MAPS = {"color": "color", "normal_opengl": "normal", "roughness": "roughness", "ao": "ao", "height": "height", "metallic": "metalness", "opacity": "opacity", "alpha": "opacity"}
+
+    @staticmethod
+    @lru_cache(maxsize=1)
+    def _index():
+        """{number: [title, name in its file names, tags]}, made by scripts/make_texturecan.py"""
+        return json.loads((Path(__file__).parent / "texturecan-index.json").read_text(encoding="utf-8"))
+
+    @property
+    def label(self):
+        return f"TextureCan (texturecan.com), {len(self._index())} CC0 materials: walls, tiles, wood, fabric, metal, ground, food"
+
+    def _asset(self, key, score=0.0):
+        title, name, tags = self._index()[key]
+        return Asset(f"{self.name}:{key}", self.name, title, "texture", "TextureCan", f"{self.SITE}/details/{key}/", look="realistic", view="3d", tags=tags, score=score, ref={"name": name})
+
+    def search(self, query, kind):
+        if kind not in ("", "texture"):
+            return []
+        return [self._asset(k, score) for k, (title, _, tags) in self._index().items() if (score := match(query, title, tags))]
+
+    def get(self, rest):
+        if rest not in self._index():
+            raise AssetError(f"Unknown asset id: {self.name}:{rest}. Use an id from asset_search.")
+        return self._asset(rest)
+
+    def check_license(self, asset):
+        url = f"{self.SITE}/terms/"
+        text = licenses.plain(net.get(url, DAY).decode("utf-8", "replace"))
+        start = text.find("All the PBR textures")
+        return evidence(licenses.classify(text[start:start + 200] if start >= 0 else ""), url)
+
+    def thumb(self, asset):
+        return net.get(f"{self.SITE}/img/textures/{asset.ref['name']}/{asset.ref['name']}_sphere_600.png")
+
+    def fetch(self, asset, fmt, resolution):
+        page = net.get(asset.page, DAY).decode("utf-8", "replace")  # the links end in letters that can change
+        links = {size: path for path, size in re.findall(rf'href="(/downloads/{asset.ref["name"]}/{asset.ref["name"]}_(\dk)_\w+\.zip)"', page)}
+        if resolution not in links:
+            raise AssetError(f"No {resolution} version of {asset.id}. Available: {', '.join(links) or 'none'}.")
+        data, out = net.get(self.SITE + links[resolution]), {}
+        if not zipfile.is_zipfile(io.BytesIO(data)):
+            raise AssetError(f"{asset.id} did not come as a zip.")
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            for n in z.namelist():
+                stem, _, ext = posixpath.basename(n).lower().rpartition(".")
+                made = stem.removeprefix(asset.ref["name"] + "_").removesuffix(f"_{resolution}")
+                if made in self.MAPS and ext in ("png", "jpg"):
+                    out[f"{self.MAPS[made]}.{ext}"] = read_member(z, n)
+        if not out:
+            raise AssetError(f"Nothing usable inside the zip of {asset.id}.")
+        return out
+
+
 class Polyfork(Api):
     """Only the free models, and only their glb: the site gives those CC-BY 4.0. Its paid HD models and its code modules have their own license and are never read."""
     name, site = "polyfork", "Polyfork"
@@ -2116,7 +2253,7 @@ class Iconify(Source):
 BRANDS = "can show a real brand"
 SOURCES = {s.name: s for s in (
     PolyHaven(), AmbientCG(), PolyPizza(), OpenAssets(), Mint(), Avatars(), Smithsonian(), OpenGameArt(), OpenGameArtBy(), Kenney3D(), Cleveland(),
-    ThreeDAssets(), Spritefetch(), FreeGame3D(), Polyfork(), Grab3D(), Icosa(), TheMet(), Scenario(), Fsd50k(),
+    ThreeDAssets(), Spritefetch(), FreeGame3D(), Polyfork(), Grab3D(), Icosa(), TheMet(), Scenario(), Fsd50k(), LazyTextures(), TextureCan(),
     Hub3D("googlepoly", "Google Poly, the models its makers shared before it closed", look="lowpoly", credit="CC-BY-3.0"),
     Hub3D("abo", "Amazon Berkeley Objects, furniture and household products in real size", look="realistic", credit="CC-BY-4.0", note=BRANDS),
     Hub3D("simready", "NVIDIA SimReady, props, tools and food", look="realistic", credit="CC-BY-4.0", note=BRANDS),

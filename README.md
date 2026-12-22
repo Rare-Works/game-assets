@@ -130,6 +130,8 @@ uvx game-assets place kenney3d:pirate-kit:barrel barrel --project path/to/game -
 |---|---|---|
 | [Poly Haven](https://polyhaven.com) | realistic models, textures, skies; whole site | its license page |
 | [ambientCG](https://ambientcg.com) | textures and skies; whole site | its license page |
+| [LazyTextures](https://www.lazytextures.com) | 390 materials, 62 overlays (dust, grunge, window light, sci-fi panels) and 9 skies. Its maps start at 4k and are scaled down to the size you ask for | its license statement, read on every placement |
+| [TextureCan](https://www.texturecan.com) | about 650 materials: walls, tiles, wood, fabric, metal, ground, food | its terms page, read on every placement |
 | [Poly Pizza](https://poly.pizza), PSX Pizza | low-poly and PS1-style models, CC0 and CC-BY (needs a key) | the model's own record |
 | [OpenAssets](https://openassets.antgames.ai) | painted sprites, icons, backgrounds, models, music, sounds | its license page |
 | [Mint](https://mint.gg/free-3d-models) | over 8,500 models, AI-made | the catalog's license file |
@@ -166,7 +168,7 @@ uvx game-assets place kenney3d:pirate-kit:barrel barrel --project path/to/game -
 
 ## What it runs, fetches and writes
 - It runs on your computer, and starts Blender only to draw a model that has no picture.
-- It sends your search words to Poly Haven, ambientCG, Poly Pizza, the Smithsonian, the Cleveland Museum of Art, 3dassets.dev, Spritefetch, Free Game 3D Assets, Polyfork, Icosa Gallery, the Metropolitan Museum of Art and GitHub (`source_find`), and downloads lists, pictures and files from the sources above. Nothing else leaves your computer: no tracking, no project files, no accounts.
+- It sends your search words to Poly Haven, ambientCG, LazyTextures, Poly Pizza, the Smithsonian, the Cleveland Museum of Art, 3dassets.dev, Spritefetch, Free Game 3D Assets, Polyfork, Icosa Gallery, the Metropolitan Museum of Art and GitHub (`source_find`), and downloads lists, pictures and files from the sources above. Nothing else leaves your computer: no tracking, no project files, no accounts.
 - It writes to the asset folder and the two record files in your game, and to `~/.game-assets`.
 
 ## What to expect
