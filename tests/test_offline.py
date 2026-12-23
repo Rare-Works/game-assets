@@ -2264,6 +2264,21 @@ def test_asset_remove_still_succeeds_when_an_empty_folder_cant_be_removed(librar
     assert project.remove(game, "heart") == ["public/assets/ui/heart.png"] and "heart" not in project.load(game)["assets"]
 
 
+def test_roblox_says_what_it_wont_take(library, game):
+    def model(corners):
+        return glb.pack(json.dumps({"asset": {"version": "2.0"}, "accessors": [{"count": corners}, {"count": 9}],
+                                    "meshes": [{"primitives": [{"attributes": {"POSITION": 1}, "indices": 0}, {"attributes": {"POSITION": 1}}, {"attributes": {"POSITION": 1}, "mode": 5}]}]}).encode(), {}.__getitem__)
+    assert glb.triangles(model(60_003)) == [20_001, 3, 7]
+    library("kit", {"LICENSE": "CC0", "tree.glb": model(60_003), "rock.glb": model(60_000), "ui/heart.svg": b"<svg/>"})
+    assert "Roblox" not in server.asset_place(str(game), "library:kit:tree", "web-tree")
+    project.set_style(game, {"engine": "roblox", "asset_dir": "public/assets"})
+    said = server.asset_place(str(game), "library:kit:tree", "tree")
+    assert "File > Import" in said and "TOO HEAVY" in said and "20,001" in said
+    said = server.asset_place(str(game), "library:kit:rock", "rock")
+    assert "File > Import" in said and "TOO HEAVY" not in said
+    assert "not public/assets/ui/heart.svg" in server.asset_place(str(game), "library:kit:ui/heart.svg", "heart")
+
+
 def test_sheet_frames():
     def sheet_of(frame, columns, rows, margin):
         im = Image.new("RGBA", (frame[0] * columns, frame[1] * rows))

@@ -438,7 +438,7 @@ def asset_preview(ids: Annotated[list[str], _about("1 to 16 asset ids from asset
 
 @tool(idempotent=True)
 def project_style(project: Project, look: Look = "", view: View = "",
-                  engine: Annotated[str, _about("web, unity, godot, unreal or other. Empty: not given.")] = "", tile_px: TilePx = 0,
+                  engine: Annotated[str, _about("web, unity, godot, unreal, roblox or other. Empty: not given.")] = "", tile_px: TilePx = 0,
                   asset_dir: Annotated[str, _about("Folder inside the project where art goes, if not the engine's default.")] = "",
                   references: Annotated[list[str] | None, _about("Up to 4 pictures of the game, paths inside the project. [] clears them.")] = None,
                   notes: Annotated[str, _about("Anything else that matters, like palette, era or mood.")] = "",
@@ -512,6 +512,7 @@ def asset_place(project: Project, asset_id: Annotated[str, _about("An id from as
     if gone:
         out += ["Removed with the old placeholder (check the code for these paths):", *(f"  {f}" for f in gone)]
     out += games.fits(games.root_of(project), f"{option}/{slot}" if option else slot)
+    out += games.for_roblox(games.root_of(project), f"{option}/{slot}" if option else slot)
     return "\n".join(out)
 
 
@@ -689,11 +690,11 @@ def main():
     place.add_argument("--clips", default="", help='which ones, like "Walk_Loop, Sword_Attack"')
     place.add_argument("--cut", default="", help='cut a sprite sheet or tileset into pieces: frames, drawings, 32x32 or "16x16 gap 1"')
     place.add_argument("--pieces", default="", help='with --cut: only these, like "1-4, 9"; preview --cut shows the numbers')
-    place.add_argument("--engine", default="", help="web, unity, godot, unreal or other; needed the first time in a game")
+    place.add_argument("--engine", default="", help="web, unity, godot, unreal, roblox or other; needed the first time in a game")
     place.add_argument("--credit", action="store_true", help="from now on, also allow art in this game that needs a credit line")
     page = commands.add_parser("browse", help="look through the art on a page in your own browser")
     page.add_argument("--project", default="", help="the game's folder: adds a button that places art in it")
-    page.add_argument("--engine", default="", help="web, unity, godot, unreal or other; needed the first time in a game")
+    page.add_argument("--engine", default="", help="web, unity, godot, unreal, roblox or other; needed the first time in a game")
     page.add_argument("--port", type=int, default=0, help="a free one is taken when left out")
     page.add_argument("--no-open", action="store_true", help="only print the address")
     folder = commands.add_parser("folder", help="also search the packs in a folder of yours; nothing in it is changed")
@@ -718,7 +719,7 @@ def _browse(args):
         if args.engine:
             project_style(game, engine=args.engine)
         elif not games.load(games.root_of(game))["style"].get("engine"):
-            raise AssetError("First time in this game: add --engine web, unity, godot, unreal or other.")
+            raise AssetError("First time in this game: add --engine web, unity, godot, unreal, roblox or other.")
 
     def search(words, kind, look, credit, no_ai, pack, page):
         text, found, problems = _search(words, kind=kind, look=look, credit=credit, no_ai=no_ai, pack=pack, page=page, project=game)
@@ -770,7 +771,7 @@ def _command(args):
     elif args.command == "place":
         game = str(Path(args.project).resolve())
         if not (args.engine or games.load(games.root_of(game))["style"].get("engine")):
-            raise AssetError("First time in this game: add --engine web, unity, godot, unreal or other.")
+            raise AssetError("First time in this game: add --engine web, unity, godot, unreal, roblox or other.")
         if args.engine or args.credit:
             project_style(game, engine=args.engine, credit=args.credit or None)
         print(asset_place(game, args.id, args.slot, format=args.format, resolution=args.resolution, replace=args.replace, why=args.why, moves=args.moves, clips=args.clips, cut=args.cut, pieces=args.pieces))

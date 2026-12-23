@@ -1,6 +1,10 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.39.0 - 2026-12-22
+### Added
+- Roblox as an engine (#103): after placing, the answer says how the file gets into Studio, and warns when Roblox won't take it: a mesh over 20,000 triangles, or a picture that isn't PNG, JPG, BMP or TGA. The VS Code extension knows a Rojo project as Roblox.
+
 ## 0.38.0 - 2026-12-22
 ### Added
 - Cut a sprite sheet or tileset into pieces when placing it (#101): `asset_place` and `game-assets place` take `cut`, either `frames` (the size the sheet seems to have), a size like `32x32` or `16x16 gap 1 margin 1`, or `drawings` (each drawing by itself, whatever its size). `pieces` keeps only some of them, like `1-4, 9`.
