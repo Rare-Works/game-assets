@@ -179,10 +179,12 @@ _MOVES = [{"run", "running", "jog", "jogging", "sprint", "sprinting"}, {"walk", 
 
 def _clip_match(query, name):
     """Like match, for the name of a clip. Another name for the move counts nearly as much; loop and cycle say nothing about it."""
-    words, name = [w for w in tokens(query) if w not in _STOP | {"loop", "cycle"}], set(tokens(name))
+    said, name = set(tokens(query)), set(tokens(name))
+    words = [w for w in tokens(query) if w not in _STOP | {"loop", "cycle"}]
     if not words:
         return 0
-    return sum(3 if w in name else 2.5 if any(w in g and g & name for g in _MOVES) else 0 for w in words) / len(words)
+    score = sum(3 if w in name else 2.5 if any(w in g and g & name for g in _MOVES) else 0 for w in words) / len(words)
+    return score and score - min(0.05 * len(name ^ (said - _STOP)), 0.3)  # Walk_Loop before Walk and Walk_Formal_Loop when it was asked for by name
 
 
 def clip_hits(query, source="", pack=""):
