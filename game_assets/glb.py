@@ -65,6 +65,18 @@ def document(data):
     return json.loads(data[20:20 + size])
 
 
+def triangles(data):
+    """How many triangles each part of a .glb has, one number for every mesh and material in it."""
+    doc = document(data)
+    counts = []
+    for mesh in doc.get("meshes", []):
+        for part in mesh["primitives"]:
+            corners = part.get("indices", part["attributes"].get("POSITION"))
+            n = doc["accessors"][corners]["count"] if corners is not None else 0
+            counts.append({4: n // 3, 5: max(n - 2, 0), 6: max(n - 2, 0)}.get(part.get("mode", 4), 0))  # strips and fans; points and lines have none
+    return counts
+
+
 def motion(data):
     """-> {"clips": [[name, seconds]], "mesh": whether it has a body, "joints": the bone names its skins use}, read from a .glb."""
     doc = document(data)

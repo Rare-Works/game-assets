@@ -25,7 +25,7 @@ UNDECIDED = "undecided"
 LOOKS = ("pixel", "lowpoly", "realistic", "painted")
 VIEWS = ("3d", "topdown", "side", "isometric", "front")
 FILTERS = ("only_matching", "no_ai", "max_triangles", "credit")
-ENGINES = {"web": "public/assets", "unity": "Assets/GameAssets", "godot": "assets", "unreal": "Content/GameAssets", "other": "assets"}
+ENGINES = {"web": "public/assets", "unity": "Assets/GameAssets", "godot": "assets", "unreal": "Content/GameAssets", "roblox": "assets", "other": "assets"}
 FOLDERS = {"model": "models", "texture": "textures", "hdri": "hdris", "tileset": "tilesets", "sprite": "sprites", "background": "backgrounds",
            "ui": "ui", "audio": "audio", "font": "fonts", "effect": "effects", "voice": "voice", "animation": "animations"}
 TRACKED = {"glb", "gltf", "fbx", "obj", "png", "jpg", "jpeg", "webp", "hdr", "exr", "ogg", "wav", "mp3", "m4a", "svg", "ttf", "otf"}
@@ -609,6 +609,30 @@ def fits(root, slot):
         best, closest = score[0]
         out.append(f"None of the placed {what} has the same skeleton (closest: {closest}, {best:.0%} of the bones). The clips won't play on "
                    f"{'them' if animation else 'it'} as they are. asset_place with the character, moves=<id of the animation> and clips puts them on it, if it has two arms and two legs.")
+    return out
+
+
+ROBLOX_TRIANGLES = 20_000  # in one mesh: https://create.roblox.com/docs/art/modeling/specifications
+ROBLOX_REFUSES = (".svg", ".webp", ".gif", ".hdr", ".exr")  # it takes png, jpg, bmp and tga
+
+
+def for_roblox(root, slot):
+    """Lines on getting a slot's files into Roblox Studio, and on what it won't take as it is."""
+    data = load(root)
+    if data["style"].get("engine") != "roblox":
+        return []
+    entry, out = data["assets"][slot], ["Roblox can't load files from the project folder: bring them in with File > Import in Studio."]
+    for rel in entry["files"]:
+        if rel.endswith(".glb"):
+            try:
+                heavy = max(glb.triangles(inside(root, rel).read_bytes()), default=0)
+            except (AssetError, OSError, ValueError, LookupError, TypeError, AttributeError, struct.error) as e:  # it is placed already: an odd file is no reason to fail
+                out.append(f"Can't count the triangles of {rel} ({type(e).__name__}): look at it in Studio. Roblox takes {ROBLOX_TRIANGLES:,} in one mesh.")
+                continue
+            if heavy > ROBLOX_TRIANGLES:
+                out.append(f"TOO HEAVY for Roblox: one mesh in {rel} has {heavy:,} triangles and the limit is {ROBLOX_TRIANGLES:,}. Pick a lighter one: asset_search with max_triangles={ROBLOX_TRIANGLES}.")
+    if wrong := [rel for rel in entry["files"] if rel.lower().endswith(ROBLOX_REFUSES)]:
+        out.append(f"Roblox takes pictures only as png, jpg, bmp or tga, so not {', '.join(wrong)}.")
     return out
 
 

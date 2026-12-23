@@ -491,6 +491,35 @@ def test_a_clip_name_finds_the_library_it_is_in(monkeypatch):
     assert sources.clip_hits("jump", source="opengameart") == [] and sources.clip_hits("jump", pack="library:b") == []
 
 
+def test_a_clip_is_found_by_another_name_for_the_move(monkeypatch):
+    moves = sources.Asset("library:a:moves.glb", "library", "moves", "model", "x", "", formats=["glb"])
+    monkeypatch.setattr(sources, "_animations", lambda: {moves.id: {"clips": [[n, 1] for n in ("Sprint_Loop", "Jog_Fwd_Loop", "Death01", "Sword_Attack", "Farm_Harvest")], "mesh": True, "joints": ["hips"]}})
+    monkeypatch.setattr(sources, "find", lambda i, now=False: (None, moves))
+    for query, clips in (("running animation", "Sprint_Loop, Jog_Fwd_Loop"), ("dying", "Death01"), ("sword slash", "Sword_Attack")):
+        assert sources.clip_hits(query)[0].detail.endswith(f"clips for '{query}': {clips}")
+    assert sources.clip_hits("sword attack")[0].score > sources.clip_hits("sword slash")[0].score and not sources.clip_hits("animation") and not sources.clip_hits("loops of swimming")
+
+
+def test_the_exact_clip_name_comes_first():
+    names = ["Walk", "Walk_Formal_Loop", "Walk_Loop", "Walking"]
+    assert max(names, key=lambda n: sources._clip_match("Walk_Loop", n)) == "Walk_Loop" and max(names, key=lambda n: sources._clip_match("walk animation", n)) == "Walk"
+    assert sources._clip_match("walk", "Walk_Formal_Fwd_Slow_Left_Up_Loop") > sources._clip_match("walk", "Walking") > 0 == sources._clip_match("walk", "Loop")
+
+
+def test_animations_are_not_searched_where_there_are_none(monkeypatch):
+    asked = []
+
+    def source(name):
+        return types.SimpleNamespace(name=name, search=lambda words, kind: asked.append((name, words)) or [])
+    monkeypatch.setattr(sources, "SOURCES", {n: source(n) for n in ("polyhaven", "polypizza", "opengameart")})
+    monkeypatch.setattr(sources, "clip_hits", lambda *a: [])
+    server.asset_search("run", kind="animation")
+    assert {n for n, _ in asked} == {"polypizza", "opengameart"} and {n for n, w in asked if w != "run"} == {"opengameart"}
+    asked.clear()
+    server.asset_search("run", kind="model")
+    assert {n for n, w in asked if w != "run"} == {"polyhaven", "polypizza", "opengameart"}
+
+
 def test_placed_animations_say_which_characters_they_fit(library, game):
     project.set_style(game, {"engine": "godot"})
     body = ["hips", "spine", "head", "arm.L", "arm.R"]
@@ -1570,6 +1599,8 @@ def test_godot_store_a_pack_without_a_zip(godot_store):
 
 def test_godot_store_index_is_sane():
     entries = sources.SOURCES["godotstore"]._entries()
+    kinds = {a.kind: "kind" in a.guessed for a in map(sources.SOURCES["godotstore"]._pack, entries)}
+    assert not kinds["model"] and not kinds["audio"] and kinds["sprite"]  # a pack of models never answers a search for a surface
     assert len(entries) >= 40 and all(e.count("/") == 1 and ":" not in e and len(row) == 4 and row[0] and row[1] and row[2] in sources.KINDS for e, row in entries.items())
 
 
@@ -2262,6 +2293,24 @@ def test_asset_remove_still_succeeds_when_an_empty_folder_cant_be_removed(librar
         raise PermissionError(13, "in use", str(self))
     monkeypatch.setattr(type(game), "rmdir", locked)
     assert project.remove(game, "heart") == ["public/assets/ui/heart.png"] and "heart" not in project.load(game)["assets"]
+
+
+def test_roblox_says_what_it_wont_take(library, game):
+    def model(corners):
+        return glb.pack(json.dumps({"asset": {"version": "2.0"}, "accessors": [{"count": corners}, {"count": 9}],
+                                    "meshes": [{"primitives": [{"attributes": {"POSITION": 1}, "indices": 0}, {"attributes": {"POSITION": 1}}, {"attributes": {"POSITION": 1}, "mode": 5}]}]}).encode(), {}.__getitem__)
+    assert glb.triangles(model(60_003)) == [20_001, 3, 7]
+    library("kit", {"LICENSE": "CC0", "tree.glb": model(60_003), "rock.glb": model(60_000), "ui/heart.svg": b"<svg/>"})
+    assert "Roblox" not in server.asset_place(str(game), "library:kit:tree", "web-tree")
+    project.set_style(game, {"engine": "roblox", "asset_dir": "public/assets"})
+    said = server.asset_place(str(game), "library:kit:tree", "tree")
+    assert "File > Import" in said and "TOO HEAVY" in said and "20,001" in said
+    said = server.asset_place(str(game), "library:kit:rock", "rock")
+    assert "File > Import" in said and "TOO HEAVY" not in said
+    library("odd", {"LICENSE": "CC0", "cut.glb": b"glTF\x02\0\0\0", "wrong.glb": model(3).replace(b'"indices":0', b'"indices":9')})
+    for name in ("cut", "wrong"):
+        assert "Can't count the triangles" in server.asset_place(str(game), f"library:odd:{name}", name) and name in project.load(game)["assets"]
+    assert "not public/assets/ui/heart.svg" in server.asset_place(str(game), "library:kit:ui/heart.svg", "heart")
 
 
 def test_sheet_frames():

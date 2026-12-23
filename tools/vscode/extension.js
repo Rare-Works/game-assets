@@ -6,7 +6,7 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 
-const ENGINES = {Godot: "godot", Unity: "unity", Unreal: "unreal", "A web game": "web", "Something else": "other"};
+const ENGINES = {Godot: "godot", Unity: "unity", Unreal: "unreal", Roblox: "roblox", "A web game": "web", "Something else": "other"};
 const KEYS = {"Poly Pizza": "poly-pizza", Sketchfab: "sketchfab", Smithsonian: "smithsonian", "itch.io": "itch"};
 const pages = new Map(); // folder: its open tab
 
@@ -31,6 +31,7 @@ function engineOf(folder) {
   const names = fs.readdirSync(folder);
   if (names.includes("project.godot")) return "godot";
   if (names.includes("ProjectSettings") && names.includes("Assets")) return "unity";
+  if (names.some(n => n.endsWith(".project.json"))) return "roblox";  // Rojo keeps a Roblox game in files
   return names.some(n => n.endsWith(".uproject")) ? "unreal" : "";
 }
 
