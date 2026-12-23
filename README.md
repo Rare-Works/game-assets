@@ -126,11 +126,17 @@ Not sure? Ask your AI "what can I ask for?" and it shows you this list. Found to
    `asset_label` saves what the agent saw, for one asset or a whole pack.
 4. `asset_place`: checks the license, then writes the files into a *slot*, a fixed name and path the game code uses. The agent can add a line on why it picked the piece. A sprite sheet or tileset can be cut into pieces on the way, all of them or only the ones you want, or the one drawing inside a rough line around it, whole or in its loose parts with a file that says where each goes.
    A character without the moves you need can take them from another asset: `moves` and `clips` put a walk or a sword attack from an animation library on it, fitted to its body, with both makers credited. For characters with two arms and two legs.
-5. `asset_finalize`: puts the final art in the same slot. `asset_audit` lists the placeholders left, why each was picked, and any file with no recorded source. `asset_remove` takes out a placeholder the game no longer needs, with its record and credit line.
+5. `asset_finalize`: puts the final art in the same slot. `asset_audit` lists the placeholders left, why each was picked, and any file with no recorded source. `asset_remove` takes out a placeholder the game no longer needs, with its record and credit line. `asset_restore` fetches the ones whose files are gone again.
 
 **Style not decided yet?** The agent adds 2 to 4 looks with `style_option` and fills the same slots in each, so you can switch between them in the running game. When you pick one, `style_pick` moves it to the normal paths and removes the other placeholders. Final art and files changed by hand are never deleted.
 
 In the game's folder it writes `game-assets.json` (style, slots, file hashes, license proof) and `ASSET_CREDITS.md`. Commit both. It never overwrites a file it did not place, or one changed by hand since.
+
+**The art too big for your repo, or a file deleted by mistake?** `game-assets.json` is enough to get the same files again, for a teammate or on another computer:
+```
+uvx game-assets restore --project path/to/game
+```
+A file is written only when it is the same as the one that was placed. Files that are there are left alone, and your own final art has to come from you. In Unity, keep the `.meta` files in the repo.
 
 ## Without an agent
 The same tool works in a terminal:

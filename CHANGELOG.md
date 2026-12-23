@@ -1,6 +1,10 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.49.0 - 2026-12-23
+### Added
+- `asset_restore`, and `game-assets restore` on the command line (#130): fetches the placeholders whose files are gone again, from the list in game-assets.json. For a teammate, another computer, or a file deleted by mistake. A file is written only when it is the same as the one that was placed, and nothing that is there is touched.
+
 ## 0.48.0 - 2026-12-23
 ### Added
 - Search by color (#129): a name like "red" or "dark green", or a code like #a0522d. The best matches for the words are sorted by how much of that color they show, from their own pictures. In `asset_search` (`color`), on the command line (`--color`), on the browse page, and in Godot, Unity and Blender.
