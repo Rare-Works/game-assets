@@ -73,6 +73,11 @@ def start(work, finish, say):
     return True
 
 
+def maker(asset):
+    """Who made it and the site it comes from. Poly Haven's rules, for one, ask to show that."""
+    return f"{asset['author']} on {asset['site']}" if asset.get("site") else asset["author"]
+
+
 def slot_of(asset_id):
     """A name the tool accepts, the same one each time for the same asset."""
     return re.sub(r"[^a-z0-9]+", "-", asset_id.lower()).strip("-")[-60:].strip("-")
@@ -200,7 +205,7 @@ class GAMEASSETS_OT_bring(bpy.types.Operator):
     @classmethod
     def description(cls, context, properties):
         a = json.loads(context.scene.game_assets_found[properties.number].row)
-        return f"{a['title']} by {a['author']}, {a['license']}. {a['detail']}"
+        return f"{a['title']} by {maker(a)}, {a['license']}. {a['detail']}"
 
     def execute(self, context):
         if why := cannot_start(context):
@@ -243,7 +248,8 @@ class GAMEASSETS_PT_panel(bpy.types.Panel):
             if a["id"] in _pictures:
                 box.template_icon(icon_value=_pictures[a["id"]].icon_id, scale=5)
             box.operator("gameassets.bring", text=a["title"]).number = n
-            box.label(text=f"{a['author']}, {a['license']}")
+            box.label(text=maker(a))
+            box.label(text=a["license"])
         if len(scene.game_assets_found) == 12:
             layout.operator("gameassets.search", text="More").page = scene.game_assets_page + 1
 

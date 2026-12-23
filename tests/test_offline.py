@@ -3485,6 +3485,7 @@ def test_browse_lets_nobody_else_in(page, game):
 
 def test_a_pack_is_marked_for_programs():
     pack = sources.SOURCES["opengameart"].search("footsteps", "audio")[0]
+    assert server._row(pack)["site"] == "opengameart.org" and server._row(replace(pack, page="https://www.x.org/a"))["site"] == "x.org" and server._row(replace(pack, page=""))["site"] == ""
     assert server._row(pack)["is_pack"] and not server._row(replace(pack, ref=pack.ref | {"files": {}}))["is_pack"]
 
 

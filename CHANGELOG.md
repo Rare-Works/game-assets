@@ -1,6 +1,10 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.39.1 - 2026-12-22
+### Fixed
+- The browser page and the Blender, Godot and Unity windows now say which site a piece comes from, next to its maker (#107). Poly Haven's rules for apps ask for that. `game-assets search --json` has it as `site`.
+
 ## 0.39.0 - 2026-12-22
 ### Added
 - Roblox as an engine (#103): after placing, the answer says how the file gets into Studio, and warns when Roblox won't take it: a mesh over 20,000 triangles, or a picture that isn't PNG, JPG, BMP or TGA. The VS Code extension knows a Rojo project as Roblox.

@@ -14,10 +14,11 @@ namespace RareWorks.GameAssets
     /// <summary>One asset as the tool describes it.</summary>
     public class Found
     {
-        public string id, title, kind, author, license, look, detail;
+        public string id, title, kind, author, site, license, look, detail;
         [JsonProperty("asks_credit")] public bool asksCredit;
         [JsonProperty("ai_made")] public bool aiMade;
         [JsonProperty("is_pack")] public bool isPack;
+        public string Maker => string.IsNullOrEmpty(site) ? author : $"{author} on {site}";
     }
 
     public class ToolError : Exception

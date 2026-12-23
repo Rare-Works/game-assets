@@ -242,14 +242,19 @@ func show_found(rows: Array, shown: Dictionary) -> void:
 				picture = ImageTexture.create_from_image(image)
 		var n := found.add_item(a.title, picture)
 		found.set_item_metadata(n, a)
-		found.set_item_tooltip(n, "%s by %s, %s\n%s" % [a.title, a.author, a.license, a.detail])
+		found.set_item_tooltip(n, "%s by %s, %s\n%s" % [a.title, maker(a), a.license, a.detail])
 	about.text = ""
 	slot.text = ""
 
 
+## Who made it and the site it comes from. Poly Haven's rules, for one, ask to show that.
+func maker(a: Dictionary) -> String:
+	return "%s on %s" % [a.author, a.site] if a.get("site") else str(a.author)
+
+
 func choose(n: int) -> void:
 	var a: Dictionary = found.get_item_metadata(n)
-	about.text = "%s by %s, %s%s" % [a.title, a.author, a.license, ", made with AI" if a.ai_made else ""]
+	about.text = "%s by %s, %s%s" % [a.title, maker(a), a.license, ", made with AI" if a.ai_made else ""]
 	if a.is_pack:
 		about.text += "\nA whole pack: open it to pick from it."
 	slot.text = slot_of(a.title)
