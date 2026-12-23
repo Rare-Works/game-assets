@@ -186,28 +186,35 @@ def _by_picture(wanted, found):
 
 
 LIVE_SECONDS = 10  # how long a search waits for a site that is asked every time: one with trouble must not hold up the others
+SLOW_SECONDS, SLOW_FOR = 1, 300  # and how long after it was too slow a moment ago, unless the user picked that site
+_slow = {}  # {site: until when it counts as slow}
 
 
 class _Patience:
     """How long one search has waited for one live site. Waits at the same time count once."""
 
-    def __init__(self):
-        self.lock, self.waiting, self.since, self.spent = threading.Lock(), 0, 0.0, 0.0
+    def __init__(self, site="", picked=False):
+        self.lock, self.waiting, self.since, self.spent, self.site = threading.Lock(), 0, 0.0, 0.0, site
+        self.limit = SLOW_SECONDS if not picked and _slow.get(site, 0) > time.monotonic() else LIVE_SECONDS
 
     def wait(self, find):
         """-> what find() gives, when it is there in time. Too late: the search goes on without it, and what still comes in is kept for the next one."""
         got = {}
 
         def work():
+            start = time.monotonic()
             try:
                 got["found"] = find()
+                # In time again, also when this search had stopped waiting. A quicker answer says nothing: it can come from this computer.
+                if SLOW_SECONDS < time.monotonic() - start < LIVE_SECONDS:
+                    _slow.pop(self.site, None)
             except Exception as e:
                 got["error"] = e
         with self.lock:
             if not self.waiting:
                 self.since = time.monotonic()
             self.waiting += 1
-            left = LIVE_SECONDS - self.spent - (time.monotonic() - self.since)
+            left = self.limit - self.spent - (time.monotonic() - self.since)
         try:
             thread = threading.Thread(target=work, daemon=True)  # daemon: it must not keep a finished command open
             thread.start()
@@ -220,6 +227,8 @@ class _Patience:
         if "error" in got:
             raise got["error"]
         if "found" not in got:
+            if self.limit == LIVE_SECONDS:  # it had its full time
+                _slow[self.site] = time.monotonic() + SLOW_FOR
             raise AssetError("too slow right now, so what it has is missing here. Search again in a moment.")
         return got["found"]
 
@@ -276,7 +285,7 @@ def _search(query, kind="", project="", source="", limit=24, option="", pack="",
     if query.strip() and not sources.tokens(query):
         raise AssetError("Use plain English words; the names of the assets are in English.")
 
-    patience = {name: _Patience() for name in sources.SOURCES}
+    patience = {name: _Patience(name, name == source) for name in sources.SOURCES}
 
     def ask(s, find, nothing=()):
         try:
@@ -800,8 +809,8 @@ def _browse(args):
         elif not games.load(games.root_of(game))["style"].get("engine"):
             raise AssetError("First time in this game: add --engine web, unity, godot, unreal, roblox or other.")
 
-    def search(words, kind, look, credit, no_ai, pack, like, page):
-        text, found, problems = _search(words, kind=kind, look=look, credit=credit, no_ai=no_ai, pack=pack, like=like, page=page, project=game)
+    def search(words, kind, look, credit, no_ai, pack, like, page, source):
+        text, found, problems = _search(words, kind=kind, look=look, credit=credit, no_ai=no_ai, pack=pack, like=like, page=page, project=game, source=source)
         first, _, rest = text.partition("\n")
         tried = [line for line in rest.split("\n")[:3] if line.startswith("Little is named") or "Of each: " in line or " read as " in line or " could not be read" in line]
         return {"total": int(first.partition(" ")[0]), "tried": " ".join(tried), "assets": [_row(a) for a in found], "problems": problems,

@@ -52,6 +52,7 @@ dialog[open] { display: flex; flex-direction: column; }
 #bar { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 12px; }
 #bar h2 { flex: 1; min-width: 140px; }
 #bar select { max-width: 60%; }
+#site { max-width: 170px; }
 #more { display: block; margin: 0 auto 32px; }
 #back { margin: 12px 20px 0; }
 #like { flex: 1 1 100%; display: flex; gap: 10px; align-items: center; margin: 0; overflow-wrap: anywhere; }
@@ -62,10 +63,11 @@ dialog[open] { display: flex; flex-direction: column; }
 <form id="ask">
   <input type="search" id="words" placeholder="barrel, grass, footsteps" aria-label="What to look for" autofocus>
   <select id="kind" aria-label="Kind">
-    <option value="model">Models</option><option value="animation">Animations</option><option value="texture">Surfaces</option><option value="hdri">Skies</option><option value="sprite">Sprites</option><option value="tileset">Tilesets</option>
+    <option value="">Everything</option><option value="model" selected>Models</option><option value="animation">Animations</option><option value="texture">Surfaces</option><option value="hdri">Skies</option><option value="sprite">Sprites</option><option value="tileset">Tilesets</option>
     <option value="background">Backgrounds</option><option value="ui">Buttons and icons</option><option value="effect">Effects</option><option value="audio">Sounds and music</option><option value="voice">Voices</option><option value="font">Fonts</option>
   </select>
   <select id="look" aria-label="Look"><option value="">Any look</option><option value="pixel">Pixel art</option><option value="lowpoly">Low-poly</option><option value="realistic">Realistic</option><option value="painted">Painted</option></select>
+  <select id="site" aria-label="Site"><option value="">All sites</option>{{sites}}</select>
   <label><input type="checkbox" id="credit"> Also art that asks for credit</label>
   <label><input type="checkbox" id="no_ai"> Nothing AI-made</label>
   <button class="main">Search</button>
@@ -110,6 +112,10 @@ function card(a) {
   if (a.kind === "model" || a.kind === "animation") {
     const turn = make("button", a.kind === "animation" ? "Play" : "Look around", act); turn.type = "button"; turn.onclick = () => look(a);
   }
+  const around = a.kind === "hdri" || a.kind === "background" && /360 degree/.test(a.detail);
+  if (a.kind === "texture" || around || asked.kind === "texture") {
+    const see = make("button", around ? "Look around" : "See in 3D", act); see.type = "button"; see.onclick = () => look(a, around ? "sky" : "surface");
+  }
   if (a.kind === "sprite" || a.kind === "effect") {
     const play = make("button", "Play frames", act); play.type = "button"; play.onclick = () => frames(a);
   }
@@ -120,7 +126,7 @@ function card(a) {
   const goes = make("button", "Goes with it", act); goes.type = "button"; goes.title = "Show what goes with this one: its pack first, then the same maker and look";
   goes.onclick = () => {  // no words: more of the same. The user can then type what else should go with it
     deeper({kind: a.kind, like: a.id}, a);
-    $("words").value = ""; $("look").value = ""; $("kind").value = a.kind; scrollTo(0, 0);
+    $("words").value = $("look").value = $("site").value = ""; $("kind").value = a.kind; scrollTo(0, 0);
   };
   const copy = make("button", "Copy id", act); copy.type = "button"; copy.title = a.id;
   copy.onclick = () => copied(copy, a.id);
@@ -153,9 +159,9 @@ function placing(a, act, note, more, slot = make("input", "", act)) {  // the na
 }
 
 function deeper(ask, goesWith = liked) {  // shows something else, with a way back to these results
-  before.push({asked, ...shown, liked, form: ["words", "kind", "look"].map(id => $(id).value), nodes: [...$("grid").childNodes], top: scrollY});
+  before.push({asked, ...shown, liked, form: ["words", "kind", "look", "site"].map(id => $(id).value), nodes: [...$("grid").childNodes], top: scrollY});
   likes(goesWith);
-  show({words: "", look: "", credit: asked.credit, no_ai: asked.no_ai, pack: "", like: "", ...ask});
+  show({words: "", look: "", credit: asked.credit, no_ai: asked.no_ai, pack: "", like: "", site: "", ...ask});
 }
 
 function likes(a) { liked = a; $("like").hidden = !a; $("liked").textContent = a ? "Goes with " + a.title : ""; }
@@ -169,7 +175,7 @@ async function show(ask) {  // without ask: the next page of what was asked last
   try { got = await get("/search", {...asked, page}); } catch (e) { if (mine === turn) { $("says").textContent = e.message; page = shown.page; $("more").hidden = !shown.more; draw(mine); } return; }
   if (mine !== turn) return;
   got.assets.forEach(card);
-  $("says").textContent = [got.total ? got.total.toLocaleString() + " found, " + $("grid").childElementCount + " shown" : "Nothing found. Try one plain word, or another kind.", got.tried, ...got.problems].filter(Boolean).join("\n");
+  $("says").textContent = [got.total ? got.total.toLocaleString() + " found, " + $("grid").childElementCount + " shown" : "Nothing found. Try one plain word, or another kind" + (asked.site ? ", or all sites." : "."), got.tried, ...got.problems].filter(Boolean).join("\n");
   $("more").hidden = !got.more;
   shown = {page, says: $("says").textContent, more: got.more};
   draw(mine);
@@ -222,15 +228,18 @@ function choices(names, pick) {
   $("clips").hidden = names.length < 2; $("clips").onchange = () => pick(+$("clips").value); pick(0);
 }
 
-async function look(a) {
-  const open = stage(a, "Loading the model");
+async function look(a, as = "model") {
+  const open = stage(a, `Loading the ${as}`);
   try {
-    const [{look}, r] = await Promise.all([import("/look.js?key=" + KEY), fetch("/model?" + new URLSearchParams({id: a.id, key: KEY}))]);
+    const [view, r] = await Promise.all([import("/look.js?key=" + KEY), fetch((as === "model" ? "/model?" : "/surface?") + new URLSearchParams({id: a.id, key: KEY}))]);
     if (!r.ok) throw Error((await r.json()).error);
-    const data = await r.arrayBuffer();
+    const data = as === "model" ? await r.arrayBuffer() : await r.json();
     if (!open()) return;
+    const blob = ({type, data}) => new Blob([Uint8Array.from(atob(data), c => c.charCodeAt(0))], {type: "image/" + type.replace("jpg", "jpeg")});
     const box = make("div"); box.style.cssText = "width: 100%; height: 100%"; $("stage").replaceChildren(box);
-    const seen = await look(box, data, name => "/decoder?" + new URLSearchParams({name, key: KEY}));
+    const seen = as === "model" ? await view.look(box, data, name => "/decoder?" + new URLSearchParams({name, key: KEY}))
+      : as === "sky" ? await view.sky(box, blob(Object.values(data)[0]), Object.values(data)[0].type)
+      : await view.surface(box, Object.fromEntries(Object.entries(data).map(([name, file]) => [name, blob(file)])));
     if (!open()) return seen.stop();
     end = seen.stop; $("tip").textContent = "Drag to turn, scroll to zoom.";
     choices(seen.clips, seen.play);
@@ -357,13 +366,14 @@ async function pieces(a) {  // the sheet with a line around every piece: click t
   await load("auto");
 }
 
-$("ask").onsubmit = e => { e.preventDefault(); before = []; show({words: $("words").value, kind: $("kind").value, look: $("look").value, credit: $("credit").checked ? "yes" : "", no_ai: $("no_ai").checked ? "yes" : "", pack: "", like: liked ? liked.id : ""}); };
+$("ask").onsubmit = e => { e.preventDefault(); before = []; show({words: $("words").value, kind: $("kind").value, look: $("look").value, credit: $("credit").checked ? "yes" : "", no_ai: $("no_ai").checked ? "yes" : "", pack: "", like: liked ? liked.id : "", site: $("site").value}); };
+$("site").onchange = () => { if ($("site").value === "opengameart_by") $("credit").checked = true; };  // it has nothing else
 $("unlike").onclick = () => { likes(null); $("words").focus(); $("ask").requestSubmit(); };
 $("more").onclick = () => show();
 $("back").onclick = () => {
   const was = before.pop();
   stop.abort(); stop = new AbortController(); turn++; ({asked, page} = was); shown = {page, says: was.says, more: was.more}; likes(was.liked);
-  ["words", "kind", "look"].forEach((id, n) => $(id).value = was.form[n]);
+  ["words", "kind", "look", "site"].forEach((id, n) => $(id).value = was.form[n]);
   $("grid").replaceChildren(...was.nodes); $("says").textContent = was.says; $("more").hidden = !was.more; $("back").hidden = !before.length; scrollTo(0, was.top); draw(turn);
 };
 </script>

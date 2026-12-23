@@ -4,9 +4,11 @@ It listens on this computer only. Every request needs the secret the page was gi
 open in the same browser can neither read from it nor place anything. Only a tab of VS Code may show the page inside its own."""
 import base64
 import hashlib
+import html
 import io
 import json
 import mimetypes
+import re
 import secrets
 import socketserver
 import threading
@@ -16,7 +18,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from . import CACHE, AssetError, net, preview, sheets, sources
+from . import CACHE, AssetError, labels, net, preview, sheets, sources
 
 RULE = ("default-src 'self'; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; img-src 'self' blob:; connect-src 'self' blob:; worker-src 'self' blob:; "
         "frame-ancestors vscode-webview: vscode-file:")
@@ -24,6 +26,9 @@ ALONE = "default-src 'none'; script-src 'unsafe-eval' 'wasm-unsafe-eval'"  # for
 PICTURES = CACHE / "browse"
 LOOK = Path(__file__).parent / "look.min.js"  # the 3D view, built from tools/look
 DECODERS = {f.name: f for f in (Path(__file__).parent / "decoders").glob("*_*")}  # for compressed models
+# Names for the list of sites, where the first words of what asset_sources says about one are not its name.
+_CALLED = {"opengameart_by": "OpenGameArt, asks for credit", "godotstore": "Godot's Asset Store", "kenney3d": "Kenney's 3D kits", "motion100": "100STYLE", "quaternius3d": "Quaternius, more kits",
+           "iconify": "Iconify's icon sets", "github": "Art on GitHub", "library": "Your own packs", "themet": "The Met", "cleveland": "Cleveland Museum of Art"}
 _drawing = threading.Lock()  # one Blender at a time
 
 
@@ -35,10 +40,17 @@ class Server(ThreadingHTTPServer):
         self.server_name, self.server_port = self.server_address
 
 
+def sites():
+    """-> {source: its name for people}, by name"""
+    names = {key: _CALLED.get(key) or re.split(r" \(|, |: | on Hugging|'s ", source.label)[0] for key, source in sources.SOURCES.items()}
+    return dict(sorted(names.items(), key=lambda pair: pair[1].lower()))
+
+
 def app(search, place, project=""):
-    """search(words, kind, look, credit, no_ai, pack, like, page) -> dict; place(id, slot, replace, credit, cut, pieces) -> dict. Placing needs a project."""
+    """search(words, kind, look, credit, no_ai, pack, like, page, source) -> dict; place(id, slot, replace, credit, cut, pieces) -> dict. Placing needs a project."""
     secret = secrets.token_urlsafe(24)
     page = (Path(__file__).parent / "browse.html").read_text(encoding="utf-8").replace("{{secret}}", secret).replace("{{project}}", "yes" if project else "")
+    page = page.replace("{{sites}}", "".join(f'<option value="{html.escape(key)}">{html.escape(name)}</option>' for key, name in sites().items()))
 
     class Page(BaseHTTPRequestHandler):
         def log_message(self, *_):
@@ -92,7 +104,7 @@ def app(search, place, project=""):
             if path == "/":
                 return self.answer(page.encode(), "text/html; charset=utf-8")
             if path == "/search":
-                return self.answer(search(ask.get("words", ""), ask.get("kind", ""), ask.get("look", ""), ask.get("credit") == "yes", ask.get("no_ai") == "yes", ask.get("pack", ""), ask.get("like", ""), int(ask.get("page", 1))))
+                return self.answer(search(ask.get("words", ""), ask.get("kind", ""), ask.get("look", ""), ask.get("credit") == "yes", ask.get("no_ai") == "yes", ask.get("pack", ""), ask.get("like", ""), int(ask.get("page", 1)), ask.get("site", "")))
             if path == "/pictures":
                 ids = json.loads(ask["ids"])
                 if not isinstance(ids, list) or not 0 < len(ids) <= 8:
@@ -116,6 +128,17 @@ def app(search, place, project=""):
             if path == "/decoder":
                 file = DECODERS[ask["name"]]
                 return self.answer(file.read_bytes(), "application/wasm" if file.suffix == ".wasm" else "text/javascript; charset=utf-8", rule=ALONE if file.name == "ktx2_worker.js" else RULE)
+            if path == "/surface":  # the maps of a surface, or a sky
+                source, asset = sources.find(ask["id"])
+                if asset.kind not in (*labels.PICTURES, "hdri"):  # a surface can be filed as another kind of picture
+                    raise ValueError
+                files = {Path(name).stem: (Path(name).suffix[1:].lower(), data) for name, data in source.fetch(asset, "", "2k" if asset.kind == "hdri" else "1k").items()
+                         if Path(name).suffix[1:].lower() in (*sources.IMAGE_EXT, "hdr", "exr") and not name.endswith(".svg")}
+                if files and asset.kind != "hdri" and not files.keys() & {"color", "matcap"}:  # one plain picture, whatever it is called
+                    files = {"color": next(iter(files.values()))}
+                if not files:
+                    raise AssetError("there is no picture in it.")
+                return self.answer({name: {"type": kind, "data": base64.b64encode(data).decode()} for name, (kind, data) in files.items()})
             if path == "/model":
                 source, asset = sources.find(ask["id"])
                 if asset.kind != "model":

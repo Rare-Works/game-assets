@@ -114,6 +114,7 @@ SHARED = labels.shared  # the real one, for the tests of shared labels
 def own_home(tmp_path, monkeypatch):
     monkeypatch.setattr(net, "HOME", tmp_path / "home")
     monkeypatch.setattr(labels, "LABELS", tmp_path / "home" / "labels.json")
+    monkeypatch.setattr(server, "_slow", {})
     monkeypatch.setattr(labels, "shared", lambda: {})  # each test says which shared labels there are
 
 
@@ -2970,6 +2971,7 @@ def test_a_slow_site_does_not_hold_up_a_search(monkeypatch):
     out = server.asset_search("barrel, chest, crate, chair, table", kind="model")  # one limit for all of them
     assert "kenney3d:pirate-kit:chest" in out and "polypizza failed: too slow right now" in out
     assert time.monotonic() - start < 15 and not go_on.is_set()
+    assert {"polypizza", "themet"} <= server._slow.keys()  # looking up labels afterwards does not undo it
     go_on.set()
 
 
@@ -2984,6 +2986,37 @@ def test_waiting_for_a_site_counts_once(monkeypatch):
     patience.spent = 1
     with pytest.raises(AssetError, match="too slow"):
         patience.wait(lambda: time.sleep(5))
+
+
+def test_a_slow_site_is_waited_for_once(monkeypatch):
+    monkeypatch.setattr(server, "LIVE_SECONDS", 0.6)
+    monkeypatch.setattr(server, "SLOW_SECONDS", 0.1)
+    go_on = threading.Event()
+    with pytest.raises(AssetError, match="too slow"):
+        server._Patience("site").wait(lambda: go_on.wait(20))
+    assert server._Patience("site").limit == 0.1 and server._Patience("other").limit == 0.6
+    assert server._Patience("site", picked=True).limit == 0.6  # the user asked for this one
+    until = server._slow["site"]
+    assert server._Patience("site").wait(lambda: "a label on this computer") and server._slow["site"] == until  # the site itself did not answer
+    with pytest.raises(AssetError, match="too slow"):  # a second is not enough to call it slow for longer
+        server._Patience("site").wait(lambda: go_on.wait(20))
+    assert server._slow["site"] == until
+    with pytest.raises(AssetError, match="too slow"):  # late for this search, but quick enough to count again
+        server._Patience("site").wait(lambda: time.sleep(0.3))
+    for _ in range(50):
+        if "site" not in server._slow:
+            break
+        time.sleep(0.05)
+    assert server._Patience("site").limit == 0.6
+    server._slow["site"] = time.monotonic() - 1  # long enough ago
+    assert server._Patience("site").limit == 0.6
+    go_on.set()
+
+
+def test_every_site_has_a_name_of_its_own():
+    names = browse.sites()
+    assert set(names) == set(sources.SOURCES) and len(set(names.values())) == len(names)
+    assert names["polyhaven"] == "Poly Haven" and all(len(n) < 32 for n in names.values())
 
 
 def test_side_by_side_keeps_the_order_and_the_error():
@@ -3617,7 +3650,8 @@ def page(library, game, monkeypatch, tmp_path):
 
 
 def test_browse_shows_finds_and_places(page, game):
-    assert b"<title>Game Assets" in page("/")[1]
+    assert b"<title>Game Assets" in page("/")[1] and b'<option value="library">Your own packs</option>' in page("/")[1]
+    assert page("/search?words=torch&site=library")[1]["total"] == 1 and "source must be" in page("/search?words=torch&site=nowhere")[1]["error"]
     status, got = page("/search?words=torch&kind=")
     torch = got["assets"][0]
     assert status == 200 and got["total"] == 1 and not got["more"] and torch["author"] == "Kenney" and not torch["is_pack"]
@@ -3634,6 +3668,14 @@ def test_browse_shows_finds_and_places(page, game):
     asked = urllib.parse.urlencode({"words": "", "kind": torch["kind"], "like": torch["id"]})
     others = page(f"/search?{asked}")[1]["assets"]  # what goes with it
     assert others and torch["id"] not in [a["id"] for a in others]
+
+
+def test_browse_gives_the_maps_of_a_surface(page, library):
+    ask = lambda word, kind: page("/surface?" + urllib.parse.urlencode({"id": page(f"/search?words={word}&kind={kind}")[1]["assets"][0]["id"]}))
+    library("Walls", {"textures/brick wall texture.png": PNG})
+    status, got = ask("brick", "texture")
+    assert status == 200 and got == {"color": {"type": "png", "data": base64.b64encode(PNG).decode()}}  # one plain picture is its color
+    assert ask("step", "audio")[0] == 400
 
 
 def test_browse_does_not_wait_for_blender_to_show_the_rest(page, library, monkeypatch, tmp_path):
