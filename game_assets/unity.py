@@ -143,14 +143,6 @@ def _settings(text):
     return out | dict(re.findall(r"^    - (\w+): (.+)$", text, re.M))
 
 
-def ids_in(made):
-    """{map: Unity id of its picture} in a material's bytes, for each map it has."""
-    text = made.decode("utf-8", "replace")
-    slots, _ = _slots(next((k for k, shader in _SHADERS.items() if f"m_Shader: {shader}" in text), "urp"))
-    now = _settings(text)
-    return {m: found[1] for m, names in slots.items() for name in names if (found := re.search(r"guid: ([0-9a-f]{32})", now.get(name, ("",))[0]))}
-
-
 def edited(path, digest):
     """Whether somebody changed the material this tool made. digest: the hash of what it made. Unity saving it again by itself is no edit; what can't be told apart is one."""
     now = path.read_bytes()

@@ -385,7 +385,8 @@ def _place(root, data, slot, kind, files, entry):
         more, metas = unity.dress(root, inside(root, f"{folder}/{name}"), files, [rel.rpartition("/")[2] for rel in old_files], inside(root, mine).read_bytes() if changed else None)
         files, metas = files | more, {f"{folder}/{name}/{file}": content for file, content in metas.items()}
         if more:
-            entry = entry | {"material": mine}
+            dressed = {f: guid for f in files if (guid := unity.guid_in(metas.get(f"{folder}/{name}/{f}.meta") or (p.read_bytes() if (p := inside(root, f"{folder}/{name}/{f}.meta")).exists() else b"")))}
+            entry = entry | {"material": mine, "unity_ids": dressed}
     if entry.get("play"):  # here and not at the download: the engine is only certain now
         was = {f: unity.guid_in(p.read_bytes()) for f in [rel.rpartition("/")[2] for rel in old_files] if (p := inside(root, f"{folder}/{name}/{f}.meta")).exists()}
         files, more, ids = play.made_for(data["style"], files, entry["cut"]["cut"], entry["play"], was)
@@ -453,7 +454,7 @@ def _record(source, asset, proof, changed=""):
 
 
 def _with_moves(files, from_source, moves, clips):
-    """Puts clips of another asset on the character in files. -> (files, the names the clips got, the file they came from)"""
+    """Puts clips of another asset on the character in files. -> (files, the names the clips got, their names at the source, the file they came from)"""
     model = next((f for f in files if f.endswith(".glb")), None)
     if not model or moves.kind != "model":
         raise AssetError("moves needs a character and an animation that both come as 3D models.")
@@ -465,23 +466,24 @@ def _with_moves(files, from_source, moves, clips):
     asked = [c.strip() for c in clips.split(",") if c.strip()] or (have if len(have) == 1 else [])
     if not asked or (unknown := [c for c in asked if c.lower() not in names]):
         raise AssetError((f"{moves.title} has no clip called {', '.join(unknown)}. " if asked else "Say in clips which ones you want. ") + f"It has: {', '.join(have)}.")
-    made, added = motion.put_on(files[model], data, list(dict.fromkeys(names[c.lower()] for c in asked)))
-    return files | {model: made}, added, data
+    took = list(dict.fromkeys(names[c.lower()] for c in asked))
+    made, added = motion.put_on(files[model], data, took)
+    return files | {model: made}, added, took, data
 
 
 def _fetch(source, asset, other, fmt, resolution, clips, cut, pieces, plays=""):
-    """The files of an asset the way the game gets them. -> (files, names of the clips put on it, the fingerprint of what was downloaded when the tool made something else of it)"""
-    files, added = source.fetch(asset, fmt, resolution), []
+    """The files of an asset the way the game gets them. -> (files, names of the clips put on it, their names at the source, the fingerprint of what was downloaded when the tool made something else of it)"""
+    files, added, took = source.fetch(asset, fmt, resolution), [], []
     came = [c for _, c in sorted(files.items())]
     if plays:
         play.sheet_of(files, cut, plays, asset.ref.get("frame"))  # says what is wrong before anything is written
     elif cut:
         files = sheets.pieces_of(files, cut, pieces, asset.ref.get("frame"))
     if other:
-        files, added, theirs = _with_moves(files, other[0], other[1], clips)
+        files, added, took, theirs = _with_moves(files, other[0], other[1], clips)
         came.append(theirs)
     # The same pieces can be packed into other bytes on another computer, so those are known by what they were made from.
-    return files, added, hashlib.sha256("".join(hashlib.sha256(c).hexdigest() for c in came).encode()).hexdigest() if cut or other else ""
+    return files, added, took, hashlib.sha256("".join(hashlib.sha256(c).hexdigest() for c in came).encode()).hexdigest() if cut or other else ""
 
 
 def place(root, asset_id, slot, fmt="", resolution="1k", replace=False, why="", moves="", clips="", cut="", pieces="", plays=""):
@@ -504,7 +506,7 @@ def place(root, asset_id, slot, fmt="", resolution="1k", replace=False, why="", 
         fmt = "glb"
     if asset.kind == "model" and not fmt:
         fmt = "fbx" if data["style"].get("engine") == "unity" and "fbx" in asset.formats else "glb"
-    files, added, made_from = _fetch(source, asset, other, fmt, resolution, clips, cut, pieces, plays)
+    files, added, took, made_from = _fetch(source, asset, other, fmt, resolution, clips, cut, pieces, plays)
     if plays:  # the size and not "frames": final art in its place is cut the same way
         cut = play.size_of(files, cut, asset.ref.get("frame"))
     changed = [f"turned from {'fbx' if 'fbx' in asset.formats else 'obj'} into glb with Blender"] if asset.kind == "model" and fmt == "glb" and asset.formats and "glb" not in asset.formats else []
@@ -517,7 +519,7 @@ def place(root, asset_id, slot, fmt="", resolution="1k", replace=False, why="", 
         changed.append(f"animations added from {other[1].title}")
     entry = {"status": "placeholder"} | _record(source, asset, proof, ", ".join(changed))
     if other:
-        entry["moves"] = _record(*other, f"fitted to {asset.title}") | {"clips": added} | ({"asked": clips} if clips else {})
+        entry["moves"] = _record(*other, f"fitted to {asset.title}") | {"clips": added, "asked": took}
     if cut:
         entry["cut"] = {"cut": cut} | ({"pieces": pieces} if pieces else {})
     if plays:
@@ -696,24 +698,23 @@ def remove(root, slot):
 
 
 def _again(root, data, slot):
-    """What is missing of one slot, fetched the way it was placed. -> {path: bytes}, with the .meta files Unity needs"""
+    """What is missing of one slot, fetched the way it was placed. -> ({path: bytes}, the .meta files Unity needs, [(asset, proof)], what its license check says when that is no longer what the list says)"""
     entry, (option, _, name) = data["assets"][slot], slot.rpartition("/")
     if entry["status"] == "final" or not entry.get("asset_id"):
         raise AssetError("it is final art, which only whoever made it has. Get it from them or from a backup.")
-    source, asset, _ = _found(data, entry["asset_id"])
+    source, asset, proof = _found(data, entry["asset_id"])
     moves, cut, had = entry.get("moves"), entry.get("cut", {}), entry["files"]
     other = _found(data, moves["asset_id"]) if moves else None
     fmt = next((e for e in ("fbx", "obj") if any(rel.endswith(f".{e}") for rel in had)), "glb") if asset.kind == "model" else ""
-    files, _, made_from = _fetch(source, asset, other, fmt, entry.get("resolution", "1k"), moves.get("asked", ", ".join(moves["clips"])) if moves else "", cut.get("cut", ""), cut.get("pieces", ""), entry.get("play", ""))
+    files, _, _, made_from = _fetch(source, asset, other, fmt, entry.get("resolution", "1k"), ", ".join(moves.get("asked") or moves["clips"]) if moves else "", cut.get("cut", ""), cut.get("pieces", ""), entry.get("play", ""))
     folder, metas, ours = _folder(data, option, entry["kind"]), {}, set()
     if f"{folder}/{name}/material.tres" in had and "material.tres" not in files:
         files = files | {"material.tres": godot_material(files)}
     if entry.get("material"):
-        more, metas = unity.dress(root, inside(root, f"{folder}/{name}"), files, [], None)
-        there = inside(root, entry["material"])
-        ids = unity.ids_in(there.read_bytes()) if there.exists() else {}  # the material that stayed points at its pictures by these
-        metas = {f"{folder}/{name}/{f}": unity.meta(f.removesuffix(".meta"), ids[m]) if (m := f.partition(".")[0]) in ids else c for f, c in metas.items()}
-        files, ours = files | more, {f"{folder}/{name}/{f}" for f in more}
+        # The ids its files had, so a material or scene that stayed finds them. Not read from the material: the user can have pointed that at other pictures.
+        known = {f"{f}.meta": unity.meta(f, guid) for f, guid in entry.get("unity_ids", {}).items() if not inside(root, f"{folder}/{name}/{f}.meta").exists()}
+        more, metas = unity.dress(root, inside(root, f"{folder}/{name}"), files | known, [], None)
+        files, metas, ours = files | more, {f"{folder}/{name}/{f}": c for f, c in (metas | known).items()}, {f"{folder}/{name}/{f}" for f in more}
     if entry.get("play"):
         files, more, _ = play.made_for(data["style"], files, cut["cut"], entry["play"], entry.get("unity_ids"))
         metas = {f"{folder}/{name}/{f}": c for f, c in more.items()}
@@ -723,7 +724,17 @@ def _again(root, data, slot):
         same = set(placed)
     if not set(had) - ours <= same or not set(had) <= set(placed):
         raise AssetError("what its source has now is not the same file. asset_place with replace=true takes the new one.")
-    return {rel: placed[rel] for rel in had if not inside(root, rel).exists()}, metas
+    today = _today(entry, _record(source, asset, proof, entry.get("changed", "")))
+    if other and (theirs := _today(moves, _record(*other, f"fitted to {asset.title}"))):
+        today["moves"] = moves | theirs
+    return {rel: placed[rel] for rel in had if not inside(root, rel).exists()}, metas, [(asset, proof), *([other[1:]] if other else [])], today
+
+
+def _today(old, new):
+    """What the license check says now, when that is another license than in the list; {} when nothing changed."""
+    if (old["license"], old.get("credit", "")) == (new["license"], new.get("credit", "")):
+        return {}
+    return {k: new.get(k, "") for k in ("license", "license_check", "credit")}
 
 
 def restore(root):
@@ -749,9 +760,12 @@ def restore(root):
             if now["assets"].get(slot) != data["assets"][slot]:
                 failed[slot] = "it was changed in the meantime. Try again."
                 continue
-            files, metas = ({rel: c for rel, c in some.items() if not inside(root, rel).exists()} for some in got)
+            files, metas = ({rel: c for rel, c in some.items() if not inside(root, rel).exists()} for some in got[:2])
+            now["assets"][slot] |= got[3]
             now["assets"][slot]["files"] |= {rel: hashlib.sha256(c).hexdigest() for rel, c in files.items()}
             try:
+                for asset, proof in got[2]:
+                    _check_allowed(now, asset, proof)
                 with all_or_nothing(root, [*files, *metas]):
                     for rel, content in (metas | files).items():  # the .meta first, so Unity never makes up its own
                         net.write_atomic(inside(root, rel), content)
