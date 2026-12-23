@@ -261,7 +261,7 @@ def _search(query, kind="", project="", source="", limit=24, option="", pack="",
 
     def ask_with_labels(s, words=words):
         # An effect is a sprite or a texture, a voice a sound: ask for those, and a pack that is two of them comes once.
-        got, problem = ask(s, lambda: list({a.id: a for k in sources.base_kinds(kind) for a in s.search(words, k)}.values()))
+        got, problem = ask(s, lambda: list({a.id: a for k in sources.base_kinds(kind) for a in s.search(words, k)}.values())) if sources.can_have(s.name, kind) else ([], "")
         if kind:
             (more, failed), other_problem = ask(s, lambda: sources.relabeled(known, kind, s.name), ([], {}))
             have = {a.id for a in got}
@@ -296,7 +296,7 @@ def _search(query, kind="", project="", source="", limit=24, option="", pack="",
             # Few things are called a jail, but there are prisons too. Less than a page of them: look for those as well.
             got = {a.id for found, _ in answers for a in found}
             tried = [] if like or several else sources.other_words(words, usable(a for found, _ in answers for a in found), 1 if source else 24)
-            again = [s for s, (_, problem) in zip(asked_sources, answers, strict=True) if not problem and not getattr(s, "few_searches", False)]
+            again = [s for s, (_, problem) in zip(asked_sources, answers, strict=True) if not problem and not getattr(s, "few_searches", False) and sources.can_have(s.name, kind, related=True)]
             for more, problem in pool.map(lambda s: ask_related(s, tried), again if tried else []):
                 answers.append(([replace(a, score=a.score * 0.6) for a in more if a.id not in got], problem))
         if like and source in ("", picked.source):

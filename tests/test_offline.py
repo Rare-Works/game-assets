@@ -491,6 +491,29 @@ def test_a_clip_name_finds_the_library_it_is_in(monkeypatch):
     assert sources.clip_hits("jump", source="opengameart") == [] and sources.clip_hits("jump", pack="library:b") == []
 
 
+def test_a_clip_is_found_by_another_name_for_the_move(monkeypatch):
+    moves = sources.Asset("library:a:moves.glb", "library", "moves", "model", "x", "", formats=["glb"])
+    monkeypatch.setattr(sources, "_animations", lambda: {moves.id: {"clips": [[n, 1] for n in ("Sprint_Loop", "Jog_Fwd_Loop", "Death01", "Sword_Attack", "Farm_Harvest")], "mesh": True, "joints": ["hips"]}})
+    monkeypatch.setattr(sources, "find", lambda i, now=False: (None, moves))
+    for query, clips in (("running animation", "Sprint_Loop, Jog_Fwd_Loop"), ("dying", "Death01"), ("sword slash", "Sword_Attack")):
+        assert sources.clip_hits(query)[0].detail.endswith(f"clips for '{query}': {clips}")
+    assert sources.clip_hits("sword attack")[0].score > sources.clip_hits("sword slash")[0].score and not sources.clip_hits("animation") and not sources.clip_hits("loops of swimming")
+
+
+def test_animations_are_not_searched_where_there_are_none(monkeypatch):
+    asked = []
+
+    def source(name):
+        return types.SimpleNamespace(name=name, search=lambda words, kind: asked.append((name, words)) or [])
+    monkeypatch.setattr(sources, "SOURCES", {n: source(n) for n in ("polyhaven", "polypizza", "opengameart")})
+    monkeypatch.setattr(sources, "clip_hits", lambda *a: [])
+    server.asset_search("run", kind="animation")
+    assert {n for n, _ in asked} == {"polypizza", "opengameart"} and {n for n, w in asked if w != "run"} == {"opengameart"}
+    asked.clear()
+    server.asset_search("run", kind="model")
+    assert {n for n, w in asked if w != "run"} == {"polyhaven", "polypizza", "opengameart"}
+
+
 def test_placed_animations_say_which_characters_they_fit(library, game):
     project.set_style(game, {"engine": "godot"})
     body = ["hips", "spine", "head", "arm.L", "arm.R"]
@@ -1570,6 +1593,8 @@ def test_godot_store_a_pack_without_a_zip(godot_store):
 
 def test_godot_store_index_is_sane():
     entries = sources.SOURCES["godotstore"]._entries()
+    kinds = {a.kind: "kind" in a.guessed for a in map(sources.SOURCES["godotstore"]._pack, entries)}
+    assert not kinds["model"] and not kinds["audio"] and kinds["sprite"]  # a pack of models never answers a search for a surface
     assert len(entries) >= 40 and all(e.count("/") == 1 and ":" not in e and len(row) == 4 and row[0] and row[1] and row[2] in sources.KINDS for e, row in entries.items())
 
 

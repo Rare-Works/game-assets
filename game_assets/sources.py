@@ -33,6 +33,8 @@ _NARROW_WORDS = {"effect": re.compile(r"\b(?:vfx|fx|particle|effect|explosion|sm
 ANIMATION_WORDS = _NARROW_WORDS["animation"]
 # Materials and museum pictures: a "smoke" there is a wood color and "sparks" a photograph, never an effect.
 _NEVER_NARROW = ("polyhaven", "ambientcg", "cleveland", "lazytextures", "texturecan")
+# Sites with single models and no files of clips: asked for an animation once, by the words of the search, but not again with related words.
+_SINGLE_MODELS = ("polypizza", "polyfork", "3dassets", "freegame3d", "mint", "grab3d", "openassets", "avatars", "spritefetch", "sketchfab", "scenario")
 MODEL_EXT = ("glb", "gltf", "fbx", "obj", "blend", "dae")
 IMAGE_EXT = ("png", "jpg", "jpeg", "webp", "svg")
 AUDIO_EXT = ("ogg", "wav", "mp3", "m4a")
@@ -167,18 +169,34 @@ def narrowed(asset):
     return asset
 
 
+# What libraries call the same move.
+_MOVES = [{"run", "running", "jog", "jogging", "sprint", "sprinting"}, {"walk", "walking"}, {"jump", "jumping", "leap", "hop"}, {"idle", "standing", "breathing"},
+          {"attack", "attacking", "slash", "swing", "strike"}, {"punch", "punching", "hook", "jab"}, {"kick", "kicking"}, {"hit", "hurt", "damage", "knockback"},
+          {"death", "die", "dying", "dead"}, {"dance", "dancing"}, {"sit", "sitting", "seated"}, {"swim", "swimming"}, {"climb", "climbing"}, {"crouch", "crouching", "sneak", "sneaking"},
+          {"roll", "rolling", "dodge", "dodging"}, {"shoot", "shooting", "fire", "firing"}, {"spell", "cast", "casting", "magic"}, {"throw", "throwing"}, {"push", "pushing"},
+          {"talk", "talking", "speaking"}, {"wave", "waving"}, {"block", "blocking", "parry"}]
+
+
+def _clip_match(query, name):
+    """Like match, for the name of a clip. Another name for the move counts nearly as much; loop and cycle say nothing about it."""
+    words, name = [w for w in tokens(query) if w not in _STOP | {"loop", "cycle"}], set(tokens(name))
+    if not words:
+        return 0
+    return sum(3 if w in name else 2.5 if any(w in g and g & name for g in _MOVES) else 0 for w in words) / len(words)
+
+
 def clip_hits(query, source="", pack=""):
-    """Animations with a clip of that name, like 'jump': their file names don't say which clips are inside.
+    """Animations with a clip of that name, or of another name for that move, like 'jump': their file names don't say which clips are inside.
     Only those of one source or pack when asked, and those are picked before anything is fetched."""
     out = []
     for asset_id, motion in _animations().items():
         if source and re.split(r"[:/]", asset_id, maxsplit=1)[0] != source or pack and not asset_id.startswith(f"{pack}:"):
             continue
-        hits = [c[0] for c in motion["clips"] if match(query, c[0], "")]
+        hits = {c[0]: score for c in motion["clips"] if (score := _clip_match(query, c[0]))}
         if is_animation(motion) and hits:
             try:
                 asset = narrowed(find(asset_id)[1])
-                out.append(replace(asset, score=max(match(query, c, "") for c in hits), detail=f"{asset.detail}; clips for '{query}': {', '.join(hits)}"))
+                out.append(replace(asset, score=max(hits.values()), detail=f"{asset.detail}; clips for '{query}': {', '.join(hits)}"))
             except AssetError:  # gone from its source since the index was made
                 pass
     return out
@@ -191,6 +209,11 @@ def is_kind(asset, kind):
 def base_kinds(kind):
     """The kinds the sources know, to ask them for this one."""
     return NARROW.get(kind, (kind,))
+
+
+def can_have(source, kind, related=False):
+    """Whether asking this source for that kind can find anything. related: with other words than those of the search."""
+    return not (kind in NARROW and source in _NEVER_NARROW or related and kind == "animation" and source in _SINGLE_MODELS)
 
 
 def may_be(asset, kind):
@@ -2053,7 +2076,7 @@ class GodotStore(OpenGameArt):
         size = re.search(r"\b(8|16|24|32|48|64) ?x ?\1\b", words)
         return Asset(f"{self.name}:{entry}", self.name, title, kind, author, f"https://store.godotengine.org/asset/{entry}/", look=guess(self.LOOK),
                      view="3d" if kind == "model" else guess(self.VIEW), tile_px=int(size.group(1)) if size and kind != "model" else 0,
-                     guessed=frozenset({"look", "tile_px", "kind"} | ({"view"} if kind != "model" else set())), tags=tags,
+                     guessed=frozenset({"look", "tile_px"} | ({"view"} if kind != "model" else set()) | ({"kind"} if kind in labels.PICTURES else set())), tags=tags,
                      detail="pack: open it with asset_search(pack=...)", score=score, ref={"entry": entry})
 
     def search(self, query, kind):
