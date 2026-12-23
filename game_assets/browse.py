@@ -47,7 +47,7 @@ def sites():
 
 
 def app(search, place, project=""):
-    """search(words, kind, look, credit, no_ai, pack, like, page, source, color) -> dict; place(id, slot, replace, credit, cut, pieces) -> dict. Placing needs a project."""
+    """search(words, kind, look, credit, no_ai, pack, like, page, source, color) -> dict; place(id, slot, replace, credit, cut, pieces, play) -> dict. Placing needs a project."""
     secret = secrets.token_urlsafe(24)
     page = (Path(__file__).parent / "browse.html").read_text(encoding="utf-8").replace("{{secret}}", secret).replace("{{project}}", "yes" if project else "")
     page = page.replace("{{sites}}", "".join(f'<option value="{html.escape(key)}">{html.escape(name)}</option>' for key, name in sites().items()))
@@ -88,7 +88,7 @@ def app(search, place, project=""):
                 if not 0 < size < 10_000:
                     raise AssetError("Nothing to place.")
                 ask = json.loads(self.rfile.read(size))
-                self.answer(place(str(ask["id"]), str(ask["slot"]).strip(), ask.get("replace") is True, ask.get("credit") is True, str(ask.get("cut", "")), str(ask.get("pieces", ""))))
+                self.answer(place(str(ask["id"]), str(ask["slot"]).strip(), ask.get("replace") is True, ask.get("credit") is True, str(ask.get("cut", "")), str(ask.get("pieces", "")), str(ask.get("play", ""))))
             self.reply(put)
 
         def reply(self, work):

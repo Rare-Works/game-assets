@@ -22,6 +22,7 @@ import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import replace
+from functools import partial
 from pathlib import Path
 
 import pytest
@@ -2366,6 +2367,67 @@ def test_a_surface_in_unity_comes_back_with_its_material(game, monkeypatch, gone
     assert unity.ids_in(mat.read_bytes())["color"] == unity.guid_in((mat.parent / "color.jpg.meta").read_bytes())
 
 
+@pytest.fixture
+def walker(library):
+    """A sheet of 4 x 2 frames of 16 px, the last one empty."""
+    sheet = Image.new("RGBA", (64, 32))
+    for n in range(7):
+        sheet.paste((n * 30, 90, 200, 255), (n % 4 * 16 + 3, n // 4 * 16 + 2, n % 4 * 16 + 13, n // 4 * 16 + 15))
+    sheet.save(out := io.BytesIO(), "PNG")
+    library("hero", {"LICENSE": "CC0", "sprites/hero.png": out.getvalue(), "sprites/one.png": PNG})
+    return out.getvalue()
+
+
+def test_a_sheet_becomes_animations_for_the_web(walker, game):
+    said = server.asset_place(str(game), "library:hero:sprites/hero.png", "hero", cut="16x16", play="walk 1-3 2 at 20, die 5-8 once")
+    folder = game / "public/assets/sprites/hero"
+    assert "createFromAseprite" in said and (folder / "sheet.png").read_bytes() == walker
+    data = json.loads((folder / "sheet.json").read_text())
+    assert data["animations"] == {"walk": ["0", "1", "2", "3"], "die": ["4", "5", "6"]}  # the empty 8 is no frame
+    assert data["frames"]["3"]["frame"] == {"x": 16, "y": 0, "w": 16, "h": 16} and data["frames"]["3"]["duration"] == 50 and data["frames"]["4"]["duration"] == 100
+    assert [(t["name"], t["from"], t["to"]) for t in data["meta"]["frameTags"]] == [("walk", 0, 3), ("die", 4, 6)]
+    (folder / "sheet.json").unlink()
+    assert project.restore(game) == (["public/assets/sprites/hero/sheet.json"], {}) and project.audit(game)[1] == []
+
+
+def test_a_sheet_becomes_sprite_frames_for_godot(walker, game):
+    project.set_style(game, {"engine": "godot"})
+    server.asset_place(str(game), "library:hero:sprites/hero.png", "hero", cut="16x16", play="walk 2-1 at 5, die 7 once")
+    text = next(game.rglob("animations.tres")).read_text()
+    assert text.startswith('[gd_resource type="SpriteFrames" load_steps=5 format=3]') and "region = Rect2(32, 16, 16, 16)" in text
+    assert text.index('SubResource("frame_2")') < text.index('SubResource("frame_1")') and '"loop": true,\n"name": &"walk",\n"speed": 5.0' in text and '"loop": false,\n"name": &"die"' in text
+
+
+def test_a_sheet_becomes_clips_and_a_controller_for_unity(walker, game):
+    project.set_style(game, {"engine": "unity"})
+    place = partial(server.asset_place, str(game), "library:hero:sprites/hero.png", "hero", cut="16x16")
+    place(play="walk 1-3 at 8, die 5-7 once")
+    folder = next(game.rglob("walk.anim")).parent
+    ids = {f: unity.guid_in((folder / f"{f}.meta").read_bytes()) for f in ("sheet.png", "walk.anim", "die.anim", "animations.controller")}
+    sheet, walk, die, controller = ((folder / f).read_text() for f in ("sheet.png.meta", "walk.anim", "die.anim", "animations.controller"))
+    assert "      name: frame_5\n      rect:\n        serializedVersion: 2\n        x: 0\n        y: 0\n" in sheet and "filterMode: 0" in sheet and "spritePixelsToUnits: 16" in sheet  # Unity counts from the bottom
+    first = re.search(r"213: (\d+)\n    second: frame_1\n", sheet)[1]
+    assert f"    - time: 0\n      value: {{fileID: {first}, guid: {ids['sheet.png']}, type: 3}}" in walk and "m_StopTime: 0.375" in walk and "m_LoopTime: 1" in walk and "m_LoopTime: 0" in die
+    assert controller.count("m_Motion: {fileID: 7400000, guid: ") == 2 and ids["die.anim"] in controller
+    place(play="walk 1-2, jump 5", replace=True)  # what stays keeps its id, or scenes would lose it
+    assert not (folder / "die.anim").exists() and not (folder / "die.anim.meta").exists()
+    assert all(unity.guid_in((folder / f"{f}.meta").read_bytes()) == ids[f] for f in ("sheet.png", "walk.anim", "animations.controller"))
+    was = {p.name: p.read_bytes() for p in folder.iterdir()}
+    for p in folder.iterdir():
+        p.unlink()
+    back, failed = project.restore(game)
+    assert len(back) == 4 and not failed and {p.name: p.read_bytes() for p in folder.iterdir()} == was
+
+
+@pytest.mark.parametrize("cut, play, pieces, says", [
+    ("16x16", "walk 1 8-9", "", "walk: there is no frame 8-9. They go from 1 to 7"), ("16x16", "walk", "", "play says which frames"), ("16x16", "a 1, A 2", "", "Two animations are called A"),
+    ("16x16", "a 1 at 0", "", "play says which frames"), ("16x16", "../a 1", "", "play says which frames"), ("drawings", "a 1", "", "frames of one size"), ("", "a 1", "", "play needs cut"), ("16x16", "a 1", "1", "leave pieces out")])
+def test_animations_say_what_is_wrong_and_write_nothing(walker, game, cut, play, pieces, says):
+    with pytest.raises(AssetError, match=re.escape(says)):
+        server.asset_place(str(game), "library:hero:sprites/hero.png", "hero", cut=cut, play=play, pieces=pieces)
+    assert not (game / "public").exists() and project.load(game)["assets"] == {}
+
+
 def test_asset_remove_still_succeeds_when_an_empty_folder_cant_be_removed(library, game, monkeypatch):
     library("hud", {"LICENSE": "CC0", "ui/heart.png": b"heart"})
     project.place(game, "library:hud:ui/heart.png", "heart")
@@ -3896,6 +3958,7 @@ def test_browse_hands_over_models_and_frames(page, library, game, monkeypatch):
     assert around["pieces"] == {"1": [8, 8, 24, 30]} and Image.open(io.BytesIO(base64.b64decode(around["piece"]))).size == (16, 22)
     assert "falls apart" not in str(cut(one, "drawings")) and cut(one, "drawings")["pieces"] == {} and "see-through" in cut(one, "drawings")["why"]
     assert "Placed run.png" in page("/place", {"id": sprite, "slot": "run", "cut": "32x32", "pieces": "2-3"})[1]["says"]
+    assert "sheet.json" in page("/place", {"id": sprite, "slot": "runs", "cut": "32x32", "play": "run 1-3"})[1]["says"]
     assert [Path(f).name for f in project.load(game)["assets"]["run"]["files"]] == ["002.png", "003.png"]
     assert b"three.js authors" in page("/look.js")[1][:2000]
     assert len(browse.DECODERS) == 5 and all(page(f"/decoder?name={n}")[0] == 200 for n in browse.DECODERS) and page("/decoder?name=../browse.py")[0] == 400

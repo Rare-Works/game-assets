@@ -25,11 +25,10 @@ def read(said, found):
         for some in m[2].split():
             first, _, last = some.partition("-")
             first, last = int(first), int(last or first)
-            if max(first, last) > max(found) or min(first, last) < 1:
-                raise AssetError(f"{m[1]}: there is no frame {max(first, last) if min(first, last) else 0}. They go from 1 to {max(found)}.")
-            numbers += [n for n in range(first, last + (1 if last >= first else -1), 1 if last >= first else -1) if n in found]  # empty places are no frames
-        if not numbers:
-            raise AssetError(f"{m[1]}: nothing is drawn in those frames.")
+            there = [n for n in range(first, last + (1 if last >= first else -1), 1 if last >= first else -1) if n in found]  # empty places are no frames
+            if not there:
+                raise AssetError(f"{m[1]}: there is no frame {some}. They go from 1 to {max(found)}, and empty places are left out.")
+            numbers += there
         if m[1].lower() in (name.lower() for name, *_ in out):  # each can be a file, and those don't differ by capitals everywhere
             raise AssetError(f"Two animations are called {m[1]}.")
         out.append((m[1], numbers, int(m[3] or 10), not m[4]))
