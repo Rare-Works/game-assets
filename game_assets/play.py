@@ -52,6 +52,14 @@ def sheet_of(files, cut, said, known=None):
     return {SHEET: data}, im.size, found, read(said, found)
 
 
+def size_of(files, cut, known=None):
+    """cut with the frame size in it, also when it was left to the tool."""
+    if " ".join(cut.lower().split()) != "frames":
+        return cut
+    left, top, right, bottom = next(iter(sheets.boxes(sheets.picture_in(files), cut, known).values()))
+    return f"{right - left}x{bottom - top}"
+
+
 def for_web(size, found, moves):
     """The JSON of a packed sheet as PixiJS reads it, with the tags Phaser makes animations of."""
     frames, names, tags = {}, {}, []
@@ -141,9 +149,9 @@ def for_unity(size, found, moves, pixels, per_unit, ids):
     return out, {f: text.encode() for f, text in metas.items()}, ids
 
 
-def made_for(style, files, cut, said, known=None, ids=None):
+def made_for(style, files, cut, said, ids=None):
     """What the game's engine plays. ids: Unity's, from the last time. -> (files, .meta files, ids)"""
-    sheet, size, found, moves = sheet_of(files, cut, said, known)
+    sheet, size, found, moves = sheet_of(files, cut, said)
     engine = style.get("engine")
     if engine == "godot":
         return sheet | for_godot(found, moves), {}, {}

@@ -2438,6 +2438,24 @@ def test_a_sheet_becomes_clips_and_a_controller_for_unity(walker, game):
     assert len(back) == 4 and not failed and {p.name: p.read_bytes() for p in folder.iterdir()} == was
 
 
+@pytest.mark.parametrize("engine", ["web", "unity", "godot"])
+def test_a_final_sheet_keeps_the_animations(walker, game, tmp_path, engine):
+    project.set_style(game, {"engine": engine})
+    server.asset_place(str(game), "library:hero:sprites/hero.png", "hero", cut="frames", play="walk 1-3, die 5-7 once")
+    before = project.load(game)["assets"]["hero"]
+    folder = next(game.rglob("sheet.png")).parent
+    was = {p.name: p.read_bytes() for p in folder.iterdir()}
+    Image.new("RGBA", (64, 32), "red").save(tmp_path / "mine.png")
+    Image.new("RGBA", (128, 64), "red").save(tmp_path / "big.png")
+    assert before["cut"] == {"cut": "16x16"}
+    with pytest.raises(AssetError, match="it is 128x64px and the one in slot hero is 64x32px"):
+        project.finalize(game, "hero", tmp_path / "big.png", "Sam", "mine", "drawn")
+    project.finalize(game, "hero", tmp_path / "mine.png", "Sam", "mine", "drawn")
+    now = {p.name: p.read_bytes() for p in folder.iterdir()}
+    assert now.pop("sheet.png") == (tmp_path / "mine.png").read_bytes() and was.pop("sheet.png") and now == was
+    assert project.load(game)["assets"]["hero"]["status"] == "final" and project.audit(game)[1] == []
+
+
 @pytest.mark.parametrize("cut, play, pieces, says", [
     ("16x16", "walk 1 8-9", "", "walk: there is no frame 8-9. They go from 1 to 7"), ("16x16", "walk", "", "play says which frames"), ("16x16", "a 1, A 2", "", "Two animations are called A"),
     ("16x16", "a 1 at 0", "", "play says which frames"), ("16x16", "../a 1", "", "play says which frames"), ("drawings", "a 1", "", "frames of one size"), ("", "a 1", "", "play needs cut"), ("16x16", "a 1", "1", "leave pieces out")])

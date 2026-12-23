@@ -668,7 +668,7 @@ def asset_restore(project: Project) -> str:
 
 @tool(destructive=True)
 def asset_finalize(project: Project, slot: Annotated[str, _about("A placeholder slot that asset_place made.")],
-                   path: Annotated[str, _about("The final file, or a folder with the same file names as the placeholder.")],
+                   path: Annotated[str, _about("The final file, or a folder with the same file names as the placeholder. For a sheet placed with play, a new sheet of the same size is enough.")],
                    author: Annotated[str, _about("Who made the final art.")], license: Annotated[str, _about("Its license, like 'proprietary' or 'CC0-1.0'.")],
                    source: Annotated[str, _about("Where it came from: a link, or 'made for this game'.")],
                    title: Annotated[str, _about("A name for it. Empty: the slot's name.")] = "") -> str:
