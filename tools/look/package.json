@@ -1,0 +1,8 @@
+{
+  "name": "game-assets-look",
+  "private": true,
+  "type": "module",
+  "scripts": { "build": "node build.js" },
+  "dependencies": { "three": "0.187.0" },
+  "devDependencies": { "rolldown": "1.4.0" }
+}

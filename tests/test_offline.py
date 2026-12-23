@@ -3490,8 +3490,26 @@ def test_browse_asks_before_art_that_needs_credit(page, game, library):
         del sources.SOURCES["library"].get
 
 
+def test_browse_hands_over_models_and_frames(page, library):
+    sheet = Image.new("RGBA", (128, 32))
+    for x in range(4):
+        sheet.paste("red", (x * 32 + 8, 8, x * 32 + 24, 30))
+    sheet.save(run := io.BytesIO(), "PNG")
+    library("Moves", {"License.txt": KENNEY, "crate.glb": b"glTF1", "PNG/run.png": run.getvalue()})
+    crate, one, sprite = (page(f"/search?words={word}&kind={kind}")[1]["assets"][0]["id"] for word, kind in (("crate", "model"), ("torch", ""), ("run", "")))
+    ask = lambda path, i: page(f"{path}?" + urllib.parse.urlencode({"id": i}))  # noqa: E731
+    assert ask("/model", crate) == (200, b"glTF1") and ask("/model", one)[0] == 400
+    status, got = ask("/sheet", sprite)
+    assert status == 200 and got["frame"] == [32, 32] and got["guess"]
+    assert Image.open(io.BytesIO(page(f"/picture?name={got['picture']}")[1])).size == (128, 32)
+    assert "No frames found" in ask("/sheet", one)[1]["error"]
+    assert b"three.js authors" in page("/look.js")[1][:2000]
+    assert len(browse.DECODERS) == 5 and all(page(f"/decoder?name={n}")[0] == 200 for n in browse.DECODERS) and page("/decoder?name=../browse.py")[0] == 400
+    assert "'unsafe-eval'" not in browse.RULE.replace("'wasm-unsafe-eval'", "") and "connect-src" not in browse.ALONE and "'none'" in browse.ALONE
+
+
 def test_browse_lets_nobody_else_in(page, game):
-    for path in ("/", "/search?words=torch", "/picture?name=x.png"):
+    for path in ("/", "/look.js", "/decoder?name=draco_decoder.wasm", "/model?id=x", "/sheet?id=x", "/search?words=torch", "/picture?name=x.png"):
         assert page(path, key="wrong")[0] == 403 and page(path, headers={"Host": "evil.example"})[0] == 403
     assert page("/place", {"id": "x", "slot": "x"}, key="wrong")[0] == 403 and page("/place", {"id": "x", "slot": "x"}, {"Host": "evil.example"})[0] == 403
     assert page("/picture?name=" + urllib.parse.quote("../library/Kit.zip"))[0] == 404

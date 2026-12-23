@@ -2,6 +2,8 @@
 
 It listens on this computer only. Every request needs the secret the page was given when it started and the right Host, so another website
 open in the same browser can neither read from it nor place anything. Only a tab of VS Code may show the page inside its own."""
+import hashlib
+import io
 import json
 import mimetypes
 import secrets
@@ -13,9 +15,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from . import CACHE, AssetError, preview, sources
+from . import CACHE, AssetError, net, preview, sheets, sources
 
+RULE = ("default-src 'self'; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; img-src 'self' blob:; connect-src 'self' blob:; worker-src 'self' blob:; "
+        "frame-ancestors vscode-webview: vscode-file:")
+ALONE = "default-src 'none'; script-src 'unsafe-eval' 'wasm-unsafe-eval'"  # for ktx2_worker.js: may run text as code, may not load or send anything
 PICTURES = CACHE / "browse"
+LOOK = Path(__file__).parent / "look.min.js"  # the 3D view, built from tools/look
+DECODERS = {f.name: f for f in (Path(__file__).parent / "decoders").glob("*_*")}  # for compressed models
 _drawing = threading.Lock()  # one Blender at a time
 
 
@@ -36,11 +43,11 @@ def app(search, place, project=""):
         def log_message(self, *_):
             pass
 
-        def answer(self, data, kind="application/json", status=200):
+        def answer(self, data, kind="application/json", status=200, rule=RULE):
             data = json.dumps(data, ensure_ascii=False).encode() if isinstance(data, (dict, list)) else data
             self.send_response(status)
             for name, value in (("Content-Type", kind), ("Content-Length", str(len(data))), ("X-Content-Type-Options", "nosniff"), ("Referrer-Policy", "no-referrer"), ("Cache-Control", "no-store"),
-                                ("Content-Security-Policy", "default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self'; frame-ancestors vscode-webview: vscode-file:")):
+                                ("Content-Security-Policy", rule)):
                 self.send_header(name, value)
             self.end_headers()
             self.wfile.write(data)
@@ -103,6 +110,30 @@ def app(search, place, project=""):
                 name, data = next(iter(source.fetch(asset, "", "1k").items()))
                 kind = mimetypes.guess_type(name)[0] or ""
                 return self.answer(data, kind if kind.startswith("audio/") else "application/octet-stream")
+            if path == "/look.js":
+                return self.answer(LOOK.read_bytes(), "text/javascript; charset=utf-8")
+            if path == "/decoder":
+                file = DECODERS[ask["name"]]
+                return self.answer(file.read_bytes(), "application/wasm" if file.suffix == ".wasm" else "text/javascript; charset=utf-8", rule=ALONE if file.name == "ktx2_worker.js" else RULE)
+            if path == "/model":
+                source, asset = sources.find(ask["id"])
+                if asset.kind != "model":
+                    raise ValueError
+                with nullcontext() if "glb" in asset.formats else _drawing:  # others are turned into glb by Blender
+                    files = source.fetch(asset, "glb", "1k")
+                return self.answer(next(data for name, data in files.items() if name.endswith(".glb")), "model/gltf-binary")
+            if path == "/sheet":
+                source, asset = sources.find(ask["id"])
+                im = sheets.picture_in(source.fetch(asset, "", "1k"))
+                known = asset.ref.get("frame")
+                cut = known or sheets.frames(im)
+                if not cut or cut[0] >= im.width and cut[1] >= im.height:
+                    raise AssetError("No frames found in this picture: it is one drawing, or they are not laid out evenly.")
+                name = hashlib.sha256(f"{asset.id} whole".encode()).hexdigest()[:24] + ".png"
+                im.save(data := io.BytesIO(), "PNG")
+                PICTURES.mkdir(parents=True, exist_ok=True)
+                net.write_atomic(PICTURES / name, data.getvalue())
+                return self.answer({"picture": name, "frame": list(cut[:2]), "guess": not known})
             self.answer({"error": "No such page."}, status=404)
 
     return Page, secret
