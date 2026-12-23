@@ -1,7 +1,7 @@
 """A page in the user's own browser to look through art, listen to sounds and place what fits.
 
 It listens on this computer only. Every request needs the secret the page was given when it started and the right Host, so another website
-open in the same browser can neither read from it nor place anything."""
+open in the same browser can neither read from it nor place anything. Only a tab of VS Code may show the page inside its own."""
 import json
 import mimetypes
 import secrets
@@ -40,7 +40,7 @@ def app(search, place, project=""):
             data = json.dumps(data, ensure_ascii=False).encode() if isinstance(data, (dict, list)) else data
             self.send_response(status)
             for name, value in (("Content-Type", kind), ("Content-Length", str(len(data))), ("X-Content-Type-Options", "nosniff"), ("Referrer-Policy", "no-referrer"), ("Cache-Control", "no-store"),
-                                ("Content-Security-Policy", "default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self'; frame-ancestors 'none'")):
+                                ("Content-Security-Policy", "default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self'; frame-ancestors vscode-webview: vscode-file:")):
                 self.send_header(name, value)
             self.end_headers()
             self.wfile.write(data)

@@ -1,7 +1,7 @@
 # No [build-system] or [tool] tables: the Claude plugin directory does not accept them beside a uv.lock.
 [project]
 name = "game-assets"
-version = "0.34.0"
+version = "0.35.0"
 description = "MCP server: find free game assets (CC0, and CC-BY with the credits written for you) that fit a project's style, place them, and track license, source and placeholders"
 readme = "README.md"
 license = "MIT"

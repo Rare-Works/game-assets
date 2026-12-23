@@ -52,9 +52,10 @@ jobs:
       - run: uv run --no-project --python 3.12 scripts/make_mcpb.py dist
       - run: uv run --no-project --python 3.12 scripts/make_blender_zip.py dist
       - run: uv run --no-project --python 3.12 scripts/make_godot_zip.py dist
+      - run: uv run --no-project --python 3.12 scripts/make_vsix.py dist
       - if: github.event_name == 'release'
         env: {GH_TOKEN: "${{ github.token }}"}
-        run: gh release upload "$GITHUB_REF_NAME" dist/game-assets.mcpb dist/game-assets-blender.zip dist/game-assets-godot.zip --clobber
+        run: gh release upload "$GITHUB_REF_NAME" dist/game-assets.mcpb dist/game-assets-blender.zip dist/game-assets-godot.zip dist/game-assets-vscode.vsix --clobber
 
   mcp-registry:
     needs: [build, pypi]

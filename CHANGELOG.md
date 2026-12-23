@@ -1,6 +1,12 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.35.0 - 2026-12-22
+### Added
+- An extension for VS Code 1.101 and newer: its agent gets the Game Assets tools without any setup, **Browse Free Art** opens the browse page in a tab beside your code, and **Save a Key** asks for a site's key in the terminal, where it stays hidden. `game-assets-vscode.vsix` is on every release (#95).
+### Changed
+- The browse page may be shown inside a tab of VS Code. Websites still can't show it inside theirs (#95).
+
 ## 0.34.0 - 2026-12-22
 ### Added
 - A plugin for Godot 4.2 and newer: search in a dock beside the inspector, and one click puts the asset in your game. It can also go straight into the open scene: a model as a node, a surface on the selected mesh, a sky, a sprite or a sound, and undo takes it out again. `game-assets-godot.zip` is on every release (#92).
