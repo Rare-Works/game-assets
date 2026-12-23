@@ -257,6 +257,9 @@ def _search(query, kind="", project="", source="", limit=24, option="", pack="",
     if several and (vague := [t for t in things if not sources.tokens(t)]):
         raise AssetError(f"Use plain English words; the names of the assets are in English. Not: {', '.join(vague)}")
     kind = kind or ("" if several else sources.kind_named(query))
+    about = []
+    if things and not several and not pack:  # a whole sentence: what it is about counts most, and "the players can" says nothing
+        query, about = sources.spoken(query)
     asked = {k: v for k, v in {"look": look, "view": view, "tile_px": tile_px, "no_ai": no_ai, "max_triangles": max_triangles, "min_size_m": min_size_m,
                              "max_size_m": max_size_m, "credit": credit}.items() if v}
     want = games.filters_of(style) | asked | {"kind": kind}
@@ -379,7 +382,7 @@ def _search(query, kind="", project="", source="", limit=24, option="", pack="",
                 if sources.may_be(a, kind):
                     labeled.setdefault(a.id, replace(a, score=a.score - n / 1000))  # so the packs take turns
         labeled = {i: replace(a, score=sources.goes_with(picked, a, packs)) for i, a in labeled.items() if i != picked.id}
-    labeled = [a for a in labeled.values() if left_in(a)]
+    labeled = [replace(a, score=a.score + sources.is_about(about, a)) if about else a for a in labeled.values() if left_in(a)]
     problems = [problem for _, problem in answers if problem]
     found, unsaid, left_out = games.sift(labeled, want, order, spread=not like)
     filtered_out = len(labeled) - len(found)
