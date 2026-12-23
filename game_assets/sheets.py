@@ -1,6 +1,14 @@
-"""Works out the frames of a sprite sheet that comes without frame data: from the see-through gaps between them, or as a row of squares."""
+"""Works out the frames of a sprite sheet that comes without frame data: from the see-through gaps between them, or as a row of squares.
+Also cuts a sheet into its pieces, on a grid or drawing by drawing."""
+import io
+import re
+
+from PIL import Image
+
+from . import AssetError
 
 SMALLEST, MOST = 8, 64
+MOST_PIECES = 2000
 
 
 def _runs(filled, size, step):
@@ -52,3 +60,129 @@ def _shadow(solid, axis):
     if axis:
         return [any(data[y * size[0]:(y + 1) * size[0]]) for y in range(size[1])]
     return [any(data[x::size[0]]) for x in range(size[0])]
+
+
+def _drawings(im):
+    """The box around every drawing that stands free of the others, in reading order. Boxes that overlap count as one drawing: a sword and its shine."""
+    solid = im.getchannel("A").point(lambda a: 255 if a > 8 else 0).tobytes()
+    width, boxes, above = im.width, [], []  # above: the runs of the row before, as (start, end, number of its box)
+    joined = []
+
+    def top(n):
+        while joined[n] != n:
+            joined[n] = joined[joined[n]]
+            n = joined[n]
+        return n
+    for y in range(im.height):
+        row = []
+        for run in re.finditer(rb"\xff+", solid[y * width:(y + 1) * width]):
+            start, end = run.span()
+            touching = {top(n) for s, e, n in above if s <= end and start <= e}  # corners touch too
+            n = min(touching, default=len(boxes))
+            if not touching:
+                boxes.append([start, y, end, y + 1])
+                joined.append(n)
+            for other in touching | {n}:
+                joined[other] = n
+                a, b = boxes[n], boxes[other]
+                boxes[n] = [min(a[0], b[0], start), min(a[1], b[1]), max(a[2], b[2], end), y + 1]
+            row.append((start, end, n))
+        above = row
+    boxes = [b for n, b in enumerate(boxes) if joined[n] == n]
+    if len(boxes) > MOST_PIECES * 4:
+        raise AssetError("This picture falls apart into thousands of specks. Cut it on a grid: give the frame size, like 32x32.")
+    done = False
+    while not done:
+        done, kept = True, []
+        for b in sorted(boxes):
+            hit = next((k for k in reversed(kept) if b[0] < k[2] and k[0] < b[2] and b[1] < k[3] and k[1] < b[3]), None)
+            if hit:
+                hit[:], done = [min(hit[0], b[0]), min(hit[1], b[1]), max(hit[2], b[2]), max(hit[3], b[3])], False
+            else:
+                kept.append(b)
+        boxes = kept
+    lines = []
+    for b in sorted(boxes, key=lambda b: (b[1], b[0])):
+        if lines and (b[1] + b[3]) / 2 < lines[-1][0][3]:  # its middle is beside the first of this line
+            lines[-1].append(b)
+        else:
+            lines.append([b])
+    return [tuple(b) for line in lines for b in sorted(line)]
+
+
+HOW = "cut is frames, drawings, or a frame size like 32x32, with the space between frames and around the sheet if it has any: 16x16 gap 1 margin 2."
+
+
+def boxes(im, cut, known=None):
+    """Where the pieces of an RGBA sheet are, numbered from 1 in reading order: {number: (left, top, right, bottom)}. Empty places keep their number and are left out.
+    cut: see HOW. known: the frame size its source states."""
+    words = " ".join(cut.lower().split())
+    if words == "drawings":
+        if im.getchannel("A").getextrema()[0] > 8:
+            raise AssetError("Nothing in this picture is see-through, so its drawings can't be told apart. Give the frame size, like 32x32.")
+        found = dict(enumerate(_drawings(im), 1))
+    else:
+        gap = margin = 0
+        if words == "frames":
+            size = known or (frames(im) or ())[:2]
+            if not size:
+                raise AssetError("Can't tell the frame size of this sheet. Look at it and give the size, like 32x32, or cut it by its drawings.")
+            w, h = size
+        elif m := re.fullmatch(r"(\d{1,4}) ?x ?(\d{1,4})(?: gap (\d{1,3}))?(?: margin (\d{1,3}))?", words):
+            w, h, gap, margin = (int(v or 0) for v in m.groups())
+        else:
+            raise AssetError(HOW)
+        if min(w, h) < 1:
+            raise AssetError(HOW)
+        columns, rows = ((length - 2 * margin + gap) // (step + gap) for length, step in zip(im.size, (w, h), strict=True))
+        if columns < 1 or rows < 1:
+            raise AssetError(f"The sheet is only {im.width}x{im.height}px: no frame of {w}x{h}px fits.")
+        if columns * rows > MOST_PIECES:
+            raise AssetError(f"That makes {columns * rows} pieces, more than {MOST_PIECES}. Is the frame size right?")
+        places = [(margin + x * (w + gap), margin + y * (h + gap)) for y in range(rows) for x in range(columns)]
+        found = {n: (x, y, x + w, y + h) for n, (x, y) in enumerate(places, 1) if im.crop((x, y, x + w, y + h)).getchannel("A").getextrema()[1]}
+    if not found:
+        raise AssetError("There is nothing drawn in this picture.")
+    if len(found) > MOST_PIECES:
+        raise AssetError(f"That makes {len(found)} pieces, more than {MOST_PIECES}. Cut it on a grid: give the frame size, like 32x32.")
+    return found
+
+
+def chosen(found, pieces):
+    """The pieces the user named, like '1-4, 9'. Empty: all."""
+    if not pieces.strip():
+        return found
+    numbers = []
+    for part in pieces.split(","):
+        m = re.fullmatch(r"\s*(\d{1,5})(?:\s*-\s*(\d{1,5}))?\s*", part)
+        if not m or int(m[2] or m[1]) < int(m[1]):
+            raise AssetError("pieces are numbers and ranges, like '1-4, 9'. asset_preview with the same cut shows the numbers.")
+        numbers += range(int(m[1]), int(m[2] or m[1]) + 1)
+    if missing := [n for n in dict.fromkeys(numbers) if n not in found]:
+        raise AssetError(f"There is no piece {', '.join(map(str, missing[:10]))}: the numbers go up to {max(found)}, and empty places are left out.")
+    return {n: found[n] for n in dict.fromkeys(numbers)}
+
+
+def picture_in(files):
+    """The one picture among an asset's files that can be cut, as RGBA."""
+    names = [f for f in files if f.lower().endswith((".png", ".webp", ".gif", ".bmp", ".tga"))]
+    if len(names) != 1:
+        raise AssetError("Only a single picture can be cut, like a sprite sheet or a tileset.")
+    try:
+        im = Image.open(io.BytesIO(files[names[0]]))
+        if im.width * im.height > 8192 * 8192:
+            raise AssetError("This picture is too big to cut.")
+        return im.convert("RGBA")
+    except (OSError, ValueError) as e:
+        raise AssetError(f"Can't read {names[0]}: {e}") from e
+
+
+def pieces_of(files, cut, pieces="", known=None):
+    """The pieces as their own pictures, {"001.png": bytes}, every pixel as it was."""
+    im = picture_in(files)
+    found = boxes(im, cut, known)
+    width, out = max(3, len(str(max(found)))), {}
+    for n, box in chosen(found, pieces).items():
+        im.crop(box).save(data := io.BytesIO(), "PNG")
+        out[f"{n:0{width}}.png"] = data.getvalue()
+    return out

@@ -1,6 +1,13 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.38.0 - 2026-12-22
+### Added
+- Cut a sprite sheet or tileset into pieces when placing it (#101): `asset_place` and `game-assets place` take `cut`, either `frames` (the size the sheet seems to have), a size like `32x32` or `16x16 gap 1 margin 1`, or `drawings` (each drawing by itself, whatever its size). `pieces` keeps only some of them, like `1-4, 9`.
+- `asset_preview` with the same `cut` shows the pieces with their numbers first. Pixels stay as they were, and the credits say the art was cut.
+### Fixed
+- Swapping a placeholder for one with fewer files no longer leaves an empty folder behind.
+
 ## 0.37.0 - 2026-12-22
 ### Added
 - `godotstore`: 47 CC0 art packs from Godot's Asset Store, for any engine: Quaternius' MegaKits, rocks, mushrooms, food, furniture, swords, pixel effects, UI, icons and sounds (#99). Search finds a pack, and only the files you pick are read out of it. Code, tools and shaders are left out, and so are packs whose own text names another license than the store.

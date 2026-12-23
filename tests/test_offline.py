@@ -24,9 +24,9 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from PIL import Image
+from PIL import Image, ImageDraw
 
-from game_assets import AssetError, alike, browse, choices, convert, glb, keys, labels, languages, licenses, motion, net, packs, preview, project, server, sources, unity
+from game_assets import AssetError, alike, browse, choices, convert, glb, keys, labels, languages, licenses, motion, net, packs, preview, project, server, sheets, sources, unity
 
 KENNEY = "Tiny Town (1.1)\nCreated/distributed by Kenney (www.kenney.nl)\nLicense: (Creative Commons Zero, CC0)\nhttp://creativecommons.org/publicdomain/zero/1.0/"
 
@@ -2249,10 +2249,6 @@ def test_asset_remove_still_succeeds_when_an_empty_folder_cant_be_removed(librar
 
 
 def test_sheet_frames():
-    from PIL import Image, ImageDraw
-
-    from game_assets import sheets
-
     def sheet_of(frame, columns, rows, margin):
         im = Image.new("RGBA", (frame[0] * columns, frame[1] * rows))
         for c in range(columns):
@@ -2267,6 +2263,71 @@ def test_sheet_frames():
     assert sheets.frames(touching) == (32, 32, 8, 1)
     assert sheets.frames(sheet_of((48, 48), 1, 1, 6)) is None  # one picture
     assert sheets.frames(Image.new("RGBA", (64, 32), "red")) is None  # nothing see-through
+
+
+def drawn_sheet(size, *rectangles):
+    im = Image.new("RGBA", size)
+    for n, box in enumerate(rectangles, 1):
+        ImageDraw.Draw(im).rectangle((box[0], box[1], box[2] - 1, box[3] - 1), fill=(n, 200, 40, 255))
+    return im
+
+
+def png_of(im):
+    im.save(data := io.BytesIO(), "PNG")
+    return data.getvalue()
+
+
+def test_boxes_on_a_grid():
+    im = drawn_sheet((1 + 17 * 3 + 1, 1 + 17 * 2 + 1), (1, 1, 17, 17), (36, 2, 40, 6), (18, 18, 34, 34))  # 3 x 2 of 16 px, a line of 1 px between and around
+    assert sheets.boxes(im, "16x16 gap 1 margin 1") == {1: (1, 1, 17, 17), 3: (35, 1, 51, 17), 5: (18, 18, 34, 34)}
+    assert sheets.boxes(im, "frames", [26, 18])[1] == (0, 0, 26, 18)  # what the source states goes before a guess
+    assert set(sheets.chosen({1: "a", 3: "b", 5: "c"}, "3-3, 5")) == {3, 5}
+    for cut, why in (("16 by 16", "frame size like"), ("0x8", "frame size like"), ("90x90", "no frame of")):
+        with pytest.raises(AssetError, match=why):
+            sheets.boxes(im, cut)
+    with pytest.raises(AssetError, match="Can't tell"):
+        sheets.boxes(drawn_sheet((48, 48), (6, 6, 42, 42)), "frames")
+    with pytest.raises(AssetError, match="more than 2000"):
+        sheets.boxes(im.resize((400, 400)), "1x1")
+    with pytest.raises(AssetError, match="nothing drawn"):
+        sheets.boxes(Image.new("RGBA", (32, 32)), "16x16")
+    with pytest.raises(AssetError, match="no piece 2"):
+        sheets.chosen({1: "a", 3: "b"}, "1-3")
+    for pieces in ("3-1", "a", "1,,2"):
+        with pytest.raises(AssetError, match="numbers and ranges"):
+            sheets.chosen({1: "a", 3: "b"}, pieces)
+
+
+def test_boxes_by_drawing():
+    im = drawn_sheet((100, 60), (2, 4, 20, 20), (30, 2, 50, 22), (60, 10, 64, 14), (5, 30, 9, 50))
+    ImageDraw.Draw(im).line((70, 5, 80, 15), fill="red")  # joined only at corners
+    ImageDraw.Draw(im).rectangle((20, 30, 40, 50), outline="red")  # a ring with a dot in it is one drawing
+    im.putpixel((30, 40), (255, 0, 0, 255))
+    ImageDraw.Draw(im).line([(50, 30), (50, 45), (60, 45), (60, 30)], fill="red")  # a U: two runs that meet later
+    assert list(sheets.boxes(im, "drawings").values()) == [(2, 4, 20, 20), (30, 2, 50, 22), (60, 10, 64, 14), (70, 5, 81, 16), (5, 30, 9, 50), (20, 30, 41, 51), (50, 30, 61, 46)]
+    with pytest.raises(AssetError, match="see-through"):
+        sheets.boxes(Image.new("RGBA", (64, 32), "red"), "drawings")
+
+
+def test_a_sheet_is_cut_when_it_is_placed(library, game):
+    library("hero", {"LICENSE": "CC0", "sprites/walk.png": png_of(drawn_sheet((64, 32), (2, 2, 14, 30), (18, 2, 30, 30), (50, 2, 62, 30))), "sfx/hit.wav": b"RIFF"})
+    sheet = "library:hero:sprites/walk.png"
+    said, picture = server.asset_preview([sheet], cut="16x32")
+    assert "3 pieces of 16x32px" in said and Image.open(io.BytesIO(picture.data)).width > 60
+    server.asset_place(str(game), sheet, "walk", cut="16x32")
+    entry = project.load(game)["assets"]["walk"]
+    assert sorted(entry["files"]) == [f"public/assets/sprites/walk/{n}.png" for n in ("001", "002", "004")]  # the empty third place keeps its number
+    im = Image.open(game / "public/assets/sprites/walk/004.png")
+    assert im.size == (16, 32) and im.getpixel((5, 5)) == (3, 200, 40, 255) and entry["changed"] == "cut into 3 pieces" and entry["cut"] == {"cut": "16x32"}
+    server.asset_place(str(game), sheet, "walk", cut="16x32", pieces="2", replace=True)
+    assert list(project.load(game)["assets"]["walk"]["files"]) == ["public/assets/sprites/walk.png"] and not (game / "public/assets/sprites/walk").exists()
+    for args, why in (({"pieces": "1"}, "give cut too"), ({"cut": "16x32", "pieces": "3"}, "no piece 3")):
+        with pytest.raises(AssetError, match=why):
+            project.place(game, sheet, "other", **args)
+    with pytest.raises(AssetError, match="Only a picture"):
+        project.place(game, "library:hero:sfx/hit.wav", "hit", cut="frames")
+    with pytest.raises(AssetError, match="one sheet at a time"):
+        server.asset_preview([sheet, sheet], cut="frames")
 
 
 def test_preview_shows_art_at_the_size_the_game_draws_it(monkeypatch):

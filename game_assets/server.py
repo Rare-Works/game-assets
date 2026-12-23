@@ -399,6 +399,13 @@ def asset_choices() -> str:
     return choices.text()
 
 
+def _check_cut(ids, cut, pieces):
+    if cut and len(ids) > 1:
+        raise AssetError("Give one id with cut: one sheet at a time.")
+    if pieces and not cut:
+        raise AssetError("pieces goes with cut.")
+
+
 def _check_drawn(px):
     if px and not 8 <= px <= preview.CELL:
         raise AssetError(f"The size on screen must be 8 to {preview.CELL} pixels.")
@@ -407,19 +414,23 @@ def _check_drawn(px):
 @tool(read_only=True, online=True)
 def asset_preview(ids: Annotated[list[str], _about("1 to 16 asset ids from asset_search, in the order to number them.")],
                   project: Annotated[str, _about("Full path of the game's folder, to show its own reference pictures first. Empty: none.")] = "",
-                  drawn_px: Annotated[int, _about("How many pixels high the game shows this art on screen, like 48. Each sprite, icon and model is then also shown at that size. 0: not shown.")] = 0) -> list:
+                  drawn_px: Annotated[int, _about("How many pixels high the game shows this art on screen, like 48. Each sprite, icon and model is then also shown at that size. 0: not shown.")] = 0,
+                  cut: Annotated[str, _about("Sprite sheets and tilesets: show one sheet cut into its pieces, numbered. frames (the size it seems to have), a size like 32x32 or 16x16 gap 1 margin 1, or drawings (each one by itself, whatever its size).")] = "",
+                  pieces: Annotated[str, _about("With cut: show only these, like '1-40'.")] = "") -> list:
     """A picture of up to 16 assets side by side, numbered in the order given. Pass project to see the game's own reference pictures first
     (marked YOUR GAME). 3D models are rendered with Blender, about a second or two each the first time. Always look before asset_place or asset_label.
     A sound shows as its waveform with its length. A sprite sheet with see-through gaps gets a note with the frame size it seems to have: check it against the picture.
+    cut shows how one sheet falls into pieces, with their numbers: do that before asset_place with the same cut.
     With drawn_px a note says which art turns blurry or uneven at that size. It downloads only what the picture needs and changes nothing in the game."""
     if not 1 <= len(ids) <= 16:
         raise AssetError("Give 1 to 16 ids.")
     _check_drawn(drawn_px)
+    _check_cut(ids, cut, pieces)
     references = []
     if project:
         root = games.root_of(project)
         references = [games.inside(root, r) for r in games.load(root)["style"].get("references", [])]
-    png, notes = preview.sheet([sources.find(i) for i in ids], references, drawn_px)
+    png, notes = preview.cut_up(*sources.find(ids[0]), cut, pieces) if cut else preview.sheet([sources.find(i) for i in ids], references, drawn_px)
     path = CACHE / "last-preview.png"
     net.write_atomic(path, png)
     return ["\n".join([f"Also saved at {path}", *notes]), Image(data=png, format="png")]
@@ -484,11 +495,13 @@ def asset_place(project: Project, asset_id: Annotated[str, _about("An id from as
                 replace: Annotated[bool, _about("Swap the placeholder already in this slot; its old files are deleted.")] = False, option: Option = "",
                 why: Annotated[str, _about("One line on why this one fits the game: the look, colors, size or pack it was matched on. asset_audit lists it.")] = "",
                 moves: Annotated[str, _about("Characters only: the id of another asset, like an animation library, whose clips to put on this one. Both need two arms and two legs.")] = "",
-                clips: Annotated[str, _about("With moves: which clips, like 'Walk_Loop, Sword_Attack'. Empty: the answer lists them.")] = "") -> str:
+                clips: Annotated[str, _about("With moves: which clips, like 'Walk_Loop, Sword_Attack'. Empty: the answer lists them.")] = "",
+                cut: Annotated[str, _about("Sprite sheets and tilesets: cut it into pieces. frames (the size it seems to have), a size like 32x32 or 16x16 gap 1 margin 1, or drawings (each one by itself, whatever its size).")] = "",
+                pieces: Annotated[str, _about("With cut: only these, by their numbers in asset_preview with the same cut, like '1-4, 9'. Empty: all.")] = "") -> str:
     """Check an asset's license at its source, then download it into the game as a placeholder and record its source and license (game-assets.json, ASSET_CREDITS.md).
     Use it once the pick is made; point the game code at the path it returns. Final art goes in with asset_finalize instead.
     Anything that is not clearly CC0 is refused, except credit-only art when project_style has credit=true."""
-    files, gone, asset, proof = games.place(games.root_of(project), asset_id, f"{option}/{slot}" if option else slot, format.lower(), resolution, replace, why, moves, clips)
+    files, gone, asset, proof = games.place(games.root_of(project), asset_id, f"{option}/{slot}" if option else slot, format.lower(), resolution, replace, why, moves, clips, cut, pieces)
     entry = games.load(games.root_of(project))["assets"][f"{option}/{slot}" if option else slot]
     out = [f"Placed {asset.title} by {asset.author} in slot {slot}:", *(f"  {f}" for f in files),
            f"License: {proof['license'] or proof['credit']}, checked at {proof['checked']}" + (f" (stated by {proof['stated_by']})" if proof["stated_by"] else "")]
@@ -662,6 +675,8 @@ def main():
     look.add_argument("-o", "--out", default="preview.png")
     look.add_argument("--drawn", type=int, default=0, metavar="PIXELS", help="also show each one as high as the game draws it")
     look.add_argument("--each", default="", metavar="FOLDER", help="for programs: one picture per asset in this folder, and a JSON answer that says which is which")
+    look.add_argument("--cut", default="", help='show one sheet cut into numbered pieces: frames, drawings, 32x32 or "16x16 gap 1"')
+    look.add_argument("--pieces", default="", help='with --cut: only these, like "1-40"')
     place = commands.add_parser("place", help="check the license, then put an asset in a game")
     place.add_argument("id")
     place.add_argument("slot", help="the name the game knows it by, like tree-oak")
@@ -672,6 +687,8 @@ def main():
     place.add_argument("--why", default="", help="one line on why it fits the game; asset_audit lists it")
     place.add_argument("--moves", default="", metavar="ID", help="another asset whose animations to put on this character")
     place.add_argument("--clips", default="", help='which ones, like "Walk_Loop, Sword_Attack"')
+    place.add_argument("--cut", default="", help='cut a sprite sheet or tileset into pieces: frames, drawings, 32x32 or "16x16 gap 1"')
+    place.add_argument("--pieces", default="", help='with --cut: only these, like "1-4, 9"; preview --cut shows the numbers')
     place.add_argument("--engine", default="", help="web, unity, godot, unreal or other; needed the first time in a game")
     place.add_argument("--credit", action="store_true", help="from now on, also allow art in this game that needs a credit line")
     page = commands.add_parser("browse", help="look through the art on a page in your own browser")
@@ -746,7 +763,8 @@ def _command(args):
         if args.each:
             return print(json.dumps(preview.each([sources.find(i) for i in args.ids], args.each), ensure_ascii=False))
         _check_drawn(args.drawn)
-        png, notes = preview.sheet([sources.find(i) for i in args.ids], drawn=args.drawn)
+        _check_cut(args.ids, args.cut, args.pieces)
+        png, notes = preview.cut_up(*sources.find(args.ids[0]), args.cut, args.pieces) if args.cut else preview.sheet([sources.find(i) for i in args.ids], drawn=args.drawn)
         Path(args.out).write_bytes(png)
         print("\n".join([f"Saved {args.out}", *notes]))
     elif args.command == "place":
@@ -755,6 +773,6 @@ def _command(args):
             raise AssetError("First time in this game: add --engine web, unity, godot, unreal or other.")
         if args.engine or args.credit:
             project_style(game, engine=args.engine, credit=args.credit or None)
-        print(asset_place(game, args.id, args.slot, format=args.format, resolution=args.resolution, replace=args.replace, why=args.why, moves=args.moves, clips=args.clips))
+        print(asset_place(game, args.id, args.slot, format=args.format, resolution=args.resolution, replace=args.replace, why=args.why, moves=args.moves, clips=args.clips, cut=args.cut, pieces=args.pieces))
     else:
         print(asset_sources())
