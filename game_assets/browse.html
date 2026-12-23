@@ -34,6 +34,15 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
 .do input { flex: 1 1 100%; min-width: 0; }
 .do button, .do input { min-height: 34px; padding: 4px 10px; font-size: 13px; }
 audio { width: 100%; }
+dialog { width: min(900px, 94vw); height: min(720px, 90vh); padding: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: inherit; }
+dialog::backdrop { background: #000a; }
+dialog[open] { display: flex; flex-direction: column; }
+#stage { flex: 1; min-height: 0; display: grid; place-items: center; overflow: hidden; background: #3a3d42; color: #c3c7cc; text-align: center; }
+#stage canvas { display: block; }
+#stage .sheet { image-rendering: pixelated; }
+#bar { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 12px; }
+#bar h2 { flex: 1; min-width: 140px; }
+#bar select { max-width: 60%; }
 #more { display: block; margin: 0 auto 32px; }
 #back { margin: 12px 20px 0; }
 </style>
@@ -55,6 +64,10 @@ audio { width: 100%; }
 <button id="back" hidden>Back to the results</button>
 <main id="grid"></main>
 <button id="more" hidden>Show more</button>
+<dialog id="view" aria-labelledby="name">
+  <div id="stage"></div>
+  <div id="bar"><h2 id="name"></h2><p id="tip"></p><select id="clips" aria-label="What to play"></select><button id="shut" type="button">Close</button></div>
+</dialog>
 <script>
 const KEY = "{{secret}}", PROJECT = "{{project}}", $ = id => document.getElementById(id);
 let turn = 0, page = 1, asked = {}, before = null, shown = {};  // shown: the last search that finished
@@ -80,6 +93,12 @@ function card(a) {
   if (a.kind === "audio" || a.kind === "voice") {
     const play = make("button", "Listen", act); play.type = "button";
     play.onclick = () => { const s = make("audio"); s.controls = true; s.autoplay = true; s.src = "/sound?" + new URLSearchParams({id: a.id, key: KEY}); s.onerror = () => note.textContent = "This sound can't be played here."; play.replaceWith(s); };
+  }
+  if (a.kind === "model" || a.kind === "animation") {
+    const turn = make("button", a.kind === "animation" ? "Play" : "Look around", act); turn.type = "button"; turn.onclick = () => look(a);
+  }
+  if (a.kind === "sprite" || a.kind === "effect") {
+    const play = make("button", "Play frames", act); play.type = "button"; play.onclick = () => frames(a);
   }
   if (PROJECT) {
     const slot = make("input", "", act); slot.type = "text"; slot.setAttribute("aria-label", "Name in the game"); slot.value = a.title.toLowerCase().replace(/\.[a-z0-9]+$/, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
@@ -148,6 +167,59 @@ async function draw(mine) {  // the pictures still missing: each one shows as so
   await Promise.all([work(), work(), work(), work()]);  // a browser keeps 6 requests open at most; Search and Place need theirs
   while (models.length && mine === turn) await load(models.splice(0, 3), {draw: "yes"});
 }
+let end = null, watching = 0;  // what stops the view that is open
+function stage(a, says) {  // opens the view with nothing in it yet. -> whether it is still the one that is open
+  const mine = ++watching;
+  end = null; $("name").textContent = a.title; $("stage").textContent = says; $("clips").replaceChildren(); $("clips").hidden = true; $("tip").textContent = "";
+  $("view").showModal();
+  return () => mine === watching;
+}
+$("view").onclose = () => { watching++; end?.(); end = null; $("stage").replaceChildren(); };
+$("shut").onclick = () => $("view").close();
+function choices(names, pick) { names.forEach((name, n) => make("option", name, $("clips")).value = n); $("clips").hidden = names.length < 2; $("clips").onchange = () => pick(+$("clips").value); pick(0); }
+
+async function look(a) {
+  const open = stage(a, "Loading the model");
+  try {
+    const [{look}, r] = await Promise.all([import("/look.js?key=" + KEY), fetch("/model?" + new URLSearchParams({id: a.id, key: KEY}))]);
+    if (!r.ok) throw Error((await r.json()).error);
+    const data = await r.arrayBuffer();
+    if (!open()) return;
+    const box = make("div"); box.style.cssText = "width: 100%; height: 100%"; $("stage").replaceChildren(box);
+    const seen = await look(box, data);
+    if (!open()) return seen.stop();
+    end = seen.stop; $("tip").textContent = "Drag to turn, scroll to zoom.";
+    choices(seen.clips, seen.play);
+  } catch (e) { if (open()) $("stage").textContent = "Can't show this one: " + e.message; }
+}
+
+async function frames(a) {
+  const open = stage(a, "Loading the picture");
+  try {
+    const r = await fetch("/sheet?" + new URLSearchParams({id: a.id, key: KEY})), got = await r.json();
+    if (!r.ok) throw Error(got.error);
+    const im = new Image(); im.src = "/picture?" + new URLSearchParams({name: got.picture, key: KEY}); await im.decode();
+    if (!open()) return;
+    const [w, h] = got.frame, across = Math.floor(im.width / w), down = Math.floor(im.height / h), c = make("canvas"), ctx = c.getContext("2d", {willReadFrequently: true});
+    c.className = "sheet"; c.width = w; c.height = h;
+    const rows = [];  // the frames of each row that have something in them
+    for (let y = 0; y < down; y++) {
+      const row = [];
+      for (let x = 0; x < across; x++) { ctx.clearRect(0, 0, w, h); ctx.drawImage(im, x * w, y * h, w, h, 0, 0, w, h); if (ctx.getImageData(0, 0, w, h).data.some((v, n) => n % 4 === 3 && v > 8)) row.push([x, y]); }
+      if (row.length) rows.push(row);
+    }
+    if (!rows.length) throw Error("the picture is empty.");
+    $("stage").replaceChildren(c);
+    const room = Math.min($("stage").clientWidth / w, $("stage").clientHeight / h) * 0.8, grow = room >= 1 ? Math.min(Math.floor(room), 12) : room;  // whole steps keep pixels square
+    c.style.width = w * grow + "px"; c.style.height = h * grow + "px";
+    let now = rows[0], n = 0;
+    const step = () => { const [x, y] = now[n++ % now.length]; ctx.clearRect(0, 0, w, h); ctx.drawImage(im, x * w, y * h, w, h, 0, 0, w, h); };
+    const beat = setInterval(step, 100); end = () => clearInterval(beat);
+    $("tip").textContent = `Frames of ${w} x ${h} px` + (got.guess ? ", a guess" : "") + ", 10 a second.";
+    choices(rows.length > 1 ? [...rows.map((row, i) => `Row ${i + 1}, ${row.length} frames`), "All rows"] : ["All"], i => { now = rows[i] || rows.flat(); n = 0; step(); });
+  } catch (e) { if (open()) $("stage").textContent = "Can't play this one: " + e.message; }
+}
+
 $("ask").onsubmit = e => { e.preventDefault(); show({words: $("words").value, kind: $("kind").value, look: $("look").value, credit: $("credit").checked ? "yes" : "", no_ai: $("no_ai").checked ? "yes" : "", pack: ""}); };
 $("more").onclick = () => show();
 $("back").onclick = () => { stop.abort(); stop = new AbortController(); turn++; ({asked, page} = before); shown = {page, says: before.says, more: before.more}; $("grid").replaceChildren(...before.nodes); $("says").textContent = before.says; $("more").hidden = !before.more; $("back").hidden = true; scrollTo(0, before.top); draw(turn); };
