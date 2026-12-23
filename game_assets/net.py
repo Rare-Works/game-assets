@@ -5,6 +5,7 @@ import json
 import os
 import socket
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -129,6 +130,21 @@ def locked(what):
         yield  # closing the file frees the lock
 
 
+_limit = threading.local()
+
+
+@contextmanager
+def within(seconds):
+    """Everything this thread downloads inside gets this long in total. A limit that is already set can only get shorter."""
+    before = getattr(_limit, "end", None)
+    end = time.monotonic() + seconds
+    _limit.end = min(end, before) if before else end
+    try:
+        yield
+    finally:
+        _limit.end = before
+
+
 def _cached(url):
     return CACHE / "http" / hashlib.sha256(url.encode()).hexdigest()
 
@@ -145,10 +161,17 @@ def get(url, max_age=None, keep=True):
         name, header, default, before = keyed
         if key := keys.get(name) or default:
             request.add_unredirected_header(header, before + key)  # never sent on to another host
+    end = getattr(_limit, "end", None)
+    left = min(60, end - time.monotonic()) if end else 60
+    late = AssetError(f"{urllib.parse.urlsplit(url).hostname} is too slow right now, so what it has is missing here. The same search again goes on from there.")
+    if left <= 0:
+        raise late
     try:
-        with _opener.open(request, timeout=60) as r:
+        with _opener.open(request, timeout=left) as r:
             data, size = r.read(MAX_BYTES + 1), int(r.headers.get("Content-Length") or 0)
     except (urllib.error.URLError, http.client.HTTPException, TimeoutError, ConnectionError) as e:
+        if end and time.monotonic() >= end:
+            raise late from e
         raise AssetError(f"Download failed: {url}: {e}") from e
     if len(data) > MAX_BYTES:
         raise AssetError(f"{url} is over {MAX_BYTES // 2**20} MB. Pick a lower resolution.")
