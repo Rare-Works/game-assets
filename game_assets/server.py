@@ -429,7 +429,7 @@ def _check_drawn(px):
 def asset_preview(ids: Annotated[list[str], _about("1 to 16 asset ids from asset_search, in the order to number them.")],
                   project: Annotated[str, _about("Full path of the game's folder, to show its own reference pictures first. Empty: none.")] = "",
                   drawn_px: Annotated[int, _about("How many pixels high the game shows this art on screen, like 48. Each sprite, icon and model is then also shown at that size. 0: not shown.")] = 0,
-                  cut: Annotated[str, _about("Sprite sheets and tilesets: show one sheet cut into its pieces, numbered. frames (the size it seems to have), a size like 32x32 or 16x16 gap 1 margin 1, or drawings (each one by itself, whatever its size).")] = "",
+                  cut: Annotated[str, _about("Sprite sheets and tilesets: show one sheet cut into its pieces, numbered. frames (the size it seems to have), a size like 32x32 or 16x16 gap 1 margin 1, or drawings (each one by itself, whatever its size), or around 10,20 90,140 (the drawing roughly in that box; more points make a line around it), or parts, or parts around 10,20 90,140 (a character's loose parts each by itself, so the game can move them; parts.json says where each one goes).")] = "",
                   pieces: Annotated[str, _about("With cut: show only these, like '1-40'.")] = "", ctx: Context = None):
     """A picture of up to 16 assets side by side, numbered in the order given. Pass project to see the game's own reference pictures first
     (marked YOUR GAME). 3D models are rendered with Blender, about a second or two each the first time. Always look before asset_place or asset_label.
@@ -518,8 +518,8 @@ def asset_place(project: Project, asset_id: Annotated[str, _about("An id from as
                 why: Annotated[str, _about("One line on why this one fits the game: the look, colors, size or pack it was matched on. asset_audit lists it.")] = "",
                 moves: Annotated[str, _about("Characters only: the id of another asset, like an animation library, whose clips to put on this one. Both need two arms and two legs.")] = "",
                 clips: Annotated[str, _about("With moves: which clips, like 'Walk_Loop, Sword_Attack'. Empty: the answer lists them.")] = "",
-                cut: Annotated[str, _about("Sprite sheets and tilesets: cut it into pieces. frames (the size it seems to have), a size like 32x32 or 16x16 gap 1 margin 1, or drawings (each one by itself, whatever its size).")] = "",
-                pieces: Annotated[str, _about("With cut: only these, by their numbers in asset_preview with the same cut, like '1-4, 9'. Empty: all.")] = "") -> str:
+                cut: Annotated[str, _about("Sprite sheets and tilesets: cut it into pieces. frames (the size it seems to have), a size like 32x32 or 16x16 gap 1 margin 1, or drawings (each one by itself, whatever its size), or around 10,20 90,140 (the drawing roughly in that box; more points make a line around it), or parts, or parts around 10,20 90,140 (a character's loose parts each by itself, so the game can move them; parts.json says where each one goes).")] = "",
+                pieces: Annotated[str, _about("With cut: only these, by their numbers in asset_preview with the same cut, like '1-4, 9'. 3+9 makes one picture of both, for a drawing in loose parts. Empty: all.")] = "") -> str:
     """Check an asset's license at its source, then download it into the game as a placeholder and record its source and license (game-assets.json, ASSET_CREDITS.md).
     Use it once the pick is made; point the game code at the path it returns. Final art goes in with asset_finalize instead.
     Anything that is not clearly CC0 is refused, except credit-only art when project_style has credit=true."""
@@ -711,7 +711,7 @@ def main():
     place.add_argument("--moves", default="", metavar="ID", help="another asset whose animations to put on this character")
     place.add_argument("--clips", default="", help='which ones, like "Walk_Loop, Sword_Attack"')
     place.add_argument("--cut", default="", help='cut a sprite sheet or tileset into pieces: frames, drawings, 32x32 or "16x16 gap 1"')
-    place.add_argument("--pieces", default="", help='with --cut: only these, like "1-4, 9"; preview --cut shows the numbers')
+    place.add_argument("--pieces", default="", help='with --cut: only these, like "1-4, 9", or "3+9" for one picture of both; preview --cut shows the numbers')
     place.add_argument("--engine", default="", help="web, unity, godot, unreal, roblox or other; needed the first time in a game")
     place.add_argument("--credit", action="store_true", help="from now on, also allow art in this game that needs a credit line")
     page = commands.add_parser("browse", help="look through the art on a page in your own browser")

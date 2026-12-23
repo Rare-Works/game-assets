@@ -2,6 +2,7 @@
 
 It listens on this computer only. Every request needs the secret the page was given when it started and the right Host, so another website
 open in the same browser can neither read from it nor place anything. Only a tab of VS Code may show the page inside its own."""
+import base64
 import hashlib
 import io
 import json
@@ -129,12 +130,16 @@ def app(search, place, project=""):
                 cut = known or sheets.frames(im)
                 if cut and cut[0] >= im.width and cut[1] >= im.height:
                     cut = None
-                if how := ask.get("cut"):  # to pick pieces from it. auto: the way that seems right
+                if how := " ".join(ask.get("cut", "").lower().split()):  # to pick pieces from it. auto: the way that seems right
                     size = cut or (asset.tile_px, asset.tile_px)
                     if how == "auto":
                         how = f"{size[0]}x{size[1]}" if all(size) else "drawings"
                     try:
-                        said = {"cut": how, "pieces": sheets.boxes(im, how, known)}
+                        found, take = sheets.cut_up(im, how, known)
+                        said = {"cut": how, "pieces": found}
+                        if "around" in how:
+                            take(list(found)).save(data := io.BytesIO(), "PNG")
+                            said["piece"] = base64.b64encode(data.getvalue()).decode()
                     except AssetError as e:  # the page still shows the picture, so the user can see what to ask for
                         said = {"cut": how, "pieces": {}, "why": str(e)}
                 elif not cut:

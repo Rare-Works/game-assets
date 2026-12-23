@@ -1,6 +1,15 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.44.0 - 2026-12-22
+### Added
+- Draw roughly around a drawing on a sheet and get exactly that one (#118): its loose parts come along, bits of its neighbors stay out, and drawings that touch are cut at your line. On the browse page drag around it in "Pick pieces"; with an agent it is `cut="around 430,300 680,590"`.
+- Several pieces as one picture, like a golem and its feet: `pieces="3+6+7"` (#118).
+- Keep the parts of a character separate, so a game can move its arms and feet (#120). Draw around it in "Pick pieces" and tick "Keep its parts separate", or `cut="parts around 430,300 680,590"` with an agent. Each part is its own picture, and `parts.json` says where each one goes.
+
+### Fixed
+- Cutting by drawings could lump a whole sheet into one piece when a few drawings sat close together. Now a drawing keeps its loose parts, its neighbors stay out, and no piece holds bits of another (#118).
+
 ## 0.43.0 - 2026-12-22
 ### Added
 - Browse page: "Pick pieces" shows a sprite sheet or tileset with a line around every piece. Click the ones you want and place only those (#115).

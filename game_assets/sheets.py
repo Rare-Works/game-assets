@@ -1,13 +1,16 @@
 """Works out the frames of a sprite sheet that comes without frame data: from the see-through gaps between them, or as a row of squares.
 Also cuts a sheet into its pieces, on a grid or drawing by drawing."""
 import io
+import json
 import re
+from array import array
 
-from PIL import Image, ImageChops
+from PIL import Image, ImageChops, ImageDraw
 
 from . import AssetError
 
 SMALLEST, MOST = 8, 64
+PARTS = "parts.json"
 MOST_PIECES = 2000
 MOST_RUNS = 2_000_000  # stretches of drawn pixels, about 2 seconds of work
 TOO_FINE = "This picture falls apart into too many specks. Cut it on a grid: give the frame size, like 32x32."
@@ -72,11 +75,11 @@ def _shadow(solid, axis):
     return [any(data[x::size[0]]) for x in range(size[0])]
 
 
-def _drawings(im):
-    """The box around every drawing that stands free of the others, in reading order. Boxes that overlap count as one drawing: a sword and its shine."""
+def _parts(im):
+    """Everything drawn that stands free of the rest. -> ({part: box}, every run of drawn pixels as y, start, end, part, what each part belongs to, a function that looks that up)"""
     solid = im.getchannel("A").point(lambda a: 255 if a > 8 else 0).tobytes()
     width, boxes, above = im.width, [], []  # above: the runs of the row before, as (start, end, number of its box)
-    joined, runs = [], 0
+    joined, drawn, runs = [], array("i"), 0
 
     def top(n):
         while joined[n] != n:
@@ -102,42 +105,113 @@ def _drawings(im):
                 a, b = boxes[n], boxes[other]
                 boxes[n] = [min(a[0], b[0], start), min(a[1], b[1]), max(a[2], b[2], end), y + 1]
             row.append((start, end, n))
+            drawn.extend((y, start, end, n))
         above, runs = row, runs + len(row)
         if runs > MOST_RUNS:
             raise AssetError(TOO_FINE)
-    boxes = [b for n, b in enumerate(boxes) if joined[n] == n]
-    if len(boxes) > MOST_PIECES * 2:
+    parts = [n for n in range(len(boxes)) if joined[n] == n]
+    if len(parts) > MOST_PIECES * 2:
         raise AssetError(TOO_FINE)
-    done = False
-    while not done:
-        done, kept = True, []
-        for b in sorted(boxes):
-            hit = next((k for k in reversed(kept) if b[0] < k[2] and k[0] < b[2] and b[1] < k[3] and k[1] < b[3]), None)
-            if hit:
-                hit[:], done = [min(hit[0], b[0]), min(hit[1], b[1]), max(hit[2], b[2]), max(hit[3], b[3])], False
-            else:
-                kept.append(b)
-        boxes = kept
+    return {n: boxes[n] for n in parts}, drawn, joined, top
+
+
+def _drawings(im, apart=False):
+    """The box around every drawing, in reading order. Parts whose boxes overlap by a tenth or more are one drawing: a sword and its shine.
+    apart: every loose part is one, except a speck in the box of a part a hundred times its size.
+    -> ([(box, number of the drawing)], the runs and the function of _parts)"""
+    alone, drawn, joined, top = _parts(im)
+    specks = {}
+    open_ = []  # those that reach as far right as the one looked at
+    for n in sorted(alone, key=alone.get):
+        b = alone[n]
+        open_ = [k for k in open_ if alone[k][2] > b[0]]
+        for k in open_:
+            a = alone[k]
+            wide, high = min(a[2], b[2]) - b[0], min(a[3], b[3]) - max(a[1], b[1])
+            (small, one), (big, other) = sorted((((a[2] - a[0]) * (a[3] - a[1]), k), ((b[2] - b[0]) * (b[3] - b[1]), n)))
+            if high <= 0 or wide * high * 10 < small:
+                continue
+            if not apart:
+                joined[top(n)] = top(k)
+            elif small * 100 <= big:
+                found = (-wide * high, big, other)
+                specks[one] = min(specks.get(one, found), found)  # of the part it lies in most, then the smallest, not of all of them
+        open_.append(n)
+    for one, (_, _, other) in specks.items():
+        joined[top(one)] = top(other)
+    whole = {}
+    for n in alone:
+        a, b = whole.get(top(n), alone[n]), alone[n]
+        whole[top(n)] = [min(a[0], b[0]), min(a[1], b[1]), max(a[2], b[2]), max(a[3], b[3])]
     lines = []
-    for b in sorted(boxes, key=lambda b: (b[1], b[0])):
-        if lines and (b[1] + b[3]) / 2 < lines[-1][0][3]:  # its middle is beside the first of this line
-            lines[-1].append(b)
+    for b, n in sorted(((tuple(b), n) for n, b in whole.items()), key=lambda d: (d[0][1], d[0][0])):
+        if lines and (b[1] + b[3]) / 2 < lines[-1][0][0][3]:  # its middle is beside the first of this line
+            lines[-1].append((b, n))
         else:
-            lines.append([b])
-    return [tuple(b) for line in lines for b in sorted(line)]
+            lines.append([(b, n)])
+    return [d for line in lines for d in sorted(line)], drawn, top
 
 
-HOW = "cut is frames, drawings, or a frame size like 32x32, with the space between frames and around the sheet if it has any: 16x16 gap 1 margin 2."
+def _around(im, points):
+    """The drawing someone drew a rough line around. Parts mostly inside come whole and the others stay out, unless the drawing itself goes on across the line: then it is cut there.
+    points: corners of the line, or two for a box. -> (the picture with only that in it, its box)"""
+    if len(points) == 2:
+        (a, b), (c, d) = points
+        points = [(a, b), (c, b), (c, d), (a, d)]
+    area = Image.new("L", im.size)
+    ImageDraw.Draw(area).polygon(points, fill=255, outline=255)
+    _, drawn, _, top = _parts(im)
+    inside, size, within = area.tobytes(), {}, {}
+    runs = [(drawn[i] * im.width + drawn[i + 1], drawn[i] * im.width + drawn[i + 2], top(drawn[i + 3])) for i in range(0, len(drawn), 4)]
+    for start, end, n in runs:
+        size[n] = size.get(n, 0) + end - start
+        within[n] = within.get(n, 0) + inside.count(255, start, end)
+    everything, keep = sum(within.values()), bytearray(len(inside))
+    for start, end, n in runs:
+        main = within[n] * 2 >= everything  # most of what is inside the line: the drawing that is meant, grown together with others
+        if within[n] and within[n] >= size[n] * (0.75 if main else 0.5):
+            keep[start:end] = b"\xff" * (end - start)
+        elif main:
+            keep[start:end] = inside[start:end]
+    keep = Image.frombytes("L", im.size, bytes(keep))
+    out = Image.new("RGBA", im.size)
+    out.paste(im, mask=keep)
+    return out, keep.getbbox()
+
+
+HOW = "cut is frames, drawings, or a frame size like 32x32, with the space between frames and around the sheet if it has any: 16x16 gap 1 margin 2. Or around and rough points, like around 10,20 90,140: the drawing inside that box, or inside a line with more points. Or parts, or parts around and points: every loose part by itself, to move them one by one."
 
 
 def boxes(im, cut, known=None):
-    """Where the pieces of an RGBA sheet are, numbered from 1 in reading order: {number: (left, top, right, bottom)}. Empty places keep their number and are left out.
+    return cut_up(im, cut, known)[0]
+
+
+def cut_up(im, cut, known=None):
+    """-> (where the pieces are, take(numbers): the picture of those pieces together, every pixel as it was).
+    Where the pieces of an RGBA sheet are, numbered from 1 in reading order: {number: (left, top, right, bottom)}. Empty places keep their number and are left out.
     cut: see HOW. known: the frame size its source states."""
-    words = " ".join(cut.lower().split())
-    if words == "drawings":
+    words, others = " ".join(cut.lower().split()), None
+    if line := re.fullmatch(r"(?:parts )?around((?: \d{1,4},\d{1,4}){2,200})", words):
+        im, box = _around(im, [tuple(map(int, p.split(","))) for p in line[1].split()])
+        found = {1: box} if box else {}
+    apart = words.startswith("parts") and (line or words == "parts")
+    if line and not (apart and found):
+        pass
+    elif words == "drawings" or apart:
         if im.getchannel("A").getextrema()[0] > 8:
             raise AssetError("Nothing in this picture is see-through, so its drawings can't be told apart. Give the frame size, like 32x32.")
-        found = dict(enumerate(_drawings(im), 1))
+        drawings, drawn, top = _drawings(im, apart)
+        found = {n: box for n, (box, _) in enumerate(drawings, 1)}
+        numbers = {drawing: n for n, (_, drawing) in enumerate(drawings, 1)}
+        runs = {}  # piece: its runs, only looked up when boxes overlap
+
+        def others(n, box):
+            """The runs of the other drawings that reach into this box."""
+            near = [k for k, b in found.items() if k != n and b[0] < box[2] and box[0] < b[2] and b[1] < box[3] and box[1] < b[3]]
+            if near and not runs:
+                for i in range(0, len(drawn), 4):
+                    runs.setdefault(numbers[top(drawn[i + 3])], array("i")).extend(drawn[i:i + 3])
+            return [runs[k][i:i + 3] for k in near for i in range(0, len(runs[k]), 3)]
     else:
         gap = margin = 0
         if words == "frames":
@@ -159,26 +233,50 @@ def boxes(im, cut, known=None):
         places = [(margin + x * (w + gap), margin + y * (h + gap)) for y in range(rows) for x in range(columns)]
         found = {n: (x, y, x + w, y + h) for n, (x, y) in enumerate(places, 1) if im.crop((x, y, x + w, y + h)).getchannel("A").getextrema()[1]}
     if not found:
-        raise AssetError("There is nothing drawn in this picture.")
+        raise AssetError("There is nothing drawn there." if line else "There is nothing drawn in this picture.")
     if len(found) > MOST_PIECES:
         raise AssetError(f"That makes {len(found)} pieces, more than {MOST_PIECES}. Cut it on a grid: give the frame size, like 32x32.")
-    return found
+
+    def piece(n):
+        box = found[n]
+        out = im.crop(box)
+        for y, start, end in others(n, box) if others else ():
+            if box[1] <= y < box[3] and start < box[2] and end > box[0]:
+                out.paste((0, 0, 0, 0), (max(start, box[0]) - box[0], y - box[1], min(end, box[2]) - box[0], y - box[1] + 1))
+        return out
+
+    def take(numbers):
+        if len(numbers) == 1:
+            return piece(numbers[0])
+        left, first, right, last = (pick(found[n][side] for n in numbers) for side, pick in enumerate((min, min, max, max)))
+        out = Image.new("RGBA", (right - left, last - first))
+        for n in numbers:
+            part = piece(n)
+            out.paste(part, (found[n][0] - left, found[n][1] - first), part.getchannel("A").point(lambda a: 255 if a else 0))
+        return out
+    return found, take
 
 
 def chosen(found, pieces):
-    """The pieces the user named, like '1-4, 9'. Empty: all. A range skips the empty places in it."""
+    """The pieces the user named, like '1-4, 9'. Empty: all. A range skips the empty places in it. 3+9-10 is one picture of all of those.
+    -> {number of its first piece: the numbers of its pieces}"""
     if not pieces.strip():
-        return found
-    numbers = []
+        return {n: [n] for n in found}
+    out = {}
     for part in pieces.split(","):
-        m = re.fullmatch(r"\s*(\d{1,5})(?:\s*-\s*(\d{1,5}))?\s*", part)
-        if not m or int(m[2] or m[1]) < int(m[1]):
-            raise AssetError("pieces are numbers and ranges, like '1-4, 9'. asset_preview with the same cut shows the numbers.")
-        there = [n for n in range(int(m[1]), min(int(m[2] or m[1]), max(found)) + 1) if n in found]
-        if not there:
-            raise AssetError(f"There is no piece {part.strip()}: the numbers go up to {max(found)}, and empty places are left out.")
-        numbers += there
-    return {n: found[n] for n in dict.fromkeys(numbers)}
+        together = []
+        for some in part.split("+"):
+            m = re.fullmatch(r"\s*(\d{1,5})(?:\s*-\s*(\d{1,5}))?\s*", some)
+            if not m or int(m[2] or m[1]) < int(m[1]):
+                raise AssetError("pieces are numbers and ranges, like '1-4, 9', or 3+9 for one picture of both. asset_preview with the same cut shows the numbers.")
+            there = [n for n in range(int(m[1]), min(int(m[2] or m[1]), max(found)) + 1) if n in found]
+            if not there:
+                raise AssetError(f"There is no piece {some.strip()}: the numbers go up to {max(found)}, and empty places are left out.")
+            together += there
+        for one in [list(dict.fromkeys(together))] if "+" in part else [[n] for n in together]:
+            if out.setdefault(one[0], one) != one:
+                raise AssetError(f"Piece {one[0]} is asked for twice, in different ways.")
+    return out
 
 
 def picture_in(files):
@@ -196,11 +294,17 @@ def picture_in(files):
 
 
 def pieces_of(files, cut, pieces="", known=None):
-    """The pieces as their own pictures, {"001.png": bytes}, every pixel as it was."""
+    """The pieces as their own pictures, {"001.png": bytes}, every pixel as it was. Loose parts also get PARTS: where each one goes."""
     im = picture_in(files)
-    found = boxes(im, cut, known)
-    width, out = max(3, len(str(max(found)))), {}
-    for n, box in chosen(found, pieces).items():
-        im.crop(box).save(data := io.BytesIO(), "PNG")
-        out[f"{n:0{width}}.png"] = data.getvalue()
+    found, take = cut_up(im, cut, known)
+    width, out, places = max(3, len(str(max(found)))), {}, []
+    for n, numbers in chosen(found, pieces).items():
+        take(numbers).save(data := io.BytesIO(), "PNG")
+        out[name := f"{n:0{width}}.png"] = data.getvalue()
+        left, first, right, last = (pick(found[k][side] for k in numbers) for side, pick in enumerate((min, min, max, max)))
+        places.append({"picture": name, "x": left, "y": first, "width": right - left, "height": last - first})
+    if cut.lower().split()[:1] == ["parts"] and len(places) > 1:
+        x, y = (min(p[side] for p in places) for side in "xy")
+        whole = {"width": max(p["x"] + p["width"] for p in places) - x, "height": max(p["y"] + p["height"] for p in places) - y}
+        out[PARTS] = json.dumps(whole | {"parts": [p | {"x": p["x"] - x, "y": p["y"] - y} for p in places]}, indent=1).encode()
     return out
