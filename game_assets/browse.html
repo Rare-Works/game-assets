@@ -169,14 +169,19 @@ async function draw(mine) {  // the pictures still missing: each one shows as so
 }
 let end = null, watching = 0;  // what stops the view that is open
 function stage(a, says) {  // opens the view with nothing in it yet. -> whether it is still the one that is open
-  const mine = ++watching;
-  end = null; $("name").textContent = a.title; $("stage").textContent = says; $("clips").replaceChildren(); $("clips").hidden = true; $("tip").textContent = "";
-  $("view").showModal();
+  clear();
+  const mine = watching;
+  $("name").textContent = a.title; $("stage").textContent = says; $("clips").replaceChildren(); $("clips").hidden = true; $("tip").textContent = "";
+  if (!$("view").open) $("view").showModal();
   return () => mine === watching;
 }
-$("view").onclose = () => { watching++; end?.(); end = null; $("stage").replaceChildren(); };
+function clear() { watching++; end?.(); end = null; $("stage").replaceChildren(); }
+$("view").onclose = () => { if (!$("view").open) clear(); };  // the browser tells it late: the next one can be open already
 $("shut").onclick = () => $("view").close();
-function choices(names, pick) { names.forEach((name, n) => make("option", name, $("clips")).value = n); $("clips").hidden = names.length < 2; $("clips").onchange = () => pick(+$("clips").value); pick(0); }
+function choices(names, pick) {
+  names.forEach((name, n) => make("option", name, $("clips")).value = n);
+  $("clips").hidden = names.length < 2; $("clips").onchange = () => pick(+$("clips").value); pick(0);
+}
 
 async function look(a) {
   const open = stage(a, "Loading the model");
@@ -216,7 +221,9 @@ async function frames(a) {
     const step = () => { const [x, y] = now[n++ % now.length]; ctx.clearRect(0, 0, w, h); ctx.drawImage(im, x * w, y * h, w, h, 0, 0, w, h); };
     const beat = setInterval(step, 100); end = () => clearInterval(beat);
     $("tip").textContent = `Frames of ${w} x ${h} px` + (got.guess ? ", a guess" : "") + ", 10 a second.";
-    choices(rows.length > 1 ? [...rows.map((row, i) => `Row ${i + 1}, ${row.length} frames`), "All rows"] : ["All"], i => { now = rows[i] || rows.flat(); n = 0; step(); });
+    const runs = rows.map((row, i) => [`Row ${i + 1}, ${row.length} frame${row.length > 1 ? "s" : ""}`, row]);  // long rows are mostly an animation each, short ones one that goes on
+    if (rows.length > 1) if (rows.every(row => row.length < 4)) runs.unshift(["All rows", rows.flat()]); else runs.push(["All rows", rows.flat()]);
+    choices(runs.map(run => run[0]), i => { now = runs[i][1]; n = 0; step(); });
   } catch (e) { if (open()) $("stage").textContent = "Can't play this one: " + e.message; }
 }
 

@@ -1,6 +1,10 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.41.0 - 2026-12-22
+### Added
+- The browser page shows models in 3D (#110): "Look around" turns a model with the mouse and plays its animations, "Play" does the same for animations, and "Play frames" plays a sprite sheet, row by row or all of it. Only loaded when you click, so searches stay as fast as they were. Models that don't come as glb need Blender for this, like when they are placed.
+
 ## 0.40.0 - 2026-12-22
 ### Added
 - Search results say whose word the license is before you pick: the maker, the uploader, the museum, the site, the repo or a copy (#108). Also on the browser page, and in `game-assets search --json` as `stated_by`. A placement still checks the license itself.

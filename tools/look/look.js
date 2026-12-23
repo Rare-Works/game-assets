@@ -7,13 +7,14 @@ import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.j
 /** Shows a .glb in the box. -> {clips: their names, play(number), stop()} */
 export async function look(box, data) {
   const { scene: model, animations } = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(data, "");
-  let body = false, bones = false;
-  model.traverse(o => { body ||= o.isMesh || o.isPoints || o.isLine; bones ||= o.isBone; });
-  if (!body && !bones && !animations.length) throw Error("There is nothing to see in this file.");
+  let body = false;
+  const bones = [];
+  model.traverse(o => { body ||= o.isMesh || o.isPoints || o.isLine; if (o.isBone) bones.push(o); });
+  if (!body && !bones.length && !animations.length) throw Error("There is nothing to see in this file.");
 
   const scene = new Scene(), size = new Vector3(), middle = new Vector3();
   scene.background = new Color("#3a3d42");
-  scene.add(model, new AmbientLight("#ffffff", 1.6));
+  scene.add(model, new AmbientLight("#ffffff", 2.2));
   scene.updateMatrixWorld(true);
   const bounds = new Box3().setFromObject(model);
   if (!body) {  // clips alone: their skeleton shows the move
@@ -26,7 +27,7 @@ export async function look(box, data) {
   const renderer = new WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   box.replaceChildren(renderer.domElement);
-  const camera = new PerspectiveCamera(40, 1, reach / 100, reach * 100), light = new DirectionalLight("#ffffff", 2.4);
+  const camera = new PerspectiveCamera(40, 1, reach / 100, reach * 100), light = new DirectionalLight("#ffffff", 3);
   camera.position.set(0.6, 0.45, 1).normalize().multiplyScalar(reach * 3.1).add(middle);
   light.position.set(0.5, 1, 0.8);  // it moves with the camera, so no side is ever dark
   camera.add(light); scene.add(camera);
@@ -39,7 +40,15 @@ export async function look(box, data) {
   };
   const watch = new ResizeObserver(fit), mixer = new AnimationMixer(model), timer = new Timer();
   watch.observe(box); fit();
-  renderer.setAnimationLoop(now => { timer.update(now); mixer.update(timer.getDelta()); controls.update(); renderer.render(scene, camera); });
+  const spot = new Vector3(), way = new Vector3(), one = new Vector3();
+  const where = () => { spot.set(0, 0, 0); bones.forEach(b => spot.add(b.getWorldPosition(one))); return spot.divideScalar(bones.length || 1); };
+  const was = where().clone();
+  renderer.setAnimationLoop(now => {
+    timer.update(now); mixer.update(timer.getDelta());
+    way.copy(where()).sub(was).setY(0); was.copy(spot);  // the view goes along with a character that runs off
+    controls.target.add(way); camera.position.add(way);
+    controls.update(); renderer.render(scene, camera);
+  });
 
   return {
     clips: animations.map((a, n) => a.name || `Animation ${n + 1}`),

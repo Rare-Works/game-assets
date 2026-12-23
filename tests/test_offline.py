@@ -3495,7 +3495,7 @@ def test_browse_hands_over_models_and_frames(page, library):
     for x in range(4):
         sheet.paste("red", (x * 32 + 8, 8, x * 32 + 24, 30))
     sheet.save(run := io.BytesIO(), "PNG")
-    library("Moves", {"License.txt": KENNEY, "crate.glb": b"glTF1", "run.png": run.getvalue()})
+    library("Moves", {"License.txt": KENNEY, "crate.glb": b"glTF1", "PNG/run.png": run.getvalue()})
     crate, one, sprite = (page(f"/search?words={word}&kind={kind}")[1]["assets"][0]["id"] for word, kind in (("crate", "model"), ("torch", ""), ("run", "")))
     ask = lambda path, i: page(f"{path}?" + urllib.parse.urlencode({"id": i}))  # noqa: E731
     assert ask("/model", crate) == (200, b"glTF1") and ask("/model", one)[0] == 400
