@@ -8,6 +8,7 @@ import sys
 import urllib.parse
 from dataclasses import replace
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import nullcontext
 from functools import wraps
 from pathlib import Path
 from typing import Annotated
@@ -183,6 +184,13 @@ def _by_picture(wanted, found):
     return sorted((a for a in seen if a.id in far), key=lambda a: far[a.id]) + [a for a in found if a.id not in far], len(far)
 
 
+LIVE_SECONDS = 10  # how long a search waits for a site that is asked every time: one with trouble must not hold up the others
+
+
+def _in_time(source):
+    return net.within(LIVE_SECONDS) if getattr(source, "live", False) else nullcontext()
+
+
 def _search(query, kind="", project="", source="", limit=24, option="", pack="", look="", view="", tile_px=0, no_ai=False, max_triangles=0, credit=False, min_size_m=0, max_size_m=0,
             like="", page=1, picture=""):
     """-> (what asset_search says, the assets on this page, what went wrong at a source)"""
@@ -234,7 +242,8 @@ def _search(query, kind="", project="", source="", limit=24, option="", pack="",
 
     def ask(s, find, nothing=()):
         try:
-            return find(), ""
+            with _in_time(s):
+                return find(), ""
         except Exception as e:  # one site that changed its answers must not stop the others
             return nothing or [], f"{s.name} failed: {e if isinstance(e, AssetError) else repr(e)}"
 
@@ -286,6 +295,10 @@ def _search(query, kind="", project="", source="", limit=24, option="", pack="",
         return got, problem
 
     def ask_related(s, tried):
+        with _in_time(s):  # for all the words together
+            return _ask_related(s, tried)
+
+    def _ask_related(s, tried):
         found = []
         for _, _, other in tried:
             more, problem = ask_with_labels(s, other)

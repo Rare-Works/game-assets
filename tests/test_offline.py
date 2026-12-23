@@ -2916,6 +2916,30 @@ def test_size_filter(monkeypatch):
     assert "NOT SURE: size" in out.split("grab3d:mystery")[1]
 
 
+def test_a_slow_site_does_not_hold_up_a_search(monkeypatch):
+    asked = []
+
+    def slow(request, timeout):
+        if "poly.pizza" in request.full_url:
+            asked.append(timeout)
+        time.sleep(min(timeout, 2))
+        raise TimeoutError("timed out")
+    monkeypatch.setattr(net._opener, "open", slow)
+    monkeypatch.setattr(server, "LIVE_SECONDS", 1)
+    monkeypatch.setattr(sources.PolyPizza, "search", lambda self, query, kind: net.get_json(f"https://api.poly.pizza/v1.1/search/{query}", 60)["results"])
+    for name, source in sources.SOURCES.items():
+        if name not in ("polypizza", "kenney3d"):
+            monkeypatch.setattr(source, "search", lambda query, kind: [])
+    out = server.asset_search("barrel", kind="model")
+    assert "kenney3d:pirate-kit:barrel" in out and "api.poly.pizza is too slow right now" in out and asked and max(asked) <= 1
+    with net.within(5), net.within(60), pytest.raises(AssetError, match="Download failed"):  # a site that says no was not too slow, and a limit only gets shorter
+        net.get("https://api.poly.pizza/x")
+    assert asked[-1] <= 5
+    with pytest.raises(AssetError, match="Download failed"):
+        net.get("https://api.poly.pizza/x")
+    assert asked[-1] == 60  # outside a search: all the time it needs
+
+
 def test_like_puts_the_pack_first(monkeypatch):
     for name, source in sources.SOURCES.items():
         if name not in ("kenney3d", "quaternius"):

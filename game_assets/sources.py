@@ -73,6 +73,8 @@ def evidence(result, url, stated_by=""):
 
 
 class Source:
+    live = False  # a site that is asked for every search, not a catalog that is read once
+
     def now(self, rest):
         """The asset as its source states it right now, for a placement. Sources that keep a record per asset read it past the cache."""
         return self.get(rest)
@@ -493,6 +495,7 @@ class PolyHaven(Source):
 # ---------- ambientCG: official API ----------
 
 class AmbientCG(Source):
+    live = True
     name = "ambientcg"
     label = "ambientCG (ambientcg.com), whole site, live"
     MAPS = {"Color": "color", "NormalGL": "normal", "Roughness": "roughness", "AmbientOcclusion": "ao", "Displacement": "height",
@@ -557,6 +560,7 @@ class AmbientCG(Source):
 # ---------- Poly Pizza and PSX Pizza: official API, needs a free key ----------
 
 class PolyPizza(Source):
+    live = True
     name = "polypizza"
     KEY = "POLY_PIZZA_API"
     API = "https://api.poly.pizza/v1.1"
@@ -1396,6 +1400,7 @@ class Fsd50k(HubCopy):
 class Cleveland(Source):
     """The Cleveland Museum of Art's open access: each object says in its own record whether it is CC0, and only those are searched.
     Paintings, prints and drawings come as backgrounds, textiles as textures, the rest as photos of objects (sprites); all guessed."""
+    live = True
     name = "cleveland"
     label = "The Cleveland Museum of Art (clevelandart.org), its CC0 images: paintings, prints, drawings, textiles and photos of objects, live; the best 100 matches of a search"
     API = "https://openaccess-api.clevelandart.org/api/artworks/"
@@ -1593,6 +1598,7 @@ def _metres(sizes):
 class Api(Source):
     """Subclasses give NAMES (what an id looks like), rows(query, kind), record_url(rest), _asset(record) and terms(record).
     A search is one call per kind. A placement reads the asset's record once, past the cache, and takes the license, the files and the AI mark from that one reading."""
+    live = True
 
     def record(self, rest, max_age):
         return net.get_json(self.record_url(rest), max_age)
@@ -1965,6 +1971,7 @@ class Polyfork(Api):
 # ---------- Smithsonian: official API ----------
 
 class Smithsonian(Source):
+    live = True
     name = "smithsonian"
     few_searches = True  # about 30 an hour without a key, so it isn't asked again with related words
     label = "Smithsonian Open Access (3d.si.edu), 3D scans of museum objects, CC0 ones only, live"
@@ -2426,6 +2433,7 @@ def _poly_ids():
 
 class TheMet(Source):
     """The Metropolitan Museum of Art's open access. Its search also returns objects that are not free, so each object's own record decides."""
+    live = True
     name = "themet"
     few_searches = True  # each search reads up to 20 records, and it blocks who asks too often
     label = "The Metropolitan Museum of Art (metmuseum.org), its CC0 images: armor, weapons, paintings, prints, textiles and other objects, live; the best 20 matches of a search"
