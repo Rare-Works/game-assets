@@ -34,6 +34,7 @@ namespace RareWorks.GameAssets
 
         List<Found> rows = new List<Found>();
         List<Texture2D> pictures = new List<Texture2D>();
+        Found liked; // the piece that others should go with
         string[] asked = Array.Empty<string>(); // what the shown results were searched with
         int page = 1, chosen = -1;
         Vector2 scroll;
@@ -58,6 +59,13 @@ namespace RareWorks.GameAssets
             GUI.SetNextControlName("words");
             words = EditorGUILayout.TextField(new GUIContent("", "Plain words, like barrel or old brick wall"), words);
             credit = EditorGUILayout.ToggleLeft(new GUIContent("Also art that asks for credit", "CC-BY and OGA-BY: free, but your game has to name the maker"), credit);
+            if (liked != null)
+            {
+                EditorGUILayout.BeginHorizontal();
+                EditorGUILayout.LabelField($"Goes with {liked.title}", EditorStyles.wordWrappedLabel);
+                if (GUILayout.Button(new GUIContent("X", "Search all art again"), GUILayout.Width(24))) EditorApplication.delayCall += () => { liked = null; Repaint(); }; // a row that goes away in the middle of drawing breaks the window's layout
+                EditorGUILayout.EndHorizontal();
+            }
             using (new EditorGUI.DisabledScope(Busy))
                 if (GUILayout.Button("Search") || enter && !Busy)
                     _ = Look(1);
@@ -72,6 +80,9 @@ namespace RareWorks.GameAssets
             EditorGUILayout.LabelField($"{a.title} by {a.Maker}, {a.license}{(a.aiMade ? ", made with AI" : "")}{(a.isPack ? "\nA whole pack: open it to pick from it." : "")}", EditorStyles.wordWrappedLabel);
             if (!a.isPack)
             {
+                using (new EditorGUI.DisabledScope(Busy))
+                    if (GUILayout.Button(new GUIContent("Goes with it", "Show what goes with this one: its pack first, then the same maker and look")))
+                        EditorApplication.delayCall += () => _ = MoreLikeIt();
                 slot = EditorGUILayout.TextField(new GUIContent("Name in your game", "Like tree-oak"), slot);
                 inScene = EditorGUILayout.ToggleLeft("Also put it in the open scene", inScene);
             }
@@ -145,6 +156,7 @@ namespace RareWorks.GameAssets
             {
                 var only = Kinds[kind].kind;
                 var ask = new List<string>(pack != "" ? new[] { "--pack", pack } : only != "" ? new[] { "--kind", only } : Array.Empty<string>());
+                if (liked != null && pack == "") ask.AddRange(new[] { "--like", liked.id });
                 ask.AddRange(new[] { "--limit", PerPage.ToString(), "--json", "--project", Tool.Project });
                 if (credit) ask.Add("--credit");
                 ask.AddRange(new[] { "--", pack != "" || words.Trim() == "" ? " " : words });
@@ -168,6 +180,17 @@ namespace RareWorks.GameAssets
             pictures = rows.Select(a => Picture((string)shown[a.id]?["picture"])).ToList();
             Says = "";
         });
+
+        /// <summary>Shows what goes with the chosen asset. What the user types next is looked for the same way, until the X.</summary>
+        public Task MoreLikeIt()
+        {
+            if (Busy || chosen < 0 || chosen >= rows.Count || rows[chosen].isPack) return Task.CompletedTask;
+            liked = rows[chosen];
+            words = ""; // no words: more of the same
+            kind = Mathf.Max(0, Array.FindIndex(Kinds, k => k.kind == liked.kind));
+            GUI.FocusControl(null);
+            return Look(1);
+        }
 
         static Texture2D Picture(string path)
         {

@@ -743,8 +743,8 @@ def _browse(args):
         elif not games.load(games.root_of(game))["style"].get("engine"):
             raise AssetError("First time in this game: add --engine web, unity, godot, unreal, roblox or other.")
 
-    def search(words, kind, look, credit, no_ai, pack, page):
-        text, found, problems = _search(words, kind=kind, look=look, credit=credit, no_ai=no_ai, pack=pack, page=page, project=game)
+    def search(words, kind, look, credit, no_ai, pack, like, page):
+        text, found, problems = _search(words, kind=kind, look=look, credit=credit, no_ai=no_ai, pack=pack, like=like, page=page, project=game)
         first, _, rest = text.partition("\n")
         tried = [line for line in rest.split("\n")[:3] if line.startswith("Little is named") or "Of each: " in line or " read as " in line or " could not be read" in line]
         return {"total": int(first.partition(" ")[0]), "tried": " ".join(tried), "assets": [_row(a) for a in found], "problems": problems,

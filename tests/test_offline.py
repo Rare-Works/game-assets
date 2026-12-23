@@ -3541,6 +3541,9 @@ def test_browse_shows_finds_and_places(page, game):
     assert page("/sound?" + urllib.parse.urlencode({"id": page("/search?words=step&kind=audio")[1]["assets"][0]["id"]})) == (200, b"RIFF")
     assert "short name" in page("/place", {"id": lamp, "slot": "../out"})[1]["error"]
     assert "Of each: torch 1, lamp 1" in page("/search?words=torch,lamp")[1]["tried"]  # the page says what was searched
+    asked = urllib.parse.urlencode({"words": "", "kind": torch["kind"], "like": torch["id"]})
+    others = page(f"/search?{asked}")[1]["assets"]  # what goes with it
+    assert others and torch["id"] not in [a["id"] for a in others]
 
 
 def test_browse_does_not_wait_for_blender_to_show_the_rest(page, library, monkeypatch, tmp_path):
