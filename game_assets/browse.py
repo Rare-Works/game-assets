@@ -35,7 +35,7 @@ class Server(ThreadingHTTPServer):
 
 
 def app(search, place, project=""):
-    """search(words, kind, look, credit, no_ai, pack, page) -> dict; place(id, slot, replace, credit) -> dict. Placing needs a project."""
+    """search(words, kind, look, credit, no_ai, pack, page) -> dict; place(id, slot, replace, credit, cut, pieces) -> dict. Placing needs a project."""
     secret = secrets.token_urlsafe(24)
     page = (Path(__file__).parent / "browse.html").read_text(encoding="utf-8").replace("{{secret}}", secret).replace("{{project}}", "yes" if project else "")
 
@@ -74,7 +74,7 @@ def app(search, place, project=""):
                 if not 0 < size < 10_000:
                     raise AssetError("Nothing to place.")
                 ask = json.loads(self.rfile.read(size))
-                self.answer(place(str(ask["id"]), str(ask["slot"]).strip(), ask.get("replace") is True, ask.get("credit") is True))
+                self.answer(place(str(ask["id"]), str(ask["slot"]).strip(), ask.get("replace") is True, ask.get("credit") is True, str(ask.get("cut", "")), str(ask.get("pieces", ""))))
             self.reply(put)
 
         def reply(self, work):
@@ -127,13 +127,25 @@ def app(search, place, project=""):
                 im = sheets.picture_in(source.fetch(asset, "", "1k"))
                 known = asset.ref.get("frame")
                 cut = known or sheets.frames(im)
-                if not cut or cut[0] >= im.width and cut[1] >= im.height:
+                if cut and cut[0] >= im.width and cut[1] >= im.height:
+                    cut = None
+                if how := ask.get("cut"):  # to pick pieces from it. auto: the way that seems right
+                    size = cut or (asset.tile_px, asset.tile_px)
+                    if how == "auto":
+                        how = f"{size[0]}x{size[1]}" if all(size) else "drawings"
+                    try:
+                        said = {"cut": how, "pieces": sheets.boxes(im, how, known)}
+                    except AssetError as e:  # the page still shows the picture, so the user can see what to ask for
+                        said = {"cut": how, "pieces": {}, "why": str(e)}
+                elif not cut:
                     raise AssetError("No frames found in this picture: it is one drawing, or they are not laid out evenly.")
+                else:
+                    said = {"frame": list(cut[:2]), "guess": not known}
                 name = hashlib.sha256(f"{asset.id} whole".encode()).hexdigest()[:24] + ".png"
                 im.save(data := io.BytesIO(), "PNG")
                 PICTURES.mkdir(parents=True, exist_ok=True)
                 net.write_atomic(PICTURES / name, data.getvalue())
-                return self.answer({"picture": name, "frame": list(cut[:2]), "guess": not known})
+                return self.answer(said | {"picture": name})
             self.answer({"error": "No such page."}, status=404)
 
     return Page, secret

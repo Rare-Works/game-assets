@@ -750,7 +750,7 @@ def _browse(args):
         return {"total": int(first.partition(" ")[0]), "tried": " ".join(tried), "assets": [_row(a) for a in found], "problems": problems,
                 "more": ", page=" in first}
 
-    def place(asset_id, slot, replace, credit):
+    def place(asset_id, slot, replace, credit, cut, pieces):
         """-> what was placed, or the question the user has to answer first"""
         data = games.load(games.root_of(game))
         used = data["assets"].get(slot)
@@ -761,7 +761,7 @@ def _browse(args):
             if not credit:
                 return {"ask": "credit", "says": f"{asset.author} asks for credit ({asset.credit}). Your game then has to show the line in ASSET_CREDITS.md. This allows such art in this game from now on."}
             project_style(game, credit=True)
-        return {"says": asset_place(game, asset_id, slot, replace=replace)}
+        return {"says": asset_place(game, asset_id, slot, replace=replace, cut=cut, pieces=pieces)}
 
     browse.serve(search, place, game, args.port, not args.no_open)
 

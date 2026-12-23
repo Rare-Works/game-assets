@@ -3,7 +3,7 @@ Also cuts a sheet into its pieces, on a grid or drawing by drawing."""
 import io
 import re
 
-from PIL import Image
+from PIL import Image, ImageChops
 
 from . import AssetError
 
@@ -13,22 +13,18 @@ MOST_RUNS = 2_000_000  # stretches of drawn pixels, about 2 seconds of work
 TOO_FINE = "This picture falls apart into too many specks. Cut it on a grid: give the frame size, like 32x32."
 
 
-def _runs(filled, size, step):
-    """How much each frame of this width holds, or None when a drawing crosses a border between two frames."""
-    if any(filled[x - 1] and filled[x] for x in range(step, size, step)):
-        return None
-    return [sum(filled[x:x + step]) for x in range(0, size, step)]
+def _held(filled, step):
+    """How much each frame of this width holds."""
+    return [sum(filled[x:x + step]) for x in range(0, len(filled), step)]
 
 
-def _step(filled):
+def _step(filled, crossed):
     """The smallest frame size that cuts no drawing in two and leaves frames about as full as each other; the whole length when there is none."""
     size = len(filled)
     for count in range(min(MOST, size // SMALLEST), 1, -1):
-        if size % count:
-            continue
-        held = _runs(filled, size, size // count)
-        if held and _alike(held):
-            return size // count
+        step = size // count
+        if size % count == 0 and not any(crossed[step - 1::step]) and _alike(_held(filled, step)):
+            return step
     return size
 
 
@@ -39,6 +35,12 @@ def _alike(held, least=0.4):
     return len(held) > 1 and min(held) >= max(held) * least
 
 
+def _row_of_squares(filled, side):
+    """Whether one row of drawings that touch, so there is no gap to see, is a row of square frames. A long one may have some empty frames: an effect starts from nothing."""
+    held = _held(filled, side)
+    return len(held) >= 5 and sum(map(bool, held)) >= len(held) * 0.6 or _alike(held, 0.1)
+
+
 def frames(im):
     """(frame width, frame height, columns, rows) of an RGBA picture that looks like a sheet of frames, else None. A guess, to be checked by eye."""
     width, height = im.size
@@ -46,12 +48,18 @@ def frames(im):
     if alpha.getextrema()[0] > 0 or max(width, height) > 8192:
         return None  # nothing see-through, so there are no gaps to go by
     solid = alpha.point(lambda a: 255 if a > 8 else 0)
-    across = [bool(v) for v in _shadow(solid, 0)]
-    down = [bool(v) for v in _shadow(solid, 1)]
-    w, h = _step(across), _step(down)
-    if h == height and w > height and width % height == 0 and width // height > 1 and _alike([sum(across[x:x + height]) for x in range(0, width, height)], 0.1):
-        w = height  # one row of square frames whose drawings touch, so there is no gap to see
-    if (w, h) == (width, height) or max(w, h) > 4 * min(w, h):
+    # Where a drawing goes on from one column or row into the next. Drawings of two frames may both reach the border: that is not crossing it.
+    beside = ImageChops.darker(solid.crop((0, 0, width - 1, height)), solid.crop((1, 0, width, height))) if width > 1 else solid
+    below = ImageChops.darker(solid.crop((0, 0, width, height - 1)), solid.crop((0, 1, width, height))) if height > 1 else solid
+    across, down = _shadow(solid, 0), _shadow(solid, 1)
+    w, h = _step(across, _shadow(beside, 0)), _step(down, _shadow(below, 1))
+    if h == height and w > height and width % height == 0 and _row_of_squares(across, height):
+        w = height
+    elif h == height and w < width and h >= 3 * w and h % w == 0:
+        h = w  # icons with no gap at all in one direction: that tall, a frame is rare
+    elif w == width and h < height and w >= 3 * h and w % h == 0:
+        w = h
+    if (w, h) == (width, height) or max(w, h) > 3 * min(w, h):
         return None
     return w, h, width // w, height // h
 

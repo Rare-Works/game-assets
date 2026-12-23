@@ -170,7 +170,8 @@ class GAMEASSETS_OT_search(bpy.types.Operator):
         if why := cannot_start(context):
             self.report({"ERROR"}, why)
             return {"CANCELLED"}
-        args = [scene.game_assets_words, "--kind", scene.game_assets_kind, "--limit", "12", "--page", str(self.page), "--json", *(["--credit"] if scene.game_assets_credit else [])]
+        args = [scene.game_assets_words, "--kind", scene.game_assets_kind, "--limit", "12", "--page", str(self.page), "--json", *(["--credit"] if scene.game_assets_credit else []),
+                *(["--like", scene.game_assets_like] if scene.game_assets_like else [])]
 
         def work():
             answer = json.loads(call(command, "search", *args))
@@ -194,6 +195,25 @@ class GAMEASSETS_OT_search(bpy.types.Operator):
         self_page = self.page
         start(work, finish, "Searching...")
         return {"FINISHED"}
+
+
+class GAMEASSETS_OT_like(bpy.types.Operator):
+    bl_idname = "gameassets.like"
+    bl_label = "Goes with it"
+    number: IntProperty(default=-1)
+
+    @classmethod
+    def description(cls, context, properties):
+        return "Search all art again" if properties.number < 0 else "Show what goes with this one: its pack first, then the same maker and look"
+
+    def execute(self, context):
+        scene = context.scene
+        a = json.loads(scene.game_assets_found[self.number].row) if self.number >= 0 else {"id": "", "title": ""}
+        scene.game_assets_like, scene.game_assets_like_title = a["id"], a["title"]
+        if self.number < 0:
+            return {"FINISHED"}
+        scene.game_assets_words = ""  # no words: more of the same. The user can then type what else should go with it
+        return bpy.ops.gameassets.search(page=1)
 
 
 class GAMEASSETS_OT_bring(bpy.types.Operator):
@@ -235,6 +255,10 @@ class GAMEASSETS_PT_panel(bpy.types.Panel):
         layout.prop(scene, "game_assets_kind", expand=True)
         layout.prop(scene, "game_assets_words", text="", icon="VIEWZOOM")
         layout.prop(scene, "game_assets_credit")
+        if scene.game_assets_like:
+            row = layout.row()
+            row.label(text=f"Goes with {scene.game_assets_like_title}")
+            row.operator("gameassets.like", text="", icon="X").number = -1
         row = layout.row()
         row.enabled = not _job["thread"]
         row.operator("gameassets.search").page = 1
@@ -248,6 +272,7 @@ class GAMEASSETS_PT_panel(bpy.types.Panel):
             if a["id"] in _pictures:
                 box.template_icon(icon_value=_pictures[a["id"]].icon_id, scale=5)
             box.operator("gameassets.bring", text=a["title"]).number = n
+            box.operator("gameassets.like").number = n
             box.label(text=maker(a))
             box.label(text=a["license"])
         if len(scene.game_assets_found) == 12:
@@ -265,7 +290,7 @@ class GameAssetsPreferences(bpy.types.AddonPreferences):
         self.layout.label(text="Credit lines for art that asks for one are in ASSET_CREDITS.md in that folder.")
 
 
-CLASSES = (Found, GAMEASSETS_OT_search, GAMEASSETS_OT_bring, GAMEASSETS_PT_panel, GameAssetsPreferences)
+CLASSES = (Found, GAMEASSETS_OT_search, GAMEASSETS_OT_like, GAMEASSETS_OT_bring, GAMEASSETS_PT_panel, GameAssetsPreferences)
 
 
 def register():
@@ -276,6 +301,8 @@ def register():
     bpy.types.Scene.game_assets_words = StringProperty(name="Words", description="Plain words, like barrel or old brick wall")
     bpy.types.Scene.game_assets_kind = EnumProperty(name="Kind", items=KINDS)
     bpy.types.Scene.game_assets_credit = BoolProperty(name="Also art that asks for credit", description="CC-BY and OGA-BY: free, but the maker must be named")
+    bpy.types.Scene.game_assets_like = StringProperty()
+    bpy.types.Scene.game_assets_like_title = StringProperty()
     bpy.types.Scene.game_assets_page = IntProperty(default=1)
     bpy.types.Scene.game_assets_found = CollectionProperty(type=Found)
 
@@ -284,7 +311,7 @@ def unregister():
     if _job["timer"] and bpy.app.timers.is_registered(_job["timer"]):  # a download that is still running must not touch the scene anymore
         bpy.app.timers.unregister(_job["timer"])
     _job.update(thread=None, timer=None, say="")
-    for name in ("words", "kind", "credit", "page", "found"):
+    for name in ("words", "kind", "credit", "like", "like_title", "page", "found"):
         delattr(bpy.types.Scene, f"game_assets_{name}")
     for c in reversed(CLASSES):
         bpy.utils.unregister_class(c)
