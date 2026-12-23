@@ -8,6 +8,9 @@ Version numbers follow [Semantic Versioning](https://semver.org): while it start
 ### Changed
 - "Goes with it", and `like` with an agent, now shows the rest of the set instead of more of the same (#121). A pack is no longer cut off after ten pieces. For a piece that came without a pack, up to three packs in which its maker has one of the same name are used.
 
+### Fixed
+- One slow site no longer holds up a search (#123). A site that is asked live gets 10 seconds; then the search shows what the others found and says which site was too slow. The same search again goes on from there.
+
 ## 0.44.0 - 2026-12-22
 ### Added
 - Draw roughly around a drawing on a sheet and get exactly that one (#118): its loose parts come along, bits of its neighbors stay out, and drawings that touch are cut at your line. On the browse page drag around it in "Pick pieces"; with an agent it is `cut="around 430,300 680,590"`.
