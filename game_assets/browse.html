@@ -52,6 +52,7 @@ dialog[open] { display: flex; flex-direction: column; }
 #bar { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 12px; }
 #bar h2 { flex: 1; min-width: 140px; }
 #bar select { max-width: 60%; }
+#site { max-width: 170px; }
 #more { display: block; margin: 0 auto 32px; }
 #back { margin: 12px 20px 0; }
 #like { flex: 1 1 100%; display: flex; gap: 10px; align-items: center; margin: 0; overflow-wrap: anywhere; }
@@ -110,6 +111,10 @@ function card(a) {
   }
   if (a.kind === "model" || a.kind === "animation") {
     const turn = make("button", a.kind === "animation" ? "Play" : "Look around", act); turn.type = "button"; turn.onclick = () => look(a);
+  }
+  const around = a.kind === "hdri" || a.kind === "background" && /360 degree/.test(a.detail);
+  if (a.kind === "texture" || around || asked.kind === "texture") {
+    const see = make("button", around ? "Look around" : "See in 3D", act); see.type = "button"; see.onclick = () => look(a, around ? "sky" : "surface");
   }
   if (a.kind === "sprite" || a.kind === "effect") {
     const play = make("button", "Play frames", act); play.type = "button"; play.onclick = () => frames(a);
@@ -223,15 +228,18 @@ function choices(names, pick) {
   $("clips").hidden = names.length < 2; $("clips").onchange = () => pick(+$("clips").value); pick(0);
 }
 
-async function look(a) {
-  const open = stage(a, "Loading the model");
+async function look(a, as = "model") {
+  const open = stage(a, `Loading the ${as}`);
   try {
-    const [{look}, r] = await Promise.all([import("/look.js?key=" + KEY), fetch("/model?" + new URLSearchParams({id: a.id, key: KEY}))]);
+    const [view, r] = await Promise.all([import("/look.js?key=" + KEY), fetch((as === "model" ? "/model?" : "/surface?") + new URLSearchParams({id: a.id, key: KEY}))]);
     if (!r.ok) throw Error((await r.json()).error);
-    const data = await r.arrayBuffer();
+    const data = as === "model" ? await r.arrayBuffer() : await r.json();
     if (!open()) return;
+    const blob = ({type, data}) => new Blob([Uint8Array.from(atob(data), c => c.charCodeAt(0))], {type: "image/" + type.replace("jpg", "jpeg")});
     const box = make("div"); box.style.cssText = "width: 100%; height: 100%"; $("stage").replaceChildren(box);
-    const seen = await look(box, data, name => "/decoder?" + new URLSearchParams({name, key: KEY}));
+    const seen = as === "model" ? await view.look(box, data, name => "/decoder?" + new URLSearchParams({name, key: KEY}))
+      : as === "sky" ? await view.sky(box, blob(Object.values(data)[0]), Object.values(data)[0].type)
+      : await view.surface(box, Object.fromEntries(Object.entries(data).map(([name, file]) => [name, blob(file)])));
     if (!open()) return seen.stop();
     end = seen.stop; $("tip").textContent = "Drag to turn, scroll to zoom.";
     choices(seen.clips, seen.play);

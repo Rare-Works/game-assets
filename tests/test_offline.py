@@ -3664,6 +3664,14 @@ def test_browse_shows_finds_and_places(page, game):
     assert others and torch["id"] not in [a["id"] for a in others]
 
 
+def test_browse_gives_the_maps_of_a_surface(page, library):
+    ask = lambda word, kind: page("/surface?" + urllib.parse.urlencode({"id": page(f"/search?words={word}&kind={kind}")[1]["assets"][0]["id"]}))
+    library("Walls", {"textures/brick wall texture.png": PNG})
+    status, got = ask("brick", "texture")
+    assert status == 200 and got == {"color": {"type": "png", "data": base64.b64encode(PNG).decode()}}  # one plain picture is its color
+    assert ask("step", "audio")[0] == 400
+
+
 def test_browse_does_not_wait_for_blender_to_show_the_rest(page, library, monkeypatch, tmp_path):
     monkeypatch.setattr(preview, "CACHE", tmp_path)
     Image.new("RGB", (8, 8), "blue").save(drawing := io.BytesIO(), "PNG")

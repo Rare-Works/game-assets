@@ -18,7 +18,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from . import CACHE, AssetError, net, preview, sheets, sources
+from . import CACHE, AssetError, labels, net, preview, sheets, sources
 
 RULE = ("default-src 'self'; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; img-src 'self' blob:; connect-src 'self' blob:; worker-src 'self' blob:; "
         "frame-ancestors vscode-webview: vscode-file:")
@@ -128,6 +128,17 @@ def app(search, place, project=""):
             if path == "/decoder":
                 file = DECODERS[ask["name"]]
                 return self.answer(file.read_bytes(), "application/wasm" if file.suffix == ".wasm" else "text/javascript; charset=utf-8", rule=ALONE if file.name == "ktx2_worker.js" else RULE)
+            if path == "/surface":  # the maps of a surface, or a sky
+                source, asset = sources.find(ask["id"])
+                if asset.kind not in (*labels.PICTURES, "hdri"):  # a surface can be filed as another kind of picture
+                    raise ValueError
+                files = {Path(name).stem: (Path(name).suffix[1:].lower(), data) for name, data in source.fetch(asset, "", "2k" if asset.kind == "hdri" else "1k").items()
+                         if Path(name).suffix[1:].lower() in (*sources.IMAGE_EXT, "hdr", "exr") and not name.endswith(".svg")}
+                if files and asset.kind != "hdri" and not files.keys() & {"color", "matcap"}:  # one plain picture, whatever it is called
+                    files = {"color": next(iter(files.values()))}
+                if not files:
+                    raise AssetError("there is no picture in it.")
+                return self.answer({name: {"type": kind, "data": base64.b64encode(data).decode()} for name, (kind, data) in files.items()})
             if path == "/model":
                 source, asset = sources.find(ask["id"])
                 if asset.kind != "model":

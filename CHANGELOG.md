@@ -1,6 +1,14 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.47.0 - 2026-12-23
+### Added
+- The browse page shows a surface in 3D, on a ball, a cube or a floor where it repeats, with all its maps, and a sky from the inside (#127). Matcaps and all-around sky pictures too.
+- The browse page can search one site, and all kinds at once (#126).
+
+### Changed
+- A site that was too slow for a search gets one second in the next ones, for five minutes or until it answers in time again (#126). Asked for by name, it still gets its full ten seconds.
+
 ## 0.46.0 - 2026-12-22
 ### Changed
 - Whole sentences find the right thing more often (#124). In "an old rusty car I can put in an abandoned street" the car counts most, filler words are left out, and "no leaves" no longer looks for leaves. On 40 sentences that were not used to build it, the right thing came first 39 times instead of 35. Plain words work as before.
