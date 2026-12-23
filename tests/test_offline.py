@@ -3490,6 +3490,30 @@ def test_browse_asks_before_art_that_needs_credit(page, game, library):
         del sources.SOURCES["library"].get
 
 
+def test_a_chat_that_can_gets_cards_to_pick_from(library):
+    import asyncio
+
+    from mcp.client import Client, advertise
+    from mcp.server.apps import APP_MIME_TYPE, EXTENSION_ID
+    Image.new("RGB", (32, 32), "red").save(red := io.BytesIO(), "PNG")
+    library("Kit", {"License.txt": KENNEY, "PNG/torch.png": red.getvalue(), "PNG/lamp.png": b"broken"})
+    ids = ["library:Kit:PNG/torch.png", "library:Kit:PNG/lamp.png"]
+
+    async def ask(extensions, **more):
+        async with Client(server.mcp, extensions=extensions) as c:
+            tools = {t.name: t.meta for t in (await c.list_tools()).tools if t.meta}
+            page = (await c.read_resource(server.GALLERY)).contents[0]
+            return tools, page, await c.call_tool("asset_preview", {"ids": ids, **more})
+    shows = [advertise(EXTENSION_ID, {"mimeTypes": [APP_MIME_TYPE]})]
+    tools, page, got = asyncio.run(ask(shows))
+    assert tools == {"asset_preview": {"ui": {"resourceUri": server.GALLERY}}} and page.mime_type == APP_MIME_TYPE and "ui/initialize" in page.text
+    torch, lamp = got.meta["game-assets/gallery"]
+    assert torch["title"] == "torch.png" and torch["picture"].startswith("data:image/webp;base64,") and lamp["picture"] == ""
+    assert [c.type for c in got.content] == ["text", "image"] and "cards" in got.content[0].text and got.structured_content is None
+    plain = asyncio.run(ask([]))[2]
+    assert [c.type for c in plain.content] == ["text", "image"] and "cards" not in plain.content[0].text and not (plain.meta or {}).get("game-assets/gallery")
+
+
 def test_browse_hands_over_models_and_frames(page, library):
     sheet = Image.new("RGBA", (128, 32))
     for x in range(4):

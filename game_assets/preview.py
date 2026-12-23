@@ -1,4 +1,5 @@
 """Contact sheets, so an agent picks by looking at the art next to the game it has to fit."""
+import base64
 import hashlib
 import io
 import math
@@ -149,6 +150,16 @@ def each(items, folder, draw=True):
             _fit(im).save(data := io.BytesIO(), "PNG")
             net.write_atomic(path, data.getvalue())
         out[asset.id] = {"picture": str(path)} if im else {"why": why}
+    return out
+
+
+def small(items):
+    """A small picture of each asset as a data: link, "" when there is none. For a page that may load nothing."""
+    out = []
+    for im, *_ in pictures(items):
+        if im:
+            _fit(im).save(data := io.BytesIO(), "WEBP", quality=85)
+        out.append("data:image/webp;base64," + base64.b64encode(data.getvalue()).decode() if im else "")
     return out
 
 
