@@ -624,7 +624,11 @@ def for_roblox(root, slot):
     entry, out = data["assets"][slot], ["Roblox can't load files from the project folder: bring them in with File > Import in Studio."]
     for rel in entry["files"]:
         if rel.endswith(".glb"):
-            heavy = max(glb.triangles(inside(root, rel).read_bytes()), default=0)
+            try:
+                heavy = max(glb.triangles(inside(root, rel).read_bytes()), default=0)
+            except (AssetError, OSError, ValueError, LookupError, TypeError, AttributeError, struct.error) as e:  # it is placed already: an odd file is no reason to fail
+                out.append(f"Can't count the triangles of {rel} ({type(e).__name__}): look at it in Studio. Roblox takes {ROBLOX_TRIANGLES:,} in one mesh.")
+                continue
             if heavy > ROBLOX_TRIANGLES:
                 out.append(f"TOO HEAVY for Roblox: one mesh in {rel} has {heavy:,} triangles and the limit is {ROBLOX_TRIANGLES:,}. Pick a lighter one: asset_search with max_triangles={ROBLOX_TRIANGLES}.")
     if wrong := [rel for rel in entry["files"] if rel.lower().endswith(ROBLOX_REFUSES)]:

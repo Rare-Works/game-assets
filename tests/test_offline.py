@@ -500,6 +500,12 @@ def test_a_clip_is_found_by_another_name_for_the_move(monkeypatch):
     assert sources.clip_hits("sword attack")[0].score > sources.clip_hits("sword slash")[0].score and not sources.clip_hits("animation") and not sources.clip_hits("loops of swimming")
 
 
+def test_the_exact_clip_name_comes_first():
+    names = ["Walk", "Walk_Formal_Loop", "Walk_Loop", "Walking"]
+    assert max(names, key=lambda n: sources._clip_match("Walk_Loop", n)) == "Walk_Loop" and max(names, key=lambda n: sources._clip_match("walk animation", n)) == "Walk"
+    assert sources._clip_match("walk", "Walk_Formal_Fwd_Slow_Left_Up_Loop") > sources._clip_match("walk", "Walking") > 0 == sources._clip_match("walk", "Loop")
+
+
 def test_animations_are_not_searched_where_there_are_none(monkeypatch):
     asked = []
 
@@ -2301,6 +2307,9 @@ def test_roblox_says_what_it_wont_take(library, game):
     assert "File > Import" in said and "TOO HEAVY" in said and "20,001" in said
     said = server.asset_place(str(game), "library:kit:rock", "rock")
     assert "File > Import" in said and "TOO HEAVY" not in said
+    library("odd", {"LICENSE": "CC0", "cut.glb": b"glTF\x02\0\0\0", "wrong.glb": model(3).replace(b'"indices":0', b'"indices":9')})
+    for name in ("cut", "wrong"):
+        assert "Can't count the triangles" in server.asset_place(str(game), f"library:odd:{name}", name) and name in project.load(game)["assets"]
     assert "not public/assets/ui/heart.svg" in server.asset_place(str(game), "library:kit:ui/heart.svg", "heart")
 
 
