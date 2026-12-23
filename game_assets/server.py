@@ -97,7 +97,7 @@ def _check_labels(look, view, kind=""):
 
 
 def _line(a, unsaid=()):
-    facts = [f"{a.narrow} ({a.kind})" if a.narrow else a.kind, a.look, a.view, f"{a.tile_px}px tiles" if a.tile_px else "", f"{a.triangles:,} triangles" if a.triangles else "", a.detail, f"{a.made}-made" if a.made == "AI" else a.made, f"asks for credit ({a.credit})" if a.credit else "", "/".join(a.formats) if a.kind == "model" else "",
+    facts = [f"{a.narrow} ({a.kind})" if a.narrow else a.kind, a.look, a.view, f"{a.tile_px}px tiles" if a.tile_px else "", f"{a.triangles:,} triangles" if a.triangles else "", a.detail, f"{a.made}-made" if a.made == "AI" else a.made, f"asks for credit ({a.credit})" if a.credit else "", f"license stated by {said}" if (said := sources.SAID_BY.get(a.source, "")) else "", "/".join(a.formats) if a.kind == "model" else "",
              f"NOT SURE: {', '.join(unsaid)}" if unsaid else ""]
     return f"{a.id}\n    {a.title}" + (f" ({a.pack})" if a.pack else "") + f" by {a.author} | " + ", ".join(f for f in facts if f)
 
@@ -105,7 +105,7 @@ def _line(a, unsaid=()):
 def _row(a):
     """An asset for a program, like a plugin inside Blender."""
     return {"id": a.id, "title": a.title, "kind": a.narrow or a.kind, "pack": a.pack, "author": a.author, "page": a.page,
-            "site": (urllib.parse.urlsplit(a.page).hostname or "").removeprefix("www."), "license": a.credit or "CC0-1.0", "asks_credit": bool(a.credit),
+            "site": (urllib.parse.urlsplit(a.page).hostname or "").removeprefix("www."), "license": a.credit or "CC0-1.0", "asks_credit": bool(a.credit), "stated_by": sources.SAID_BY.get(a.source, ""),
             "ai_made": a.made == "AI", "look": a.look, "view": a.view, "triangles": a.triangles, "size_m": list(a.metres), "formats": list(a.formats), "detail": a.detail,
             "is_pack": "entry" in a.ref and "files" not in a.ref}  # OpenGameArt: only what is inside it can be placed
 

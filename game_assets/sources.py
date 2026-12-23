@@ -2581,6 +2581,17 @@ SOURCES = {s.name: s for s in (
     GitPacks("github", "CC0 art repos on GitHub", MY_REPOS), Library())}
 
 
+# Whose word the license is where a placement checks it. "a copy": someone who passes the art on repeats what the maker said.
+SAID_BY = {name: who for who, names in {
+    "the maker": "polyhaven ambientcg openassets mint scenario lazytextures texturecan polyfork quaternius kaykit superpowers",
+    "the uploader": "opengameart opengameart_by godotstore fsd50k icosa sketchfab",
+    "the museum": "smithsonian cleveland themet",
+    "the site": "polypizza avatars 3dassets spritefetch freegame3d grab3d iconify",
+    "the repo": "gameicons khronos github",
+    "a copy": "kenney3d googlepoly abo simready scannedobjects objaverse motion100 worldfish pixelatlas quaternius3d",
+    "": "library"}.items() for name in names.split()}  # library: the pack's own text or the user's note, or nothing yet
+
+
 def _split(some_id):
     """-> (its source, the id as that source knows it)"""
     source = SOURCES.get(re.split(r"[:/]", some_id, maxsplit=1)[0])

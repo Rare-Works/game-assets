@@ -500,6 +500,14 @@ def test_a_clip_is_found_by_another_name_for_the_move(monkeypatch):
     assert sources.clip_hits("sword attack")[0].score > sources.clip_hits("sword slash")[0].score and not sources.clip_hits("animation") and not sources.clip_hits("loops of swimming")
 
 
+def test_every_result_says_whose_word_the_license_is(library):
+    assert set(sources.SAID_BY) == set(sources.SOURCES)
+    library("kit", {"LICENSE": "CC0", "barrel.png": PNG})
+    asset = sources.SOURCES["library"].search("barrel", "sprite")[0]
+    assert "stated by" not in server._line(asset) and server._row(asset)["stated_by"] == ""  # not known before the pack is read
+    assert "license stated by the uploader" in server._line(replace(asset, source="opengameart")) and server._row(replace(asset, source="themet"))["stated_by"] == "the museum"
+
+
 def test_the_exact_clip_name_comes_first():
     names = ["Walk", "Walk_Formal_Loop", "Walk_Loop", "Walking"]
     assert max(names, key=lambda n: sources._clip_match("Walk_Loop", n)) == "Walk_Loop" and max(names, key=lambda n: sources._clip_match("walk animation", n)) == "Walk"

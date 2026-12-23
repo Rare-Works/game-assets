@@ -1,7 +1,10 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
-## 0.39.1 - 2026-12-22
+## 0.40.0 - 2026-12-22
+### Added
+- Search results say whose word the license is before you pick: the maker, the uploader, the museum, the site, the repo or a copy (#108). Also on the browser page, and in `game-assets search --json` as `stated_by`. A placement still checks the license itself.
+
 ### Fixed
 - The browser page and the Blender, Godot and Unity windows now say which site a piece comes from, next to its maker (#107). Poly Haven's rules for apps ask for that. `game-assets search --json` has it as `site`.
 
