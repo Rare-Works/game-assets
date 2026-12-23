@@ -12,6 +12,7 @@ namespace RareWorks.GameAssets
     /// <summary>Puts placed art in the open scene, each time as one step the user can undo.</summary>
     static class InScene
     {
+        const string Step = "Game Assets: swap";
         static readonly Dictionary<string, string[]> Endings = new Dictionary<string, string[]>
         {
             ["model"] = new[] { ".fbx", ".glb", ".gltf", ".obj" }, ["animation"] = new[] { ".fbx", ".glb", ".gltf" }, ["texture"] = new[] { ".mat", ".png", ".jpg" },
@@ -42,37 +43,34 @@ namespace RareWorks.GameAssets
         }
 
         /// <summary>A swap keeps a file's identity, so the scene follows by itself, unless the new art is another type of file: then its users get it here.</summary>
-        public static bool Swap(List<Object> users, string main)
+        public static bool Swap(List<Object> users, string main, string look)
         {
             users = users.Where(u => u != null).ToList();
             if (users.Count == 0) return false;
             var clip = AssetDatabase.LoadAssetAtPath<AudioClip>(main);
+            var picture = AssetDatabase.LoadAssetAtPath<Texture>(main);
             var model = AssetDatabase.LoadAssetAtPath<GameObject>(main);
-            Undo.SetCurrentGroupName("Game Assets: swap");
+            Undo.SetCurrentGroupName(Step);
             foreach (var user in users)
             {
-                if (user is AudioSource source && clip != null && source.clip != clip)
-                {
-                    Undo.RecordObject(source, "Game Assets: swap");
-                    source.clip = clip;
-                }
-                else if (user is SpriteRenderer shown && shown.sprite == null && AsSprite(main, "") is Sprite sprite)
-                {
-                    Undo.RecordObject(shown, "Game Assets: swap");
-                    shown.sprite = sprite;
-                }
-                else if (user is GameObject old && model != null && PrefabUtility.GetPrefabAssetPathOfNearestInstanceRoot(old) != main)
-                {
-                    var fresh = (GameObject)PrefabUtility.InstantiatePrefab(model, old.scene);
-                    fresh.name = old.name;
-                    fresh.transform.SetParent(old.transform.parent, false);
-                    fresh.transform.SetSiblingIndex(old.transform.GetSiblingIndex());
-                    fresh.transform.SetPositionAndRotation(old.transform.position, old.transform.rotation);
-                    Undo.RegisterCreatedObjectUndo(fresh, "Game Assets: swap");
-                    Undo.DestroyObjectImmediate(old);
-                }
+                if (user is AudioSource source && clip != null && source.clip != clip) Change(source, () => source.clip = clip);
+                else if (user is SpriteRenderer shown && shown.sprite == null && AsSprite(main, look) is Sprite sprite) Change(shown, () => shown.sprite = sprite);
+                else if (user is Material sky && picture != null && sky.mainTexture != picture) Change(sky, () => sky.mainTexture = picture);
+                else if (user is GameObject thing && model != null && PrefabUtility.GetPrefabAssetPathOfNearestInstanceRoot(thing) != main)
+                    PrefabUtility.ReplacePrefabAssetOfPrefabInstance(thing, model, new PrefabReplacingSettings // the object stays, with its size, components and children
+                    {
+                        changeRootNameToAssetName = false, logInfo = false, objectMatchMode = ObjectMatchMode.ByHierarchy, prefabOverridesOptions = PrefabOverridesOptions.KeepAllPossibleOverrides,
+                    }, InteractionMode.UserAction);
             }
             return true;
+        }
+
+        static void Change(Object thing, System.Action change)
+        {
+            Undo.RecordObject(thing, Step);
+            change();
+            if (PrefabUtility.IsPartOfPrefabInstance(thing)) PrefabUtility.RecordPrefabInstancePropertyModifications(thing); // or it is lost when the scene is opened again
+            EditorUtility.SetDirty(thing);
         }
 
         /// <returns>What happened, or "" when this kind does not go in a scene.</returns>
@@ -135,7 +133,11 @@ namespace RareWorks.GameAssets
             var renderers = selected.Where(o => o != null).Select(o => o.GetComponent<Renderer>()).Where(r => r is MeshRenderer || r is SkinnedMeshRenderer).ToArray();
             if (renderers.Length == 0) return "Select an object with a mesh first to get a surface on it.";
             Undo.RecordObjects(renderers, "Game Assets: surface");
-            foreach (var renderer in renderers) renderer.sharedMaterials = Enumerable.Repeat(material, Mathf.Max(1, renderer.sharedMaterials.Length)).ToArray();
+            foreach (var renderer in renderers)
+            {
+                renderer.sharedMaterials = Enumerable.Repeat(material, Mathf.Max(1, renderer.sharedMaterials.Length)).ToArray();
+                if (PrefabUtility.IsPartOfPrefabInstance(renderer)) PrefabUtility.RecordPrefabInstancePropertyModifications(renderer); // or it is lost when the scene is opened again
+            }
             return renderers.Length == 1 ? "It is on the selected object." : $"It is on the {renderers.Length} selected objects.";
         }
 
@@ -173,10 +175,14 @@ namespace RareWorks.GameAssets
         static Sprite AsSprite(string path, string look)
         {
             var sprite = AssetDatabase.LoadAssetAtPath<Sprite>(path);
-            if (sprite != null || !(AssetImporter.GetAtPath(path) is TextureImporter importer)) return sprite;
-            importer.textureType = TextureImporterType.Sprite;
-            importer.spriteImportMode = SpriteImportMode.Single;
-            if (look == "pixel") // sharp corners and its own colors
+            var pixels = look == "pixel"; // sharp corners and its own colors
+            if (!(AssetImporter.GetAtPath(path) is TextureImporter importer) || sprite != null && (!pixels || importer.filterMode == FilterMode.Point)) return sprite;
+            if (sprite == null)
+            {
+                importer.textureType = TextureImporterType.Sprite;
+                importer.spriteImportMode = SpriteImportMode.Single;
+            }
+            if (pixels)
             {
                 importer.filterMode = FilterMode.Point;
                 importer.textureCompression = TextureImporterCompression.Uncompressed;

@@ -207,7 +207,7 @@ namespace RareWorks.GameAssets
                 if (main == null) return;
                 EditorGUIUtility.PingObject(AssetDatabase.LoadMainAssetAtPath(main));
                 Undo.IncrementCurrentGroup(); // a step of its own, not part of what the user did meanwhile
-                if (InScene.Swap(users, main)) Says += "\nThe one in your scene is the new one now.";
+                if (InScene.Swap(users, main, a.look)) Says += "\nThe one in your scene is the new one now.";
                 else if (inScene && !EditorApplication.isPlaying) Says += "\n" + InScene.Put(a, name, main, selected);
             });
         }
