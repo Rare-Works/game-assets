@@ -183,9 +183,10 @@ def _by_picture(wanted, color, found, words=""):
 
     def fits(a):
         """A car battery is no car: what comes last in a name is what it is."""
-        name = [t for t in sources.tokens(a.title) if not t.isdigit()]
+        title, dot, end = a.title.rpartition(".")  # the .png of a file says nothing about it
+        name = [t for t in sources.tokens(title if dot and end.lower() in games.TRACKED else a.title) if not t.isdigit()]
         return 1 if not called or name and name[-1] in called else 0.6
-    for a, (im, *_) in zip(seen, preview.pictures([(sources.SOURCES[a.source], a) for a in seen], draw=False), strict=True):
+    for a, (im, *_) in zip(seen, preview.pictures([(sources.SOURCES[a.source], a) for a in seen], draw=False, seconds=LIVE_SECONDS), strict=True):
         if im:
             thing = a.kind in ("model", "sprite", "ui")
             far[a.id] = alike.far(own[thing], alike.marks(im, thing)) if wanted else -alike.much_of(im, color, thing) * fits(a)
