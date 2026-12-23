@@ -142,7 +142,7 @@ To look through the art instead, open a page in your browser:
 ```
 uvx game-assets browse --project path/to/game --engine web
 ```
-Search, turn models around, play animations and sprite sheets, pick single pieces out of a sheet or draw around the one you want, listen to sounds, look inside packs, and press a button to place what you like in the game. Leave `--project` out just to look. Only your own computer can open the page, and Ctrl+C stops it.
+Search, turn models around, play animations and sprite sheets, pick single pieces out of a sheet or draw around the one you want, listen to sounds, look inside packs, see what else goes with a piece, and press a button to place what you like in the game. Leave `--project` out just to look. Only your own computer can open the page, and Ctrl+C stops it.
 
 `uvx game-assets sources` lists the sources, and `--help` after any command shows what else it takes.
 

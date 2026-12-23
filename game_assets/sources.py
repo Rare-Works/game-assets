@@ -2615,9 +2615,17 @@ def pack_of(asset, query, kind):
         return [a for k in base_kinds(kind) for a in SOURCES[asset.source].search(query, k) if a.pack == asset.pack]
 
 
-def goes_with(picked, a):
-    """How well an asset suits one the user already picked: the same pack, the same maker, then the same look and weight."""
-    near = 4 if a.source == picked.source and a.pack and a.pack == picked.pack else 1.2 if a.author == picked.author else 0.3 if a.source == picked.source else 0
+def packs_with(picked, found):
+    """The ids of up to three packs in which the maker of this asset has one of the same name: what an asset without a pack was made to go with."""
+    if picked.pack or picked.ref.get("pack") or not picked.author:
+        return []
+    twins = [a for a in found if a.pack and a.author == picked.author and tokens(a.title) == tokens(picked.title)]
+    return list(dict.fromkeys(a.id.rpartition(":")[0] for a in sorted(twins, key=lambda a: goes_with(picked, a), reverse=True)))[:3]
+
+
+def goes_with(picked, a, packs=()):
+    """How well an asset suits one the user already picked: the same pack, the same maker, then the same look and weight. packs: more packs that count as its own."""
+    near = 4 if a.source == picked.source and a.pack and a.pack == picked.pack or a.id.rpartition(":")[0] in packs else 1.2 if a.author == picked.author else 0.3 if a.source == picked.source else 0
     near += 1 if a.look and a.look == picked.look else -0.8 if a.look and picked.look else 0
     near += 0.4 if a.view and a.view == picked.view else 0
     if a.triangles and picked.triangles:  # a 300-triangle tree beside a 300,000-triangle one looks wrong

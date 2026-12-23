@@ -1,6 +1,13 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.45.0 - 2026-12-22
+### Added
+- "Goes with it" on the browse page, in Godot and in Unity (#121), as in Blender: it shows what fits a piece, and the words you type next look for things that fit it too, until you turn it off. The VS Code extension shows the browse page, so it is there as well.
+
+### Changed
+- "Goes with it", and `like` with an agent, now shows the rest of the set instead of more of the same (#121). A pack is no longer cut off after ten pieces. For a piece that came without a pack, up to three packs in which its maker has one of the same name are used.
+
 ## 0.44.0 - 2026-12-22
 ### Added
 - Draw roughly around a drawing on a sheet and get exactly that one (#118): its loose parts come along, bits of its neighbors stay out, and drawings that touch are cut at your line. On the browse page drag around it in "Pick pieces"; with an agent it is `cut="around 430,300 680,590"`.

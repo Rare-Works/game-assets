@@ -2927,6 +2927,20 @@ def test_like_puts_the_pack_first(monkeypatch):
         server.asset_search("", like="kenney3d:pirate-kit:barrel", pack="kenney3d:pirate-kit")
 
 
+def test_like_finds_the_packs_of_an_asset_without_one(monkeypatch):
+    barrel = sources.Asset("polypizza:abc", "polypizza", "Barrel", "model", "Kenney", "")
+    monkeypatch.setattr(sources.SOURCES["polypizza"], "get", lambda inner: barrel)
+    for name, source in sources.SOURCES.items():
+        if name != "kenney3d":
+            monkeypatch.setattr(source, "search", lambda query, kind: [])
+    kits = {a.id.rpartition(":")[0] for a in sources.SOURCES["kenney3d"].search("barrel", "model") if a.title.lower() == "barrel"}
+    lines = [line.split()[0] for line in server.asset_search("", like=barrel.id).splitlines() if line.startswith("kenney3d:")]
+    assert kits and {i.rpartition(":")[0] for i in lines[:20]} <= kits and len([i for i in lines[:20] if "barrel" not in i]) > 10  # not only barrels
+    barrel = sources.replace(barrel, author="Someone else")
+    lines = [line.split()[0] for line in server.asset_search("", like=barrel.id).splitlines() if line.startswith("kenney3d:")]
+    assert lines and all("barrel" in i for i in lines)
+
+
 def test_old_gltf_does_not_stop_a_preview():
     from game_assets import glb
     with pytest.raises(AssetError, match="first version of glTF"):

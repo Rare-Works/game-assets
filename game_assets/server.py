@@ -324,10 +324,18 @@ def _search(query, kind="", project="", source="", limit=24, option="", pack="",
             if sources.may_be(a, kind) and (a.id not in labeled or a.score > labeled[a.id].score):
                 labeled[a.id] = a
     if like:
-        labeled = {i: replace(a, score=sources.goes_with(picked, a)) for i, a in labeled.items() if i != picked.id}
+        packs = [] if query.strip() or source not in ("", picked.source) else sources.packs_with(picked, labeled.values())
+        for p in packs:
+            inside, problem = ask(sources.SOURCES[re.split("[:/]", p)[0]], lambda p=p: sources.in_pack(p))
+            answers.append(([], problem))
+            for n, b in enumerate(inside):
+                a = labels.apply(sources.narrowed(b), known)
+                if sources.may_be(a, kind):
+                    labeled.setdefault(a.id, replace(a, score=a.score - n / 1000))  # so the packs take turns
+        labeled = {i: replace(a, score=sources.goes_with(picked, a, packs)) for i, a in labeled.items() if i != picked.id}
     labeled = [a for a in labeled.values() if left_in(a)]
     problems = [problem for _, problem in answers if problem]
-    found, unsaid, left_out = games.sift(labeled, want, order)
+    found, unsaid, left_out = games.sift(labeled, want, order, spread=not like)
     filtered_out = len(labeled) - len(found)
     # The same model from two sources comes once: the copy that fits the filters, and of two that fit the one with labels.
     fits = {a.id for a in found}

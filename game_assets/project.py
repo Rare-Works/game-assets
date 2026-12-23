@@ -266,7 +266,7 @@ def _unlike(asset, want):
     return wrong, unsaid
 
 
-def sift(assets, want, style):
+def sift(assets, want, style, spread=True):
     """-> (assets to show, in the order of rank, {id: what it does not state}, {why: how many were left out}); one asset can be left out for several reasons.
     Only art that states something else is left out. While there are both, at least every fourth one is unlabeled and never two in a row,
     so neither sort ends up behind hundreds of the other."""
@@ -280,7 +280,7 @@ def sift(assets, want, style):
         kept.append(a)
         if missing:
             unsaid[a.id] = missing
-    for place, a in enumerate(rank(kept, style)):
+    for place, a in enumerate(rank(kept, style, spread)):
         (unlabeled if a.id in unsaid else fits).append((place, a))
     shown, in_a_row = [], 0
     while fits and unlabeled:
@@ -298,8 +298,8 @@ def filters_of(style):
     return kept
 
 
-def rank(assets, style):
-    """Fit to the project's style moves an asset up or down; it never hides one."""
+def rank(assets, style, spread=True):
+    """Fit to the project's style moves an asset up or down; it never hides one. spread: at most ten of one source before the others get a turn."""
     def total(a):
         score = a.score
         if style.get("look", UNDECIDED) != UNDECIDED and a.look:
@@ -316,7 +316,7 @@ def rank(assets, style):
         seen[family] = seen.get(family, 0) + 1
         by_source[a.source] = by_source.get(a.source, 0) + 1
         # One big catalog must not push the others off the list either.
-        (first if seen[family] <= 2 and by_source[a.source] <= 10 else rest).append(a)
+        (first if seen[family] <= 2 and (by_source[a.source] <= 10 or not spread) else rest).append(a)
     return first + rest
 
 
