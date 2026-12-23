@@ -1,4 +1,5 @@
 """No network. The license gate, the slots, and the library."""
+import base64
 import email.message
 import hashlib
 import io
@@ -2405,6 +2406,45 @@ def test_boxes_by_drawing():
     assert time.monotonic() - start < 30
 
 
+def test_loose_parts_and_neighbors():
+    """A monster and its loose horn are one piece, a neighbor that barely reaches into its box is not, and no piece holds pixels of another."""
+    im = drawn_sheet((120, 80), (10, 10, 50, 50), (60, 10, 100, 50), (20, 60, 28, 70))
+    draw = ImageDraw.Draw(im)
+    draw.rectangle((15, 15, 44, 44), fill=(0, 0, 0, 0))  # hollow, with a loose part inside
+    draw.rectangle((25, 25, 34, 34), fill="blue")
+    draw.line([(45, 55), (62, 55), (62, 52)], fill="red")  # reaches a little under the first two, touches neither
+    draw.line([(45, 55), (45, 51)], fill="red")
+    draw.line([(55, 55), (55, 47)], fill="red")
+    draw.line([(55, 47), (48, 47)], fill="red")  # now its box laps over the first one
+    draw.rectangle((46, 47, 49, 49), fill=(3, 200, 40, 255))
+    found, take = sheets.cut_up(im, "drawings")
+    assert len(found) >= 3 and found[1][:2] == (10, 10)
+    seen = [take([n]) for n in found]
+    drawn = [sum(im.getchannel("A").point(lambda a: a > 8).tobytes()) for im in seen]
+    assert sum(drawn) == sum(im.getchannel("A").point(lambda a: a > 8).tobytes())  # every pixel once, in one piece
+    foot = next(n for n, b in found.items() if b == (20, 60, 28, 70))
+    both = take([1, foot])
+    assert both.getpixel((12, 52)) == (3, 200, 40, 255) and both.height == 60 and sum(both.getchannel("A").point(lambda a: a > 8).tobytes()) == drawn[0] + drawn[foot - 1]
+    assert sheets.chosen(dict.fromkeys(range(1, 10)), "1, 3+7-8, 9") == {1: [1], 3: [3, 7, 8], 9: [9]}
+    with pytest.raises(AssetError, match="asked for twice"):
+        sheets.chosen(dict.fromkeys(range(1, 10)), "3, 3+4")
+
+
+def test_a_rough_line_around_a_drawing_finds_it():
+    im = drawn_sheet((200, 100), (10, 10, 50, 50), (15, 60, 25, 70), (60, 10, 100, 50), (120, 10, 190, 50))
+    found, take = sheets.cut_up(im, "around 5,5 70,65")  # the loose part comes whole, the neighbor stays out
+    assert found == {1: (10, 10, 50, 70)} and take([1]).getpixel((5, 55)) == im.getpixel((15, 65))
+    assert sheets.boxes(im, "around 70,65 5,5") == found and sheets.boxes(im, "Around  5,5 70,5 70,65 5,65") == found
+    assert sheets.boxes(im, "around 110,0 155,60") == {1: (120, 10, 156, 50)}  # half of one that goes on: cut at the line
+    assert sheets.boxes(Image.new("RGBA", (64, 64), "red"), "around 8,8 23,23") == {1: (8, 8, 24, 24)}  # nothing see-through
+    assert sheets.boxes(im, "around 0,0 9999,9999") == {1: (10, 10, 190, 70)}
+    with pytest.raises(AssetError, match="nothing drawn there"):
+        sheets.boxes(im, "around 0,80 50,99")
+    for cut in ("around", "around 5,5", "around 5 5 70 65"):
+        with pytest.raises(AssetError, match="rough points"):
+            sheets.boxes(im, cut)
+
+
 def test_a_sheet_is_cut_when_it_is_placed(library, game):
     library("hero", {"LICENSE": "CC0", "sprites/walk.png": png_of(drawn_sheet((64, 32), (2, 2, 14, 30), (18, 2, 30, 30), (50, 2, 62, 30))), "sfx/hit.wav": b"RIFF"})
     sheet = "library:hero:sprites/walk.png"
@@ -2417,6 +2457,9 @@ def test_a_sheet_is_cut_when_it_is_placed(library, game):
     assert im.size == (16, 32) and im.getpixel((5, 5)) == (3, 200, 40, 255) and entry["changed"] == "cut into 3 pieces" and entry["cut"] == {"cut": "16x32"}
     server.asset_place(str(game), sheet, "walk", cut="16x32", pieces="2", replace=True)
     assert list(project.load(game)["assets"]["walk"]["files"]) == ["public/assets/sprites/walk.png"] and not (game / "public/assets/sprites/walk").exists()
+    server.asset_place(str(game), sheet, "walk", cut="16x32", pieces="1+2+4", replace=True)
+    assert Image.open(game / "public/assets/sprites/walk.png").size == (64, 32) and len(project.load(game)["assets"]["walk"]["files"]) == 1
+    assert "3 pieces" in server.asset_preview([sheet], cut="16x32", pieces="1+2")[0]
     for args, why in (({"pieces": "1"}, "give cut too"), ({"cut": "16x32", "pieces": "3"}, "no piece 3")):
         with pytest.raises(AssetError, match=why):
             project.place(game, sheet, "other", **args)
@@ -3551,6 +3594,8 @@ def test_browse_hands_over_models_and_frames(page, library, game, monkeypatch):
         found = sources.find(sprite)
         m.setattr(sources, "find", lambda _: (found[0], replace(found[1], ref=found[1].ref | {"frame": [64, 32]})))
         assert cut(sprite, "frames")["pieces"] == {"1": [0, 0, 64, 32], "2": [64, 0, 128, 32]}
+    around = cut(sprite, "around 1,1 31,31")
+    assert around["pieces"] == {"1": [8, 8, 24, 30]} and Image.open(io.BytesIO(base64.b64decode(around["piece"]))).size == (16, 22)
     assert "falls apart" not in str(cut(one, "drawings")) and cut(one, "drawings")["pieces"] == {} and "see-through" in cut(one, "drawings")["why"]
     assert "Placed run.png" in page("/place", {"id": sprite, "slot": "run", "cut": "32x32", "pieces": "2-3"})[1]["says"]
     assert [Path(f).name for f in project.load(game)["assets"]["run"]["files"]] == ["002.png", "003.png"]

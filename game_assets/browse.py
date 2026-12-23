@@ -2,6 +2,7 @@
 
 It listens on this computer only. Every request needs the secret the page was given when it started and the right Host, so another website
 open in the same browser can neither read from it nor place anything. Only a tab of VS Code may show the page inside its own."""
+import base64
 import hashlib
 import io
 import json
@@ -141,6 +142,9 @@ def app(search, place, project=""):
                     raise AssetError("No frames found in this picture: it is one drawing, or they are not laid out evenly.")
                 else:
                     said = {"frame": list(cut[:2]), "guess": not known}
+                if str(said.get("cut")).startswith("around") and said["pieces"]:
+                    sheets.cut_up(im, how)[1]([1]).save(data := io.BytesIO(), "PNG")
+                    said["piece"] = base64.b64encode(data.getvalue()).decode()
                 name = hashlib.sha256(f"{asset.id} whole".encode()).hexdigest()[:24] + ".png"
                 im.save(data := io.BytesIO(), "PNG")
                 PICTURES.mkdir(parents=True, exist_ok=True)

@@ -1,6 +1,6 @@
 {
   "name": "com.rareworks.game-assets",
-  "version": "0.43.0",
+  "version": "0.44.0",
   "displayName": "Game Assets",
   "description": "Search free game art inside Unity and put it in your game with one click. Every license is checked, and the credits file is written for you.",
   "unity": "2022.3",
