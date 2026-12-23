@@ -1,6 +1,14 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.43.0 - 2026-12-22
+### Added
+- Browse page: "Pick pieces" shows a sprite sheet or tileset with a line around every piece. Click the ones you want and place only those (#115).
+- Blender add-on: "Goes with it" on every result shows what fits it: its pack first, then the same maker and look (#116).
+
+### Fixed
+- The frame size of tightly packed sprite sheets is right far more often: 22 instead of 7 of 35 test sheets, and 48 instead of 39 of 48 effect sheets (#114).
+
 ## 0.42.0 - 2026-12-22
 ### Added
 - Cards to pick from inside the chat (#111). In chat apps with [MCP Apps](https://modelcontextprotocol.io/extensions/apps/overview), like Claude Desktop, `asset_preview` shows each asset as a card with its picture, maker, site and license, and "Use this one" tells the agent your pick. Other apps get the picture sheet, as before.

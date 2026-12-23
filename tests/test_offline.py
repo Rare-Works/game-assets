@@ -2334,6 +2334,18 @@ def test_sheet_frames():
     touching = sheet_of((32, 32), 8, 1, 0)
     touching.putpixel((0, 0), (0, 0, 0, 0))
     assert sheets.frames(touching) == (32, 32, 8, 1)
+    icons = sheet_of((16, 16), 3, 3, 0)  # every icon as high as its frame: no gap at all from top to bottom
+    for x in range(0, 48, 16):
+        icons.paste((0, 0, 0, 0), (x, 0, x + 1, 48))
+    assert sheets.frames(icons) == (16, 16, 3, 3)
+    near = Image.new("RGBA", (96, 24))  # frames that both reach the border, at another height: nothing crosses it
+    for x in range(4):
+        ImageDraw.Draw(near).rectangle((x * 24, 2, x * 24 + 12, 8), fill="red")
+        ImageDraw.Draw(near).rectangle((x * 24 + 8, 6, x * 24 + 23, 20), fill="red")
+    assert sheets.frames(near) == (24, 24, 4, 1)
+    grows = sheet_of((32, 32), 8, 1, 0)  # an effect that starts from nothing
+    ImageDraw.Draw(grows).rectangle((0, 0, 40, 31), fill=(0, 0, 0, 0))
+    assert sheets.frames(grows) == (32, 32, 8, 1)
     assert sheets.frames(sheet_of((48, 48), 1, 1, 6)) is None  # one picture
     assert sheets.frames(Image.new("RGBA", (64, 32), "red")) is None  # nothing see-through
 
@@ -3519,7 +3531,7 @@ def test_a_chat_that_can_gets_cards_to_pick_from(library, monkeypatch):
     assert [c.type for c in plain.content] == ["text", "image"] and "cards" not in plain.content[0].text and not (plain.meta or {}).get("game-assets/gallery")
 
 
-def test_browse_hands_over_models_and_frames(page, library):
+def test_browse_hands_over_models_and_frames(page, library, game):
     sheet = Image.new("RGBA", (128, 32))
     for x in range(4):
         sheet.paste("red", (x * 32 + 8, 8, x * 32 + 24, 30))
@@ -3532,6 +3544,12 @@ def test_browse_hands_over_models_and_frames(page, library):
     assert status == 200 and got["frame"] == [32, 32] and got["guess"]
     assert Image.open(io.BytesIO(page(f"/picture?name={got['picture']}")[1])).size == (128, 32)
     assert "No frames found" in ask("/sheet", one)[1]["error"]
+    cut = lambda i, how: page("/sheet?" + urllib.parse.urlencode({"id": i, "cut": how}))[1]  # noqa: E731
+    assert cut(sprite, "auto")["cut"] == "32x32" and cut(one, "auto")["cut"] == "drawings"
+    assert cut(sprite, "32x32")["pieces"]["2"] == [32, 0, 64, 32] and cut(sprite, "drawings")["pieces"]["1"] == [8, 8, 24, 30]
+    assert "falls apart" not in str(cut(one, "drawings")) and cut(one, "drawings")["pieces"] == {} and "see-through" in cut(one, "drawings")["why"]
+    assert "Placed run.png" in page("/place", {"id": sprite, "slot": "run", "cut": "32x32", "pieces": "2-3"})[1]["says"]
+    assert [Path(f).name for f in project.load(game)["assets"]["run"]["files"]] == ["002.png", "003.png"]
     assert b"three.js authors" in page("/look.js")[1][:2000]
     assert len(browse.DECODERS) == 5 and all(page(f"/decoder?name={n}")[0] == 200 for n in browse.DECODERS) and page("/decoder?name=../browse.py")[0] == 400
     assert "'unsafe-eval'" not in browse.RULE.replace("'wasm-unsafe-eval'", "") and "connect-src" not in browse.ALONE and "'none'" in browse.ALONE
