@@ -73,6 +73,11 @@ def evidence(result, url, stated_by=""):
 
 
 class Source:
+    live = False  # a site that is asked for every search, not a catalog that is read once: a search waits only so long for it
+
+    def ready(self, kind):
+        """Reads what a live site needs once. The first time can take long, so it does not count as waiting for its search."""
+
     def now(self, rest):
         """The asset as its source states it right now, for a placement. Sources that keep a record per asset read it past the cache."""
         return self.get(rest)
@@ -412,6 +417,13 @@ class PolyHaven(Source):
     MAPS = {"color": ("diffuse", "diff", "color", "col", "col_01", "col_1"), "normal": ("nor_gl",), "roughness": ("rough",),
             "ao": ("ao",), "height": ("displacement",), "metalness": ("metal",)}
 
+    live = True
+
+    def ready(self, kind):
+        for k in base_kinds(kind) if kind else self.TYPES:
+            if k in self.TYPES:
+                self._all(k)
+
     def _all(self, kind):
         return net.get_json(f"https://api.polyhaven.com/assets?type={self.TYPES[kind]}", DAY / 2)
 
@@ -493,6 +505,7 @@ class PolyHaven(Source):
 # ---------- ambientCG: official API ----------
 
 class AmbientCG(Source):
+    live = True
     name = "ambientcg"
     label = "ambientCG (ambientcg.com), whole site, live"
     MAPS = {"Color": "color", "NormalGL": "normal", "Roughness": "roughness", "AmbientOcclusion": "ao", "Displacement": "height",
@@ -557,6 +570,7 @@ class AmbientCG(Source):
 # ---------- Poly Pizza and PSX Pizza: official API, needs a free key ----------
 
 class PolyPizza(Source):
+    live = True
     name = "polypizza"
     KEY = "POLY_PIZZA_API"
     API = "https://api.poly.pizza/v1.1"
@@ -1396,6 +1410,7 @@ class Fsd50k(HubCopy):
 class Cleveland(Source):
     """The Cleveland Museum of Art's open access: each object says in its own record whether it is CC0, and only those are searched.
     Paintings, prints and drawings come as backgrounds, textiles as textures, the rest as photos of objects (sprites); all guessed."""
+    live = True
     name = "cleveland"
     label = "The Cleveland Museum of Art (clevelandart.org), its CC0 images: paintings, prints, drawings, textiles and photos of objects, live; the best 100 matches of a search"
     API = "https://openaccess-api.clevelandart.org/api/artworks/"
@@ -1593,6 +1608,7 @@ def _metres(sizes):
 class Api(Source):
     """Subclasses give NAMES (what an id looks like), rows(query, kind), record_url(rest), _asset(record) and terms(record).
     A search is one call per kind. A placement reads the asset's record once, past the cache, and takes the license, the files and the AI mark from that one reading."""
+    live = True
 
     def record(self, rest, max_age):
         return net.get_json(self.record_url(rest), max_age)
@@ -1965,6 +1981,7 @@ class Polyfork(Api):
 # ---------- Smithsonian: official API ----------
 
 class Smithsonian(Source):
+    live = True
     name = "smithsonian"
     few_searches = True  # about 30 an hour without a key, so it isn't asked again with related words
     label = "Smithsonian Open Access (3d.si.edu), 3D scans of museum objects, CC0 ones only, live"
@@ -2426,6 +2443,7 @@ def _poly_ids():
 
 class TheMet(Source):
     """The Metropolitan Museum of Art's open access. Its search also returns objects that are not free, so each object's own record decides."""
+    live = True
     name = "themet"
     few_searches = True  # each search reads up to 20 records, and it blocks who asks too often
     label = "The Metropolitan Museum of Art (metmuseum.org), its CC0 images: armor, weapons, paintings, prints, textiles and other objects, live; the best 20 matches of a search"
@@ -2462,8 +2480,7 @@ class TheMet(Source):
                 if "404" not in str(e):  # the search still lists a few objects that are gone
                     refused.append(e)
                 return {}
-        with ThreadPoolExecutor(5) as pool:
-            found = list(pool.map(read, ids[:20]))
+        found = net.side_by_side(read, ids[:20], 5)
         if refused:
             raise refused[0]
         return of_museum([a for i, d in enumerate(found) if (a := self._asset(d, 2.0 - i / 40))], kind)
@@ -2615,9 +2632,17 @@ def pack_of(asset, query, kind):
         return [a for k in base_kinds(kind) for a in SOURCES[asset.source].search(query, k) if a.pack == asset.pack]
 
 
-def goes_with(picked, a):
-    """How well an asset suits one the user already picked: the same pack, the same maker, then the same look and weight."""
-    near = 4 if a.source == picked.source and a.pack and a.pack == picked.pack else 1.2 if a.author == picked.author else 0.3 if a.source == picked.source else 0
+def packs_with(picked, found):
+    """The ids of up to three packs in which the maker of this asset has one of the same name: what an asset without a pack was made to go with."""
+    if picked.pack or picked.ref.get("pack") or not picked.author:
+        return []
+    twins = [a for a in found if a.pack and a.author == picked.author and tokens(a.title) == tokens(picked.title)]
+    return list(dict.fromkeys(a.id.rpartition(":")[0] for a in sorted(twins, key=lambda a: goes_with(picked, a), reverse=True)))[:3]
+
+
+def goes_with(picked, a, packs=()):
+    """How well an asset suits one the user already picked: the same pack, the same maker, then the same look and weight. packs: more packs that count as its own."""
+    near = 4 if a.source == picked.source and a.pack and a.pack == picked.pack or a.id.rpartition(":")[0] in packs else 1.2 if a.author == picked.author else 0.3 if a.source == picked.source else 0
     near += 1 if a.look and a.look == picked.look else -0.8 if a.look and picked.look else 0
     near += 0.4 if a.view and a.view == picked.view else 0
     if a.triangles and picked.triangles:  # a 300-triangle tree beside a 300,000-triangle one looks wrong

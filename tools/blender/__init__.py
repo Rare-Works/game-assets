@@ -210,9 +210,8 @@ class GAMEASSETS_OT_like(bpy.types.Operator):
         scene = context.scene
         a = json.loads(scene.game_assets_found[self.number].row) if self.number >= 0 else {"id": "", "title": ""}
         scene.game_assets_like, scene.game_assets_like_title = a["id"], a["title"]
-        if self.number < 0:
-            return {"FINISHED"}
-        scene.game_assets_words = ""  # no words: more of the same. The user can then type what else should go with it
+        if self.number >= 0:
+            scene.game_assets_words = ""  # no words: more of the same. The user can then type what else should go with it
         return bpy.ops.gameassets.search(page=1)
 
 

@@ -5,6 +5,7 @@ import json
 import os
 import socket
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -197,6 +198,32 @@ def size(url, known_as=""):
         raise AssetError(f"{url} does not send part of a file.")
     write_atomic(path, total.encode())
     return int(total)
+
+
+def side_by_side(work, items, at_once):
+    """[work(item), ...] with this many at a time. Unlike an executor's threads, these never keep a finished command open."""
+    items = list(items)
+    out, errors, left = [None] * len(items), [], iter(range(len(items)))
+    lock = threading.Lock()
+
+    def run():
+        while not errors:
+            with lock:
+                n = next(left, None)
+            if n is None:
+                return
+            try:
+                out[n] = work(items[n])
+            except Exception as e:
+                errors.append(e)
+    threads = [threading.Thread(target=run, daemon=True) for _ in range(min(at_once, len(items)))]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    if errors:
+        raise errors[0]
+    return out
 
 
 def get_json(url, max_age=None, keep=True):

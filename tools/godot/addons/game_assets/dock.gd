@@ -17,12 +17,16 @@ var search := Button.new()
 var says := Label.new()
 var found := ItemList.new()
 var more := Button.new()
+var like := HBoxContainer.new()  # says what others should go with, while one is picked for that
+var like_says := Label.new()
+var goes := Button.new()
 var about := Label.new()
 var slot := LineEdit.new()
 var in_scene := CheckBox.new()
 var place := Button.new()
 var ask := ConfirmationDialog.new()
 var page := 1
+var liked := {}  # the piece that others should go with
 var asked: Array = []  # what the shown results were searched with
 var _thread: Thread
 var _program := 0  # the running game-assets, so that closing Godot can stop it. Not while it places: that has to finish its files
@@ -56,13 +60,28 @@ func _ready() -> void:
 	more.pressed.connect(func() -> void: look(page + 1))
 	slot.placeholder_text = "Its name in your game, like tree-oak"
 	slot.text_changed.connect(func(_text: String) -> void: refresh())
+	like_says.size_flags_horizontal = SIZE_EXPAND_FILL
+	like_says.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	like_says.mouse_filter = Control.MOUSE_FILTER_STOP  # for the tooltip: a long title is cut off
+	like.add_child(like_says)
+	var unlike := Button.new()
+	unlike.text = "X"
+	unlike.tooltip_text = "Search all art again"
+	unlike.pressed.connect(func() -> void:
+		if not search.disabled:  # it still searches or places
+			goes_with({})
+			look(1))
+	like.add_child(unlike)
+	goes.text = "Goes with it"
+	goes.tooltip_text = "Show what goes with this one: its pack first, then the same maker and look"
+	goes.pressed.connect(more_like_it)
 	in_scene.text = "Also put it in the open scene"
 	in_scene.button_pressed = true
 	place.text = "Put in game"
 	place.pressed.connect(put)
 	ask.dialog_autowrap = true
 	ask.min_size = Vector2i(420, 0) * int(ceil(EditorInterface.get_editor_scale()))
-	for control: Node in [kind, words, credit, search, says, found, more, about, slot, in_scene, place, ask]:
+	for control: Node in [kind, words, credit, like, search, says, found, more, about, goes, slot, in_scene, place, ask]:
 		add_child(control)
 	var system := EditorInterface.get_resource_filesystem()
 	if system.has_signal("resources_reimporting"):  # Godot 4.3
@@ -97,9 +116,12 @@ func refresh() -> void:
 	more.disabled = busy
 	place.disabled = busy or found.get_selected_items().is_empty() or slot.text.strip_edges().is_empty()
 	more.visible = found.item_count == PAGE
+	like.visible = not liked.is_empty()
 	for control: Control in [about, slot, in_scene, place]:
 		control.visible = found.item_count > 0
 	var chosen := found.get_selected_items()
+	goes.disabled = busy or chosen.is_empty()
+	goes.visible = found.item_count > 0 and not (chosen and found.get_item_metadata(chosen[0]).is_pack)
 	place.text = "Open the pack" if chosen and found.get_item_metadata(chosen[0]).is_pack else "Put in game"
 
 
@@ -203,6 +225,25 @@ func _done(finish: Callable) -> void:
 	refresh()
 
 
+## Others should go with this one from now on. {}: with nothing.
+func goes_with(a: Dictionary) -> void:
+	liked = a
+	like_says.text = "Goes with %s" % a.title if a else ""
+	like_says.tooltip_text = like_says.text
+	refresh()
+
+
+func more_like_it() -> void:
+	var chosen := found.get_selected_items()
+	if goes.disabled or chosen.is_empty():
+		return
+	var a: Dictionary = found.get_item_metadata(chosen[0])
+	goes_with(a)
+	words.text = ""  # no words: more of the same. The user can then type what else should go with it
+	kind.select(maxi(KINDS.values().find(a.kind), 0))
+	look(1)
+
+
 ## pack: the id of a pack to open, instead of the words.
 func look(wanted: int, pack := "") -> void:
 	var command := tool_command()
@@ -212,6 +253,7 @@ func look(wanted: int, pack := "") -> void:
 	if pack or wanted == 1:
 		var only: String = KINDS.values()[kind.selected]
 		asked = ["--pack", pack] if pack else ["--kind", only] if only else []
+		asked += ["--like", liked.id] if liked and not pack else []
 		asked += ["--limit", str(PAGE), "--json", "--project", ProjectSettings.globalize_path("res://")] + (["--credit"] if credit.button_pressed else [])
 		asked += ["--", words.text if words.text.strip_edges() and not pack else " "]  # Windows drops an argument that is empty
 	var args := PackedStringArray(["search", "--page", str(wanted)] + asked)

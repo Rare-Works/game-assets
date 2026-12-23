@@ -54,6 +54,8 @@ dialog[open] { display: flex; flex-direction: column; }
 #bar select { max-width: 60%; }
 #more { display: block; margin: 0 auto 32px; }
 #back { margin: 12px 20px 0; }
+#like { flex: 1 1 100%; display: flex; gap: 10px; align-items: center; margin: 0; overflow-wrap: anywhere; }
+#like button { min-height: 30px; padding: 2px 10px; font-size: 13px; }
 </style>
 </head>
 <body>
@@ -67,6 +69,7 @@ dialog[open] { display: flex; flex-direction: column; }
   <label><input type="checkbox" id="credit"> Also art that asks for credit</label>
   <label><input type="checkbox" id="no_ai"> Nothing AI-made</label>
   <button class="main">Search</button>
+  <p id="like" hidden><span id="liked"></span><button id="unlike" type="button">Search all art again</button></p>
 </form>
 <p id="says" role="status">Type a plain word and press Search.</p>
 <progress id="busy" aria-label="Loading" hidden></progress>
@@ -80,7 +83,7 @@ dialog[open] { display: flex; flex-direction: column; }
 </dialog>
 <script>
 const KEY = "{{secret}}", PROJECT = "{{project}}", $ = id => document.getElementById(id);
-let turn = 0, page = 1, asked = {}, before = null, shown = {};  // shown: the last search that finished
+let turn = 0, page = 1, asked = {}, before = [], shown = {}, liked = null;  // before: the results to go back to; shown: the last search that finished; liked: the piece that others should go with
 let stop = new AbortController();  // what the last search still waits for
 const get = async (path, ask) => { const r = await fetch(path + "?" + new URLSearchParams({...ask, key: KEY}), {signal: stop.signal}), d = await r.json(); if (!r.ok) throw Error(d.error); return d; };
 const make = (tag, text, parent) => { const e = document.createElement(tag); if (text) e.textContent = text; if (parent) parent.append(e); return e; };
@@ -97,7 +100,7 @@ function card(a) {
   const act = make("div", "", about), note = make("p", "", about); act.className = "do"; note.setAttribute("role", "status");
   if (a.is_pack) {
     const open = make("button", "Look inside", act); open.type = "button";
-    open.onclick = () => { before = {asked, ...shown, nodes: [...$("grid").childNodes], top: scrollY}; show({words: "", kind: "", look: "", credit: asked.credit, no_ai: asked.no_ai, pack: a.id}); };
+    open.onclick = () => deeper({kind: "", pack: a.id});
     return;
   }
   if (a.kind === "audio" || a.kind === "voice") {
@@ -114,6 +117,11 @@ function card(a) {
     const cut = make("button", "Pick pieces", act); cut.type = "button"; cut.onclick = () => pieces(a);
   }
   if (PROJECT) placing(a, act, note, () => ({}));
+  const goes = make("button", "Goes with it", act); goes.type = "button"; goes.title = "Show what goes with this one: its pack first, then the same maker and look";
+  goes.onclick = () => {  // no words: more of the same. The user can then type what else should go with it
+    deeper({kind: a.kind, like: a.id}, a);
+    $("words").value = ""; $("look").value = ""; $("kind").value = a.kind; scrollTo(0, 0);
+  };
   const copy = make("button", "Copy id", act); copy.type = "button"; copy.title = a.id;
   copy.onclick = () => copied(copy, a.id);
 }
@@ -144,10 +152,18 @@ function placing(a, act, note, more, slot = make("input", "", act)) {  // the na
   return again;
 }
 
+function deeper(ask, goesWith = liked) {  // shows something else, with a way back to these results
+  before.push({asked, ...shown, liked, form: ["words", "kind", "look"].map(id => $(id).value), nodes: [...$("grid").childNodes], top: scrollY});
+  likes(goesWith);
+  show({words: "", look: "", credit: asked.credit, no_ai: asked.no_ai, pack: "", like: "", ...ask});
+}
+
+function likes(a) { liked = a; $("like").hidden = !a; $("liked").textContent = a ? "Goes with " + a.title : ""; }
+
 async function show(ask) {  // without ask: the next page of what was asked last
   stop.abort(); stop = new AbortController();
   const mine = ++turn; page = ask ? 1 : page + 1;
-  if (ask) { asked = ask; shown = {page: 0, more: false}; $("grid").replaceChildren(); $("back").hidden = !asked.pack; }
+  if (ask) { asked = ask; shown = {page: 0, more: false}; $("grid").replaceChildren(); $("back").hidden = !before.length; }
   $("more").hidden = true; $("says").textContent = "Searching"; $("busy").removeAttribute("value"); $("busy").hidden = false;
   let got;
   try { got = await get("/search", {...asked, page}); } catch (e) { if (mine === turn) { $("says").textContent = e.message; page = shown.page; $("more").hidden = !shown.more; draw(mine); } return; }
@@ -341,9 +357,15 @@ async function pieces(a) {  // the sheet with a line around every piece: click t
   await load("auto");
 }
 
-$("ask").onsubmit = e => { e.preventDefault(); show({words: $("words").value, kind: $("kind").value, look: $("look").value, credit: $("credit").checked ? "yes" : "", no_ai: $("no_ai").checked ? "yes" : "", pack: ""}); };
+$("ask").onsubmit = e => { e.preventDefault(); before = []; show({words: $("words").value, kind: $("kind").value, look: $("look").value, credit: $("credit").checked ? "yes" : "", no_ai: $("no_ai").checked ? "yes" : "", pack: "", like: liked ? liked.id : ""}); };
+$("unlike").onclick = () => { likes(null); $("words").focus(); $("ask").requestSubmit(); };
 $("more").onclick = () => show();
-$("back").onclick = () => { stop.abort(); stop = new AbortController(); turn++; ({asked, page} = before); shown = {page, says: before.says, more: before.more}; $("grid").replaceChildren(...before.nodes); $("says").textContent = before.says; $("more").hidden = !before.more; $("back").hidden = true; scrollTo(0, before.top); draw(turn); };
+$("back").onclick = () => {
+  const was = before.pop();
+  stop.abort(); stop = new AbortController(); turn++; ({asked, page} = was); shown = {page, says: was.says, more: was.more}; likes(was.liked);
+  ["words", "kind", "look"].forEach((id, n) => $(id).value = was.form[n]);
+  $("grid").replaceChildren(...was.nodes); $("says").textContent = was.says; $("more").hidden = !was.more; $("back").hidden = !before.length; scrollTo(0, was.top); draw(turn);
+};
 </script>
 </body>
 </html>

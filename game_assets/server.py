@@ -5,6 +5,8 @@ import hashlib
 import json
 import re
 import sys
+import threading
+import time
 import urllib.parse
 from dataclasses import replace
 from concurrent.futures import ThreadPoolExecutor
@@ -183,6 +185,45 @@ def _by_picture(wanted, found):
     return sorted((a for a in seen if a.id in far), key=lambda a: far[a.id]) + [a for a in found if a.id not in far], len(far)
 
 
+LIVE_SECONDS = 10  # how long a search waits for a site that is asked every time: one with trouble must not hold up the others
+
+
+class _Patience:
+    """How long one search has waited for one live site. Waits at the same time count once."""
+
+    def __init__(self):
+        self.lock, self.waiting, self.since, self.spent = threading.Lock(), 0, 0.0, 0.0
+
+    def wait(self, find):
+        """-> what find() gives, when it is there in time. Too late: the search goes on without it, and what still comes in is kept for the next one."""
+        got = {}
+
+        def work():
+            try:
+                got["found"] = find()
+            except Exception as e:
+                got["error"] = e
+        with self.lock:
+            if not self.waiting:
+                self.since = time.monotonic()
+            self.waiting += 1
+            left = LIVE_SECONDS - self.spent - (time.monotonic() - self.since)
+        try:
+            thread = threading.Thread(target=work, daemon=True)  # daemon: it must not keep a finished command open
+            thread.start()
+            thread.join(max(left, 0))
+        finally:
+            with self.lock:
+                self.waiting -= 1
+                if not self.waiting:
+                    self.spent += time.monotonic() - self.since
+        if "error" in got:
+            raise got["error"]
+        if "found" not in got:
+            raise AssetError("too slow right now, so what it has is missing here. Search again in a moment.")
+        return got["found"]
+
+
 def _search(query, kind="", project="", source="", limit=24, option="", pack="", look="", view="", tile_px=0, no_ai=False, max_triangles=0, credit=False, min_size_m=0, max_size_m=0,
             like="", page=1, picture=""):
     """-> (what asset_search says, the assets on this page, what went wrong at a source)"""
@@ -232,9 +273,14 @@ def _search(query, kind="", project="", source="", limit=24, option="", pack="",
     if query.strip() and not sources.tokens(query):
         raise AssetError("Use plain English words; the names of the assets are in English.")
 
+    patience = {name: _Patience() for name in sources.SOURCES}
+
     def ask(s, find, nothing=()):
         try:
-            return find(), ""
+            if not getattr(s, "live", False):
+                return find(), ""
+            s.ready(kind)
+            return patience[s.name].wait(find), ""
         except Exception as e:  # one site that changed its answers must not stop the others
             return nothing or [], f"{s.name} failed: {e if isinstance(e, AssetError) else repr(e)}"
 
@@ -324,10 +370,18 @@ def _search(query, kind="", project="", source="", limit=24, option="", pack="",
             if sources.may_be(a, kind) and (a.id not in labeled or a.score > labeled[a.id].score):
                 labeled[a.id] = a
     if like:
-        labeled = {i: replace(a, score=sources.goes_with(picked, a)) for i, a in labeled.items() if i != picked.id}
+        packs = [] if query.strip() or source not in ("", picked.source) else sources.packs_with(picked, labeled.values())
+        for p in packs:
+            inside, problem = ask(sources.SOURCES[re.split("[:/]", p)[0]], lambda p=p: sources.in_pack(p))
+            answers.append(([], problem))
+            for n, b in enumerate(inside):
+                a = labels.apply(sources.narrowed(b), known)
+                if sources.may_be(a, kind):
+                    labeled.setdefault(a.id, replace(a, score=a.score - n / 1000))  # so the packs take turns
+        labeled = {i: replace(a, score=sources.goes_with(picked, a, packs)) for i, a in labeled.items() if i != picked.id}
     labeled = [a for a in labeled.values() if left_in(a)]
     problems = [problem for _, problem in answers if problem]
-    found, unsaid, left_out = games.sift(labeled, want, order)
+    found, unsaid, left_out = games.sift(labeled, want, order, spread=not like)
     filtered_out = len(labeled) - len(found)
     # The same model from two sources comes once: the copy that fits the filters, and of two that fit the one with labels.
     fits = {a.id for a in found}
@@ -743,8 +797,8 @@ def _browse(args):
         elif not games.load(games.root_of(game))["style"].get("engine"):
             raise AssetError("First time in this game: add --engine web, unity, godot, unreal, roblox or other.")
 
-    def search(words, kind, look, credit, no_ai, pack, page):
-        text, found, problems = _search(words, kind=kind, look=look, credit=credit, no_ai=no_ai, pack=pack, page=page, project=game)
+    def search(words, kind, look, credit, no_ai, pack, like, page):
+        text, found, problems = _search(words, kind=kind, look=look, credit=credit, no_ai=no_ai, pack=pack, like=like, page=page, project=game)
         first, _, rest = text.partition("\n")
         tried = [line for line in rest.split("\n")[:3] if line.startswith("Little is named") or "Of each: " in line or " read as " in line or " could not be read" in line]
         return {"total": int(first.partition(" ")[0]), "tried": " ".join(tried), "assets": [_row(a) for a in found], "problems": problems,

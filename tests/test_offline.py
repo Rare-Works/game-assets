@@ -2916,6 +2916,46 @@ def test_size_filter(monkeypatch):
     assert "NOT SURE: size" in out.split("grab3d:mystery")[1]
 
 
+def test_a_slow_site_does_not_hold_up_a_search(monkeypatch):
+    asked, go_on = [], threading.Event()
+
+    def slow(query, kind):  # answers, but only after a while, like a site that sends its answer in drips
+        asked.append(query)
+        go_on.wait(20)
+        return []
+    monkeypatch.setattr(server, "LIVE_SECONDS", 0.5)
+    for name, source in sources.SOURCES.items():
+        if name != "kenney3d":
+            monkeypatch.setattr(source, "search", slow if name in ("polypizza", "themet") else lambda query, kind: [])
+    monkeypatch.setattr(sources.SOURCES["polyhaven"], "ready", lambda kind: None)
+    start = time.monotonic()
+    out = server.asset_search("barrel", kind="model")
+    assert "kenney3d:pirate-kit:barrel" in out and "polypizza failed: too slow right now" in out and asked == ["barrel"] * 2
+    out = server.asset_search("barrel, chest, crate, chair, table", kind="model")  # one limit for all of them
+    assert "kenney3d:pirate-kit:chest" in out and "polypizza failed: too slow right now" in out
+    assert time.monotonic() - start < 15 and not go_on.is_set()
+    go_on.set()
+
+
+def test_waiting_for_a_site_counts_once(monkeypatch):
+    monkeypatch.setattr(server, "LIVE_SECONDS", 1)
+    patience = server._Patience()
+    with ThreadPoolExecutor(4) as pool:  # four at once: a fifth of a second, not four
+        list(pool.map(lambda _: patience.wait(lambda: time.sleep(0.2)), range(4)))
+    assert 0.15 < patience.spent < 0.75
+    with pytest.raises(ValueError, match="says no"):
+        patience.wait(lambda: int("says no"))
+    patience.spent = 1
+    with pytest.raises(AssetError, match="too slow"):
+        patience.wait(lambda: time.sleep(5))
+
+
+def test_side_by_side_keeps_the_order_and_the_error():
+    assert net.side_by_side(lambda n: n * n, range(7), 3) == [n * n for n in range(7)] and net.side_by_side(str, [], 3) == []
+    with pytest.raises(ZeroDivisionError):
+        net.side_by_side(lambda n: 1 / n, [2, 1, 0], 2)
+
+
 def test_like_puts_the_pack_first(monkeypatch):
     for name, source in sources.SOURCES.items():
         if name not in ("kenney3d", "quaternius"):
@@ -2925,6 +2965,20 @@ def test_like_puts_the_pack_first(monkeypatch):
     assert "kenney3d:pirate-kit:palm" in server.asset_search("tree", like="kenney3d:pirate-kit:barrel").splitlines()[1]
     with pytest.raises(AssetError, match="not both"):
         server.asset_search("", like="kenney3d:pirate-kit:barrel", pack="kenney3d:pirate-kit")
+
+
+def test_like_finds_the_packs_of_an_asset_without_one(monkeypatch):
+    barrel = sources.Asset("polypizza:abc", "polypizza", "Barrel", "model", "Kenney", "")
+    monkeypatch.setattr(sources.SOURCES["polypizza"], "get", lambda inner: barrel)
+    for name, source in sources.SOURCES.items():
+        if name != "kenney3d":
+            monkeypatch.setattr(source, "search", lambda query, kind: [])
+    kits = {a.id.rpartition(":")[0] for a in sources.SOURCES["kenney3d"].search("barrel", "model") if a.title.lower() == "barrel"}
+    lines = [line.split()[0] for line in server.asset_search("", like=barrel.id).splitlines() if line.startswith("kenney3d:")]
+    assert kits and {i.rpartition(":")[0] for i in lines[:20]} <= kits and len([i for i in lines[:20] if "barrel" not in i]) > 10  # not only barrels
+    barrel = sources.replace(barrel, author="Someone else")
+    lines = [line.split()[0] for line in server.asset_search("", like=barrel.id).splitlines() if line.startswith("kenney3d:")]
+    assert lines and all("barrel" in i for i in lines)
 
 
 def test_old_gltf_does_not_stop_a_preview():
@@ -3541,6 +3595,9 @@ def test_browse_shows_finds_and_places(page, game):
     assert page("/sound?" + urllib.parse.urlencode({"id": page("/search?words=step&kind=audio")[1]["assets"][0]["id"]})) == (200, b"RIFF")
     assert "short name" in page("/place", {"id": lamp, "slot": "../out"})[1]["error"]
     assert "Of each: torch 1, lamp 1" in page("/search?words=torch,lamp")[1]["tried"]  # the page says what was searched
+    asked = urllib.parse.urlencode({"words": "", "kind": torch["kind"], "like": torch["id"]})
+    others = page(f"/search?{asked}")[1]["assets"]  # what goes with it
+    assert others and torch["id"] not in [a["id"] for a in others]
 
 
 def test_browse_does_not_wait_for_blender_to_show_the_rest(page, library, monkeypatch, tmp_path):
