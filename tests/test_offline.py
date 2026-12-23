@@ -2618,7 +2618,7 @@ def test_a_picture_sorts_what_the_words_found(library, monkeypatch, tmp_path):
     text, found, _ = server._search("gem", kind="sprite", source="library", picture=str(tmp_path / "mine.png"))
     assert [a.id.rpartition("_")[2] for a in found] == ["c.png", "b.png", "a.png"] and "look like mine.png: 3 of the first 3." in text
     monkeypatch.setattr(sources, "find", lambda *a, **k: pytest.fail("asked for each asset again"))
-    monkeypatch.setattr(preview, "pictures", lambda items, draw=True: [(None, None, "", "no")] * len(items))
+    monkeypatch.setattr(preview, "pictures", lambda items, draw=True, seconds=None: [(None, None, "", "no")] * len(items))
     text, found, _ = server._search("gem", kind="sprite", source="library", picture=str(tmp_path / "mine.png"))
     assert len(found) == 3 and "0 of the first 3; the others have no picture ready" in text
     (tmp_path / "broken.png").write_bytes(b"no picture")
@@ -2627,7 +2627,7 @@ def test_a_picture_sorts_what_the_words_found(library, monkeypatch, tmp_path):
             server.asset_search("gem", picture=str(tmp_path / name))
 
 
-def test_a_color_sorts_what_the_words_found(library, page):
+def test_a_color_sorts_what_the_words_found(library, page, monkeypatch):
     def drum(color, dark):  # lit on one side, on a white backdrop
         im = Image.new("RGB", (64, 64), "white")
         im.paste(color, (16, 8, 40, 56))
@@ -2639,12 +2639,33 @@ def test_a_color_sorts_what_the_words_found(library, page):
     text, found, _ = server._search("drum", kind="sprite", source="library", color="Red")
     names = [a.title for a in found]
     assert names[:2] == ["drum_c.png", "red drum lid.png"] and names[-1] == "drum_b.png" and "how much of them is Red: 4 of the first 4." in text  # a lid is no drum
+    lid, drums = next(a for a in found if a.title == "red drum lid.png"), [replace(found[0], id=f"x:{t}", title=t) for t in ("Drum", "drum.png", "drum 2.PNG")]
+    with monkeypatch.context() as patch:
+        patch.setattr(server.preview, "pictures", lambda items, **_: [(Image.new("RGBA", (8, 8), "#d02a20"), (8, 8), None, "") for _ in items])
+        assert [a.title for a in server._by_picture("", (208, 42, 32), [lid, *drums], "drum")[0]] == ["Drum", "drum.png", "drum 2.PNG", "red drum lid.png"]
     assert server._search("drum", source="library", color="#141414")[1][0].title == "drum_b.png"
     with pytest.raises(AssetError, match="No color is called blurple"):
         server.asset_search("drum", color="blurple")
     with pytest.raises(AssetError, match="not both"):
         server.asset_search("drum", color="red", picture="x.png")
     assert b"<option>Turquoise</option>" in page("/")[1] and page("/search?words=drum&color=Red")[1]["assets"][0]["title"] == "drum_c.png"
+
+
+def test_pictures_that_do_not_come_in_time_hold_nothing_up():
+    stuck = threading.Event()
+    Image.new("RGB", (8, 8), "red").save(real := io.BytesIO(), "PNG")
+
+    class Site:
+        @staticmethod
+        def thumb(asset):
+            if asset.id != "x:0":
+                stuck.wait(20)
+            return real.getvalue()
+    assets = [(Site, sources.Asset(id=f"x:{n}", source="x", title="Drum", kind="sprite", author="Ann", page="")) for n in range(30)]
+    began = time.monotonic()
+    got = preview.pictures(assets, draw=False, seconds=0.3)
+    stuck.set()
+    assert time.monotonic() - began < 3 and got[0][0] and not any(im for im, *_ in got[1:]) and "not answer in time" in got[1][3]
 
 
 def test_colors_have_the_names_people_use():

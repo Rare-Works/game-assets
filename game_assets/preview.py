@@ -106,9 +106,11 @@ PIECES = 240  # of one cut sheet in one picture
 TO_DRAW = "still to be drawn by Blender"
 
 
-def pictures(items, draw=True):
+def pictures(items, draw=True, seconds=None):
     """items: [(source, asset)]. -> [(picture or None, its real size or None, length of a sound, why there is no picture)]
-    Without draw, a model that Blender has to draw first gets TO_DRAW as the reason."""
+    Without draw, a model that Blender has to draw first gets TO_DRAW as the reason. seconds: how long to wait for all the downloads together."""
+    items = list(items)
+
     def thumb(item):
         source, asset = item
         try:
@@ -118,8 +120,7 @@ def pictures(items, draw=True):
         except AssetError as e:
             return None, str(e)
 
-    with ThreadPoolExecutor(6) as pool:
-        thumbs = list(pool.map(thumb, items))
+    thumbs = [got or (None, "its site did not answer in time") for got in net.side_by_side(thumb, items, 6, seconds)]
     models = [item for item, (data, _) in zip(items, thumbs, strict=True) if item[1].kind == "model" and data is None and not _model_key(item[1]).exists()]
     failed = {} if not models else _render_models(models) if draw else {a.id: TO_DRAW for _, a in models}
     out = []
