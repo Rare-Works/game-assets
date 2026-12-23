@@ -7,6 +7,7 @@ Version numbers follow [Semantic Versioning](https://semver.org): while it start
 - `asset_preview` with the same `cut` shows the pieces with their numbers first. Pixels stay as they were, and the credits say the art was cut.
 ### Fixed
 - Swapping a placeholder for one with fewer files no longer leaves an empty folder behind.
+- Museum photos of objects no longer show up in searches for textures, tilesets and UI (#102).
 
 ## 0.37.0 - 2026-12-22
 ### Added

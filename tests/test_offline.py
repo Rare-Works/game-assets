@@ -1803,6 +1803,8 @@ def test_cleveland_only_cc0_and_checked_again_on_placing(cleveland, game, monkey
     readme = (Path(__file__).parent.parent / "README.md").read_text(encoding="utf-8")
     assert "the Cleveland Museum of Art, 3dassets.dev, Spritefetch, Free Game 3D Assets, Polyfork, Icosa Gallery, Sketchfab (when you saved a token), the Metropolitan Museum of Art and GitHub" in readme.split("It sends your search words to")[1].split("\n")[0]  # where searches go
     assert [(a.id, a.kind, a.author) for a in found] == [("cleveland:1", "background", "Ann Painter"), ("cleveland:3", "texture", "Ann Painter")]
+    ids = {kind: [a.id for a in sources.SOURCES["cleveland"].search("castle", kind)] for kind in ("texture", "tileset", "ui", "sprite")}
+    assert ids == {"texture": ["cleveland:3"], "tileset": [], "ui": [], "sprite": ["cleveland:1", "cleveland:3"]}  # a painting is no surface
     project.set_style(game, {"engine": "web"})
     project.place(game, "cleveland:1", "wall")
     assert project.load(game)["assets"]["wall"]["license"] == "CC0-1.0"
