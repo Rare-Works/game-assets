@@ -191,7 +191,7 @@ async function look(a) {
     const data = await r.arrayBuffer();
     if (!open()) return;
     const box = make("div"); box.style.cssText = "width: 100%; height: 100%"; $("stage").replaceChildren(box);
-    const seen = await look(box, data);
+    const seen = await look(box, data, name => "/decoder?" + new URLSearchParams({name, key: KEY}));
     if (!open()) return seen.stop();
     end = seen.stop; $("tip").textContent = "Drag to turn, scroll to zoom.";
     choices(seen.clips, seen.play);
@@ -207,10 +207,10 @@ async function frames(a) {
     if (!open()) return;
     const [w, h] = got.frame, across = Math.floor(im.width / w), down = Math.floor(im.height / h), c = make("canvas"), ctx = c.getContext("2d", {willReadFrequently: true});
     c.className = "sheet"; c.width = w; c.height = h;
-    const rows = [];  // the frames of each row that have something in them
+    const rows = [];  // the frames of each row up to its last drawing: an empty one before that is a pause
     for (let y = 0; y < down; y++) {
       const row = [];
-      for (let x = 0; x < across; x++) { ctx.clearRect(0, 0, w, h); ctx.drawImage(im, x * w, y * h, w, h, 0, 0, w, h); if (ctx.getImageData(0, 0, w, h).data.some((v, n) => n % 4 === 3 && v > 8)) row.push([x, y]); }
+      for (let x = 0; x < across; x++) { ctx.clearRect(0, 0, w, h); ctx.drawImage(im, x * w, y * h, w, h, 0, 0, w, h); if (ctx.getImageData(0, 0, w, h).data.some((v, n) => n % 4 === 3 && v > 8)) while (row.length <= x) row.push([row.length, y]); }
       if (row.length) rows.push(row);
     }
     if (!rows.length) throw Error("the picture is empty.");

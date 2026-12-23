@@ -1,12 +1,36 @@
 // The 3D view of the browse page. Built into game_assets/look.min.js, see README.md here.
-import { AmbientLight, AnimationMixer, Box3, Color, DirectionalLight, LoopRepeat, PerspectiveCamera, Scene, SkeletonHelper, Timer, Vector3, WebGLRenderer } from "three";
+import { AmbientLight, AnimationMixer, Box3, Color, DirectionalLight, LoadingManager, LoopRepeat, PerspectiveCamera, Scene, SkeletonHelper, Timer, Vector3, WebGLRenderer } from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { KTX2Loader } from "three/examples/jsm/loaders/KTX2Loader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 
-/** Shows a .glb in the box. -> {clips: their names, play(number), stop()} */
-export async function look(box, data) {
-  const { scene: model, animations } = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(data, "");
+async function read(data, renderer, decoder) {
+  const manager = new LoadingManager().setURLModifier(url => /^(blob|data):/.test(url) ? url : decoder(url.split("/").pop()));
+  const draco = new DRACOLoader(manager).setDecoderPath("/"), ktx2 = new KTX2Loader(manager).setTranscoderPath("/").detectSupport(renderer);
+  if (new TextDecoder().decode(data.slice(20, 20 + new DataView(data).getUint32(12, true))).includes("KHR_texture_basisu")) {
+    await ktx2.init();
+    const code = await (await fetch(ktx2.workerSourceURL)).text();
+    ktx2.workerPool.setWorkerCreator(() => {  // its own way starts it under the rule of the page, which forbids what this decoder does
+      const worker = new Worker(decoder("ktx2_worker.js")), transcoderBinary = ktx2.transcoderBinary.slice(0);
+      worker.postMessage(code);
+      worker.postMessage({ type: "init", config: ktx2.workerConfig, transcoderBinary }, [transcoderBinary]);
+      return worker;
+    });
+  }
+  try {
+    return await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).setDRACOLoader(draco).setKTX2Loader(ktx2).parseAsync(data, "");
+  } finally { draco.dispose(); ktx2.dispose(); }
+}
+
+/** Shows a .glb in the box. decoder(file name) -> where the page gets that file. -> {clips: their names, play(number), stop()} */
+export async function look(box, data, decoder) {
+  const renderer = new WebGLRenderer({ antialias: true });
+  try { return show(box, renderer, await read(data, renderer, decoder)); } catch (e) { renderer.dispose(); renderer.forceContextLoss(); throw e; }
+}
+
+function show(box, renderer, { scene: model, animations }) {
   let body = false;
   const bones = [];
   model.traverse(o => { body ||= o.isMesh || o.isPoints || o.isLine; if (o.isBone) bones.push(o); });
@@ -24,7 +48,6 @@ export async function look(box, data) {
   bounds.getSize(size); bounds.getCenter(middle);
   const reach = size.length() / 2 || 1;
 
-  const renderer = new WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   box.replaceChildren(renderer.domElement);
   const camera = new PerspectiveCamera(40, 1, reach / 100, reach * 100), light = new DirectionalLight("#ffffff", 3);

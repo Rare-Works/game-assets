@@ -3504,10 +3504,12 @@ def test_browse_hands_over_models_and_frames(page, library):
     assert Image.open(io.BytesIO(page(f"/picture?name={got['picture']}")[1])).size == (128, 32)
     assert "No frames found" in ask("/sheet", one)[1]["error"]
     assert b"three.js authors" in page("/look.js")[1][:2000]
+    assert len(browse.DECODERS) == 5 and all(page(f"/decoder?name={n}")[0] == 200 for n in browse.DECODERS) and page("/decoder?name=../browse.py")[0] == 400
+    assert "'unsafe-eval'" not in browse.RULE.replace("'wasm-unsafe-eval'", "") and "connect-src" not in browse.ALONE and "'none'" in browse.ALONE
 
 
 def test_browse_lets_nobody_else_in(page, game):
-    for path in ("/", "/look.js", "/model?id=x", "/sheet?id=x", "/search?words=torch", "/picture?name=x.png"):
+    for path in ("/", "/look.js", "/decoder?name=draco_decoder.wasm", "/model?id=x", "/sheet?id=x", "/search?words=torch", "/picture?name=x.png"):
         assert page(path, key="wrong")[0] == 403 and page(path, headers={"Host": "evil.example"})[0] == 403
     assert page("/place", {"id": "x", "slot": "x"}, key="wrong")[0] == 403 and page("/place", {"id": "x", "slot": "x"}, {"Host": "evil.example"})[0] == 403
     assert page("/picture?name=" + urllib.parse.quote("../library/Kit.zip"))[0] == 404
