@@ -1,9 +1,15 @@
 """How much two pictures look alike, by color and shape. Worked out on this computer, with no AI model."""
-from PIL import Image, ImageChops, ImageDraw, ImageFilter
+import math
+import re
+
+from PIL import Image, ImageChops, ImageColor, ImageDraw, ImageFilter
 
 from . import AssetError
 
 SIDE = 48
+# What people mean by these; the web's own colors of the same name are different, its brown is a red. All other names are the web's.
+COLORS = {"red": "#c8281e", "orange": "#e8821e", "yellow": "#f0c828", "green": "#3c9a3c", "turquoise": "#2fb5a8", "blue": "#2f62c8", "purple": "#7d3cb4", "pink": "#ee7db4", "brown": "#7a4a25", "beige": "#d8c49a",
+          "gold": "#d2a02d", "white": "#f4f4f4", "gray": "#808080", "grey": "#808080", "black": "#161616"}
 
 
 def opened(path):
@@ -12,6 +18,50 @@ def opened(path):
             return im.convert("RGBA")
     except (OSError, ValueError, Image.DecompressionBombError) as e:
         raise AssetError(f"Can't open the picture {path}: {e}") from e
+
+
+def color_of(said):
+    """A name like "red", "dark green" or "teal", or a code like #a0522d. -> (red, green, blue)"""
+    name = " ".join(said.lower().split())
+    shade, _, rest = name.partition(" ")
+    for name, mix in ((name, None), (rest, {"dark": (0, 0.45), "light": (255, 0.5), "pale": (255, 0.6), "bright": (255, 0.1)}.get(shade))):
+        code = COLORS.get(name) or (f"#{name}" if re.fullmatch(r"[0-9a-f]{6}", name) else name.replace(" ", ""))
+        try:
+            rgb = ImageColor.getrgb(code)[:3]
+        except ValueError:
+            continue
+        if mix or name != rest:
+            return tuple(round(v + (mix[0] - v) * mix[1]) for v in rgb) if mix else rgb
+    raise AssetError(f"No color is called {said}. Use a name like red, dark green or teal, or a code like #a0522d.")
+
+
+def _lab(rgb):
+    """The color the way eyes tell colors apart: how light, how red or green, how yellow or blue."""
+    r, g, b = ((v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4) for v in (c / 255 for c in rgb))
+    x, y, z = (v ** (1 / 3) if v > 0.008856 else 7.787 * v + 16 / 116
+               for v in ((0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.9505, 0.2126 * r + 0.7152 * g + 0.0722 * b, (0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.089))
+    return 116 * y - 16, 500 * (x - y), 200 * (y - z)
+
+
+def much_of(im, rgb, thing=True):
+    """How much of what a picture shows has this color, 0 to 1. The lit and the dark side of a red barrel are both red."""
+    im = _thing(im) if thing else im.convert("RGBA").resize((SIDE, SIDE), Image.LANCZOS)
+    light, red, yellow = _lab(rgb)
+    strong = math.hypot(red, yellow)
+    im.putalpha(im.getchannel("A").point(lambda a: 255 if a > 127 else 0))
+    share = all_of_it = 0
+    for count, (*color, there) in im.quantize(48, Image.Quantize.FASTOCTREE).convert("RGBA").getcolors(SIDE * SIDE):
+        if there > 127:
+            l, r, y = _lab(color)
+            if strong > 25:  # a red one: which color it is counts most, how light it is much less. Orange is no red, and neither is black.
+                other = math.hypot(r, y)
+                tint = math.sqrt(max(0, (r - red) ** 2 + (y - yellow) ** 2 - (other - strong) ** 2))
+                away = math.hypot(0.35 * (l - light), (0.9 if other < strong else 0.3) * (other - strong), 1.7 * tint)
+            else:  # black, gray and white differ in how light they are
+                away = math.hypot(l - light, r - red, y - yellow)
+            all_of_it += count
+            share += count * max(0, 1 - away / 45)
+    return share / all_of_it if all_of_it else 0
 
 
 def _without_background(im):
@@ -42,16 +92,17 @@ def _fitted(im):
     return im.resize((max(round(im.width * scale), 1), max(round(im.height * scale), 1)), Image.LANCZOS)
 
 
+def _thing(im):
+    """What a picture shows, without its backdrop, in the middle of a square."""
+    im = _fitted(_cropped(_without_background(_fitted(_cropped(im.convert("RGBA"))))))
+    square = Image.new("RGBA", (SIDE, SIDE))
+    square.paste(im, ((SIDE - im.width) // 2, (SIDE - im.height) // 2))
+    return square
+
+
 def marks(im, thing=True):
     """What to compare a picture by. thing: it shows one thing, so its outline counts; not so for a texture or a background."""
-    im = im.convert("RGBA")
-    if thing:
-        im = _fitted(_cropped(_without_background(_fitted(_cropped(im)))))
-        square = Image.new("RGBA", (SIDE, SIDE))
-        square.paste(im, ((SIDE - im.width) // 2, (SIDE - im.height) // 2))
-        im = square
-    else:
-        im = im.resize((SIDE, SIDE), Image.LANCZOS)
+    im = _thing(im) if thing else im.convert("RGBA").resize((SIDE, SIDE), Image.LANCZOS)
     solid = [a > 127 for a in im.getchannel("A").tobytes()]
     hsv, colors, count = im.convert("RGB").convert("HSV").tobytes(), {}, max(sum(solid), 1)
     for n, there in enumerate(solid):
