@@ -212,7 +212,8 @@ class _Patience:
             start = time.monotonic()
             try:
                 got["found"] = find()
-                if time.monotonic() - start < LIVE_SECONDS:  # also when it came too late for this search
+                # In time again, also when this search had stopped waiting. A quicker answer says nothing: it can come from this computer.
+                if SLOW_SECONDS < time.monotonic() - start < LIVE_SECONDS:
                     _slow.pop(self.site, None)
             except Exception as e:
                 got["error"] = e
@@ -233,7 +234,8 @@ class _Patience:
         if "error" in got:
             raise got["error"]
         if "found" not in got:
-            _slow[self.site] = time.monotonic() + SLOW_FOR
+            if self.limit == LIVE_SECONDS:  # it had its full time
+                _slow[self.site] = time.monotonic() + SLOW_FOR
             raise AssetError("too slow right now, so what it has is missing here. Search again in a moment.")
         return got["found"]
 
