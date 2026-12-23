@@ -2971,6 +2971,7 @@ def test_a_slow_site_does_not_hold_up_a_search(monkeypatch):
     out = server.asset_search("barrel, chest, crate, chair, table", kind="model")  # one limit for all of them
     assert "kenney3d:pirate-kit:chest" in out and "polypizza failed: too slow right now" in out
     assert time.monotonic() - start < 15 and not go_on.is_set()
+    assert {"polypizza", "themet"} <= server._slow.keys()  # looking up labels afterwards does not undo it
     go_on.set()
 
 
@@ -2995,6 +2996,11 @@ def test_a_slow_site_is_waited_for_once(monkeypatch):
         server._Patience("site").wait(lambda: go_on.wait(20))
     assert server._Patience("site").limit == 0.1 and server._Patience("other").limit == 0.6
     assert server._Patience("site", picked=True).limit == 0.6  # the user asked for this one
+    until = server._slow["site"]
+    assert server._Patience("site").wait(lambda: "a label on this computer") and server._slow["site"] == until  # the site itself did not answer
+    with pytest.raises(AssetError, match="too slow"):  # a second is not enough to call it slow for longer
+        server._Patience("site").wait(lambda: go_on.wait(20))
+    assert server._slow["site"] == until
     with pytest.raises(AssetError, match="too slow"):  # late for this search, but quick enough to count again
         server._Patience("site").wait(lambda: time.sleep(0.3))
     for _ in range(50):
