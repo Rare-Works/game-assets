@@ -18,7 +18,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from . import CACHE, AssetError, labels, net, preview, sheets, sources
+from . import CACHE, AssetError, alike, labels, net, preview, sheets, sources
 
 RULE = ("default-src 'self'; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; img-src 'self' blob:; connect-src 'self' blob:; worker-src 'self' blob:; "
         "frame-ancestors vscode-webview: vscode-file:")
@@ -47,10 +47,11 @@ def sites():
 
 
 def app(search, place, project=""):
-    """search(words, kind, look, credit, no_ai, pack, like, page, source) -> dict; place(id, slot, replace, credit, cut, pieces) -> dict. Placing needs a project."""
+    """search(words, kind, look, credit, no_ai, pack, like, page, source, color) -> dict; place(id, slot, replace, credit, cut, pieces) -> dict. Placing needs a project."""
     secret = secrets.token_urlsafe(24)
     page = (Path(__file__).parent / "browse.html").read_text(encoding="utf-8").replace("{{secret}}", secret).replace("{{project}}", "yes" if project else "")
     page = page.replace("{{sites}}", "".join(f'<option value="{html.escape(key)}">{html.escape(name)}</option>' for key, name in sites().items()))
+    page = page.replace("{{colors}}", "".join(f"<option>{name.capitalize()}</option>" for name in alike.COLORS if name != "grey"))
 
     class Page(BaseHTTPRequestHandler):
         def log_message(self, *_):
@@ -104,7 +105,7 @@ def app(search, place, project=""):
             if path == "/":
                 return self.answer(page.encode(), "text/html; charset=utf-8")
             if path == "/search":
-                return self.answer(search(ask.get("words", ""), ask.get("kind", ""), ask.get("look", ""), ask.get("credit") == "yes", ask.get("no_ai") == "yes", ask.get("pack", ""), ask.get("like", ""), int(ask.get("page", 1)), ask.get("site", "")))
+                return self.answer(search(ask.get("words", ""), ask.get("kind", ""), ask.get("look", ""), ask.get("credit") == "yes", ask.get("no_ai") == "yes", ask.get("pack", ""), ask.get("like", ""), int(ask.get("page", 1)), ask.get("site", ""), ask.get("color", "")))
             if path == "/pictures":
                 ids = json.loads(ask["ids"])
                 if not isinstance(ids, list) or not 0 < len(ids) <= 8:

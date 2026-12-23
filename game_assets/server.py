@@ -137,7 +137,8 @@ def asset_search(query: Annotated[str, _about("Short plain words, like 'barrel' 
                  max_size_m: Annotated[float, _about("Leave out models whose longest side is longer than this many metres. 0: no limit.")] = 0,
                  like: Annotated[str, _about("The id of an asset already picked: finds what goes with it, of the same kind unless you give another. An empty query looks for more of the same.")] = "",
                  page: Annotated[int, _about("2 and up for the next results.")] = 1,
-                 picture: Annotated[str, _about("Full path of a picture of what is wanted: the best matches for the words are then sorted by how much they look like it.")] = "") -> str:
+                 picture: Annotated[str, _about("Full path of a picture of what is wanted: the best matches for the words are then sorted by how much they look like it.")] = "",
+                 color: Annotated[str, _about("A color, like 'red', 'dark green' or '#a0522d': the best matches for the words are then sorted by how much of it they show.")] = "") -> str:
     """Search free game assets (CC0; credit-only CC-BY too with credit=true): models, textures, skies (hdri), tilesets, sprites, backgrounds, ui, audio, fonts.
     A broad request like "water containers"? You know what that covers: list the things, "bucket, barrel, bottle, jug", up to 8. The results are mixed, some of each.
     kind: model, texture, hdri, tileset, sprite, background, ui, audio, font, effect (fire, smoke, sparks, explosions: sheets and particles) voice (spoken lines, grunts, shouts, announcers) or animation (clips for 3D characters: search a clip like "jump"); empty for all. An empty query lists everything of that kind.
@@ -146,6 +147,7 @@ def asset_search(query: Annotated[str, _about("Short plain words, like 'barrel' 
     Filters, when the user wants only that: look, view, tile_px (tilesets), max_triangles, min_size_m and max_size_m (models), no_ai (leaves out what its maker says is AI-made).
     like: more art that goes with one already picked: its pack first, then the same maker, look and weight. With a query, like "chair", chairs that go with it.
     picture: a screenshot, a sketch or a piece of the game. Look at it yourself, search for what it shows, and pass it to sort by its colors and shape.
+    color: when the color matters, "red" with the query "barrel". Few titles say a color, so don't put it in the query.
     credit: also show art that asks for a credit line (CC-BY, OGA-BY). Placing it needs project_style(credit=true).
     They leave out only art that states something else. Art that doesn't state it stays in, marked NOT SURE: see asset_label. page: 2 and up for the rest.
     Use it first for any art a game needs; source_find only when nothing here fits. Next: asset_preview the good ones before choosing."""
@@ -170,18 +172,40 @@ def _mixed(found, thing, things, wrong=()):
     return sorted(found, key=lambda a: order[a.id])
 
 
-PICTURED = 48  # how many of the best matches a picture sorts: each one's own picture has to be downloaded
+PICTURED, COLORED = 48, 96  # how many of the best matches a picture sorts, or a color: each one's own picture has to be downloaded
 
 
-def _by_picture(wanted, found):
-    """-> (found, the ones that look most like the wanted picture first; how many could be compared)"""
-    seen = [a for a in found[:PICTURED] if a.kind not in ("audio", "font")]
-    own = {thing: alike.marks(wanted, thing) for thing in (True, False)}
-    far = {}
-    for a, (im, *_) in zip(seen, preview.pictures([(sources.SOURCES[a.source], a) for a in seen], draw=False), strict=True):
+def _by_picture(wanted, color, found, words="", page=1):
+    """page: later ones keep the order of the first, also when a picture has come in since, or some would be shown twice and others never.
+    -> (found, the ones that look most like the wanted picture, or have most of the color, first; how many could be compared)"""
+    seen = [a for a in found[:PICTURED if wanted else COLORED] if a.kind not in ("audio", "font")]
+    own = {thing: alike.marks(wanted, thing) for thing in (True, False)} if wanted else {}
+    called, far = set(sources.tokens(words)), {}
+
+    def fits(a):
+        """A car battery is no car: what comes last in a name is what it is."""
+        title, dot, end = a.title.rpartition(".")  # the .png of a file says nothing about it
+        name = [t for t in sources.tokens(title if dot and end.lower() in games.TRACKED else a.title) if not t.isdigit()]
+        return 1 if not called or name and name[-1] in called else 0.6
+    look = hashlib.sha256(wanted.tobytes()).hexdigest() if wanted else list(color)
+    kept = net.CACHE / "order" / hashlib.sha256(json.dumps([look, words, [a.id for a in seen]]).encode()).hexdigest()  # a file: every page can be a run of its own
+    if page > 1 and kept.exists() and time.time() - kept.stat().st_mtime < 3600:
+        far = json.loads(kept.read_text(encoding="utf-8"))
+        made = []
+    else:
+        made = preview.pictures([(sources.SOURCES[a.source], a) for a in seen], draw=False, seconds=LIVE_SECONDS)
+    for a, (im, *_) in zip(seen, made, strict=False):
         if im:
             thing = a.kind in ("model", "sprite", "ui")
-            far[a.id] = alike.far(own[thing], alike.marks(im, thing))
+            far[a.id] = alike.far(own[thing], alike.marks(im, thing)) if wanted else -alike.much_of(im, color, thing) * fits(a)
+    if page == 1:
+        for old in kept.parent.glob("*"):
+            try:
+                if time.time() - old.stat().st_mtime > 3600:
+                    old.unlink()
+            except OSError:  # another run was quicker
+                pass
+        net.write_atomic(kept, json.dumps(far).encode())
     return sorted((a for a in seen if a.id in far), key=lambda a: far[a.id]) + [a for a in found if a.id not in far], len(far)
 
 
@@ -234,10 +258,12 @@ class _Patience:
 
 
 def _search(query, kind="", project="", source="", limit=24, option="", pack="", look="", view="", tile_px=0, no_ai=False, max_triangles=0, credit=False, min_size_m=0, max_size_m=0,
-            like="", page=1, picture=""):
+            like="", page=1, picture="", color=""):
     """-> (what asset_search says, the assets on this page, what went wrong at a source)"""
     _check_labels(look, view, kind)
-    wanted = alike.opened(picture) if picture else None
+    if picture and color:
+        raise AssetError("Give a picture or a color, not both: a picture brings its own colors.")
+    wanted, tint = alike.opened(picture) if picture else None, alike.color_of(color) if color else None
     listed = {part.strip() for part in re.split("[,、，،]", query) if re.search(r"(?<!\S)[^\s-]", part)}
     if len(listed) > THINGS:  # counted as typed: a word with two meanings is still one thing
         raise AssetError(f"At most {THINGS} things in one search.")
@@ -294,7 +320,10 @@ def _search(query, kind="", project="", source="", limit=24, option="", pack="",
             s.ready(kind)
             return patience[s.name].wait(find), ""
         except Exception as e:  # one site that changed its answers must not stop the others
-            return nothing or [], f"{s.name} failed: {e if isinstance(e, AssetError) else repr(e)}"
+            why = str(e) if isinstance(e, AssetError) else repr(e)
+            if busy := re.search(r"HTTP Error (429|5\d\d)", why):  # nothing the user can do about it but wait, so no address and no code of its answer
+                why = f"{'it was asked too often for now' if busy[1] == '429' else 'the site has trouble right now'}, so what it has is missing here. Search again later."
+            return nothing or [], f"{s.name} failed: {why}"
 
     best = {}  # {asset id: (how well it matches, which of the things it is)}
 
@@ -402,10 +431,9 @@ def _search(query, kind="", project="", source="", limit=24, option="", pack="",
     if several:
         thing = {i: which for i, (_, which) in best.items()}
         found = _mixed(found, thing, things, choices.ELSE.get(things[0].lower().removesuffix("s"), "").split() if covers else ())
-    compared = 0
-    if wanted:
-        found, compared = _by_picture(wanted, found)
-    page = max(page, 1)
+    compared, page = 0, max(page, 1)
+    if wanted or tint:
+        found, compared = _by_picture(wanted, tint, found, query, page)
     start = (page - 1) * limit
     if page > 1 and start >= len(found):
         raise AssetError(f"There is no page {page}: {len(found)} found, {limit} on a page." + "".join(f"\n{p}" for p in problems))
@@ -418,9 +446,10 @@ def _search(query, kind="", project="", source="", limit=24, option="", pack="",
         few = [s.name for s in sources.SOURCES.values() if getattr(s, "few_searches", False) and source in ("", s.name)] if len(things) > 2 and not pack else []
         out.append((f"{things[0].capitalize()} is broad, so what it covers was searched too. Name one thing to narrow it. " if covers else "") + "Of each: " + ", ".join(f"{t} {n}" for t, n in zip(things, count, strict=True))
                    + (f". {', '.join(few)} allow few searches, so only {things[0]} and {things[1]} were looked for there" if few else ""))
-    if wanted:
-        out.append(f"Sorted by how much they look like {Path(picture).name}: {compared} of the first {min(len(found), PICTURED)}"
-                   + ("" if compared == min(len(found), PICTURED) else "; the others have no picture ready and come after them") + ".")
+    if wanted or tint:
+        looked = min(len(found), PICTURED if wanted else COLORED)
+        out.append(f"Sorted by how much {f'they look like {Path(picture).name}' if wanted else f'of them is {color.strip()}'}: {compared} of the first {looked}"
+                   + ("" if compared == looked else "; the others have no picture ready and come after them") + ".")
     if tried:
         out.append("Little is named exactly that, so words that mean about the same were tried too, ranked lower: " + "; ".join(
             f"{word}: {', '.join(near for w, near, _ in tried if w == word)}" for word in dict.fromkeys(w for w, _, _ in tried)))
@@ -752,6 +781,7 @@ def main():
     find.add_argument("--look", default="")
     find.add_argument("--like", default="", help="an asset id: find what goes with it")
     find.add_argument("--picture", default="", help="a picture of what you want: the best matches are sorted by how much they look like it")
+    find.add_argument("--color", default="", help='like red, "dark green" or "#a0522d": the best matches are sorted by how much of it they show')
     find.add_argument("--limit", type=int, default=24)
     find.add_argument("--page", type=int, default=1)
     find.add_argument("--credit", action="store_true", help="also art that asks for a credit line")
@@ -809,10 +839,10 @@ def _browse(args):
         elif not games.load(games.root_of(game))["style"].get("engine"):
             raise AssetError("First time in this game: add --engine web, unity, godot, unreal, roblox or other.")
 
-    def search(words, kind, look, credit, no_ai, pack, like, page, source):
-        text, found, problems = _search(words, kind=kind, look=look, credit=credit, no_ai=no_ai, pack=pack, like=like, page=page, project=game, source=source)
+    def search(words, kind, look, credit, no_ai, pack, like, page, source, color):
+        text, found, problems = _search(words, kind=kind, look=look, credit=credit, no_ai=no_ai, pack=pack, like=like, page=page, project=game, source=source, color=color)
         first, _, rest = text.partition("\n")
-        tried = [line for line in rest.split("\n")[:3] if line.startswith("Little is named") or "Of each: " in line or " read as " in line or " could not be read" in line]
+        tried = [line for line in rest.split("\n")[:3] if line.startswith(("Little is named", "Sorted by how much")) or "Of each: " in line or " read as " in line or " could not be read" in line]
         return {"total": int(first.partition(" ")[0]), "tried": " ".join(tried), "assets": [_row(a) for a in found], "problems": problems,
                 "more": ", page=" in first}
 
@@ -836,7 +866,7 @@ def _command(args):
     if args.command == "key":
         keys.ask_and_save(args.site)
     elif args.command == "search":
-        text, found, problems = _search(args.query, kind=args.kind, source=args.source, look=args.look, like=args.like, picture=args.picture, limit=args.limit, page=args.page, credit=args.credit, no_ai=args.no_ai, pack=args.pack,
+        text, found, problems = _search(args.query, kind=args.kind, source=args.source, look=args.look, like=args.like, picture=args.picture, color=args.color, limit=args.limit, page=args.page, credit=args.credit, no_ai=args.no_ai, pack=args.pack,
                               project=str(Path(args.project).resolve()) if args.project else "")
         first, _, rest = text.partition("\n")
         notes = [line for line in rest.split("\n")[:1] if " read as " in line or " could not be read" in line]  # how another language was read

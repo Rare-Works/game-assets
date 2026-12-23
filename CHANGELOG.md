@@ -1,6 +1,13 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.48.0 - 2026-12-23
+### Added
+- Search by color (#129): a name like "red" or "dark green", or a code like #a0522d. The best matches for the words are sorted by how much of that color they show, from their own pictures. In `asset_search` (`color`), on the command line (`--color`), on the browse page, and in Godot, Unity and Blender.
+
+### Changed
+- When a site is busy or has trouble, a search says so in plain words instead of showing its address (#129).
+
 ## 0.47.0 - 2026-12-23
 ### Added
 - The browse page shows a surface in 3D, on a ball, a cube or a floor where it repeats, with all its maps, and a sky from the inside (#127). Matcaps and all-around sky pictures too.

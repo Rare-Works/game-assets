@@ -22,6 +22,7 @@ import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import replace
+from functools import partial
 from pathlib import Path
 
 import pytest
@@ -2618,13 +2619,79 @@ def test_a_picture_sorts_what_the_words_found(library, monkeypatch, tmp_path):
     text, found, _ = server._search("gem", kind="sprite", source="library", picture=str(tmp_path / "mine.png"))
     assert [a.id.rpartition("_")[2] for a in found] == ["c.png", "b.png", "a.png"] and "look like mine.png: 3 of the first 3." in text
     monkeypatch.setattr(sources, "find", lambda *a, **k: pytest.fail("asked for each asset again"))
-    monkeypatch.setattr(preview, "pictures", lambda items, draw=True: [(None, None, "", "no")] * len(items))
+    monkeypatch.setattr(preview, "pictures", lambda items, draw=True, seconds=None: [(None, None, "", "no")] * len(items))
     text, found, _ = server._search("gem", kind="sprite", source="library", picture=str(tmp_path / "mine.png"))
     assert len(found) == 3 and "0 of the first 3; the others have no picture ready" in text
     (tmp_path / "broken.png").write_bytes(b"no picture")
     for name in ("broken.png", "gone.png"):
         with pytest.raises(AssetError, match="Can't open the picture"):
             server.asset_search("gem", picture=str(tmp_path / name))
+
+
+def test_a_color_sorts_what_the_words_found(library, page, monkeypatch):
+    def drum(color, dark):  # lit on one side, on a white backdrop
+        im = Image.new("RGB", (64, 64), "white")
+        im.paste(color, (16, 8, 40, 56))
+        im.paste(dark, (40, 8, 48, 56))
+        im.save(out := io.BytesIO(), "PNG")
+        return out.getvalue()
+    library("a", {"License.txt": KENNEY, "art/drum_a.png": drum("#e87a1e", "#a04c10"), "art/drum_b.png": drum("#202020", "#080808"), "art/drum_c.png": drum("#d02a20", "#701410"),
+                  "art/red drum lid.png": drum("#c03028", "#601410")})
+    text, found, _ = server._search("drum", kind="sprite", source="library", color="Red")
+    names = [a.title for a in found]
+    assert names[:2] == ["drum_c.png", "red drum lid.png"] and names[-1] == "drum_b.png" and "how much of them is Red: 4 of the first 4." in text  # a lid is no drum
+    lid, drums = next(a for a in found if a.title == "red drum lid.png"), [replace(found[0], id=f"x:{t}", title=t) for t in ("Drum", "drum.png", "drum 2.PNG")]
+    with monkeypatch.context() as patch:
+        patch.setattr(server.preview, "pictures", lambda items, **_: [(Image.new("RGBA", (8, 8), "#d02a20"), (8, 8), None, "") for _ in items])
+        assert [a.title for a in server._by_picture("", (208, 42, 32), [lid, *drums], "drum")[0]] == ["Drum", "drum.png", "drum 2.PNG", "red drum lid.png"]
+    assert server._search("drum", source="library", color="#141414")[1][0].title == "drum_b.png"
+    with pytest.raises(AssetError, match="No color is called blurple"):
+        server.asset_search("drum", color="blurple")
+    with pytest.raises(AssetError, match="not both"):
+        server.asset_search("drum", color="red", picture="x.png")
+    assert b"<option>Turquoise</option>" in page("/")[1] and page("/search?words=drum&color=Red")[1]["assets"][0]["title"] == "drum_c.png"
+
+
+@pytest.mark.parametrize("by", ["color", "picture"])
+def test_a_late_picture_does_not_change_the_order_between_pages(library, monkeypatch, tmp_path, by):
+    monkeypatch.setattr(net, "CACHE", tmp_path / "net")
+    library("a", {"License.txt": KENNEY, **{f"art/drum {n}.png": PNG for n in range(8)}})
+    late = {f"drum {n}.png" for n in (2, 5, 7)}
+    red = Image.new("RGBA", (16, 16), "#d02a20")
+    red.save(tmp_path / "red.png")
+    monkeypatch.setattr(server.preview, "pictures", lambda items, **_: [(None, None, None, "late") if a.title in late else (red if a.title in ("drum 2.png", "drum 5.png", "drum 7.png") else Image.new("RGBA", (16, 16), "#208030"), (16, 16), None, "") for _, a in items])
+    find = partial(server._search, "drum", source="library", limit=4, **({"color": "red"} if by == "color" else {"picture": str(tmp_path / "red.png")}))
+    first = [a.title for a in find()[1]]
+    late.clear()
+    assert not {"drum 2.png", "drum 5.png", "drum 7.png"} & set(first) and len({*first, *(a.title for a in find(page=2)[1])}) == 8
+    assert {a.title for a in find()[1][:3]} == {"drum 2.png", "drum 5.png", "drum 7.png"}  # asked anew, they come first
+
+
+def test_pictures_that_do_not_come_in_time_hold_nothing_up():
+    stuck = threading.Event()
+    Image.new("RGB", (8, 8), "red").save(real := io.BytesIO(), "PNG")
+
+    class Site:
+        @staticmethod
+        def thumb(asset):
+            if asset.id != "x:0":
+                stuck.wait(20)
+            return real.getvalue()
+    assets = [(Site, sources.Asset(id=f"x:{n}", source="x", title="Drum", kind="sprite", author="Ann", page="")) for n in range(30)]
+    began = time.monotonic()
+    got = preview.pictures(assets, draw=False, seconds=0.3)
+    stuck.set()
+    assert time.monotonic() - began < 3 and got[0][0] and not any(im for im, *_ in got[1:]) and "not answer in time" in got[1][3]
+
+
+def test_colors_have_the_names_people_use():
+    assert alike.color_of("grey") == alike.color_of("Gray") and alike.color_of("a0522d") == alike.color_of("#A0522D") == (160, 82, 45)
+    assert alike.color_of("dark  green") == (0, 100, 0) and sum(alike.color_of("dark brown")) < sum(alike.color_of("brown")) < sum(alike.color_of("light brown"))
+    for name in alike.COLORS:
+        assert alike.much_of(Image.new("RGBA", (32, 32), alike.color_of(name)), alike.color_of(name)) > 0.9
+    for plugin in ("blender/__init__.py", "godot/addons/game_assets/dock.gd", "unity/Editor/GameAssetsWindow.cs"):  # the same list everywhere
+        text = (Path(__file__).parent.parent / "tools" / plugin).read_text(encoding="utf-8")
+        assert ", ".join(f'"{name.capitalize()}"' for name in alike.COLORS if name != "grey") in text
 
 
 def test_alike_leaves_out_a_plain_backdrop():
@@ -2986,6 +3053,16 @@ def test_waiting_for_a_site_counts_once(monkeypatch):
     patience.spent = 1
     with pytest.raises(AssetError, match="too slow"):
         patience.wait(lambda: time.sleep(5))
+
+
+@pytest.mark.parametrize("code, says", [("429: Too Many Requests", "asked too often"), ("503: Service Unavailable", "has trouble right now"), ("404: Not Found", "https://x/y?q=barrel: HTTP Error 404")])
+def test_what_a_site_answers_is_said_in_plain_words(monkeypatch, code, says):
+    def refuses(query, kind):
+        raise AssetError(f"Download failed: https://x/y?q=barrel: HTTP Error {code}")
+    monkeypatch.setattr(sources, "SOURCES", {"polypizza": sources.SOURCES["polypizza"]})
+    monkeypatch.setattr(sources.SOURCES["polypizza"], "search", refuses)
+    problem = server._search("barrel", kind="model")[2][0]
+    assert says in problem and ("https" in problem) == code.startswith("404")
 
 
 def test_a_slow_site_is_waited_for_once(monkeypatch):

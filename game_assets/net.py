@@ -2,6 +2,7 @@
 import hashlib
 import http.client
 import json
+import math
 import os
 import socket
 import tempfile
@@ -200,14 +201,15 @@ def size(url, known_as=""):
     return int(total)
 
 
-def side_by_side(work, items, at_once):
-    """[work(item), ...] with this many at a time. Unlike an executor's threads, these never keep a finished command open."""
+def side_by_side(work, items, at_once, seconds=None):
+    """[work(item), ...] with this many at a time. Unlike an executor's threads, these never keep a finished command open.
+    seconds: how long all of them together may take. What is not there by then is None, and no more are begun."""
     items = list(items)
     out, errors, left = [None] * len(items), [], iter(range(len(items)))
-    lock = threading.Lock()
+    lock, end = threading.Lock(), time.monotonic() + seconds if seconds else math.inf
 
     def run():
-        while not errors:
+        while not errors and time.monotonic() < end:
             with lock:
                 n = next(left, None)
             if n is None:
@@ -220,10 +222,10 @@ def side_by_side(work, items, at_once):
     for thread in threads:
         thread.start()
     for thread in threads:
-        thread.join()
+        thread.join(max(0, end - time.monotonic()) if seconds else None)
     if errors:
         raise errors[0]
-    return out
+    return list(out)
 
 
 def get_json(url, max_age=None, keep=True):
