@@ -73,7 +73,10 @@ def evidence(result, url, stated_by=""):
 
 
 class Source:
-    live = False  # a site that is asked for every search, not a catalog that is read once
+    live = False  # a site that is asked for every search, not a catalog that is read once: a search waits only so long for it
+
+    def ready(self, kind):
+        """Reads what a live site needs once. The first time can take long, so it does not count as waiting for its search."""
 
     def now(self, rest):
         """The asset as its source states it right now, for a placement. Sources that keep a record per asset read it past the cache."""
@@ -413,6 +416,13 @@ class PolyHaven(Source):
     CODE = {0: "hdri", 1: "texture", 2: "model"}
     MAPS = {"color": ("diffuse", "diff", "color", "col", "col_01", "col_1"), "normal": ("nor_gl",), "roughness": ("rough",),
             "ao": ("ao",), "height": ("displacement",), "metalness": ("metal",)}
+
+    live = True
+
+    def ready(self, kind):
+        for k in base_kinds(kind) if kind else self.TYPES:
+            if k in self.TYPES:
+                self._all(k)
 
     def _all(self, kind):
         return net.get_json(f"https://api.polyhaven.com/assets?type={self.TYPES[kind]}", DAY / 2)
@@ -2470,8 +2480,7 @@ class TheMet(Source):
                 if "404" not in str(e):  # the search still lists a few objects that are gone
                     refused.append(e)
                 return {}
-        with ThreadPoolExecutor(5) as pool:
-            found = list(pool.map(read, ids[:20]))
+        found = net.side_by_side(read, ids[:20], 5)
         if refused:
             raise refused[0]
         return of_museum([a for i, d in enumerate(found) if (a := self._asset(d, 2.0 - i / 40))], kind)
