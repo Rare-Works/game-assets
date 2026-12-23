@@ -69,7 +69,7 @@ namespace RareWorks.GameAssets
                         _ = Look(page + 1);
             if (chosen < 0 || chosen >= rows.Count) return;
             var a = rows[chosen];
-            EditorGUILayout.LabelField($"{a.title} by {a.author}, {a.license}{(a.aiMade ? ", made with AI" : "")}{(a.isPack ? "\nA whole pack: open it to pick from it." : "")}", EditorStyles.wordWrappedLabel);
+            EditorGUILayout.LabelField($"{a.title} by {a.Maker}, {a.license}{(a.aiMade ? ", made with AI" : "")}{(a.isPack ? "\nA whole pack: open it to pick from it." : "")}", EditorStyles.wordWrappedLabel);
             if (!a.isPack)
             {
                 slot = EditorGUILayout.TextField(new GUIContent("Name in your game", "Like tree-oak"), slot);
@@ -90,7 +90,7 @@ namespace RareWorks.GameAssets
                 for (var n = row; n < Mathf.Min(row + across, rows.Count); n++)
                 {
                     var a = rows[n];
-                    var content = new GUIContent(a.title.Length > 17 ? a.title.Substring(0, 16) + "…" : a.title, n < pictures.Count ? pictures[n] : null, $"{a.title} by {a.author}, {a.license}\n{a.detail}");
+                    var content = new GUIContent(a.title.Length > 17 ? a.title.Substring(0, 16) + "…" : a.title, n < pictures.Count ? pictures[n] : null, $"{a.title} by {a.Maker}, {a.license}\n{a.detail}");
                     if (GUILayout.Toggle(n == chosen, content, cell, GUILayout.Width(Cell - 4), GUILayout.Height(Cell + 10)) && n != chosen) Choose(n);
                 }
                 EditorGUILayout.EndHorizontal();

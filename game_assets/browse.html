@@ -66,8 +66,9 @@ function card(a) {
   const box = make("article", "", $("grid")), frame = make("div", "Loading the picture", box), about = make("div", "", box);
   frame.className = "frame"; frame.dataset.id = a.id; about.className = "about";
   make("h2", a.title, about);
-  const who = make("p", "by " + a.author + ", ", about);
+  const who = make("p", "by " + a.author + (a.site && " on " + a.site) + ", ", about);
   if (/^https?:/.test(a.page)) { const link = make("a", a.license, who); link.href = a.page; link.target = "_blank"; link.rel = "noreferrer"; } else who.append(a.license);
+  if (a.stated_by) who.append(", says " + a.stated_by);
   const facts = [a.pack, a.ai_made && "AI-made", a.triangles && a.triangles.toLocaleString() + " triangles", a.size_m.length && a.size_m.map(n => n.toFixed(2)).join(" x ") + " m"].filter(Boolean).join(", ");
   if (facts) make("p", facts, about);
   const act = make("div", "", about), note = make("p", "", about); act.className = "do"; note.setAttribute("role", "status");
