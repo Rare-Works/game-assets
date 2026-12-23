@@ -2426,8 +2426,9 @@ def test_loose_parts_and_neighbors():
     both = take([1, foot])
     assert both.getpixel((12, 52)) == (3, 200, 40, 255) and both.height == 60 and sum(both.getchannel("A").point(lambda a: a > 8).tobytes()) == drawn[0] + drawn[foot - 1]
     assert sheets.chosen(dict.fromkeys(range(1, 10)), "1, 3+7-8, 9") == {1: [1], 3: [3, 7, 8], 9: [9]}
-    with pytest.raises(AssetError, match="asked for twice"):
-        sheets.chosen(dict.fromkeys(range(1, 10)), "3, 3+4")
+    for twice in ("3, 3+4", "1+2, 1+3"):
+        with pytest.raises(AssetError, match="asked for twice"):
+            sheets.chosen(dict.fromkeys(range(1, 10)), twice)
 
 
 def test_a_rough_line_around_a_drawing_finds_it():
@@ -3594,7 +3595,7 @@ def test_browse_hands_over_models_and_frames(page, library, game, monkeypatch):
         found = sources.find(sprite)
         m.setattr(sources, "find", lambda _: (found[0], replace(found[1], ref=found[1].ref | {"frame": [64, 32]})))
         assert cut(sprite, "frames")["pieces"] == {"1": [0, 0, 64, 32], "2": [64, 0, 128, 32]}
-    around = cut(sprite, "around 1,1 31,31")
+    around = cut(sprite, " Around  1,1 31,31")
     assert around["pieces"] == {"1": [8, 8, 24, 30]} and Image.open(io.BytesIO(base64.b64decode(around["piece"]))).size == (16, 22)
     assert "falls apart" not in str(cut(one, "drawings")) and cut(one, "drawings")["pieces"] == {} and "see-through" in cut(one, "drawings")["why"]
     assert "Placed run.png" in page("/place", {"id": sprite, "slot": "run", "cut": "32x32", "pieces": "2-3"})[1]["says"]

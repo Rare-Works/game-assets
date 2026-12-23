@@ -130,21 +130,22 @@ def app(search, place, project=""):
                 cut = known or sheets.frames(im)
                 if cut and cut[0] >= im.width and cut[1] >= im.height:
                     cut = None
-                if how := ask.get("cut"):  # to pick pieces from it. auto: the way that seems right
+                if how := " ".join(ask.get("cut", "").lower().split()):  # to pick pieces from it. auto: the way that seems right
                     size = cut or (asset.tile_px, asset.tile_px)
                     if how == "auto":
                         how = f"{size[0]}x{size[1]}" if all(size) else "drawings"
                     try:
-                        said = {"cut": how, "pieces": sheets.boxes(im, how, known)}
+                        found, take = sheets.cut_up(im, how, known)
+                        said = {"cut": how, "pieces": found}
+                        if how.startswith("around"):
+                            take([1]).save(data := io.BytesIO(), "PNG")
+                            said["piece"] = base64.b64encode(data.getvalue()).decode()
                     except AssetError as e:  # the page still shows the picture, so the user can see what to ask for
                         said = {"cut": how, "pieces": {}, "why": str(e)}
                 elif not cut:
                     raise AssetError("No frames found in this picture: it is one drawing, or they are not laid out evenly.")
                 else:
                     said = {"frame": list(cut[:2]), "guess": not known}
-                if str(said.get("cut")).startswith("around") and said["pieces"]:
-                    sheets.cut_up(im, how)[1]([1]).save(data := io.BytesIO(), "PNG")
-                    said["piece"] = base64.b64encode(data.getvalue()).decode()
                 name = hashlib.sha256(f"{asset.id} whole".encode()).hexdigest()[:24] + ".png"
                 im.save(data := io.BytesIO(), "PNG")
                 PICTURES.mkdir(parents=True, exist_ok=True)

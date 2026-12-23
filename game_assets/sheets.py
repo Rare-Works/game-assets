@@ -259,7 +259,7 @@ def chosen(found, pieces):
                 raise AssetError(f"There is no piece {some.strip()}: the numbers go up to {max(found)}, and empty places are left out.")
             together += there
         for one in [list(dict.fromkeys(together))] if "+" in part else [[n] for n in together]:
-            if len(out.setdefault(one[0], one)) != len(one):
+            if out.setdefault(one[0], one) != one:
                 raise AssetError(f"Piece {one[0]} is asked for twice, in different ways.")
     return out
 
