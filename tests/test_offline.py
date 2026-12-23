@@ -1543,9 +1543,23 @@ def test_godot_store_from_search_to_placement(godot_store, game):
 @pytest.mark.parametrize("texts, states", [([("Kit/License.txt", "Creative Commons Attribution 4.0 International, CC BY 4.0")], "CC0 1.0 Universal"), ([], "MIT")])
 def test_godot_store_places_nothing_under_another_license(godot_store, game, texts, states):
     godot_store(texts, states)
-    with pytest.raises(AssetError):
+    project.set_style(game, {"credit": True})  # two licenses that disagree are no proof of either
+    with pytest.raises(AssetError, match="Blocked, nothing was added"):
         project.place(game, "godotstore:ann/rock-kit:Kit/rock", "rock")
     assert project.load(game)["assets"] == {}
+
+
+def test_godot_store_stays_with_one_release(godot_store):
+    first = {"stable": True, "created": "2026-01-02", "id": 7, "version": "1.1", "download_url": "https://fra1.digitaloceanspaces.com/x/Kit.zip"}
+    releases = [first]
+    asked, source = godot_store(releases=releases), sources.SOURCES["godotstore"]
+    asset = source.get("ann/rock-kit:Kit/rock")
+    releases.append(first | {"id": 8, "created": "2026-02-02", "version": "2.0"})
+    source.fetch(asset, "glb", "1k")
+    assert source.origin(asset)["version"] == "1.1" and {known_as.rpartition("/")[2] for known_as, _ in asked} == {"7"}
+    del releases[0]
+    with pytest.raises(AssetError, match="Try again"):
+        source.fetch(asset, "glb", "1k")
 
 
 def test_godot_store_a_pack_without_a_zip(godot_store):
