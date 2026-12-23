@@ -2530,7 +2530,14 @@ def test_all_frames_of_a_sheet_move_alike(library, game, tmp_path, scale):
     up, side = (4, 0) if scale == 1 else (-4, 10)
     size = 32 * scale
     (tmp_path / "mine.png").write_bytes(standing((96 * scale, size), *((n * size + 10 + side, 6 - up + (4 if n == 1 else 0) - j, n * size + 22 + side, 30 - up + (4 if n == 1 else 0) - j) for n, j in ((0, 0), (1, 6), (2, 0)))))
-    server.asset_finalize(str(game), "hero", str(tmp_path / "mine.png"), "Sam", "owned", "made here", feet=True)
+    swap = partial(server.asset_finalize, str(game), "hero", str(tmp_path / "mine.png"), "Sam", "owned", "made here")
+    if scale == 2:  # asked first, like for any other
+        with pytest.raises(AssetError, match="more air around the drawings.*feet=true"):
+            swap()
+        assert project.load(game)["assets"]["hero"]["status"] == "placeholder"
+    else:
+        assert "feet=true" in swap()
+    swap(feet=True)
     with Image.open(next(game.rglob("sheet.png"))) as im:
         assert im.size == (96, 32) and [im.crop((x, 0, x + 32, 32)).getbbox() for x in (0, 32, 64)] == [(10, 6, 22, 30), (10, 4, 22, 28), (10, 6, 22, 30)]
     assert (game / "public/assets/sprites/hero/sheet.json").exists() and project.audit(game)[1] == []
@@ -2546,6 +2553,30 @@ def test_feet_only_where_they_can_be_told(library, game):
         with pytest.raises(AssetError, match=says):
             swap(feet=True)
         assert "feet" not in swap()
+
+
+def test_a_sheet_of_thousands_goes_in_without_a_word_about_feet(library, game):
+    one = Image.new("RGBA", (8, 8))
+    one.paste("red", (1, 1, 7, 7))
+    sheet = Image.new("RGBA", (512, 512))
+    for n in range(4096):
+        sheet.paste(one, (n % 64 * 8, n // 64 * 8))
+    sheet.save(out := io.BytesIO(), "PNG")
+    library("hero", {"LICENSE": "CC0", "sprites/many.png": out.getvalue(), "sprites/hero.png": HERO})
+    (game.parent / "mine.png").write_bytes(out.getvalue())
+    for slot in ("many", "hero"):
+        project.place(game, f"library:hero:sprites/{slot}.png", slot)
+        assert "feet" not in server.asset_finalize(str(game), slot, str(game.parent / "mine.png"), "Sam", "owned", "made here")
+
+
+def test_the_faintest_shadow_is_not_cut_off(library, game):
+    library("hero", {"LICENSE": "CC0", "sprites/hero.png": HERO})
+    project.place(game, "library:hero:sprites/hero.png", "hero")
+    im = Image.open(io.BytesIO(standing((32, 32), (10, 0, 22, 24))))
+    im.paste((0, 0, 0, 3), (8, 31, 24, 32))
+    im.save(game.parent / "mine.png")
+    with pytest.raises(AssetError, match="6 px would be cut off"):
+        server.asset_finalize(str(game), "hero", str(game.parent / "mine.png"), "Sam", "owned", "made here", feet=True)
 
 
 def test_feet_in_a_webp(library, game):

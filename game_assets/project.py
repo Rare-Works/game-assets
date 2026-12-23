@@ -605,6 +605,9 @@ def finalize(root, slot, path, author, license, source, title="", same_feet=Fals
     if again:  # a new sheet: its animations are made again
         there = next((inside(root, rel) for rel in old["files"] if rel.endswith(f"/{play.SHEET}")), None)
         if there and there.exists() and (had := sheets.picture_in({there.name: there.read_bytes()}).size) != (has := sheets.picture_in(files).size):
+            if more.get("stood") and found["size"] == had and feet.cut_off(found) <= 0:
+                raise AssetError(f"Nothing was replaced yet. The new sheet is {has[0]}x{has[1]}px and the one in slot {slot} is {had[0]}x{had[1]}px, with the same frames and more air around the drawings. "
+                                 "Tell the user, and with their yes call asset_finalize again with feet=true: the frames get their old size, with the feet where they were, and their file stays as it is.")
             raise AssetError(f"The new sheet must have its frames in the same places: it is {has[0]}x{has[1]}px and the one in slot {slot} is {had[0]}x{had[1]}px. "
                              "For another layout, give a folder with the sheet and its animations, with the same file names.")
         more |= {k: old[k] for k in ("cut", "play")}

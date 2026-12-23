@@ -1,5 +1,6 @@
 """Keeps a character standing on the same spot when its picture is swapped: finds where the drawing ends below in the old and the new one."""
 import io
+from functools import wraps
 from math import log
 from statistics import median
 
@@ -8,6 +9,17 @@ from PIL import Image
 from . import AssetError, sheets
 
 KINDS = (".png", ".webp")
+
+
+def _or_none(fn):
+    """A sheet that can't be read as frames, like one with thousands of them, can't be compared. That is no reason to refuse the art."""
+    @wraps(fn)
+    def tried(*args):
+        try:
+            return fn(*args)
+        except AssetError:
+            return None
+    return tried
 
 
 def _picture(files):
@@ -46,6 +58,7 @@ def _spots(im, boxes):
     return out
 
 
+@_or_none
 def stand(files, cut=""):
     """Where the drawing of a slot stands, short enough for the manifest; None when that can't be said."""
     if not (got := _picture(files)):
@@ -56,6 +69,7 @@ def stand(files, cut=""):
     return {"size": "{}x{}".format(*im.size), "cut": cut, "feet": " ".join(f"{n}:{x:g},{y},{h}" for n, (x, y, h) in spots.items())} if spots else None
 
 
+@_or_none
 def compare(stood, files, cut=""):
     """cut: how the slot's sheet is cut, when that is known for certain. -> {what is different, and how to put it right}, or None when the two can't be compared"""
     if not stood or not (got := _picture(files)):
@@ -93,7 +107,7 @@ def compare(stood, files, cut=""):
 
 def cut_off(found):
     """How many pixels of the drawing would fall outside its frame, at the worst side."""
-    alpha, most = found["im"].getchannel("A").point(lambda a: 255 if a > 8 else 0), 0
+    alpha, most = found["im"].getchannel("A").point(lambda a: 255 if a else 0), 0
     for n, box in found["from"].items():
         if drawn := alpha.crop(box).getbbox():
             left, top, right, bottom = found["to"][n]
