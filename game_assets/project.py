@@ -16,7 +16,7 @@ from contextlib import contextmanager
 from functools import wraps
 from pathlib import Path
 
-from . import AssetError, glb, labels, licenses, motion, net, sources, unity
+from . import AssetError, glb, labels, licenses, motion, net, sheets, sources, unity
 
 MANIFEST = "game-assets.json"
 CREDITS = "ASSET_CREDITS.md"
@@ -346,6 +346,16 @@ def godot_material(files):
                         "\n".join(["[resource]", *(line.format(f'ExtResource("{n}")') for n, (_, line) in enumerate(maps, 1))])]).encode() + b"\n"
 
 
+def _tidy(root, gone):
+    """Takes away the folders that deleting these files left empty."""
+    for folder in sorted({inside(root, rel).parent for rel in gone}, key=lambda p: -len(p.parts)):  # a model's own folder, once empty
+        try:
+            if folder != root and folder.is_dir() and not any(folder.iterdir()):
+                folder.rmdir()
+        except OSError:  # only tidying: the placeholder and its record are already gone
+            pass
+
+
 def _place(root, data, slot, kind, files, entry):
     """Writes the files and the manifest. Never overwrites a file this tool did not place."""
     if not data["style"]:
@@ -390,6 +400,7 @@ def _place(root, data, slot, kind, files, entry):
             inside(root, rel).unlink(missing_ok=True)
             inside(root, f"{rel}.meta").unlink(missing_ok=True)
         save(root, data)
+    _tidy(root, gone)
     return list(placed), gone
 
 
@@ -450,7 +461,7 @@ def _with_moves(files, from_source, moves, clips):
     return files | {model: made}, added
 
 
-def place(root, asset_id, slot, fmt="", resolution="1k", replace=False, why="", moves="", clips=""):
+def place(root, asset_id, slot, fmt="", resolution="1k", replace=False, why="", moves="", clips="", cut="", pieces=""):
     data = load(root)
     why = _reason(why)
     _check_free(root, data, slot, replace)
@@ -458,6 +469,10 @@ def place(root, asset_id, slot, fmt="", resolution="1k", replace=False, why="", 
     other = _found(data, moves) if moves else None
     if clips and not moves:
         raise AssetError("clips names the animations to take from moves, so give moves too.")
+    if pieces and not cut:
+        raise AssetError("pieces names the parts to keep of a sheet that is cut, so give cut too.")
+    if cut and asset.kind not in ("sprite", "tileset", "ui", "background"):
+        raise AssetError(f"Only a picture can be cut, and this is a {asset.kind}.")
     if moves and fmt not in ("", "glb"):
         raise AssetError("Animations can only be put on a character as glb.")
     if moves:
@@ -467,12 +482,17 @@ def place(root, asset_id, slot, fmt="", resolution="1k", replace=False, why="", 
     files = source.fetch(asset, fmt, resolution)
     changed = [f"turned from {'fbx' if 'fbx' in asset.formats else 'obj'} into glb with Blender"] if asset.kind == "model" and fmt == "glb" and asset.formats and "glb" not in asset.formats else []
     added = []
+    if cut:
+        files = sheets.pieces_of(files, cut, pieces, asset.ref.get("frame"))
+        changed.append(f"cut into {len(files)} pieces" if len(files) > 1 else "one piece cut out of the sheet")
     if other:
         files, added = _with_moves(files, other[0], other[1], clips)
         changed.append(f"animations added from {other[1].title}")
     entry = {"status": "placeholder"} | _record(source, asset, proof, ", ".join(changed))
     if other:
         entry["moves"] = _record(*other, f"fitted to {asset.title}") | {"clips": added}
+    if cut:
+        entry["cut"] = {"cut": cut} | ({"pieces": pieces} if pieces else {})
     if why:
         entry["why"] = why
     model = next((c for f, c in files.items() if f.endswith(".glb")), None)
@@ -609,12 +629,7 @@ def remove(root, slot):
             inside(root, rel).unlink(missing_ok=True)
             inside(root, f"{rel}.meta").unlink(missing_ok=True)
         save(root, data)
-    for folder in sorted({inside(root, rel).parent for rel in gone}, key=lambda p: -len(p.parts)):  # a model's own folder, once empty
-        try:
-            if folder != root and folder.is_dir() and not any(folder.iterdir()):
-                folder.rmdir()
-        except OSError:  # only tidying: the placeholder and its record are already gone
-            pass
+    _tidy(root, gone)
     return gone
 
 

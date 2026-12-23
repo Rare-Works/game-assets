@@ -206,6 +206,11 @@ def of_kind(found, kind):
     return [a if kind in ("", a.kind) else replace(a, score=a.score * 0.8) for a in found if may_be(a, kind)]
 
 
+def of_museum(found, kind):
+    """Like of_kind, for photos of real objects: one can pass for a sprite or a background, but a vase is no surface, tileset or button."""
+    return of_kind(found if kind in ("", "sprite", "background") else [a for a in found if a.kind == kind], kind)
+
+
 def view_in(kind, look, view):
     """-> (the view of one file in a pack with this look and view, which of the two are guesses)
     A model is 3d whatever its pack says. A 3D pack says nothing sure about the pictures in it, and a 2D pack nothing about its models."""
@@ -1384,7 +1389,7 @@ class Cleveland(Source):
             return []
         found = net.get_json(f"{self.API}?q={urllib.parse.quote(query)}&cc0=1&has_image=1&limit=100", DAY)["data"]  # like ambientCG and the Smithsonian: one call, the best 100
         out = [self._asset(d, 2.0 - i / 100) for i, d in enumerate(found) if d.get("share_license_status") == "CC0" and (d.get("images") or {}).get("web")]
-        return of_kind(out, kind)
+        return of_museum(out, kind)
 
     def get(self, rest):
         if not rest.isdigit():
@@ -2436,7 +2441,7 @@ class TheMet(Source):
             found = list(pool.map(read, ids[:20]))
         if refused:
             raise refused[0]
-        return of_kind([a for i, d in enumerate(found) if (a := self._asset(d, 2.0 - i / 40))], kind)
+        return of_museum([a for i, d in enumerate(found) if (a := self._asset(d, 2.0 - i / 40))], kind)
 
     def get(self, rest):
         if not rest.isdigit() or not (asset := self._asset(self._record(rest))):

@@ -1,6 +1,7 @@
 """Contact sheets, so an agent picks by looking at the art next to the game it has to fit."""
 import hashlib
 import io
+import math
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -100,6 +101,7 @@ def _waveform(data):
     return im, f"{int(seconds // 60)}:{int(seconds % 60):02} min" if seconds >= 60 else f"{seconds:.1f} s"
 
 
+PIECES = 240  # of one cut sheet in one picture
 TO_DRAW = "still to be drawn by Blender"
 
 
@@ -222,3 +224,31 @@ def sheet(items, references=(), drawn=0):
     buffer = io.BytesIO()
     out.save(buffer, "PNG")
     return buffer.getvalue(), notes
+
+
+def cut_up(source, asset, cut, pieces=""):
+    """The pieces a sheet falls into, each with its number under it. -> (png bytes, notes)"""
+    if asset.kind not in ("sprite", "tileset", "ui", "background"):
+        raise AssetError(f"Only a picture can be cut, and this is a {asset.kind}.")
+    im = sheets.picture_in(source.fetch(asset, "", "1k"))
+    found = sheets.boxes(im, cut, asset.ref.get("frame"))
+    wanted = sheets.chosen(found, pieces)
+    shown = list(wanted.items())[:PIECES]
+    sizes = sorted({(b[2] - b[0], b[3] - b[1]) for b in found.values()})
+    notes = [f"{asset.title}: {im.width}x{im.height}px, {len(found)} pieces" + (f" of {sizes[0][0]}x{sizes[0][1]}px" if len(sizes) == 1 else f", {sizes[0][0]}x{sizes[0][1]} to {sizes[-1][0]}x{sizes[-1][1]}px")]
+    if len(shown) < len(wanted):
+        notes.append(f"Shown: {len(shown)} of {len(wanted)}. For the next ones: pieces='{list(wanted)[PIECES]}-{max(wanted)}'.")
+    columns = min(len(shown), max(8, math.ceil(math.sqrt(len(shown) * 1.5))))
+    cell = max(32, min(160, 1280 // columns))
+    out = Image.new("RGB", (columns * (cell + 6), math.ceil(len(shown) / columns) * (cell + 20)), "#3a3d42")
+    draw, font = ImageDraw.Draw(out), ImageFont.load_default(12)
+    for i, (n, box) in enumerate(shown):
+        x, y, piece = i % columns * (cell + 6) + 3, i // columns * (cell + 20) + 3, im.crop(box)
+        big = max(piece.size)
+        size = [max(1, side * (cell // big) if big <= cell else round(side * cell / big)) for side in piece.size]
+        piece = piece.resize(size, Image.NEAREST if big <= cell else Image.LANCZOS)
+        draw.rectangle((x - 1, y - 1, x + cell, y + cell), outline="#565b63")
+        out.paste(piece, (x + (cell - piece.width) // 2, y + (cell - piece.height) // 2), piece)
+        draw.text((x, y + cell + 1), str(n), fill="white", font=font)
+    out.save(data := io.BytesIO(), "PNG")
+    return data.getvalue(), notes
