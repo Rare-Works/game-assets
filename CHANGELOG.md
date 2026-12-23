@@ -1,6 +1,10 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.50.0 - 2026-12-23
+### Added
+- Ready-made animations from a sprite sheet (#132): say which frames are which move, like `walk 1-6 at 12, die 7-10 once`, and get what the engine plays: SpriteFrames for Godot, clips and an animator controller for Unity, and a JSON file that Phaser and PixiJS read for everything else. In `asset_place` (`play`), on the command line (`--play`), and on the browse page, where they play while you pick the frames.
+
 ## 0.49.0 - 2026-12-23
 ### Added
 - `asset_restore`, and `game-assets restore` on the command line (#130): fetches the placeholders whose files are gone again, from the list in game-assets.json. For a teammate, another computer, or a file deleted by mistake. A file is written only when it is the same as the one that was placed, and nothing that is there is touched.

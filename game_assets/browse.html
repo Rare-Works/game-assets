@@ -46,7 +46,8 @@ dialog[open] { display: flex; flex-direction: column; }
 #tools label { flex-direction: column; gap: 2px; align-items: start; color: var(--soft); font-size: 13px; }
 #tools label input { width: 170px; color: var(--text); }
 #tools .tick { flex-direction: row; align-items: center; gap: 6px; padding-bottom: 8px; color: var(--text); }
-#tools .tick[hidden] { display: none; }
+#tools [hidden] { display: none; }
+#tools .film { image-rendering: pixelated; max-height: 96px; max-width: 160px; object-fit: contain; background: #3a3d42; border-radius: 4px; }
 #tools .tick input { width: auto; }
 #tools p { flex: 1 1 100%; margin: 0; min-height: 1.5em; max-height: 90px; overflow: auto; font-size: 13px; white-space: pre-line; }
 #bar { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 12px; }
@@ -302,6 +303,34 @@ async function pieces(a) {  // the sheet with a line around every piece: click t
   };
   const how = field("Cut into", ""), which = field("Pieces, empty for all", ""), one = make("button", "Each drawing by itself", tools); how.placeholder = "32x32 gap 1 margin 1"; which.placeholder = "1-4, 9"; one.type = "button";
   const loose = make("label", "", tools), apart = make("input", "", loose); loose.className = "tick"; loose.hidden = true; apart.type = "checkbox"; loose.append("Keep its parts separate, to move them");
+  const plays = field("Animations, empty for none", ""), add = make("button", "Picked ones are an animation", tools), film = make("canvas", "", tools);
+  let rolling = false;
+  plays.placeholder = "walk 1-6 at 12, die 7-10 once"; add.type = "button"; film.className = "film";
+  // What the field says, as far as it can be read: what is wrong with it is said when it is placed.
+  const moves = () => plays.value.split(",").map(p => p.trim().replace(/\s+/g, " ").match(/^([a-z][\w-]*)((?: \d+(?:-\d+)?)+)(?: at (\d+))?( once)?$/i)).filter(Boolean).map(([, name, said, speed, once]) => ({name, once, speed: Math.min(+speed || 10, 120), frames: said.trim().split(" ").flatMap(s => {
+    const [from, to = from] = s.split("-").map(Number); return Math.abs(to - from) > 2000 ? [] : Array.from({length: Math.abs(to - from) + 1}, (_, i) => from + (to < from ? -i : i));
+  }).filter(n => boxes[n])})).filter(m => m.frames.length);
+  const grid = () => /^(frames|\d)/.test(cut);
+  const roll = () => {  // plays all of them after each other
+    if (!film.isConnected || !im) return;
+    const all = grid() ? moves() : [], long = all.map(m => m.frames.length / m.speed + (m.once ? .5 : 0)), whole = long.reduce((x, y) => x + y, 0);
+    film.hidden = !all.length;
+    if (all.length) {
+      let at = performance.now() / 1000 % whole, i = 0;
+      while (at >= long[i] && i < all.length - 1) at -= long[i++];
+      const m = all[i], [l, t, r, b] = boxes[m.frames[Math.min(Math.floor(at * m.speed), m.frames.length - 1)]], big = Math.max(1, Math.floor(96 / Math.max(r - l, b - t))), w = (r - l) * big, h = (b - t) * big;
+      if (film.width !== w || film.height !== h) { film.width = w; film.height = h; }
+      const on = film.getContext("2d"); on.imageSmoothingEnabled = false; on.clearRect(0, 0, w, h); on.drawImage(im, l, t, r - l, b - t, 0, 0, w, h); film.title = m.name;
+    }
+    requestAnimationFrame(roll);
+  };
+  add.onclick = () => {
+    if (busy || !taken.size) { note.textContent = busy ? WAIT : "Click its frames first."; return; }
+    const names = moves().map(m => m.name); let n = 1; while (names.includes("move" + n)) n++;
+    plays.value = [plays.value.trim().replace(/,$/, ""), `move${n} ${spans([...taken].sort((x, y) => x - y), all).replaceAll(",", "")}`].filter(Boolean).join(", "); taken.clear(); write();
+    note.textContent = "Give it a name of your own above. at 12 after it is its speed, once keeps it from starting over.";
+  };
+  plays.oninput = () => again();
   const note = make("p");
   note.setAttribute("role", "status");
   let again = () => {};
@@ -318,7 +347,7 @@ async function pieces(a) {  // the sheet with a line around every piece: click t
       if (!c.isConnected) { $("stage").className = "cut"; $("stage").replaceChildren(c); tools.hidden = false; }
       const part = got.piece && new Image();
       if (part) { const url = part.src = URL.createObjectURL(new Blob([Uint8Array.from(atob(got.piece), s => s.charCodeAt(0))], {type: "image/png"})); await part.decode(); URL.revokeObjectURL(url); if (!open() || mine !== asking) return; }
-      only = part || null; loose.hidden = !only; apart.checked = got.cut.startsWith("parts"); busy = false; boxes = got.pieces; all = Object.keys(boxes).map(Number); taken = new Set(); how.value = cut = got.cut; wrong = got.why || "";
+      only = part || null; loose.hidden = !only; apart.checked = got.cut.startsWith("parts"); busy = false; boxes = got.pieces; all = Object.keys(boxes).map(Number); taken = new Set(); how.value = cut = got.cut; wrong = got.why || ""; for (const e of [plays.parentNode, add]) e.hidden = !grid(); if (!rolling) { rolling = true; roll(); }
       const fit = () => {
         const sides = all.map(n => Math.min(boxes[n][2] - boxes[n][0], boxes[n][3] - boxes[n][1])).sort((x, y) => x - y), usual = sides[sides.length >> 1] || im.width, room = Math.min(($("stage").clientWidth - 24) / im.width, ($("stage").clientHeight - 24) / im.height);
         scale = Math.max(room, Math.min(20 / usual, 4));  // big enough to hit most pieces, then it scrolls
@@ -359,10 +388,11 @@ async function pieces(a) {  // the sheet with a line around every piece: click t
   };
   const chosen = () => {
     if (busy || wrong) return busy ? WAIT : wrong;
-    return {cut, pieces: spans([...taken].sort((x, y) => x - y), all)};
+    const play = grid() ? plays.value.trim() : "";
+    return {cut, play, pieces: play ? "" : spans([...taken].sort((x, y) => x - y), all)};
   };
   if (PROJECT) again = placing(a, tools, note, chosen, field("Name in the game", ""));
-  else { const copy = make("button", "Copy for your agent", tools); copy.type = "button"; copy.onclick = () => { const got = chosen(); if (typeof got === "string") note.textContent = got; else copied(copy, `${a.id} cut="${got.cut}"` + (got.pieces && ` pieces="${got.pieces}"`)); }; }
+  else { const copy = make("button", "Copy for your agent", tools); copy.type = "button"; copy.onclick = () => { const got = chosen(); if (typeof got === "string") note.textContent = got; else copied(copy, `${a.id} cut="${got.cut}"` + (got.pieces && ` pieces="${got.pieces}"`) + (got.play && ` play="${got.play}"`)); }; }
   tools.append(note);
   await load("auto");
 }

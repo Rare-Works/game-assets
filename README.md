@@ -125,6 +125,7 @@ Not sure? Ask your AI "what can I ask for?" and it shows you this list. Found to
 3. `asset_preview`: one picture of up to 16 candidates beside the game's own pictures. Sounds show as a waveform with their length, and sprite sheets with the frame size they seem to have. Told how big the game draws it, it also shows each piece at that size and says what turns blurry or uneven. In chat apps that can show pages, like Claude Desktop, you get them as cards and pick one with a click.
    `asset_label` saves what the agent saw, for one asset or a whole pack.
 4. `asset_place`: checks the license, then writes the files into a *slot*, a fixed name and path the game code uses. The agent can add a line on why it picked the piece. A sprite sheet or tileset can be cut into pieces on the way, all of them or only the ones you want, or the one drawing inside a rough line around it, whole or in its loose parts with a file that says where each goes.
+   Or it stays whole and moves: `play="walk 1-6 at 12, die 7-10 once"` makes SpriteFrames for Godot, clips and an animator controller for Unity, or a JSON file that Phaser and PixiJS read.
    A character without the moves you need can take them from another asset: `moves` and `clips` put a walk or a sword attack from an animation library on it, fitted to its body, with both makers credited. For characters with two arms and two legs.
 5. `asset_finalize`: puts the final art in the same slot. `asset_audit` lists the placeholders left, why each was picked, and any file with no recorded source. `asset_remove` takes out a placeholder the game no longer needs, with its record and credit line. `asset_restore` fetches the ones whose files are gone again.
 
@@ -149,7 +150,7 @@ To look through the art instead, open a page in your browser:
 ```
 uvx game-assets browse --project path/to/game --engine web
 ```
-Search everything or one site, turn models around, see surfaces in 3D, stand inside a sky, play animations and sprite sheets, pick single pieces out of a sheet or draw around the one you want, listen to sounds, look inside packs, see what else goes with a piece, and press a button to place what you like in the game. Leave `--project` out just to look. Only your own computer can open the page, and Ctrl+C stops it.
+Search everything or one site, turn models around, see surfaces in 3D, stand inside a sky, play animations and sprite sheets, pick single pieces out of a sheet or draw around the one you want, turn its frames into animations, listen to sounds, look inside packs, see what else goes with a piece, and press a button to place what you like in the game. Leave `--project` out just to look. Only your own computer can open the page, and Ctrl+C stops it.
 
 `uvx game-assets sources` lists the sources, and `--help` after any command shows what else it takes.
 
