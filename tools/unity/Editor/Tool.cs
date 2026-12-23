@@ -29,7 +29,7 @@ namespace RareWorks.GameAssets
     /// <summary>Runs the game-assets command line beside the editor, so licenses are checked and credits are written the same way everywhere.</summary>
     public static class Tool
     {
-        const string Needs = "0.34.0"; // the first version that opens a pack for a program
+        const string Needs = "0.48.0"; // the first version that searches by color
         const string Command = "GameAssets.Command"; // an editor preference: the path of the game-assets program. Empty: uvx game-assets
         static Process running; // a search. Placing is not in here: that has to finish its files
 

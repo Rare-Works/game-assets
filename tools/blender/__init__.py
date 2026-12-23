@@ -13,8 +13,9 @@ import bpy.utils.previews
 from bpy.props import BoolProperty, CollectionProperty, EnumProperty, IntProperty, StringProperty
 
 KINDS = [("model", "Models", "Objects, buildings, characters"), ("texture", "Surfaces", "Wood, stone, metal: a material on the selected object"), ("hdri", "Skies", "Light and background for the world")]
+COLORS = [("ANY", "Any color", ""), *((name, name, "Sorts the best matches by how much of this color they show") for name in ("Red", "Orange", "Yellow", "Green", "Turquoise", "Blue", "Purple", "Pink", "Brown", "Beige", "Gold", "White", "Gray", "Black"))]
 MAPS = {"color": "Base Color", "roughness": "Roughness", "metalness": "Metallic", "opacity": "Alpha"}
-NEEDS = "0.24.0"  # the first version that answers programs
+NEEDS = "0.48.0"  # the first version that searches by color
 _pictures = None
 _job = {"thread": None, "timer": None, "say": ""}
 
@@ -171,7 +172,7 @@ class GAMEASSETS_OT_search(bpy.types.Operator):
             self.report({"ERROR"}, why)
             return {"CANCELLED"}
         args = [scene.game_assets_words, "--kind", scene.game_assets_kind, "--limit", "12", "--page", str(self.page), "--json", *(["--credit"] if scene.game_assets_credit else []),
-                *(["--like", scene.game_assets_like] if scene.game_assets_like else [])]
+                *(["--like", scene.game_assets_like] if scene.game_assets_like else []), *(["--color", scene.game_assets_color] if scene.game_assets_color != "ANY" else [])]
 
         def work():
             answer = json.loads(call(command, "search", *args))
@@ -211,6 +212,7 @@ class GAMEASSETS_OT_like(bpy.types.Operator):
         a = json.loads(scene.game_assets_found[self.number].row) if self.number >= 0 else {"id": "", "title": ""}
         scene.game_assets_like, scene.game_assets_like_title = a["id"], a["title"]
         if self.number >= 0:
+            scene.game_assets_color = "ANY"
             scene.game_assets_words = ""  # no words: more of the same. The user can then type what else should go with it
         return bpy.ops.gameassets.search(page=1)
 
@@ -253,6 +255,7 @@ class GAMEASSETS_PT_panel(bpy.types.Panel):
         layout, scene = self.layout, context.scene
         layout.prop(scene, "game_assets_kind", expand=True)
         layout.prop(scene, "game_assets_words", text="", icon="VIEWZOOM")
+        layout.prop(scene, "game_assets_color", text="")
         layout.prop(scene, "game_assets_credit")
         if scene.game_assets_like:
             row = layout.row()
@@ -299,6 +302,7 @@ def register():
         bpy.utils.register_class(c)
     bpy.types.Scene.game_assets_words = StringProperty(name="Words", description="Like barrel, or a stone bridge over a river")
     bpy.types.Scene.game_assets_kind = EnumProperty(name="Kind", items=KINDS)
+    bpy.types.Scene.game_assets_color = EnumProperty(name="Color", items=COLORS)
     bpy.types.Scene.game_assets_credit = BoolProperty(name="Also art that asks for credit", description="CC-BY and OGA-BY: free, but the maker must be named")
     bpy.types.Scene.game_assets_like = StringProperty()
     bpy.types.Scene.game_assets_like_title = StringProperty()
@@ -310,7 +314,7 @@ def unregister():
     if _job["timer"] and bpy.app.timers.is_registered(_job["timer"]):  # a download that is still running must not touch the scene anymore
         bpy.app.timers.unregister(_job["timer"])
     _job.update(thread=None, timer=None, say="")
-    for name in ("words", "kind", "credit", "like", "like_title", "page", "found"):
+    for name in ("words", "kind", "color", "credit", "like", "like_title", "page", "found"):
         delattr(bpy.types.Scene, f"game_assets_{name}")
     for c in reversed(CLASSES):
         bpy.utils.unregister_class(c)

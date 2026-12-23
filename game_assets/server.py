@@ -303,7 +303,10 @@ def _search(query, kind="", project="", source="", limit=24, option="", pack="",
             s.ready(kind)
             return patience[s.name].wait(find), ""
         except Exception as e:  # one site that changed its answers must not stop the others
-            return nothing or [], f"{s.name} failed: {e if isinstance(e, AssetError) else repr(e)}"
+            why = str(e) if isinstance(e, AssetError) else repr(e)
+            if busy := re.search(r"HTTP Error (429|5\d\d)", why):  # nothing the user can do about it but wait, so no address and no code of its answer
+                why = f"{'it was asked too often for now' if busy[1] == '429' else 'the site has trouble right now'}, so what it has is missing here. Search again later."
+            return nothing or [], f"{s.name} failed: {why}"
 
     best = {}  # {asset id: (how well it matches, which of the things it is)}
 

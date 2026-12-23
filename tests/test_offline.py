@@ -2627,6 +2627,36 @@ def test_a_picture_sorts_what_the_words_found(library, monkeypatch, tmp_path):
             server.asset_search("gem", picture=str(tmp_path / name))
 
 
+def test_a_color_sorts_what_the_words_found(library, page):
+    def drum(color, dark):  # lit on one side, on a white backdrop
+        im = Image.new("RGB", (64, 64), "white")
+        im.paste(color, (16, 8, 40, 56))
+        im.paste(dark, (40, 8, 48, 56))
+        im.save(out := io.BytesIO(), "PNG")
+        return out.getvalue()
+    library("a", {"License.txt": KENNEY, "art/drum_a.png": drum("#e87a1e", "#a04c10"), "art/drum_b.png": drum("#202020", "#080808"), "art/drum_c.png": drum("#d02a20", "#701410"),
+                  "art/red drum lid.png": drum("#c03028", "#601410")})
+    text, found, _ = server._search("drum", kind="sprite", source="library", color="Red")
+    names = [a.title for a in found]
+    assert names[:2] == ["drum_c.png", "red drum lid.png"] and names[-1] == "drum_b.png" and "how much of them is Red: 4 of the first 4." in text  # a lid is no drum
+    assert server._search("drum", source="library", color="#141414")[1][0].title == "drum_b.png"
+    with pytest.raises(AssetError, match="No color is called blurple"):
+        server.asset_search("drum", color="blurple")
+    with pytest.raises(AssetError, match="not both"):
+        server.asset_search("drum", color="red", picture="x.png")
+    assert b"<option>Turquoise</option>" in page("/")[1] and page("/search?words=drum&color=Red")[1]["assets"][0]["title"] == "drum_c.png"
+
+
+def test_colors_have_the_names_people_use():
+    assert alike.color_of("grey") == alike.color_of("Gray") and alike.color_of("a0522d") == alike.color_of("#A0522D") == (160, 82, 45)
+    assert alike.color_of("dark  green") == (0, 100, 0) and sum(alike.color_of("dark brown")) < sum(alike.color_of("brown")) < sum(alike.color_of("light brown"))
+    for name in alike.COLORS:
+        assert alike.much_of(Image.new("RGBA", (32, 32), alike.color_of(name)), alike.color_of(name)) > 0.9
+    for plugin in ("blender/__init__.py", "godot/addons/game_assets/dock.gd", "unity/Editor/GameAssetsWindow.cs"):  # the same list everywhere
+        text = (Path(__file__).parent.parent / "tools" / plugin).read_text(encoding="utf-8")
+        assert ", ".join(f'"{name.capitalize()}"' for name in alike.COLORS if name != "grey") in text
+
+
 def test_alike_leaves_out_a_plain_backdrop():
     thing = Image.new("RGBA", (64, 64))
     thing.paste("red", (20, 10, 44, 54))
@@ -2986,6 +3016,16 @@ def test_waiting_for_a_site_counts_once(monkeypatch):
     patience.spent = 1
     with pytest.raises(AssetError, match="too slow"):
         patience.wait(lambda: time.sleep(5))
+
+
+@pytest.mark.parametrize("code, says", [("429: Too Many Requests", "asked too often"), ("503: Service Unavailable", "has trouble right now"), ("404: Not Found", "https://x/y?q=barrel: HTTP Error 404")])
+def test_what_a_site_answers_is_said_in_plain_words(monkeypatch, code, says):
+    def refuses(query, kind):
+        raise AssetError(f"Download failed: https://x/y?q=barrel: HTTP Error {code}")
+    monkeypatch.setattr(sources, "SOURCES", {"polypizza": sources.SOURCES["polypizza"]})
+    monkeypatch.setattr(sources.SOURCES["polypizza"], "search", refuses)
+    problem = server._search("barrel", kind="model")[2][0]
+    assert says in problem and ("https" in problem) == code.startswith("404")
 
 
 def test_a_slow_site_is_waited_for_once(monkeypatch):

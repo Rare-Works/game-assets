@@ -35,25 +35,24 @@ def color_of(said):
     raise AssetError(f"No color is called {said}. Use a name like red, dark green or teal, or a code like #a0522d.")
 
 
-def _lab(rgb):
-    """The color the way eyes tell colors apart: how light, how red or green, how yellow or blue."""
-    r, g, b = ((v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4) for v in (c / 255 for c in rgb))
-    x, y, z = (v ** (1 / 3) if v > 0.008856 else 7.787 * v + 16 / 116
-               for v in ((0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.9505, 0.2126 * r + 0.7152 * g + 0.0722 * b, (0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.089))
-    return 116 * y - 16, 500 * (x - y), 200 * (y - z)
+def _seen(rgb):
+    """The color the way eyes tell colors apart (OKLab): how light, how red or green, how yellow or blue."""
+    r, g, b = (v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4 for v in (c / 255 for c in rgb))
+    x, y, z = (v ** (1 / 3) for v in (0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b, 0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b, 0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b))
+    return 100 * (0.2104542553 * x + 0.7936177850 * y - 0.0040720468 * z), 300 * (1.9779984951 * x - 2.4285922050 * y + 0.4505937099 * z), 300 * (0.0259040371 * x + 0.7827717662 * y - 0.8086757660 * z)
 
 
 def much_of(im, rgb, thing=True):
     """How much of what a picture shows has this color, 0 to 1. The lit and the dark side of a red barrel are both red."""
     im = _thing(im) if thing else im.convert("RGBA").resize((SIDE, SIDE), Image.LANCZOS)
-    light, red, yellow = _lab(rgb)
+    light, red, yellow = _seen(rgb)
     strong = math.hypot(red, yellow)
     im.putalpha(im.getchannel("A").point(lambda a: 255 if a > 127 else 0))
     share = all_of_it = 0
     for count, (*color, there) in im.quantize(48, Image.Quantize.FASTOCTREE).convert("RGBA").getcolors(SIDE * SIDE):
         if there > 127:
-            l, r, y = _lab(color)
-            if strong > 25:  # a red one: which color it is counts most, how light it is much less. Orange is no red, and neither is black.
+            l, r, y = _seen(color)
+            if strong > 20:  # a red one: which color it is counts most, how light it is much less. Orange is no red, and neither is black.
                 other = math.hypot(r, y)
                 tint = math.sqrt(max(0, (r - red) ** 2 + (y - yellow) ** 2 - (other - strong) ** 2))
                 away = math.hypot(0.35 * (l - light), (0.9 if other < strong else 0.3) * (other - strong), 1.7 * tint)

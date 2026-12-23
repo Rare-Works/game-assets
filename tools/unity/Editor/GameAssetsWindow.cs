@@ -19,12 +19,13 @@ namespace RareWorks.GameAssets
             ("Effects", "effect"), ("Sounds", "audio"), ("Voices", "voice"), ("Fonts", "font"), ("Animations", "animation"), ("Everything", ""),
         };
         static readonly string[] Labels = Kinds.Select(k => k.label).ToArray();
+        static readonly string[] Colors = { "Any color", "Red", "Orange", "Yellow", "Green", "Turquoise", "Blue", "Purple", "Pink", "Brown", "Beige", "Gold", "White", "Gray", "Black" };
         const int PerPage = 12, Cell = 112;
 
         /// <summary>Asks the user: (question, yes) -> agreed. A test can answer in its place.</summary>
         public static Func<string, string, bool> Ask = (question, yes) => EditorUtility.DisplayDialog("Game Assets", question, yes, "Cancel");
 
-        public int kind;
+        public int kind, color;
         public string words = "", slot = "";
         public bool credit, inScene = true;
         public string Says { get; private set; } = "";
@@ -58,6 +59,7 @@ namespace RareWorks.GameAssets
             kind = EditorGUILayout.Popup(kind, Labels);
             GUI.SetNextControlName("words");
             words = EditorGUILayout.TextField(new GUIContent("", "Like barrel, or a stone bridge over a river"), words);
+            color = EditorGUILayout.Popup(new GUIContent("", "Sorts the best matches by how much of this color they show"), color, Colors.Select(c => new GUIContent(c)).ToArray());
             credit = EditorGUILayout.ToggleLeft(new GUIContent("Also art that asks for credit", "CC-BY and OGA-BY: free, but your game has to name the maker"), credit);
             if (liked != null)
             {
@@ -159,6 +161,7 @@ namespace RareWorks.GameAssets
                 var only = Kinds[kind].kind;
                 var ask = new List<string>(pack != "" ? new[] { "--pack", pack } : only != "" ? new[] { "--kind", only } : Array.Empty<string>());
                 if (liked != null && pack == "") ask.AddRange(new[] { "--like", liked.id });
+                if (color > 0 && pack == "") ask.AddRange(new[] { "--color", Colors[color] });
                 ask.AddRange(new[] { "--limit", PerPage.ToString(), "--json", "--project", Tool.Project });
                 if (credit) ask.Add("--credit");
                 ask.AddRange(new[] { "--", pack != "" || words.Trim() == "" ? " " : words });
@@ -189,6 +192,7 @@ namespace RareWorks.GameAssets
             if (Busy || chosen < 0 || chosen >= rows.Count || rows[chosen].isPack) return Task.CompletedTask;
             liked = rows[chosen];
             words = ""; // no words: more of the same
+            color = 0;
             kind = Mathf.Max(0, Array.FindIndex(Kinds, k => k.kind == liked.kind));
             GUI.FocusControl(null);
             return Look(1);

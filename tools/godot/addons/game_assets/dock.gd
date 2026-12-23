@@ -3,15 +3,17 @@ extends VBoxContainer
 ## Searches free art and puts it in the game. It runs the game-assets command line (uvx game-assets) beside the editor,
 ## so licenses are checked and credits are written the same way everywhere.
 
-const NEEDS := "0.34.0"  # the first version that opens a pack for a program
+const NEEDS := "0.48.0"  # the first version that searches by color
 const COMMAND := "game_assets/command"  # an editor setting: the path of the game-assets program. Not there: uvx game-assets
 const KINDS := {"Models": "model", "Surfaces": "texture", "Skies": "hdri", "Sprites": "sprite", "Tilesets": "tileset", "Backgrounds": "background", "UI": "ui",
 	"Effects": "effect", "Sounds": "audio", "Voices": "voice", "Fonts": "font", "Animations": "animation", "Everything": ""}
+const COLORS := ["Any color", "Red", "Orange", "Yellow", "Green", "Turquoise", "Blue", "Purple", "Pink", "Brown", "Beige", "Gold", "White", "Gray", "Black"]
 const PAGE := 12
 
 var undo: EditorUndoRedoManager
 var kind := OptionButton.new()
 var words := LineEdit.new()
+var color := OptionButton.new()
 var credit := CheckBox.new()
 var search := Button.new()
 var says := Label.new()
@@ -41,6 +43,9 @@ func _ready() -> void:
 	kind.tooltip_text = "What to look for"
 	words.placeholder_text = "Like barrel or a stone bridge over a river"
 	words.text_submitted.connect(func(_text: String) -> void: look(1))
+	for name: String in COLORS:
+		color.add_item(name)
+	color.tooltip_text = "Sorts the best matches by how much of this color they show"
 	credit.text = "Also art that asks for credit"
 	credit.tooltip_text = "CC-BY and OGA-BY: free, but your game has to name the maker"
 	search.text = "Search"
@@ -81,7 +86,7 @@ func _ready() -> void:
 	place.pressed.connect(put)
 	ask.dialog_autowrap = true
 	ask.min_size = Vector2i(420, 0) * int(ceil(EditorInterface.get_editor_scale()))
-	for control: Node in [kind, words, credit, like, search, says, found, more, about, goes, slot, in_scene, place, ask]:
+	for control: Node in [kind, words, color, credit, like, search, says, found, more, about, goes, slot, in_scene, place, ask]:
 		add_child(control)
 	var system := EditorInterface.get_resource_filesystem()
 	if system.has_signal("resources_reimporting"):  # Godot 4.3
@@ -240,6 +245,7 @@ func more_like_it() -> void:
 	var a: Dictionary = found.get_item_metadata(chosen[0])
 	goes_with(a)
 	words.text = ""  # no words: more of the same. The user can then type what else should go with it
+	color.select(0)
 	kind.select(maxi(KINDS.values().find(a.kind), 0))
 	look(1)
 
@@ -254,6 +260,7 @@ func look(wanted: int, pack := "") -> void:
 		var only: String = KINDS.values()[kind.selected]
 		asked = ["--pack", pack] if pack else ["--kind", only] if only else []
 		asked += ["--like", liked.id] if liked and not pack else []
+		asked += ["--color", COLORS[color.selected]] if color.selected > 0 and not pack else []
 		asked += ["--limit", str(PAGE), "--json", "--project", ProjectSettings.globalize_path("res://")] + (["--credit"] if credit.button_pressed else [])
 		asked += ["--", words.text if words.text.strip_edges() and not pack else " "]  # Windows drops an argument that is empty
 	var args := PackedStringArray(["search", "--page", str(wanted)] + asked)
