@@ -2924,6 +2924,11 @@ def test_a_sentence_tells_what_is_asked_for():
             ("a spaceship the player can fly", "spaceship fly", ["spaceship"]),
             ("a zombie walking toward the player", "zombie walking", ["zombie"]),
             ("an old building in a ruined city", "old building ruined city", ["old", "building"]),
+            ("a can for my city at night", "can city night", ["can"]),
+            ("an old rusty can on a table", "old rusty can table", ["old", "rusty", "can"]),
+            ("I need a player with a red hat", "player red hat", ["player"]),
+            ("a chair players can sit on", "chair players sit", ["chair", "player", "sit"]),
+            ("can I get a lamp for my city", "lamp city", ["lamp"]),
             ("something to sit on in a tavern", "sit tavern", []),
             ("tileset for a cave with water", "cave water", ["cave"])):
         assert sources.spoken(query) == (clean, named)

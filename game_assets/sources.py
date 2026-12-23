@@ -124,18 +124,24 @@ _FILLER = frozenset("""i you we they he she it me my our your their his her its 
     very really some any every one ones no not without player game level where when while which who what that so because as if then than
     in on at to from near behind beside under over around through toward towards into onto between after before by up down out off away about""".split())
 _NOT = ("no", "without")
+_THINGS_TOO = frozenset("can player game level look show use up down".split())  # filler that can also be the thing itself: "a CAN for my city", "a PLAYER with a hat"
 _THINGS_ING = frozenset("building ring king wing string spring ceiling painting clothing lightning awning railing landing wedding evening morning sling earring swing viking icing pudding dumpling flooring lighting".split())
+
+_AFTER_THINGS = _TURNS - set("so i you we they he she it the".split()) | {"of", "and"}  # not "can I" or "use the"
 
 
 def spoken(query):
     """-> (the words of a sentence that say something about the art, those that name what is asked for). Plain words, like "old barrel", come back as they are, with nothing."""
     words = re.findall(r"[A-Za-z0-9][\w'-]*", query)
     low = [w.lower() for w in words]
-    start = next((n for n, w in enumerate(low) if w not in _FILLER and w not in _STOP), 0)  # "I need a lamp for my city": from the lamp on
+
+    def thing(n):
+        return low[n] in _THINGS_TOO and (n > 0 and low[n - 1] in ("a", "an", "the", "my", "some") or n + 1 == len(low) or low[n + 1] in _AFTER_THINGS)
+    start = next((n for n, w in enumerate(low) if w not in _FILLER and w not in _STOP or thing(n)), 0)  # "I need a lamp for my city": from the lamp on
     turn = next((n for n in range(start + 1, len(low)) if low[n] in _TURNS), 0)
     if len(words) < 4 or not turn:
         return query, []
-    kept = [n for n, w in enumerate(low) if w not in _FILLER and w not in _STOP and not (n and (low[n - 1] in _NOT or n > 1 and low[n - 2] in _NOT and low[n - 1] in _STOP))]
+    kept = [n for n, w in enumerate(low) if (w not in _FILLER and w not in _STOP or n < turn and thing(n)) and not (n and (low[n - 1] in _NOT or n > 1 and low[n - 2] in _NOT and low[n - 1] in _STOP))]
     if {"something", "anything"} & set(low[:start]):  # "something to sit on": it is not called sit
         return " ".join(words[n] for n in kept), []
     named = [t for n in kept if n < turn for t in tokens(words[n]) if t not in KINDS]
