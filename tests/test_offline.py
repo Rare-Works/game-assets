@@ -22,6 +22,7 @@ import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import replace
+from functools import partial
 from pathlib import Path
 
 import pytest
@@ -2720,6 +2721,21 @@ def test_a_color_sorts_what_the_words_found(library, page, monkeypatch):
     with pytest.raises(AssetError, match="not both"):
         server.asset_search("drum", color="red", picture="x.png")
     assert b"<option>Turquoise</option>" in page("/")[1] and page("/search?words=drum&color=Red")[1]["assets"][0]["title"] == "drum_c.png"
+
+
+@pytest.mark.parametrize("by", ["color", "picture"])
+def test_a_late_picture_does_not_change_the_order_between_pages(library, monkeypatch, tmp_path, by):
+    monkeypatch.setattr(net, "CACHE", tmp_path / "net")
+    library("a", {"License.txt": KENNEY, **{f"art/drum {n}.png": PNG for n in range(8)}})
+    late = {f"drum {n}.png" for n in (2, 5, 7)}
+    red = Image.new("RGBA", (16, 16), "#d02a20")
+    red.save(tmp_path / "red.png")
+    monkeypatch.setattr(server.preview, "pictures", lambda items, **_: [(None, None, None, "late") if a.title in late else (red if a.title in ("drum 2.png", "drum 5.png", "drum 7.png") else Image.new("RGBA", (16, 16), "#208030"), (16, 16), None, "") for _, a in items])
+    find = partial(server._search, "drum", source="library", limit=4, **({"color": "red"} if by == "color" else {"picture": str(tmp_path / "red.png")}))
+    first = [a.title for a in find()[1]]
+    late.clear()
+    assert not {"drum 2.png", "drum 5.png", "drum 7.png"} & set(first) and len({*first, *(a.title for a in find(page=2)[1])}) == 8
+    assert {a.title for a in find()[1][:3]} == {"drum 2.png", "drum 5.png", "drum 7.png"}  # asked anew, they come first
 
 
 def test_pictures_that_do_not_come_in_time_hold_nothing_up():

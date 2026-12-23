@@ -175,8 +175,9 @@ def _mixed(found, thing, things, wrong=()):
 PICTURED, COLORED = 48, 96  # how many of the best matches a picture sorts, or a color: each one's own picture has to be downloaded
 
 
-def _by_picture(wanted, color, found, words=""):
-    """-> (found, the ones that look most like the wanted picture, or have most of the color, first; how many could be compared)"""
+def _by_picture(wanted, color, found, words="", page=1):
+    """page: later ones keep the order of the first, also when a picture has come in since, or some would be shown twice and others never.
+    -> (found, the ones that look most like the wanted picture, or have most of the color, first; how many could be compared)"""
     seen = [a for a in found[:PICTURED if wanted else COLORED] if a.kind not in ("audio", "font")]
     own = {thing: alike.marks(wanted, thing) for thing in (True, False)} if wanted else {}
     called, far = set(sources.tokens(words)), {}
@@ -186,10 +187,25 @@ def _by_picture(wanted, color, found, words=""):
         title, dot, end = a.title.rpartition(".")  # the .png of a file says nothing about it
         name = [t for t in sources.tokens(title if dot and end.lower() in games.TRACKED else a.title) if not t.isdigit()]
         return 1 if not called or name and name[-1] in called else 0.6
-    for a, (im, *_) in zip(seen, preview.pictures([(sources.SOURCES[a.source], a) for a in seen], draw=False, seconds=LIVE_SECONDS), strict=True):
+    look = hashlib.sha256(wanted.tobytes()).hexdigest() if wanted else list(color)
+    kept = net.CACHE / "order" / hashlib.sha256(json.dumps([look, words, [a.id for a in seen]]).encode()).hexdigest()  # a file: every page can be a run of its own
+    if page > 1 and kept.exists() and time.time() - kept.stat().st_mtime < 3600:
+        far = json.loads(kept.read_text(encoding="utf-8"))
+        made = []
+    else:
+        made = preview.pictures([(sources.SOURCES[a.source], a) for a in seen], draw=False, seconds=LIVE_SECONDS)
+    for a, (im, *_) in zip(seen, made, strict=False):
         if im:
             thing = a.kind in ("model", "sprite", "ui")
             far[a.id] = alike.far(own[thing], alike.marks(im, thing)) if wanted else -alike.much_of(im, color, thing) * fits(a)
+    if page == 1:
+        for old in kept.parent.glob("*"):
+            try:
+                if time.time() - old.stat().st_mtime > 3600:
+                    old.unlink()
+            except OSError:  # another run was quicker
+                pass
+        net.write_atomic(kept, json.dumps(far).encode())
     return sorted((a for a in seen if a.id in far), key=lambda a: far[a.id]) + [a for a in found if a.id not in far], len(far)
 
 
@@ -415,10 +431,9 @@ def _search(query, kind="", project="", source="", limit=24, option="", pack="",
     if several:
         thing = {i: which for i, (_, which) in best.items()}
         found = _mixed(found, thing, things, choices.ELSE.get(things[0].lower().removesuffix("s"), "").split() if covers else ())
-    compared = 0
+    compared, page = 0, max(page, 1)
     if wanted or tint:
-        found, compared = _by_picture(wanted, tint, found, query)
-    page = max(page, 1)
+        found, compared = _by_picture(wanted, tint, found, query, page)
     start = (page - 1) * limit
     if page > 1 and start >= len(found):
         raise AssetError(f"There is no page {page}: {len(found)} found, {limit} on a page." + "".join(f"\n{p}" for p in problems))
