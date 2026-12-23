@@ -73,6 +73,7 @@ async function browse() {
   tab.webview.html = page("<p>Starting. The first time takes a little longer.</p>");
   const running = spawn(start[0], args, {windowsHide: true, stdio: ["ignore", "pipe", "pipe"]});
   let said = "", open = true;
+  const forget = () => pages.get(folder) === tab && pages.delete(folder); // a newer tab may have taken its place
   const listen = data => {
     said = (said + data).slice(-4000);
     const address = said.match(/http:\/\/127\.0\.0\.1:\d+\/\?key=[\w-]+/);
@@ -83,13 +84,13 @@ async function browse() {
   running.stderr.setEncoding("utf8").on("data", listen);
   const ended = why => {
     if (open) tab.webview.html = page(`<p>Game Assets stopped. ${escape(why)}</p>`);
-    pages.delete(folder);
+    forget();
   };
   running.on("error", e => ended(e.message));
   running.on("exit", () => ended(said.trim().split("\n").pop()));
   tab.onDidDispose(() => {
     open = false;
-    pages.delete(folder);
+    forget();
     stop(running);
   });
 }
