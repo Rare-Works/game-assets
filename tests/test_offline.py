@@ -2448,6 +2448,13 @@ def test_the_parts_of_a_character_stay_separate(library, game):
         back.paste(one, (part["x"], part["y"]), one.getchannel("A").point(lambda a: 255 if a else 0))
     assert back.tobytes() == whole.tobytes()  # put back together it is the same picture
     assert len(sheets.boxes(im, "parts")) == 4 and set(sheets.pieces_of(raw, "parts", "2")) == {"002.png"}
+    im = drawn_sheet((120, 120), (0, 0, 100, 100), (60, 60, 90, 90))
+    draw = ImageDraw.Draw(im)
+    draw.rectangle((5, 5, 94, 94), fill=(0, 0, 0, 0))  # a hollow body with a hand in it
+    draw.rectangle((60, 60, 89, 89), fill="blue")
+    draw.polygon([(60, 60), (75, 60), (60, 75)], fill=(0, 0, 0, 0))  # the hand's box has an empty corner
+    draw.rectangle((58, 58, 60, 60), fill="red")  # a detail of the body that only reaches into the box of the hand
+    assert list(sheets.boxes(im, "parts").values()) == [(0, 0, 100, 100), (60, 60, 90, 90)]
     server.asset_place(str(game), "library:hero:sprites/parts.png", "hero", cut="parts around 5,5 85,85")
     entry = project.load(game)["assets"]["hero"]
     assert entry["changed"] == "cut into 3 pieces" and "public/assets/sprites/hero/parts.json" in entry["files"]

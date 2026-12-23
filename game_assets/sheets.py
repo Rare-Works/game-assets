@@ -134,9 +134,10 @@ def _drawings(im, apart=False):
             if not apart:
                 joined[top(n)] = top(k)
             elif small * 100 <= big:
-                specks[one] = min(specks.get(one, (big, other)), (big, other))  # of the smallest part it is in, not of all of them
+                found = (-wide * high, big, other)
+                specks[one] = min(specks.get(one, found), found)  # of the part it lies in most, then the smallest, not of all of them
         open_.append(n)
-    for one, (_, other) in specks.items():
+    for one, (_, _, other) in specks.items():
         joined[top(one)] = top(other)
     whole = {}
     for n in alone:
