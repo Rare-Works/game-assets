@@ -9,6 +9,8 @@ from . import AssetError
 
 SMALLEST, MOST = 8, 64
 MOST_PIECES = 2000
+MOST_RUNS = 2_000_000  # stretches of drawn pixels, about 2 seconds of work
+TOO_FINE = "This picture falls apart into too many specks. Cut it on a grid: give the frame size, like 32x32."
 
 
 def _runs(filled, size, step):
@@ -66,7 +68,7 @@ def _drawings(im):
     """The box around every drawing that stands free of the others, in reading order. Boxes that overlap count as one drawing: a sword and its shine."""
     solid = im.getchannel("A").point(lambda a: 255 if a > 8 else 0).tobytes()
     width, boxes, above = im.width, [], []  # above: the runs of the row before, as (start, end, number of its box)
-    joined = []
+    joined, runs = [], 0
 
     def top(n):
         while joined[n] != n:
@@ -74,10 +76,15 @@ def _drawings(im):
             n = joined[n]
         return n
     for y in range(im.height):
-        row = []
+        row, first = [], 0
         for run in re.finditer(rb"\xff+", solid[y * width:(y + 1) * width]):
             start, end = run.span()
-            touching = {top(n) for s, e, n in above if s <= end and start <= e}  # corners touch too
+            while first < len(above) and above[first][1] < start:  # both rows go from left to right
+                first += 1
+            touching, i = set(), first
+            while i < len(above) and above[i][0] <= end:  # corners touch too
+                touching.add(top(above[i][2]))
+                i += 1
             n = min(touching, default=len(boxes))
             if not touching:
                 boxes.append([start, y, end, y + 1])
@@ -87,10 +94,12 @@ def _drawings(im):
                 a, b = boxes[n], boxes[other]
                 boxes[n] = [min(a[0], b[0], start), min(a[1], b[1]), max(a[2], b[2], end), y + 1]
             row.append((start, end, n))
-        above = row
+        above, runs = row, runs + len(row)
+        if runs > MOST_RUNS:
+            raise AssetError(TOO_FINE)
     boxes = [b for n, b in enumerate(boxes) if joined[n] == n]
-    if len(boxes) > MOST_PIECES * 4:
-        raise AssetError("This picture falls apart into thousands of specks. Cut it on a grid: give the frame size, like 32x32.")
+    if len(boxes) > MOST_PIECES * 2:
+        raise AssetError(TOO_FINE)
     done = False
     while not done:
         done, kept = True, []
@@ -149,7 +158,7 @@ def boxes(im, cut, known=None):
 
 
 def chosen(found, pieces):
-    """The pieces the user named, like '1-4, 9'. Empty: all."""
+    """The pieces the user named, like '1-4, 9'. Empty: all. A range skips the empty places in it."""
     if not pieces.strip():
         return found
     numbers = []
@@ -157,9 +166,10 @@ def chosen(found, pieces):
         m = re.fullmatch(r"\s*(\d{1,5})(?:\s*-\s*(\d{1,5}))?\s*", part)
         if not m or int(m[2] or m[1]) < int(m[1]):
             raise AssetError("pieces are numbers and ranges, like '1-4, 9'. asset_preview with the same cut shows the numbers.")
-        numbers += range(int(m[1]), int(m[2] or m[1]) + 1)
-    if missing := [n for n in dict.fromkeys(numbers) if n not in found]:
-        raise AssetError(f"There is no piece {', '.join(map(str, missing[:10]))}: the numbers go up to {max(found)}, and empty places are left out.")
+        there = [n for n in range(int(m[1]), min(int(m[2] or m[1]), max(found)) + 1) if n in found]
+        if not there:
+            raise AssetError(f"There is no piece {part.strip()}: the numbers go up to {max(found)}, and empty places are left out.")
+        numbers += there
     return {n: found[n] for n in dict.fromkeys(numbers)}
 
 

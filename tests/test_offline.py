@@ -2322,8 +2322,10 @@ def test_boxes_on_a_grid():
         sheets.boxes(im.resize((400, 400)), "1x1")
     with pytest.raises(AssetError, match="nothing drawn"):
         sheets.boxes(Image.new("RGBA", (32, 32)), "16x16")
-    with pytest.raises(AssetError, match="no piece 2"):
-        sheets.chosen({1: "a", 3: "b"}, "1-3")
+    assert set(sheets.chosen({1: "a", 3: "b"}, "1-9999")) == {1, 3}  # a range skips what is empty
+    for pieces in ("1, 2", "4-9"):
+        with pytest.raises(AssetError, match="no piece"):
+            sheets.chosen({1: "a", 3: "b"}, pieces)
     for pieces in ("3-1", "a", "1,,2"):
         with pytest.raises(AssetError, match="numbers and ranges"):
             sheets.chosen({1: "a", 3: "b"}, pieces)
@@ -2338,6 +2340,15 @@ def test_boxes_by_drawing():
     assert list(sheets.boxes(im, "drawings").values()) == [(2, 4, 20, 20), (30, 2, 50, 22), (60, 10, 64, 14), (70, 5, 81, 16), (5, 30, 9, 50), (20, 30, 41, 51), (50, 30, 61, 46)]
     with pytest.raises(AssetError, match="see-through"):
         sheets.boxes(Image.new("RGBA", (64, 32), "red"), "drawings")
+    stripes = Image.new("RGBA", (2, 1))
+    stripes.putpixel((0, 0), (255, 0, 0, 255))
+    fine = Image.new("RGBA", (8192, 1024))
+    for x in range(0, 8192, 2):
+        fine.paste(stripes.crop((0, 0, 1, 1)).resize((1, 1024)), (x, 0))
+    start = time.monotonic()
+    with pytest.raises(AssetError, match="too many specks"):
+        sheets.boxes(fine, "drawings")
+    assert time.monotonic() - start < 30
 
 
 def test_a_sheet_is_cut_when_it_is_placed(library, game):
