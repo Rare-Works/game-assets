@@ -1500,6 +1500,79 @@ def test_index_builder_reads_entries_at_the_zips_commit(monkeypatch, tmp_path):
     assert all("abc123" in url for url in read[1:]), read
 
 
+@pytest.fixture
+def godot_store(monkeypatch):
+    """One pack in Godot's store, its zip read in parts. -> make(texts in the pack, the license the store states)"""
+    source, asked = sources.SOURCES["godotstore"], []
+
+    def make(texts=(), states="CC0 1.0 Universal", releases=None):
+        out = io.BytesIO()
+        with zipfile.ZipFile(out, "w") as z:
+            z.writestr("Kit/rock.glb", glb.pack(b'{"asset": {"version": "2.0"}}', {}.__getitem__))
+            z.writestr("Kit/hit.wav", b"RIFF" + bytes(400_000))
+            for name, text in texts:
+                z.writestr(name, text)
+        archive = out.getvalue()
+        zipped = {"stable": True, "created": "2026-01-02", "id": 7, "version": "1.1", "download_url": "https://fra1.digitaloceanspaces.com/x/Kit.zip?signed=1"}
+
+        def get_json(url, max_age=None, keep=True):
+            return ([zipped] if releases is None else releases) if "/releases/" in url else {"license_type": states}
+
+        def get_range(url, start, size, known_as=""):
+            asked.append((known_as, size))
+            return archive[start:start + size]
+        monkeypatch.setattr(source, "_entries", lambda: {"ann/rock-kit": ["Rock Kit", "Ann", "model", "3d lowpoly"]})
+        monkeypatch.setattr(net, "get_json", get_json)
+        monkeypatch.setattr(net, "get_range", get_range)
+        monkeypatch.setattr(net, "size", lambda url, known_as="": len(archive))
+        return asked
+    return make
+
+
+def test_godot_store_from_search_to_placement(godot_store, game):
+    asked = godot_store([("Kit/License.txt", "CC0 1.0 Universal")])
+    assert "godotstore:ann/rock-kit\n" in server.asset_search("rock", source="godotstore")
+    assert "godotstore:ann/rock-kit:Kit/rock" in server.asset_search("", pack="godotstore:ann/rock-kit")
+    placed, *_ = project.place(game, "godotstore:ann/rock-kit:Kit/rock", "rock")
+    entry = project.load(game)["assets"]["rock"]
+    assert (game / placed[0]).read_bytes()[:4] == b"glTF" and entry["license"] == "CC0-1.0" and entry["author"] == "Ann"
+    assert entry["origin"]["version"] == "1.1" and "Godot's Asset Store" in entry["license_check"]["stated_by"]
+    assert {known_as for known_as, _ in asked} == {"https://store.godotengine.org/api/v1/releases/ann/rock-kit/7"}  # the link itself changes every time
+
+
+@pytest.mark.parametrize("texts, states", [([("Kit/License.txt", "Creative Commons Attribution 4.0 International, CC BY 4.0")], "CC0 1.0 Universal"), ([], "MIT")])
+def test_godot_store_places_nothing_under_another_license(godot_store, game, texts, states):
+    godot_store(texts, states)
+    project.set_style(game, {"credit": True})  # two licenses that disagree are no proof of either
+    with pytest.raises(AssetError, match="Blocked, nothing was added"):
+        project.place(game, "godotstore:ann/rock-kit:Kit/rock", "rock")
+    assert project.load(game)["assets"] == {}
+
+
+def test_godot_store_stays_with_one_release(godot_store):
+    first = {"stable": True, "created": "2026-01-02", "id": 7, "version": "1.1", "download_url": "https://fra1.digitaloceanspaces.com/x/Kit.zip"}
+    releases = [first]
+    asked, source = godot_store(releases=releases), sources.SOURCES["godotstore"]
+    asset = source.get("ann/rock-kit:Kit/rock")
+    releases.append(first | {"id": 8, "created": "2026-02-02", "version": "2.0"})
+    source.fetch(asset, "glb", "1k")
+    assert source.origin(asset)["version"] == "1.1" and {known_as.rpartition("/")[2] for known_as, _ in asked} == {"7"}
+    del releases[0]
+    with pytest.raises(AssetError, match="Try again"):
+        source.fetch(asset, "glb", "1k")
+
+
+def test_godot_store_a_pack_without_a_zip(godot_store):
+    godot_store(releases=[])
+    with pytest.raises(AssetError, match="no zip"):
+        sources.SOURCES["godotstore"].in_pack("ann/rock-kit")
+
+
+def test_godot_store_index_is_sane():
+    entries = sources.SOURCES["godotstore"]._entries()
+    assert len(entries) >= 40 and all(e.count("/") == 1 and ":" not in e and len(row) == 4 and row[0] and row[1] and row[2] in sources.KINDS for e, row in entries.items())
+
+
 GAME_ICONS_LICENSE = """Icons provided under the Creative Commons 3.0 BY or CC0 if mentioned below.
 
 - Lorc, http://lorcblog.blogspot.com

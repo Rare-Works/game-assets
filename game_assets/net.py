@@ -29,6 +29,7 @@ ALLOWED = {
     "openaccess-api.clevelandart.org", "openaccess-cdn.clevelandart.org",
     "3dassets.dev", "cdn.3dassets.dev", "api.spritefetch.dev", "3d-api.freegameui.net", "polyfork.dev",
     "grab3d.com", "api.icosa.gallery", "s3.us-east-005.backblazeb2.com", "web.archive.org",  # Icosa keeps its files on the last two
+    "store.godotengine.org", "fra1.digitaloceanspaces.com",  # Godot's store and where it keeps its files
     "lazytextures.net", "www.lazytextures.com", "www.texturecan.com",
     "api.itch.io", "api.sketchfab.com", "media.sketchfab.com", "sketchfab-prod-media.s3.amazonaws.com",
     "collectionapi.metmuseum.org", "images.metmuseum.org", "images2.metmuseum.org",
@@ -158,12 +159,13 @@ def get(url, max_age=None, keep=True):
     return data
 
 
-def get_range(url, start, size):
-    """size bytes of the file at url from start, by a range request: one file out of a zip of gigabytes. Kept for good, so url must name a fixed version."""
+def get_range(url, start, size, known_as=""):
+    """size bytes of the file at url from start, by a range request: one file out of a zip of gigabytes. Kept for good, so url must name a fixed version.
+    known_as: the name of that version, when the url is a link that is only good for a moment."""
     check_url(url)
     if size > MAX_BYTES:
         raise AssetError(f"{url} part is over {MAX_BYTES // 2**20} MB.")
-    path = _cached(f"{url}#{start}+{size}")
+    path = _cached(f"{known_as or url}#{start}+{size}")
     if path.exists():
         return path.read_bytes()
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Range": f"bytes={start}-{start + size - 1}"})
@@ -178,6 +180,23 @@ def get_range(url, start, size):
         raise AssetError(f"Download cut off: {url}. Try again.")
     write_atomic(path, data)
     return data
+
+
+def size(url, known_as=""):
+    """How long the file at url is, asked with a range request of one byte: a signed link for reading refuses a HEAD request."""
+    check_url(url)
+    path = _cached(f"{known_as or url}#size")
+    if path.exists():
+        return int(path.read_bytes())
+    try:
+        with _opener.open(urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Range": "bytes=0-0"}), timeout=60) as r:
+            total = (r.headers.get("Content-Range") or "").rpartition("/")[2]
+    except (urllib.error.URLError, http.client.HTTPException, TimeoutError, ConnectionError) as e:
+        raise AssetError(f"Download failed: {url}: {e}") from e
+    if not total.isdigit():
+        raise AssetError(f"{url} does not send part of a file.")
+    write_atomic(path, total.encode())
+    return int(total)
 
 
 def get_json(url, max_age=None, keep=True):

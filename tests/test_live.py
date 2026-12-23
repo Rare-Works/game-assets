@@ -160,6 +160,11 @@ def test_opengameart_by_picture_and_pack_from_hugging_face(game):
     assert any(a.kind == "model" for a in inside)
 
 
+def test_godot_store_takes_one_model_out_of_a_pack(game):
+    placed, *_ = project.place(game, "godotstore:kyle-fuji/kyles-rock-pack:Kyle Fuji/Models/boulder_1_bl", "rock")
+    assert (game / placed[0]).read_bytes()[:4] == b"glTF" and project.load(game)["assets"]["rock"]["license"] == "CC0-1.0"
+
+
 def test_game_icons_credit_and_cc0(game):
     with pytest.raises(AssetError, match="asks only for credit"):
         project.place(game, "gameicons/lorc:crossed-swords.svg", "swords")

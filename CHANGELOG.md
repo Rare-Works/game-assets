@@ -1,6 +1,10 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.37.0 - 2026-12-22
+### Added
+- `godotstore`: 47 CC0 art packs from Godot's Asset Store, for any engine: Quaternius' MegaKits, rocks, mushrooms, food, furniture, swords, pixel effects, UI, icons and sounds (#99). Search finds a pack, and only the files you pick are read out of it. Code, tools and shaders are left out, and so are packs whose own text names another license than the store.
+
 ## 0.36.0 - 2026-12-22
 ### Added
 - A package for Unity 2022.3 and newer: **Window > Game Assets** searches with pictures, and one click puts the asset in your game. It can also go straight into the open scene: a model, a surface on the selected objects, a sky, a sprite or a sound, and undo takes it out again. It installs from the Package Manager, with a Git address or `game-assets-unity.tgz` from the release (#96).
