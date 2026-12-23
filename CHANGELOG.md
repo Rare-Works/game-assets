@@ -9,7 +9,7 @@ Version numbers follow [Semantic Versioning](https://semver.org): while it start
 - "Goes with it", and `like` with an agent, now shows the rest of the set instead of more of the same (#121). A pack is no longer cut off after ten pieces. For a piece that came without a pack, up to three packs in which its maker has one of the same name are used.
 
 ### Fixed
-- One slow site no longer holds up a search (#123). A site that is asked live gets 10 seconds; then the search shows what the others found and says which site was too slow. The same search again goes on from there.
+- One slow site no longer holds up a search (#123). A site that is asked live gets 10 seconds for the whole search; then the search shows what the others found and says which site was too slow. Search again a moment later to get the rest.
 
 ## 0.44.0 - 2026-12-22
 ### Added

@@ -5,10 +5,11 @@ import hashlib
 import json
 import re
 import sys
+import threading
+import time
 import urllib.parse
 from dataclasses import replace
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import nullcontext
 from functools import wraps
 from pathlib import Path
 from typing import Annotated
@@ -187,8 +188,40 @@ def _by_picture(wanted, found):
 LIVE_SECONDS = 10  # how long a search waits for a site that is asked every time: one with trouble must not hold up the others
 
 
-def _in_time(source):
-    return net.within(LIVE_SECONDS) if getattr(source, "live", False) else nullcontext()
+class _Patience:
+    """How long one search has waited for one live site. Waits at the same time count once."""
+
+    def __init__(self):
+        self.lock, self.waiting, self.since, self.spent = threading.Lock(), 0, 0.0, 0.0
+
+    def wait(self, find):
+        """-> what find() gives, when it is there in time. Too late: the search goes on without it, and what still comes in is kept for the next one."""
+        got = {}
+
+        def work():
+            try:
+                got["found"] = find()
+            except Exception as e:
+                got["error"] = e
+        with self.lock:
+            if not self.waiting:
+                self.since = time.monotonic()
+            self.waiting += 1
+            left = LIVE_SECONDS - self.spent - (time.monotonic() - self.since)
+        try:
+            thread = threading.Thread(target=work, daemon=True)  # daemon: it must not keep a finished command open
+            thread.start()
+            thread.join(max(left, 0))
+        finally:
+            with self.lock:
+                self.waiting -= 1
+                if not self.waiting:
+                    self.spent += time.monotonic() - self.since
+        if "error" in got:
+            raise got["error"]
+        if "found" not in got:
+            raise AssetError("too slow right now, so what it has is missing here. Search again in a moment.")
+        return got["found"]
 
 
 def _search(query, kind="", project="", source="", limit=24, option="", pack="", look="", view="", tile_px=0, no_ai=False, max_triangles=0, credit=False, min_size_m=0, max_size_m=0,
@@ -243,10 +276,14 @@ def _search(query, kind="", project="", source="", limit=24, option="", pack="",
     if query.strip() and not sources.tokens(query):
         raise AssetError("Use plain English words; the names of the assets are in English.")
 
+    patience = {name: _Patience() for name in sources.SOURCES}
+
     def ask(s, find, nothing=()):
         try:
-            with _in_time(s):
+            if not getattr(s, "live", False):
                 return find(), ""
+            s.ready(kind)
+            return patience[s.name].wait(find), ""
         except Exception as e:  # one site that changed its answers must not stop the others
             return nothing or [], f"{s.name} failed: {e if isinstance(e, AssetError) else repr(e)}"
 
@@ -298,10 +335,6 @@ def _search(query, kind="", project="", source="", limit=24, option="", pack="",
         return got, problem
 
     def ask_related(s, tried):
-        with _in_time(s):  # for all the words together
-            return _ask_related(s, tried)
-
-    def _ask_related(s, tried):
         found = []
         for _, _, other in tried:
             more, problem = ask_with_labels(s, other)

@@ -2917,27 +2917,43 @@ def test_size_filter(monkeypatch):
 
 
 def test_a_slow_site_does_not_hold_up_a_search(monkeypatch):
-    asked = []
+    asked, go_on = [], threading.Event()
 
-    def slow(request, timeout):
-        if "poly.pizza" in request.full_url:
-            asked.append(timeout)
-        time.sleep(min(timeout, 2))
-        raise TimeoutError("timed out")
-    monkeypatch.setattr(net._opener, "open", slow)
-    monkeypatch.setattr(server, "LIVE_SECONDS", 1)
-    monkeypatch.setattr(sources.PolyPizza, "search", lambda self, query, kind: net.get_json(f"https://api.poly.pizza/v1.1/search/{query}", 60)["results"])
+    def slow(query, kind):  # answers, but only after a while, like a site that sends its answer in drips
+        asked.append(query)
+        go_on.wait(20)
+        return []
+    monkeypatch.setattr(server, "LIVE_SECONDS", 0.5)
     for name, source in sources.SOURCES.items():
-        if name not in ("polypizza", "kenney3d"):
-            monkeypatch.setattr(source, "search", lambda query, kind: [])
+        if name != "kenney3d":
+            monkeypatch.setattr(source, "search", slow if name in ("polypizza", "themet") else lambda query, kind: [])
+    monkeypatch.setattr(sources.SOURCES["polyhaven"], "ready", lambda kind: None)
+    start = time.monotonic()
     out = server.asset_search("barrel", kind="model")
-    assert "kenney3d:pirate-kit:barrel" in out and "api.poly.pizza is too slow right now" in out and asked and max(asked) <= 1
-    with net.within(5), net.within(60), pytest.raises(AssetError, match="Download failed"):  # a site that says no was not too slow, and a limit only gets shorter
-        net.get("https://api.poly.pizza/x")
-    assert asked[-1] <= 5
-    with pytest.raises(AssetError, match="Download failed"):
-        net.get("https://api.poly.pizza/x")
-    assert asked[-1] == 60  # outside a search: all the time it needs
+    assert "kenney3d:pirate-kit:barrel" in out and "polypizza failed: too slow right now" in out and asked == ["barrel"] * 2
+    out = server.asset_search("barrel, chest, crate, chair, table", kind="model")  # one limit for all of them
+    assert "kenney3d:pirate-kit:chest" in out and "polypizza failed: too slow right now" in out
+    assert time.monotonic() - start < 15 and not go_on.is_set()
+    go_on.set()
+
+
+def test_waiting_for_a_site_counts_once(monkeypatch):
+    monkeypatch.setattr(server, "LIVE_SECONDS", 1)
+    patience = server._Patience()
+    with ThreadPoolExecutor(4) as pool:  # four at once: a fifth of a second, not four
+        list(pool.map(lambda _: patience.wait(lambda: time.sleep(0.2)), range(4)))
+    assert 0.15 < patience.spent < 0.75
+    with pytest.raises(ValueError, match="says no"):
+        patience.wait(lambda: int("says no"))
+    patience.spent = 1
+    with pytest.raises(AssetError, match="too slow"):
+        patience.wait(lambda: time.sleep(5))
+
+
+def test_side_by_side_keeps_the_order_and_the_error():
+    assert net.side_by_side(lambda n: n * n, range(7), 3) == [n * n for n in range(7)] and net.side_by_side(str, [], 3) == []
+    with pytest.raises(ZeroDivisionError):
+        net.side_by_side(lambda n: 1 / n, [2, 1, 0], 2)
 
 
 def test_like_puts_the_pack_first(monkeypatch):
