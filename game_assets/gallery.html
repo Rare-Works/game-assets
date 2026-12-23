@@ -13,7 +13,7 @@ body { padding: 10px; background: var(--page); color: var(--text); font: 14px/1.
 article { display: flex; flex-direction: column; overflow: hidden; background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
 .frame { display: grid; place-items: center; height: 140px; padding: 6px; overflow: hidden; background: #3a3d42; color: #c3c7cc; font-size: 12px; text-align: center; }
 img { max-width: 100%; max-height: 128px; }
-#whole { display: block; max-height: none; margin: auto; }
+#whole { display: block; max-height: none; margin: 10px auto 0; }
 .about { display: flex; flex-direction: column; flex: 1; gap: 3px; padding: 8px 10px 10px; }
 h2 { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
 p { color: var(--soft); font-size: 12px; overflow-wrap: anywhere; }
@@ -42,7 +42,7 @@ function dress(context = {}) {
   for (const [name, value] of Object.entries(context.styles?.variables ?? {})) if (name.startsWith("--") && value) document.documentElement.style.setProperty(name, value);
 }
 
-function card(a, n) {
+function card(a, n, set) {
   const box = make("article", "", $("grid")), frame = make("div", a.picture ? "" : "No picture", box), about = make("div", "", box);
   frame.className = "frame"; about.className = "about";
   if (a.picture) { const im = make("img", "", frame); im.alt = ""; im.src = a.picture; }
@@ -55,20 +55,21 @@ function card(a, n) {
   const use = make("button", "Use this one", about); use.type = "button"; use.className = "use"; use.setAttribute("aria-label", `Use number ${n}, ${a.title}`);
   use.onclick = async () => {
     use.disabled = true;
-    try {  // the id only: a title is a stranger's words, and this counts as the user's
-      const r = await ask("ui/message", {role: "user", content: [{type: "text", text: `Use number ${n} (${a.id}).`}]});
+    try {  // no title or id: those can hold a stranger's words, and this counts as the user's
+      const r = await ask("ui/message", {role: "user", content: [{type: "text", text: `Use number ${n} of card set ${set}.`}]});
       if (r?.isError) throw Error();
       use.textContent = "Told the chat"; setTimeout(() => { use.textContent = "Use this one"; use.disabled = false; }, 4000);
-    } catch { use.textContent = `Type: use number ${n}`; }
+    } catch { use.textContent = `Type: use number ${n} of set ${set}`; }
   };
 }
 
 function show(result) {
-  const cards = result._meta?.["game-assets/gallery"], picture = result.content?.find(c => c.type === "image");
+  const got = result._meta?.["game-assets/gallery"], picture = result.content?.find(c => c.type === "image");
   $("grid").replaceChildren(); $("whole").hidden = true; $("says").hidden = true;
-  if (Array.isArray(cards)) cards.forEach((a, i) => card(a, i + 1));
-  else if (picture && !result.isError) { $("whole").src = `data:${picture.mimeType};base64,${picture.data}`; $("whole").hidden = false; }
-  else { $("says").textContent = result.content?.find(c => c.type === "text")?.text || "No pictures came."; $("says").hidden = false; }
+  got?.cards.forEach((a, i) => card(a, i + 1, got.set));
+  // The sheet also has the game's own pictures and the sizes on screen.
+  if (picture && !result.isError && (!got || got.sheet)) { $("whole").src = `data:${picture.mimeType};base64,${picture.data}`; $("whole").hidden = false; }
+  else if (!got) { $("says").textContent = result.content?.find(c => c.type === "text")?.text || "No pictures came."; $("says").hidden = false; }
 }
 
 addEventListener("message", ({source, data: m}) => {

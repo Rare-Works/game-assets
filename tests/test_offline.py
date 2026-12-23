@@ -3490,14 +3490,15 @@ def test_browse_asks_before_art_that_needs_credit(page, game, library):
         del sources.SOURCES["library"].get
 
 
-def test_a_chat_that_can_gets_cards_to_pick_from(library):
+def test_a_chat_that_can_gets_cards_to_pick_from(library, monkeypatch):
     import asyncio
 
     from mcp.client import Client, advertise
     from mcp.server.apps import APP_MIME_TYPE, EXTENSION_ID
     Image.new("RGB", (32, 32), "red").save(red := io.BytesIO(), "PNG")
     library("Kit", {"License.txt": KENNEY, "PNG/torch.png": red.getvalue(), "PNG/lamp.png": b"broken"})
-    ids = ["library:Kit:PNG/torch.png", "library:Kit:PNG/lamp.png"]
+    ids, drawn = ["library:Kit:PNG/torch.png", "library:Kit:PNG/lamp.png"], []
+    monkeypatch.setattr(preview, "pictures", lambda items, *more, make=preview.pictures: drawn.append(1) or make(items, *more))
 
     async def ask(extensions, **more):
         async with Client(server.mcp, extensions=extensions) as c:
@@ -3507,7 +3508,11 @@ def test_a_chat_that_can_gets_cards_to_pick_from(library):
     shows = [advertise(EXTENSION_ID, {"mimeTypes": [APP_MIME_TYPE]})]
     tools, page, got = asyncio.run(ask(shows))
     assert tools == {"asset_preview": {"ui": {"resourceUri": server.GALLERY}}} and page.mime_type == APP_MIME_TYPE and "ui/initialize" in page.text
-    torch, lamp = got.meta["game-assets/gallery"]
+    shown = got.meta["game-assets/gallery"]
+    torch, lamp = shown["cards"]
+    assert f"set {shown['set']}" in got.content[0].text and re.fullmatch("[0-9a-f]{4}", shown["set"]) and not shown["sheet"]
+    assert asyncio.run(ask(shows, drawn_px=16))[2].meta["game-assets/gallery"]["sheet"]
+    assert "a.id" not in page.text and len(drawn) == 2  # what a click says holds no name or id; each preview makes its pictures once
     assert torch["title"] == "torch.png" and torch["picture"].startswith("data:image/webp;base64,") and lamp["picture"] == ""
     assert [c.type for c in got.content] == ["text", "image"] and "cards" in got.content[0].text and got.structured_content is None
     plain = asyncio.run(ask([]))[2]

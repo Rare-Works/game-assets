@@ -1,6 +1,7 @@
 """The MCP server. `game-assets` starts it; `game-assets key poly-pizza` saves an API key;
 `game-assets search`, `preview`, `place` and `sources` do the same as the tools, for people."""
 import argparse
+import hashlib
 import json
 import re
 import sys
@@ -443,15 +444,18 @@ def asset_preview(ids: Annotated[list[str], _about("1 to 16 asset ids from asset
     if project:
         root = games.root_of(project)
         references = [games.inside(root, r) for r in games.load(root)["style"].get("references", [])]
-    png, notes = preview.cut_up(*sources.find(ids[0]), cut, pieces) if cut else preview.sheet([sources.find(i) for i in ids], references, drawn_px)
+    items = [sources.find(i) for i in ids]
+    made = None if cut else preview.pictures(items)
+    png, notes = preview.cut_up(*items[0], cut, pieces) if cut else preview.sheet(items, references, drawn_px, made)
     path = CACHE / "last-preview.png"
     net.write_atomic(path, png)
     said = ["\n".join([f"Also saved at {path}", *notes]), Image(data=png, format="png")]
     if cut or not ctx or not client_supports_apps(ctx):
         return said
-    items = [sources.find(i) for i in ids]
-    cards = [_row(a) | {"picture": picture} for (_, a), picture in zip(items, preview.small(items), strict=True)]
-    return CallToolResult(content=[TextContent(type="text", text=said[0] + "\nThe user sees these as cards and can pick one by clicking it."), said[1].to_image_content()], _meta={"game-assets/gallery": cards})
+    # A click is sent as the user's words, so it names no asset: names and ids can hold a stranger's words. The code tells sets of cards apart.
+    code = hashlib.sha256("\n".join(ids).encode()).hexdigest()[:4]
+    shown = {"set": code, "sheet": bool(references or drawn_px), "cards": [_row(a) | {"picture": p} for (_, a), p in zip(items, preview.small(made), strict=True)]}
+    return CallToolResult(content=[TextContent(type="text", text=said[0] + f"\nThe user sees these as cards, set {code}, and can pick one by clicking it. The numbers follow the order of ids."), said[1].to_image_content()], _meta={"game-assets/gallery": shown})
 
 
 @tool(idempotent=True)
