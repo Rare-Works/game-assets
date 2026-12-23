@@ -102,10 +102,17 @@ def _line(a, unsaid=()):
     return f"{a.id}\n    {a.title}" + (f" ({a.pack})" if a.pack else "") + f" by {a.author} | " + ", ".join(f for f in facts if f)
 
 
+def _site(page):
+    try:
+        return (urllib.parse.urlsplit(page).hostname or "").removeprefix("www.")
+    except ValueError:  # the page of a library pack is typed by hand
+        return ""
+
+
 def _row(a):
     """An asset for a program, like a plugin inside Blender."""
     return {"id": a.id, "title": a.title, "kind": a.narrow or a.kind, "pack": a.pack, "author": a.author, "page": a.page,
-            "site": (urllib.parse.urlsplit(a.page).hostname or "").removeprefix("www."), "license": a.credit or "CC0-1.0", "asks_credit": bool(a.credit), "stated_by": sources.SAID_BY.get(a.source, ""),
+            "site": _site(a.page), "license": a.credit or "CC0-1.0", "asks_credit": bool(a.credit), "stated_by": sources.SAID_BY.get(a.source, ""),
             "ai_made": a.made == "AI", "look": a.look, "view": a.view, "triangles": a.triangles, "size_m": list(a.metres), "formats": list(a.formats), "detail": a.detail,
             "is_pack": "entry" in a.ref and "files" not in a.ref}  # OpenGameArt: only what is inside it can be placed
 
