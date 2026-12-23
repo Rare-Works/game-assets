@@ -713,6 +713,8 @@ def restore(root):
             return _again(root, data, slot)
         except AssetError as e:
             return str(e)
+        except Exception as e:  # one odd entry must not keep the others from coming back
+            return repr(e)
     back, failed = [], {}
     for slot, got in zip(slots, net.side_by_side(fetch, slots, 4), strict=True):
         if isinstance(got, str):
@@ -725,11 +727,15 @@ def restore(root):
                 continue
             files, metas = ({rel: c for rel, c in some.items() if not inside(root, rel).exists()} for some in got)
             now["assets"][slot]["files"] |= {rel: hashlib.sha256(c).hexdigest() for rel, c in files.items()}
-            with all_or_nothing(root, [*files, *metas]):
-                for rel, content in (metas | files).items():  # the .meta first, so Unity never makes up its own
-                    net.write_atomic(inside(root, rel), content)
-                if now != data or not inside(root, CREDITS).exists():
-                    save(root, now)
+            try:
+                with all_or_nothing(root, [*files, *metas]):
+                    for rel, content in (metas | files).items():  # the .meta first, so Unity never makes up its own
+                        net.write_atomic(inside(root, rel), content)
+                    if now != data or not inside(root, CREDITS).exists():
+                        save(root, now)
+            except AssetError as e:
+                failed[slot] = str(e)
+                continue
             data["assets"][slot] = now["assets"][slot]
         back += files
     return back, failed

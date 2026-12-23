@@ -2326,6 +2326,25 @@ def test_missing_placeholders_are_fetched_again(library, game, tmp_path):
     assert "asset_restore fetches" in server.asset_audit(str(game))
 
 
+def test_one_slot_that_fails_does_not_keep_the_others_back(library, game, monkeypatch):
+    library("hud", {"LICENSE": "CC0", **{f"ui/{n}.png": n.encode() for n in ("coin", "gem", "heart")}})
+    for name in ("coin", "gem", "heart"):
+        project.place(game, f"library:hud:ui/{name}.png", name)
+        (game / f"public/assets/ui/{name}.png").unlink()
+    data = project.load(game)
+    data["assets"]["coin"]["cut"] = "odd"
+    project.save(game, data)
+    write = net.write_atomic
+
+    def refuses(path, content):
+        if path.name == "gem.png":
+            raise PermissionError(13, "in use", str(path))
+        write(path, content)
+    monkeypatch.setattr(net, "write_atomic", refuses)
+    back, failed = project.restore(game)
+    assert back == ["public/assets/ui/heart.png"] and set(failed) == {"coin", "gem"} and "open in another program" in failed["gem"]
+
+
 def test_pieces_packed_into_other_bytes_come_back_when_the_sheet_is_the_same(library, game, monkeypatch):
     out = io.BytesIO()
     Image.effect_noise((32, 16), 90).save(out, "PNG")
