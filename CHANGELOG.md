@@ -1,6 +1,10 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.51.0 - 2026-12-23
+### Added
+- Final art stands where the placeholder stood (#135): `asset_finalize` says when a sprite's feet moved, by how many pixels, and `feet=true` moves the drawing inside its picture so they are on the same spot again. Every frame of a sheet moves alike, a picture with more air around the same drawing gets its old size back, and nothing is ever cut off. Your own file is not changed.
+
 ## 0.50.0 - 2026-12-23
 ### Added
 - Ready-made animations from a sprite sheet (#132): say which frames are which move, like `walk 1-6 at 12, die 7-10 once`, and get what the engine plays: SpriteFrames for Godot, clips and an animator controller for Unity, and a JSON file that Phaser and PixiJS read for everything else. In `asset_place` (`play`), on the command line (`--play`), and on the browse page, where they play while you pick the frames.

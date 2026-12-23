@@ -158,7 +158,7 @@ def test_library_zip_from_search_to_final(library, game, tmp_path):
 
     final = tmp_path / "mine.png"
     final.write_bytes(b"two")
-    assert project.finalize(game, "town", str(final), "Sam", "owned by the studio", "drawn by hand") == files
+    assert project.finalize(game, "town", str(final), "Sam", "owned by the studio", "drawn by hand")[0] == files
     assert (game / files[0]).read_bytes() == b"two" and project.load(game)["assets"]["town"]["status"] == "final"
     with pytest.raises(AssetError, match="final art"):
         project.place(game, found[0].id, "town", replace=True)
@@ -1109,7 +1109,7 @@ def test_final_art_in_a_slot_named_like_its_folder(library, game, tmp_path):
     project.place(game, "library:hud:ui/heart.png", "ui")
     new = tmp_path / "new.png"
     new.write_bytes(b"new")
-    assert project.finalize(game, "ui", str(new), "Sam", "owned", "made here") == ["public/assets/ui/ui.png"]
+    assert project.finalize(game, "ui", str(new), "Sam", "owned", "made here")[0] == ["public/assets/ui/ui.png"]
 
 
 def test_asset_dir_follows_the_engine_until_assets_are_placed(library, tmp_path):
@@ -2468,6 +2468,124 @@ def test_a_sheet_becomes_clips_and_a_controller_for_unity(walker, game):
         p.unlink()
     back, failed = project.restore(game)
     assert len(back) == 4 and not failed and {p.name: p.read_bytes() for p in folder.iterdir()} == was
+
+
+def standing(size, *boxes, color=(200, 60, 60, 255), kind="PNG"):
+    """A picture with a drawing in each box."""
+    im = Image.new("RGBA", size)
+    for box in boxes:
+        im.paste(color, box)
+    im.save(out := io.BytesIO(), kind, **({"lossless": True} if kind == "WEBP" else {}))
+    return out.getvalue()
+
+
+HERO = standing((32, 32), (10, 6, 22, 30))  # its feet are 2 px above the edge
+
+
+@pytest.mark.parametrize("new, says, box, size", [
+    (standing((32, 32), (10, 6, 22, 30), color="blue"), None, None, None),
+    (standing((32, 32), (10, 0, 22, 24)), "are 6 px higher than", (10, 6, 22, 30), (32, 32)),
+    (standing((32, 32), (4, 8, 16, 32)), "are 2 px lower and 6 px further left than", (10, 6, 22, 30), (32, 32)),
+    (standing((64, 64), (26, 16, 38, 40)), "is 64x64 px and the old one was 32x32 px", (10, 6, 22, 30), (32, 32)),  # more air around it
+    (standing((128, 128), (40, 24, 88, 120)), None, None, None),  # the same in more detail
+    (standing((128, 128), (52, 72, 76, 120)), None, None, None),  # more detail, and a smaller drawing
+    (standing((128, 128), (40, 4, 88, 100)), "are 20 px higher than", (40, 24, 88, 120), (128, 128)),
+])
+def test_final_art_stands_where_the_placeholder_stood(library, game, new, says, box, size):
+    library("hero", {"LICENSE": "CC0", "sprites/hero.png": HERO})
+    project.place(game, "library:hero:sprites/hero.png", "hero")
+    mine = game.parent / "mine.png"
+    mine.write_bytes(new)
+    swap = partial(server.asset_finalize, str(game), "hero", str(mine), "Sam", "owned", "made here")
+    said, there = swap(), game / "public/assets/sprites/hero.png"
+    assert there.read_bytes() == new
+    if not says:
+        assert "feet" not in said and "stood" not in project.load(game)["assets"]["hero"]
+        return
+    assert says in said and "feet=true" in said
+    said = swap(feet=True)  # the user said yes; the placeholder itself is gone by now
+    with Image.open(there) as im:
+        assert im.size == size and im.getbbox() == box
+    assert "Its feet are where the old ones were" in said and mine.read_bytes() == new
+    assert "stood" not in project.load(game)["assets"]["hero"] and project.audit(game)[1] == []
+
+
+def test_feet_are_never_moved_out_of_the_picture(library, game):
+    library("hero", {"LICENSE": "CC0", "sprites/hero.png": HERO})
+    project.place(game, "library:hero:sprites/hero.png", "hero")
+    (game.parent / "mine.png").write_bytes(new := standing((32, 32), (10, 0, 22, 32)))
+    swap = partial(server.asset_finalize, str(game), "hero", str(game.parent / "mine.png"), "Sam", "owned", "made here")
+    with pytest.raises(AssetError, match="2 px would be cut off"):
+        swap(feet=True)
+    assert project.load(game)["assets"]["hero"]["status"] == "placeholder"
+    said = swap()
+    assert "would cut 2 px off" in said and "feet=true" not in said and "1.3 times" in said and (game / "public/assets/sprites/hero.png").read_bytes() == new
+
+
+@pytest.mark.parametrize("scale", [1, 2])
+def test_all_frames_of_a_sheet_move_alike(library, game, tmp_path, scale):
+    """The second frame is a jump and stays one. scale 2: frames with more air around the drawing."""
+    library("hero", {"LICENSE": "CC0", "sprites/hero.png": standing((96, 32), (10, 6, 22, 30), (42, 0, 54, 24), (74, 6, 86, 30))})
+    server.asset_place(str(game), "library:hero:sprites/hero.png", "hero", cut="32x32", play="go 1-3")
+    up, side = (4, 0) if scale == 1 else (-4, 10)
+    size = 32 * scale
+    (tmp_path / "mine.png").write_bytes(standing((96 * scale, size), *((n * size + 10 + side, 6 - up + (4 if n == 1 else 0) - j, n * size + 22 + side, 30 - up + (4 if n == 1 else 0) - j) for n, j in ((0, 0), (1, 6), (2, 0)))))
+    swap = partial(server.asset_finalize, str(game), "hero", str(tmp_path / "mine.png"), "Sam", "owned", "made here")
+    if scale == 2:  # asked first, like for any other
+        with pytest.raises(AssetError, match="more air around the drawings.*feet=true"):
+            swap()
+        assert project.load(game)["assets"]["hero"]["status"] == "placeholder"
+    else:
+        assert "feet=true" in swap()
+    swap(feet=True)
+    with Image.open(next(game.rglob("sheet.png"))) as im:
+        assert im.size == (96, 32) and [im.crop((x, 0, x + 32, 32)).getbbox() for x in (0, 32, 64)] == [(10, 6, 22, 30), (10, 4, 22, 28), (10, 6, 22, 30)]
+    assert (game / "public/assets/sprites/hero/sheet.json").exists() and project.audit(game)[1] == []
+
+
+def test_feet_only_where_they_can_be_told(library, game):
+    library("hero", {"LICENSE": "CC0", "sprites/hero.png": HERO, "ui/coin.png": HERO, "sprites/full.png": standing((32, 32), (0, 0, 32, 32))})
+    (game.parent / "mine.png").write_bytes(standing((32, 32), (10, 0, 22, 24)))
+    (game.parent / "row.png").write_bytes(standing((64, 32), (10, 0, 22, 24), (42, 0, 54, 24)))
+    for file, slot, mine, says in (("ui/coin", "coin", "mine", "feet is for sprites"), ("sprites/full", "full", "mine", "Can't tell where the feet are"), ("sprites/hero", "hero", "row", "Can't tell where the feet are")):
+        project.place(game, f"library:hero:{file}.png", slot)
+        swap = partial(server.asset_finalize, str(game), slot, str(game.parent / f"{mine}.png"), "Sam", "owned", "made here")
+        with pytest.raises(AssetError, match=says):
+            swap(feet=True)
+        assert "feet" not in swap()
+
+
+def test_a_sheet_of_thousands_goes_in_without_a_word_about_feet(library, game):
+    one = Image.new("RGBA", (8, 8))
+    one.paste("red", (1, 1, 7, 7))
+    sheet = Image.new("RGBA", (512, 512))
+    for n in range(4096):
+        sheet.paste(one, (n % 64 * 8, n // 64 * 8))
+    sheet.save(out := io.BytesIO(), "PNG")
+    library("hero", {"LICENSE": "CC0", "sprites/many.png": out.getvalue(), "sprites/hero.png": HERO})
+    (game.parent / "mine.png").write_bytes(out.getvalue())
+    for slot in ("many", "hero"):
+        project.place(game, f"library:hero:sprites/{slot}.png", slot)
+        assert "feet" not in server.asset_finalize(str(game), slot, str(game.parent / "mine.png"), "Sam", "owned", "made here")
+
+
+def test_the_faintest_shadow_is_not_cut_off(library, game):
+    library("hero", {"LICENSE": "CC0", "sprites/hero.png": HERO})
+    project.place(game, "library:hero:sprites/hero.png", "hero")
+    im = Image.open(io.BytesIO(standing((32, 32), (10, 0, 22, 24))))
+    im.paste((0, 0, 0, 3), (8, 31, 24, 32))
+    im.save(game.parent / "mine.png")
+    with pytest.raises(AssetError, match="6 px would be cut off"):
+        server.asset_finalize(str(game), "hero", str(game.parent / "mine.png"), "Sam", "owned", "made here", feet=True)
+
+
+def test_feet_in_a_webp(library, game):
+    library("hero", {"LICENSE": "CC0", "sprites/hero.webp": standing((32, 32), (10, 6, 22, 30), kind="WEBP")})
+    project.place(game, "library:hero:sprites/hero.webp", "hero")
+    (game.parent / "mine.webp").write_bytes(standing((32, 32), (10, 0, 22, 24), kind="WEBP"))
+    server.asset_finalize(str(game), "hero", str(game.parent / "mine.webp"), "Sam", "owned", "made here", feet=True)
+    with Image.open(game / "public/assets/sprites/hero.webp") as im:
+        assert im.format == "WEBP" and im.convert("RGBA").getbbox() == (10, 6, 22, 30) and im.convert("RGBA").getpixel((15, 10)) == (200, 60, 60, 255)
 
 
 @pytest.mark.parametrize("engine", ["web", "unity", "godot"])
@@ -3919,7 +4037,7 @@ def test_final_art_for_a_godot_surface_needs_no_material(game):
     project.set_style(game, {"engine": "godot"})
     project._place(game, project.load(game), "wall", "texture", {"color.png": PNG, "normal.png": PNG}, {"title": "Wall", "author": "x", "license": "CC0-1.0", "source": "x", "status": "placeholder"})
     put(game.parent / "mine", {"color.png": PNG, "normal.png": PNG})
-    assert any(p.endswith("material.tres") for p in project.finalize(game, "wall", str(game.parent / "mine"), "Sam", "owned", "made here"))
+    assert any(p.endswith("material.tres") for p in project.finalize(game, "wall", str(game.parent / "mine"), "Sam", "owned", "made here")[0])
 
 
 @pytest.fixture

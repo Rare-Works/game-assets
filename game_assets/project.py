@@ -16,7 +16,7 @@ from contextlib import contextmanager
 from functools import wraps
 from pathlib import Path
 
-from . import AssetError, glb, labels, licenses, motion, net, play, sheets, sources, unity
+from . import AssetError, feet, glb, labels, licenses, motion, net, play, sheets, sources, unity
 
 MANIFEST = "game-assets.json"
 CREDITS = "ASSET_CREDITS.md"
@@ -569,8 +569,9 @@ def place(root, asset_id, slot, fmt="", resolution="1k", replace=False, why="", 
 
 
 @exclusive
-def finalize(root, slot, path, author, license, source, title=""):
-    """Swaps a placeholder for the real art, in the same place."""
+def finalize(root, slot, path, author, license, source, title="", same_feet=False):
+    """Swaps a placeholder for the real art, in the same place. same_feet: moves the drawing in its picture, so it stands where the old one stood.
+    -> (files, lines about where it stands)"""
     data = load(root)
     old = data["assets"].get(slot)
     if not old:
@@ -585,23 +586,41 @@ def finalize(root, slot, path, author, license, source, title=""):
         files = {p.relative_to(new).as_posix(): p.read_bytes() for p in sorted(new.rglob("*")) if p.is_file() and not p.name.startswith(".")}
     else:
         raise AssetError(f"No such file or folder: {path}")
-    more = {}
-    if old.get("play") and len(files) == 1:  # a new sheet: its animations are made again
+    more, said, stood, cut = {}, [], old.get("stood"), old["cut"]["cut"] if old.get("play") else ""
+    if old["kind"] == "sprite":
+        if not stood and (before := [rel for rel in old["files"] if rel.endswith(feet.KINDS)]) and len(before) == 1 and inside(root, before[0]).exists():
+            stood = feet.stand({before[0]: inside(root, before[0]).read_bytes()}, cut)
+        found = feet.compare(stood, files, cut)
+        if same_feet and not found:
+            raise AssetError("Can't tell where the feet are: that takes one png or webp with a see-through background, old and new, and sheets with the same rows and columns. Nothing was replaced.")
+        if found:
+            said = feet.told(found, same_feet)
+            if found["off"] and same_feet:
+                files = feet.moved(found)
+            elif found["off"]:
+                more["stood"] = stood  # for when the user says yes: the old picture is gone by then
+    elif same_feet:
+        raise AssetError(f"feet is for sprites, and slot {slot} holds a {old['kind']}. Nothing was replaced.")
+    again = old.get("play") and len(files) == 1
+    if again:  # a new sheet: its animations are made again
         there = next((inside(root, rel) for rel in old["files"] if rel.endswith(f"/{play.SHEET}")), None)
         if there and there.exists() and (had := sheets.picture_in({there.name: there.read_bytes()}).size) != (has := sheets.picture_in(files).size):
+            if more.get("stood") and found["size"] == had and feet.cut_off(found) <= 0:
+                raise AssetError(f"Nothing was replaced yet. The new sheet is {has[0]}x{has[1]}px and the one in slot {slot} is {had[0]}x{had[1]}px, with the same frames and more air around the drawings. "
+                                 "Tell the user, and with their yes call asset_finalize again with feet=true: the frames get their old size, with the feet where they were, and their file stays as it is.")
             raise AssetError(f"The new sheet must have its frames in the same places: it is {has[0]}x{has[1]}px and the one in slot {slot} is {had[0]}x{had[1]}px. "
                              "For another layout, give a folder with the sheet and its animations, with the same file names.")
-        more = {k: old[k] for k in ("cut", "play")}
+        more |= {k: old[k] for k in ("cut", "play")}
     # Compare what the code loads before and after; the paths are the promise slots make.
     option, _, name = slot.rpartition("/")
     before = {rel.removeprefix(f"{_folder(data, option, old['kind'])}/{name}") for rel in old["files"] if rel.rpartition("/")[2] not in WRITTEN}
     after = {"." + n.rsplit(".", 1)[-1] for n in files} if len(files) == 1 else {"/" + n for n in files}
-    if not more and not before <= after:
+    if not again and not before <= after:
         raise AssetError(f"The new art must keep the same file names and types, or the game's paths break. Slot {slot} has: {', '.join(sorted(old['files']))}. "
                          f"Missing from the new art: {', '.join(sorted(before - after))}")
     entry = {"status": "final", "title": title or new.stem, "pack": "", "author": author, "license": license, "source": source,
              "replaced": old.get("replaced") or {"title": old["title"], "asset_id": old.get("asset_id", "")} | ({"why": old["why"]} if old.get("why") else {})} | ({"animation": True} if old.get("animation") else {}) | more
-    return _place(root, data, slot, old["kind"], files, entry)[0]
+    return _place(root, data, slot, old["kind"], files, entry)[0], said
 
 
 FITS = 0.9  # share of an animation's bones a character must have for its clips to play
