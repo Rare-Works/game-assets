@@ -2345,6 +2345,33 @@ def test_one_slot_that_fails_does_not_keep_the_others_back(library, game, monkey
     assert back == ["public/assets/ui/heart.png"] and set(failed) == {"coin", "gem"} and "open in another program" in failed["gem"]
 
 
+def test_a_clip_that_got_another_name_comes_back(library, game):
+    library("people", {"License.txt": KENNEY, "knight.glb": person(QUATERNIUS, clip=("Walk", {}))})
+    library("moves", {"License.txt": KENNEY, "basic moves.glb": person({}, clip=("Rig|Walk", {"head": (0, 0, 0, 1)}))})
+    server.asset_place(str(game), "library:people:knight", "knight", moves="library:moves:basic moves")
+    moves = project.load(game)["assets"]["knight"]["moves"]
+    assert moves["clips"] == ["Walk_2"] and moves["asked"] == ["Rig|Walk"]
+    next(game.rglob("knight.glb")).unlink()
+    assert project.restore(game)[1] == {} and project.audit(game)[1] == []
+
+
+def test_restore_goes_by_the_license_and_the_settings_of_now(library, game, monkeypatch):
+    library("hud", {"LICENSE": "CC0", "ui/coin.png": b"coin"})
+    project.place(game, "library:hud:ui/coin.png", "coin")
+    file, found = game / "public/assets/ui/coin.png", project._found
+    file.unlink()
+
+    def asks_for_credit(data, asset_id):
+        source, asset, proof = found(data, asset_id)
+        return source, replace(asset, author="Ann", page="https://x/coin"), proof | {"license": "", "credit": "CC-BY-4.0"}
+    monkeypatch.setattr(project, "_found", asks_for_credit)
+    assert "asks only for credit" in project.restore(game)[1]["coin"] and not file.exists()
+    project.set_style(game, {"credit": True})
+    assert project.restore(game)[1] == {} and file.exists()
+    entry = project.load(game)["assets"]["coin"]
+    assert entry["license"] == "CC-BY-4.0" and "Ann" in entry["credit"] and entry["credit"] in (game / project.CREDITS).read_text(encoding="utf-8")
+
+
 def test_pieces_packed_into_other_bytes_come_back_when_the_sheet_is_the_same(library, game, monkeypatch):
     out = io.BytesIO()
     Image.effect_noise((32, 16), 90).save(out, "PNG")
@@ -2383,7 +2410,12 @@ def test_a_surface_in_unity_comes_back_with_its_material(game, monkeypatch, gone
         (mat.parent / name).unlink()
     back, failed = project.restore(game)
     assert back and not failed and project.audit(game)[1] == []
-    assert unity.ids_in(mat.read_bytes())["color"] == unity.guid_in((mat.parent / "color.jpg.meta").read_bytes())
+    assert unity.guid_in((mat.parent / "color.jpg.meta").read_bytes()).encode() in mat.read_bytes()
+    assert {f: unity.guid_in((mat.parent / f"{f}.meta").read_bytes()) for f in entry["unity_ids"]} == entry["unity_ids"] and len(entry["unity_ids"]) == 4
+    mat.write_bytes(mat.read_bytes().replace(entry["unity_ids"]["color.jpg"].encode(), b"a" * 32))  # the user's own picture
+    for name in ("color.jpg", "color.jpg.meta"):
+        (mat.parent / name).unlink()
+    assert not project.restore(game)[1] and unity.guid_in((mat.parent / "color.jpg.meta").read_bytes()) == entry["unity_ids"]["color.jpg"]
 
 
 def test_asset_remove_still_succeeds_when_an_empty_folder_cant_be_removed(library, game, monkeypatch):
