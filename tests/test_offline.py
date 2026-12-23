@@ -2255,7 +2255,7 @@ def test_catalog_index_is_sane():
 def test_every_tool_input_is_described_and_every_tool_says_what_it_changes():
     import asyncio
     tools = asyncio.run(server.mcp.list_tools())
-    assert len(tools) == 15
+    assert len(tools) == 16
     for t in tools:
         assert t.description and all(p.get("description") for p in t.input_schema.get("properties", {}).values()), t.name
         assert t.annotations.read_only_hint is not None and t.annotations.open_world_hint is not None, t.name
@@ -2293,6 +2293,77 @@ def test_asset_remove_takes_out_a_placeholder_and_keeps_final_art(library, game,
         project.remove(game, "gem")
     with pytest.raises(AssetError, match="No slot called nope"):
         project.remove(game, "nope")
+
+
+def test_missing_placeholders_are_fetched_again(library, game, tmp_path):
+    sheet = Image.effect_noise((32, 16), 90)
+    sheet.save(tmp_path / "s.png")
+    hud = {"LICENSE": "CC0", "ui/heart.png": b"heart", "ui/coin.png": b"coin", "ui/gem.png": b"gem", "ui/star.png": b"star", "sprites/walk.png": (tmp_path / "s.png").read_bytes()}
+    library("hud", hud)
+    library("people", {"License.txt": KENNEY, "knight.glb": person(QUATERNIUS)})
+    library("moves", {"License.txt": KENNEY, "basic moves.glb": person({}, clip=("Rig|Walk_Loop", {"head": (0, 0, 0, 1)}))})
+    for name in ("heart", "coin", "gem", "star"):
+        project.place(game, f"library:hud:ui/{name}.png", name)
+    server.asset_place(str(game), "library:hud:sprites/walk.png", "walk", cut="16x16")
+    server.asset_place(str(game), "library:people:knight", "knight", moves="library:moves:basic moves", clips="Rig|Walk_Loop")
+    (tmp_path / "final.png").write_bytes(b"final")
+    project.finalize(game, "gem", tmp_path / "final.png", "Sam", "mine", "drawn")
+    assert server.asset_restore(str(game)) == "No file is missing."
+    was = {p: p.read_bytes() for p in game.rglob("*") if p.is_file()}
+    listed = (game / project.MANIFEST).read_bytes()
+    for p in (game / "public/assets").rglob("*"):
+        if p.is_file() and p.name != "coin.png":
+            p.unlink()
+    (game / "public/assets/ui/coin.png").write_bytes(b"edited")
+    (game / project.CREDITS).unlink()
+    library("hud", hud | {"ui/star.png": b"another star"})
+    out = server.asset_restore(str(game))
+    gone = {p.name for p in was if not p.exists()}
+    assert gone == {"gem.png", "star.png"} and "slot gem: it is final art" in out and "slot star: what its source has now is not the same file" in out
+    assert (game / "public/assets/ui/coin.png").read_bytes() == b"edited" and "changed since it was placed: public/assets/ui/coin.png" in out
+    assert all(p.read_bytes() == c for p, c in was.items() if p.name not in {"gem.png", "star.png", "coin.png"}) and (game / project.MANIFEST).read_bytes() == listed
+    assert "asset_restore fetches" in server.asset_audit(str(game))
+
+
+def test_pieces_packed_into_other_bytes_come_back_when_the_sheet_is_the_same(library, game, monkeypatch):
+    out = io.BytesIO()
+    Image.effect_noise((32, 16), 90).save(out, "PNG")
+    pack = {"LICENSE": "CC0", "sprites/walk.png": out.getvalue()}
+    library("hero", pack)
+    server.asset_place(str(game), "library:hero:sprites/walk.png", "walk", cut="16x16")
+    files = [game / rel for rel in project.load(game)["assets"]["walk"]["files"]]
+    really = project.sheets.pieces_of
+    monkeypatch.setattr(project.sheets, "pieces_of", lambda *a: {f: c + b"packed elsewhere" for f, c in really(*a).items()})
+    files[0].unlink()
+    assert project.restore(game)[0] and project.audit(game)[1] == []  # known by its new bytes from now on; the other piece is still the first one
+    library("hero", pack | {"sprites/walk.png": out.getvalue() + b"new"})
+    files[0].unlink()
+    assert "not the same file" in project.restore(game)[1]["walk"] and not files[0].exists()
+
+
+@pytest.mark.parametrize("gone", [("color.jpg", "color.jpg.meta"), ("surface.mat", "surface.mat.meta"), ("all",)])
+def test_a_surface_in_unity_comes_back_with_its_material(game, monkeypatch, gone):
+    (game / "ProjectSettings").mkdir()
+    (game / "ProjectSettings/ProjectVersion.txt").write_text("6000")
+    project.set_style(game, {"engine": "unity", "asset_dir": "Assets/GameAssets"})
+    asset = sources.Asset(id="x:wall", source="x", title="Wall", kind="texture", author="Ann", page="https://x/wall")
+    out = io.BytesIO()
+    Image.new("L", (4, 4), 90).save(out, "PNG")
+
+    class Source:
+        origin = staticmethod(lambda a: {})
+        fetch = staticmethod(lambda a, fmt, resolution: {"color.jpg": PNG, "roughness.png": out.getvalue()})
+    proof = {"license": "CC0-1.0", "credit": "", "checked": "https://x/wall", "quote": "CC0", "stated_by": ""}
+    monkeypatch.setattr(project, "_found", lambda data, asset_id: (Source, asset, proof))
+    project.place(game, "x:wall", "wall")
+    entry = project.load(game)["assets"]["wall"]
+    mat = game / entry["material"]
+    names = [p.name for p in mat.parent.iterdir()] if gone == ("all",) else [mat.name + n.removeprefix("surface.mat") if n.startswith("surface.mat") else n for n in gone]
+    for name in names:
+        (mat.parent / name).unlink()
+    back, failed = project.restore(game)
+    assert back and not failed and project.audit(game)[1] == []
+    assert unity.ids_in(mat.read_bytes())["color"] == unity.guid_in((mat.parent / "color.jpg.meta").read_bytes())
 
 
 def test_asset_remove_still_succeeds_when_an_empty_folder_cant_be_removed(library, game, monkeypatch):

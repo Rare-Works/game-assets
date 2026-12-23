@@ -626,6 +626,21 @@ def asset_remove(project: Project, slot: Annotated[str, _about("A placeholder sl
     return "\n".join([f"Removed slot {slot}. Deleted (take these paths out of the game code):", *(f"  {f}" for f in gone)])
 
 
+@tool(online=True, idempotent=True)
+def asset_restore(project: Project) -> str:
+    """Fetch the placeholders whose files are gone from the game again, from the list in game-assets.json: after a clone without the art, on another computer, or when a file was deleted.
+    Each file must be the same as when it was placed, and its license is checked again. Files that are there are never touched, also when they were changed. Final art can't be fetched."""
+    root = games.root_of(project)
+    back, failed = games.restore(root)
+    out = [f"{len(back)} files are back:", *(f"  {f}" for f in back)] if back else ["Nothing was written." if failed else "No file is missing."]
+    out += [f"Not back, slot {slot}: {why}" for slot, why in failed.items()]
+    if changed := [p for p in games.audit(root)[1] if p.startswith("changed ")]:
+        out += ["Left as they are:", *(f"  {p}" for p in changed)]
+    if back and games.load(root)["style"].get("engine") == "unity":
+        out.append("Unity knows a file by the id in the .meta file beside it. Keep those in the repo, or scenes on another computer lose their art.")
+    return "\n".join(out)
+
+
 @tool(destructive=True)
 def asset_finalize(project: Project, slot: Annotated[str, _about("A placeholder slot that asset_place made.")],
                    path: Annotated[str, _about("The final file, or a folder with the same file names as the placeholder.")],
@@ -652,7 +667,8 @@ def asset_audit(project: Project) -> str:
         out += [f"{status}: {len(slots)}", *slots]
     if owed := games.credits(data):
         out += [f"credits the game must show: {len(owed)}", *(f"  {line}" for line in owed)]
-    return "\n".join(out + [f"problems: {len(problems)}", *(f"  {p}" for p in problems)])
+    lost = any(p.startswith("missing: ") for p in problems)
+    return "\n".join(out + [f"problems: {len(problems)}", *(f"  {p}" for p in problems), *(["asset_restore fetches missing placeholders again."] if lost else [])])
 
 
 @tool(read_only=True, online=True)
@@ -794,6 +810,7 @@ def main():
     place.add_argument("--pieces", default="", help='with --cut: only these, like "1-4, 9", or "3+9" for one picture of both; preview --cut shows the numbers')
     place.add_argument("--engine", default="", help="web, unity, godot, unreal, roblox or other; needed the first time in a game")
     place.add_argument("--credit", action="store_true", help="from now on, also allow art in this game that needs a credit line")
+    commands.add_parser("restore", help="fetch a game's missing placeholders again, from its game-assets.json").add_argument("--project", default=".")
     page = commands.add_parser("browse", help="look through the art on a page in your own browser")
     page.add_argument("--project", default="", help="the game's folder: adds a button that places art in it")
     page.add_argument("--engine", default="", help="web, unity, godot, unreal, roblox or other; needed the first time in a game")
@@ -857,6 +874,8 @@ def _command(args):
         print(json.dumps({"says": "\n".join([first, *notes]), "assets": [_row(a) for a in found], "problems": problems}, ensure_ascii=False) if args.json else text)
     elif args.command == "browse":
         _browse(args)
+    elif args.command == "restore":
+        print(asset_restore(str(Path(args.project).resolve())))
     elif args.command == "folder":
         found = sources.SOURCES["library"].add_folder(args.path)
         print(f"Added. {len(found)} packs found" + (f": {', '.join(found[:20])}" + (" ..." if len(found) > 20 else "") if found else ". It is searched as soon as it holds zips, Unity packages or art."))
