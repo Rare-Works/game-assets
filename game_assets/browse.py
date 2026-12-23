@@ -134,7 +134,7 @@ def app(search, place, project=""):
                     if how == "auto":
                         how = f"{size[0]}x{size[1]}" if all(size) else "drawings"
                     try:
-                        said = {"cut": how, "pieces": sheets.boxes(im, how)}
+                        said = {"cut": how, "pieces": sheets.boxes(im, how, known)}
                     except AssetError as e:  # the page still shows the picture, so the user can see what to ask for
                         said = {"cut": how, "pieces": {}, "why": str(e)}
                 elif not cut:

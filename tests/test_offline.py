@@ -3531,7 +3531,7 @@ def test_a_chat_that_can_gets_cards_to_pick_from(library, monkeypatch):
     assert [c.type for c in plain.content] == ["text", "image"] and "cards" not in plain.content[0].text and not (plain.meta or {}).get("game-assets/gallery")
 
 
-def test_browse_hands_over_models_and_frames(page, library, game):
+def test_browse_hands_over_models_and_frames(page, library, game, monkeypatch):
     sheet = Image.new("RGBA", (128, 32))
     for x in range(4):
         sheet.paste("red", (x * 32 + 8, 8, x * 32 + 24, 30))
@@ -3547,6 +3547,10 @@ def test_browse_hands_over_models_and_frames(page, library, game):
     cut = lambda i, how: page("/sheet?" + urllib.parse.urlencode({"id": i, "cut": how}))[1]  # noqa: E731
     assert cut(sprite, "auto")["cut"] == "32x32" and cut(one, "auto")["cut"] == "drawings"
     assert cut(sprite, "32x32")["pieces"]["2"] == [32, 0, 64, 32] and cut(sprite, "drawings")["pieces"]["1"] == [8, 8, 24, 30]
+    with monkeypatch.context() as m:  # what the source states goes before the guess, as it does when it is placed
+        found = sources.find(sprite)
+        m.setattr(sources, "find", lambda _: (found[0], replace(found[1], ref=found[1].ref | {"frame": [64, 32]})))
+        assert cut(sprite, "frames")["pieces"] == {"1": [0, 0, 64, 32], "2": [64, 0, 128, 32]}
     assert "falls apart" not in str(cut(one, "drawings")) and cut(one, "drawings")["pieces"] == {} and "see-through" in cut(one, "drawings")["why"]
     assert "Placed run.png" in page("/place", {"id": sprite, "slot": "run", "cut": "32x32", "pieces": "2-3"})[1]["says"]
     assert [Path(f).name for f in project.load(game)["assets"]["run"]["files"]] == ["002.png", "003.png"]
