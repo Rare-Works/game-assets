@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -153,8 +154,16 @@ namespace RareWorks.GameAssets
             sky.mainTexture = picture;
             EditorUtility.SetDirty(sky);
             AssetDatabase.SaveAssetIfDirty(sky);
-            Undo.RecordObject(Unsupported.GetSerializedAssetInterfaceSingleton("RenderSettings"), "Game Assets: sky");
-            RenderSettings.skybox = sky;
+            Undo.SetCurrentGroupName("Game Assets: sky");
+            // Setting RenderSettings.skybox can't be undone. A change to the object behind it can, and only this method of Unity gives it.
+            var settings = typeof(RenderSettings).GetMethod("GetRenderSettings", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public)?.Invoke(null, null) as Object;
+            if (settings == null) RenderSettings.skybox = sky;
+            else
+                using (var light = new SerializedObject(settings))
+                {
+                    light.FindProperty("m_SkyboxMaterial").objectReferenceValue = sky;
+                    light.ApplyModifiedProperties();
+                }
             EditorSceneManager.MarkSceneDirty(SceneManager.GetActiveScene());
             DynamicGI.UpdateEnvironment();
             return "It is the sky of your scene.";

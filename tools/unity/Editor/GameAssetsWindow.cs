@@ -42,6 +42,8 @@ namespace RareWorks.GameAssets
         [MenuItem("Window/Game Assets")]
         public static void Open() => GetWindow<GameAssetsWindow>("Game Assets").minSize = new Vector2(250, 320);
 
+        void OnEnable() => titleContent = new GUIContent("Game Assets");
+
         void OnDisable()
         {
             Tool.Stop();
@@ -88,7 +90,7 @@ namespace RareWorks.GameAssets
                 for (var n = row; n < Mathf.Min(row + across, rows.Count); n++)
                 {
                     var a = rows[n];
-                    var content = new GUIContent(a.title, n < pictures.Count ? pictures[n] : null, $"{a.title} by {a.author}, {a.license}\n{a.detail}");
+                    var content = new GUIContent(a.title.Length > 17 ? a.title.Substring(0, 16) + "…" : a.title, n < pictures.Count ? pictures[n] : null, $"{a.title} by {a.author}, {a.license}\n{a.detail}");
                     if (GUILayout.Toggle(n == chosen, content, cell, GUILayout.Width(Cell - 4), GUILayout.Height(Cell + 10)) && n != chosen) Choose(n);
                 }
                 EditorGUILayout.EndHorizontal();
@@ -204,6 +206,7 @@ namespace RareWorks.GameAssets
                 Says = $"{name} is in your game: {main ?? files.FirstOrDefault()}";
                 if (main == null) return;
                 EditorGUIUtility.PingObject(AssetDatabase.LoadMainAssetAtPath(main));
+                Undo.IncrementCurrentGroup(); // a step of its own, not part of what the user did meanwhile
                 if (InScene.Swap(users, main)) Says += "\nThe one in your scene is the new one now.";
                 else if (inScene && !EditorApplication.isPlaying) Says += "\n" + InScene.Put(a, name, main, selected);
             });
