@@ -52,6 +52,16 @@ def sheet_of(files, cut, said, known=None):
     return {SHEET: data}, im.size, found, read(said, found)
 
 
+def for_code(said):
+    """How the code of a web game plays them: Phaser and PixiJS don't take from the file which ones play once."""
+    once = [m[1] for part in said.split(",") if (m := _ONE.fullmatch(" ".join(part.split()))) and m[4]]
+    lines = ['Phaser: this.load.aseprite(key, "sheet.png", "sheet.json"), then this.anims.createFromAseprite(key) and sprite.play({key: "name", repeat: -1}).',
+             'PixiJS: Assets.load("sheet.json"), then new AnimatedSprite(sheet.animations.name), with animationSpeed = pictures a second / 60, and play().']
+    if once:
+        lines.append(f'{", ".join(once)}: play once, so repeat: 0 in Phaser and loop = false in PixiJS ("repeat": "1" in the frameTags of sheet.json).')
+    return " ".join(lines)
+
+
 def size_of(files, cut, known=None):
     """cut with the frame size in it, also when it was left to the tool."""
     if " ".join(cut.lower().split()) != "frames":
@@ -65,7 +75,7 @@ def for_web(size, found, moves):
     frames, names, tags = {}, {}, []
     for name, numbers, speed, again in moves:
         names[name] = [str(len(frames) + i) for i in range(len(numbers))]  # Phaser looks frames up by their place
-        tags.append({"name": name, "from": len(frames), "to": len(frames) + len(numbers) - 1, "direction": "forward"})
+        tags.append({"name": name, "from": len(frames), "to": len(frames) + len(numbers) - 1, "direction": "forward"} | ({} if again else {"repeat": "1"}))  # as Aseprite says it
         for frame, n in zip(names[name], numbers, strict=True):
             x, y, right, bottom = found[n]
             w, h = right - x, bottom - y

@@ -2432,11 +2432,11 @@ def walker(library):
 def test_a_sheet_becomes_animations_for_the_web(walker, game):
     said = server.asset_place(str(game), "library:hero:sprites/hero.png", "hero", cut="16x16", play="walk 1-3 2 at 20, die 5-8 once")
     folder = game / "public/assets/sprites/hero"
-    assert "createFromAseprite" in said and (folder / "sheet.png").read_bytes() == walker
+    assert "createFromAseprite" in said and "die: play once" in said and (folder / "sheet.png").read_bytes() == walker
     data = json.loads((folder / "sheet.json").read_text())
     assert data["animations"] == {"walk": ["0", "1", "2", "3"], "die": ["4", "5", "6"]}  # the empty 8 is no frame
     assert data["frames"]["3"]["frame"] == {"x": 16, "y": 0, "w": 16, "h": 16} and data["frames"]["3"]["duration"] == 50 and data["frames"]["4"]["duration"] == 100
-    assert [(t["name"], t["from"], t["to"]) for t in data["meta"]["frameTags"]] == [("walk", 0, 3), ("die", 4, 6)]
+    assert [(t["name"], t["from"], t["to"], t.get("repeat")) for t in data["meta"]["frameTags"]] == [("walk", 0, 3, None), ("die", 4, 6, "1")]
     (folder / "sheet.json").unlink()
     assert project.restore(game) == (["public/assets/sprites/hero/sheet.json"], {}) and project.audit(game)[1] == []
 
@@ -2486,6 +2486,45 @@ def test_a_final_sheet_keeps_the_animations(walker, game, tmp_path, engine):
     now = {p.name: p.read_bytes() for p in folder.iterdir()}
     assert now.pop("sheet.png") == (tmp_path / "mine.png").read_bytes() and was.pop("sheet.png") and now == was
     assert project.load(game)["assets"]["hero"]["status"] == "final" and project.audit(game)[1] == []
+
+
+def test_a_new_sheet_keeps_what_was_set_in_unity(walker, game, tmp_path):
+    project.set_style(game, {"engine": "unity"})
+    place = partial(server.asset_place, str(game), "library:hero:sprites/hero.png", "hero", cut="16x16", replace=True)
+    place(play="walk 1-3")
+    folder = next(game.rglob("walk.anim")).parent
+    sheet, ids = folder / "sheet.png.meta", project.load(game)["assets"]["hero"]["unity_ids"]
+    theirs = sheet.read_bytes().replace(b"alignment: 0", b"alignment: 7").replace(b"\n", b"\r\n")
+    sheet.write_bytes(theirs)
+    (folder / "walk.anim.meta").unlink()  # its id is still in the list
+    with pytest.raises(AssetError, match="were changed in Unity"):
+        place(play="walk 1-5")
+    Image.new("RGBA", (64, 32), "red").save(tmp_path / "mine.png")
+    project.finalize(game, "hero", tmp_path / "mine.png", "Sam", "mine", "drawn")
+    assert sheet.read_bytes() == theirs and project.load(game)["assets"]["hero"]["unity_ids"] == ids
+    assert unity.guid_in((folder / "walk.anim.meta").read_bytes()) == ids["walk.anim"]
+
+
+def test_line_ends_of_git_are_no_change_in_unity(walker, game):
+    project.set_style(game, {"engine": "unity"})
+    place = partial(server.asset_place, str(game), "library:hero:sprites/hero.png", "hero", cut="16x16", replace=True)
+    place(play="walk 1-3")
+    sheet = next(game.rglob("sheet.png.meta"))
+    sheet.write_bytes(sheet.read_bytes().replace(b"\n", b"\r\n"))
+    place(play="walk 1-5")
+    assert b"name: frame_5" in sheet.read_bytes()
+
+
+def test_animations_go_by_the_look_of_their_option(walker, game):
+    project.set_style(game, {"engine": "unity", "look": "undecided", "tile_px": 0})
+    project.set_option(game, "small", {"look": "pixel", "tile_px": 16})
+    server.asset_place(str(game), "library:hero:sprites/hero.png", "hero", cut="16x16", play="walk 1-3", option="small")
+    sheet = next(game.rglob("sheet.png.meta"))
+    was = sheet.read_bytes()
+    assert b"filterMode: 0" in was and b"spritePixelsToUnits: 16" in was
+    for p in list(sheet.parent.iterdir()):
+        p.unlink()
+    assert not project.restore(game)[1] and sheet.read_bytes() == was
 
 
 @pytest.mark.parametrize("cut, play, pieces, says", [

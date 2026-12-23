@@ -364,6 +364,11 @@ def _where(folder, name, files):
     return {f"{folder}/{name}/{file}": content for file, content in files.items()}
 
 
+def _text_hash(content):
+    """The same with the line ends of Windows, which git can give a file."""
+    return hashlib.sha256(content.replace(b"\r\n", b"\n")).hexdigest()
+
+
 def _place(root, data, slot, kind, files, entry):
     """Writes the files and the manifest. Never overwrites a file this tool did not place."""
     if not data["style"]:
@@ -388,9 +393,18 @@ def _place(root, data, slot, kind, files, entry):
             dressed = {f: guid for f in files if (guid := unity.guid_in(metas.get(f"{folder}/{name}/{f}.meta") or (p.read_bytes() if (p := inside(root, f"{folder}/{name}/{f}.meta")).exists() else b"")))}
             entry = entry | {"material": mine, "unity_ids": dressed}
     if entry.get("play"):  # here and not at the download: the engine is only certain now
-        was = {f: unity.guid_in(p.read_bytes()) for f in [rel.rpartition("/")[2] for rel in old_files] if (p := inside(root, f"{folder}/{name}/{f}.meta")).exists()}
-        files, more, ids = play.made_for(data["style"], files, entry["cut"]["cut"], entry["play"], was)
-        metas, entry = {f"{folder}/{name}/{f}": c for f, c in more.items()}, entry | ({"unity_ids": ids} if ids else {})
+        there = {f"{f}.meta": p.read_bytes() for f in [rel.rpartition("/")[2] for rel in old_files] if (p := inside(root, f"{folder}/{name}/{f}.meta")).exists()}
+        was = (old or {}).get("unity_ids", {}) | {f.removesuffix(".meta"): guid for f, c in there.items() if (guid := unity.guid_in(c))}
+        files, more, ids = play.made_for(style_for(data, option), files, entry["cut"]["cut"], entry["play"], was)
+        if ids:
+            entry = entry | {"unity_ids": ids, "unity_sheet": _text_hash(more[f"{play.SHEET}.meta"])}
+            made, now = (old or {}).get("unity_sheet"), there.get(f"{play.SHEET}.meta")
+            if made and now and _text_hash(now) != made and entry["unity_sheet"] != made:
+                raise AssetError(f"The import settings of {folder}/{name}/{play.SHEET} (slot {slot}) were changed in Unity, and the new sheet needs other ones. "
+                                 f"Note your changes, delete {folder}/{name}/{play.SHEET}.meta and try again; nothing was replaced.")
+            # What the user set in Unity stays. The sheet's own settings are only written again when the tool has other ones for it.
+            more = {f: c for f, c in more.items() if not unity.guid_in(there.get(f, b"")) or f == f"{play.SHEET}.meta" and entry["unity_sheet"] != made}
+        metas = {f"{folder}/{name}/{f}": c for f, c in more.items()}
     if changed and entry.get("material") != mine:
         raise AssetError(f"{mine} (slot {slot}) was changed by hand, and the new files would take its place. Move it somewhere safe first; nothing was replaced.")
     placed = _where(folder, name, files)
@@ -716,7 +730,7 @@ def _again(root, data, slot):
         more, metas = unity.dress(root, inside(root, f"{folder}/{name}"), files | known, [], None)
         files, metas, ours = files | more, {f"{folder}/{name}/{f}": c for f, c in (metas | known).items()}, {f"{folder}/{name}/{f}" for f in more}
     if entry.get("play"):
-        files, more, _ = play.made_for(data["style"], files, cut["cut"], entry["play"], entry.get("unity_ids"))
+        files, more, _ = play.made_for(style_for(data, option), files, cut["cut"], entry["play"], entry.get("unity_ids"))
         metas = {f"{folder}/{name}/{f}": c for f, c in more.items()}
     placed = _where(folder, name, files)
     same = {rel for rel, c in placed.items() if hashlib.sha256(c).hexdigest() == had.get(rel)}
@@ -727,6 +741,8 @@ def _again(root, data, slot):
     today = _today(entry, _record(source, asset, proof, entry.get("changed", "")))
     if other and (theirs := _today(moves, _record(*other, f"fitted to {asset.title}"))):
         today["moves"] = moves | theirs
+    if (rel := f"{folder}/{name}/{play.SHEET}.meta") in metas and entry.get("unity_sheet") and not inside(root, rel).exists():
+        today["unity_sheet"] = _text_hash(metas[rel])
     return {rel: placed[rel] for rel in had if not inside(root, rel).exists()}, metas, [(asset, proof), *([other[1:]] if other else [])], today
 
 

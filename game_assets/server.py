@@ -21,6 +21,7 @@ from mcp.types import CallToolResult, TextContent, ToolAnnotations
 from pydantic import Field
 
 from . import CACHE, LIBRARY, AssetError, alike, browse, choices, keys, labels, languages, licenses, net, preview, project as games, sources
+from .play import for_code
 
 INSTRUCTIONS = """Free game art (CC0, and credit-only CC-BY when the user allows it), for any game project. Use it whenever a game needs tilesets, models, textures, skies, sprites, effects, UI, sounds, voices or animations,
 above all for placeholders: the game gets a real look now, and the art is swapped later when someone makes or generates the final version.
@@ -607,8 +608,7 @@ def style_pick(project: Project, option: Annotated[str, _about("The look the use
 
 _PLAYS = {
     "godot": 'Give animations.tres to an AnimatedSprite2D (or 3D) as its Sprite Frames, then play("name").',
-    "unity": 'Put a SpriteRenderer and an Animator with animations.controller on an object, then Animator.Play("name"). It starts with the first one.',
-    "": 'Phaser: this.load.aseprite(key, "sheet.png", "sheet.json"), then this.anims.createFromAseprite(key) and sprite.play({key: "name", repeat: -1}). PixiJS: Assets.load("sheet.json"), then new AnimatedSprite(sheet.animations.name).'}
+    "unity": 'Put a SpriteRenderer and an Animator with animations.controller on an object, then Animator.Play("name"). It starts with the first one.'}
 
 
 @tool(destructive=True, online=True)
@@ -632,7 +632,7 @@ def asset_place(project: Project, asset_id: Annotated[str, _about("An id from as
     if m := entry.get("moves"):
         out.append(f"Animations added: {', '.join(m['clips'])}, from {m['title']} by {m['author']} ({m['license']}). Look at them in the game: a very different body can need another clip.")
     if play:
-        out.append(_PLAYS.get(games.load(games.root_of(project))["style"].get("engine"), _PLAYS[""]))
+        out.append(_PLAYS.get(games.load(games.root_of(project))["style"].get("engine")) or for_code(play))
     if proof["credit"] or entry.get("moves", {}).get("credit"):
         out.append("It asks for credit: the game must show the line in ASSET_CREDITS.md under 'Credits the game must show'. The user has to know that.")
     if gone:
