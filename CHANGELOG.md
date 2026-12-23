@@ -1,6 +1,10 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.42.0 - 2026-12-22
+### Added
+- Cards to pick from inside the chat (#111). In chat apps with [MCP Apps](https://modelcontextprotocol.io/extensions/apps/overview), like Claude Desktop, `asset_preview` shows each asset as a card with its picture, maker, site and license, and "Use this one" tells the agent your pick. Other apps get the picture sheet, as before.
+
 ## 0.41.0 - 2026-12-22
 ### Added
 - The browser page shows models in 3D (#110): "Look around" turns a model with the mouse and plays its animations, "Play" does the same for animations, and "Play frames" plays a sprite sheet, row by row or all of it. Only loaded when you click, so searches stay as fast as they were. Models that don't come as glb need Blender for this, like when they are placed.

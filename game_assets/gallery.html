@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Game Assets</title>
+<style>
+:root { color-scheme: light dark; --page: var(--color-background-primary, light-dark(#ffffff, #1d1f22)); --card: var(--color-background-secondary, light-dark(#f3f4f5, #272a2e)); --text: var(--color-text-primary, light-dark(#1b1d1f, #e8eaec)); --soft: var(--color-text-secondary, light-dark(#55595e, #a9afb6)); --line: var(--color-border-primary, light-dark(#d5d8dc, #3a3e44)); }
+* { box-sizing: border-box; margin: 0; }
+html { scrollbar-gutter: stable; scrollbar-width: thin; }  /* a bar that comes and goes changes the height the chat app is told */
+[hidden] { display: none !important; }
+body { padding: 10px; background: var(--page); color: var(--text); font: 14px/1.4 var(--font-sans, system-ui, sans-serif); }
+#grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+article { display: flex; flex-direction: column; overflow: hidden; background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
+.frame { display: grid; place-items: center; height: 140px; padding: 6px; overflow: hidden; background: #3a3d42; color: #c3c7cc; font-size: 12px; text-align: center; }
+img { max-width: 100%; max-height: 128px; }
+#whole { display: block; max-height: none; margin: 10px auto 0; }
+.about { display: flex; flex-direction: column; flex: 1; gap: 3px; padding: 8px 10px 10px; }
+h2 { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+p { color: var(--soft); font-size: 12px; overflow-wrap: anywhere; }
+button { font: inherit; cursor: pointer; }
+.link { padding: 0; border: 0; background: none; color: inherit; text-decoration: underline; }
+.use { margin-top: auto; padding: 5px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--page); color: var(--text); }
+.use:disabled { cursor: default; opacity: .7; }
+button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+</style>
+</head>
+<body>
+<p id="says" role="status">Waiting for the pictures</p>
+<main id="grid"></main>
+<img id="whole" alt="The assets side by side, with their numbers" hidden>
+<script>
+"use strict";
+// Talks to the chat app that shows this page: JSON-RPC over postMessage, see the MCP Apps specification.
+const $ = id => document.getElementById(id), waits = new Map();
+let last = 0, can = {};
+const send = message => parent.postMessage({jsonrpc: "2.0", ...message}, "*");
+const ask = (method, params) => new Promise((yes, no) => { waits.set(++last, {yes, no}); send({id: last, method, params}); });
+const make = (tag, text, inside) => { const e = document.createElement(tag); if (text) e.textContent = text; inside.append(e); return e; };
+
+function dress(context = {}) {
+  if (context.theme) document.documentElement.style.colorScheme = context.theme;
+  for (const [name, value] of Object.entries(context.styles?.variables ?? {})) if (name.startsWith("--") && value) document.documentElement.style.setProperty(name, value);
+}
+
+function card(a, n, set) {
+  const box = make("article", "", $("grid")), frame = make("div", a.picture ? "" : "No picture", box), about = make("div", "", box);
+  frame.className = "frame"; about.className = "about";
+  if (a.picture) { const im = make("img", "", frame); im.alt = ""; im.src = a.picture; }
+  make("h2", `${n}. ${a.title}`, about);
+  const who = make("p", `by ${a.author}${a.site && " on "}`, about);
+  if (a.site && can.openLinks && /^https:/.test(a.page)) { const b = make("button", a.site, who); b.type = "button"; b.className = "link"; b.onclick = () => ask("ui/open-link", {url: a.page}).catch(() => {}); } else who.append(a.site);
+  make("p", a.license + (a.stated_by && ", says " + a.stated_by) + (a.asks_credit ? ", asks for credit" : ""), about);
+  const facts = [a.ai_made && "AI-made", a.triangles && a.triangles.toLocaleString() + " triangles"].filter(Boolean).join(", ");
+  if (facts) make("p", facts, about);
+  const use = make("button", "Use this one", about); use.type = "button"; use.className = "use"; use.setAttribute("aria-label", `Use number ${n}, ${a.title}`);
+  use.onclick = async () => {
+    use.disabled = true;
+    try {  // no title or id: those can hold a stranger's words, and this counts as the user's
+      const r = await ask("ui/message", {role: "user", content: [{type: "text", text: `Use number ${n} of card set ${set}.`}]});
+      if (r?.isError) throw Error();
+      use.textContent = "Told the chat"; setTimeout(() => { use.textContent = "Use this one"; use.disabled = false; }, 4000);
+    } catch { use.textContent = `Type: use number ${n} of set ${set}`; }
+  };
+}
+
+function show(result) {
+  const got = result._meta?.["game-assets/gallery"], picture = result.content?.find(c => c.type === "image");
+  $("grid").replaceChildren(); $("whole").hidden = true; $("says").hidden = true;
+  got?.cards.forEach((a, i) => card(a, i + 1, got.set));
+  // The sheet also has the game's own pictures and the sizes on screen.
+  if (picture && !result.isError && (!got || got.sheet)) { $("whole").src = `data:${picture.mimeType};base64,${picture.data}`; $("whole").hidden = false; }
+  else if (!got) { $("says").textContent = result.content?.find(c => c.type === "text")?.text || "No pictures came."; $("says").hidden = false; }
+}
+
+addEventListener("message", ({source, data: m}) => {
+  if (source !== parent || m?.jsonrpc !== "2.0") return;
+  if (!m.method) { const w = waits.get(m.id); waits.delete(m.id); return m.error ? w?.no(Error(m.error.message)) : w?.yes(m.result); }
+  if (m.method === "ui/notifications/tool-result") show(m.params);
+  else if (m.method === "ui/notifications/tool-cancelled") $("says").textContent = "Stopped.";
+  else if (m.method === "ui/notifications/host-context-changed") dress(m.params);
+  if (m.id !== undefined) send(m.method === "ping" || m.method === "ui/resource-teardown" ? {id: m.id, result: {}} : {id: m.id, error: {code: -32601, message: "Not known here"}});
+});
+ask("ui/initialize", {protocolVersion: "2026-01-26", appInfo: {name: "game-assets", version: "1"}, appCapabilities: {availableDisplayModes: ["inline"]}}).then(got => {
+  can = got.hostCapabilities ?? {}; dress(got.hostContext);
+  send({method: "ui/notifications/initialized", params: {}});
+  new ResizeObserver(() => send({method: "ui/notifications/size-changed", params: {width: Math.ceil(document.body.scrollWidth), height: Math.ceil(document.body.getBoundingClientRect().height)}})).observe(document.body);
+});
+</script>
+</body>
+</html>

@@ -1,4 +1,5 @@
 """Contact sheets, so an agent picks by looking at the art next to the game it has to fit."""
+import base64
 import hashlib
 import io
 import math
@@ -152,6 +153,16 @@ def each(items, folder, draw=True):
     return out
 
 
+def small(made):
+    """made: what pictures() gave. -> each picture small, as a data: link, "" when there is none. For a page that may load nothing."""
+    out = []
+    for im, *_ in made:
+        if im:
+            _fit(im).save(data := io.BytesIO(), "WEBP", quality=85)
+        out.append("data:image/webp;base64," + base64.b64encode(data.getvalue()).decode() if im else "")
+    return out
+
+
 def _as_drawn(asset, im, size, frame, height):
     """-> (the picture as the game shows it, this many pixels high, or None when a size on screen says nothing; what goes wrong at that size)"""
     if asset.kind not in ("model", "sprite", "ui"):
@@ -172,8 +183,9 @@ def _as_drawn(asset, im, size, frame, height):
     return im.resize((max(round(im.width * height / own), 1), height), Image.NEAREST if pixels else Image.LANCZOS), wrong
 
 
-def sheet(items, references=(), drawn=0):
-    """items: [(source, asset)]; references: image paths from the game; drawn: also show each one this many pixels high, 0: don't. -> (png bytes, notes)"""
+def sheet(items, references=(), drawn=0, made=None):
+    """items: [(source, asset)]; references: image paths from the game; drawn: also show each one this many pixels high, 0: don't.
+    made: what pictures(items) gave, when that is there already. -> (png bytes, notes)"""
     cells, notes, small, known = [], [], {}, labels.load() if drawn else {}
     for path in references:
         try:
@@ -182,7 +194,7 @@ def sheet(items, references=(), drawn=0):
         except OSError as e:
             notes.append(f"Can't open reference {path}: {e}")
 
-    for n, ((source, asset), (im, size, length, why)) in enumerate(zip(items, pictures(items), strict=True), 1):
+    for n, ((source, asset), (im, size, length, why)) in enumerate(zip(items, made or pictures(items), strict=True), 1):
         if im is None:
             notes.append(f"{n}. {asset.id}: no preview ({why})")
         real_size = f" {size[0]}x{size[1]}px" if size and asset.kind in ("tileset", "sprite", "background", "ui") else ""

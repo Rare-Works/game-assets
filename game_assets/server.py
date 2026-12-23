@@ -1,6 +1,7 @@
 """The MCP server. `game-assets` starts it; `game-assets key poly-pizza` saves an API key;
 `game-assets search`, `preview`, `place` and `sources` do the same as the tools, for people."""
 import argparse
+import hashlib
 import json
 import re
 import sys
@@ -11,9 +12,10 @@ from functools import wraps
 from pathlib import Path
 from typing import Annotated
 
-from mcp.server.mcpserver import Image, MCPServer
+from mcp.server.apps import Apps, client_supports_apps
+from mcp.server.mcpserver import Context, Image, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
-from mcp.types import ToolAnnotations
+from mcp.types import CallToolResult, TextContent, ToolAnnotations
 from pydantic import Field
 
 from . import CACHE, LIBRARY, AssetError, alike, browse, choices, keys, labels, languages, licenses, net, preview, project as games, sources
@@ -55,12 +57,15 @@ the opengameart source reads a public mirror on GitHub instead, and opengameart_
 so look twice at art that resembles a known game.
 Never ask for an API key in the chat: the user saves it in their own terminal, as the message about the missing key says."""
 
-mcp = MCPServer("game-assets", instructions=INSTRUCTIONS)
+GALLERY = "ui://game-assets/gallery.html"  # what chat apps with MCP Apps show in place of the answer of asset_preview
+apps = Apps()
+apps.add_html_resource(GALLERY, (Path(__file__).parent / "gallery.html").read_text(encoding="utf-8"), title="Pick an asset")
+mcp = MCPServer("game-assets", instructions=INSTRUCTIONS, extensions=[apps])
 
 
-def tool(read_only=False, destructive=False, idempotent=False, online=False):
+def tool(read_only=False, destructive=False, idempotent=False, online=False, page=""):
     """Registers a tool with hints on what it changes; our own errors reach the agent as plain text.
-    online: it reads sites on the internet, not only this computer."""
+    online: it reads sites on the internet, not only this computer. page: the ui:// page that shows its answer in chat apps that can."""
     def register(fn):
         @wraps(fn)
         def run(*args, **kwargs):
@@ -69,7 +74,7 @@ def tool(read_only=False, destructive=False, idempotent=False, online=False):
             except AssetError as e:
                 raise ToolError(str(e)) from e
         mcp.tool(annotations=ToolAnnotations(read_only_hint=read_only, destructive_hint=destructive, idempotent_hint=idempotent or read_only,
-                                             open_world_hint=online))(run)
+                                             open_world_hint=online), meta={"ui": {"resourceUri": page}} if page else None)(run)
         return fn
     return register
 
@@ -420,12 +425,12 @@ def _check_drawn(px):
         raise AssetError(f"The size on screen must be 8 to {preview.CELL} pixels.")
 
 
-@tool(read_only=True, online=True)
+@tool(read_only=True, online=True, page=GALLERY)
 def asset_preview(ids: Annotated[list[str], _about("1 to 16 asset ids from asset_search, in the order to number them.")],
                   project: Annotated[str, _about("Full path of the game's folder, to show its own reference pictures first. Empty: none.")] = "",
                   drawn_px: Annotated[int, _about("How many pixels high the game shows this art on screen, like 48. Each sprite, icon and model is then also shown at that size. 0: not shown.")] = 0,
                   cut: Annotated[str, _about("Sprite sheets and tilesets: show one sheet cut into its pieces, numbered. frames (the size it seems to have), a size like 32x32 or 16x16 gap 1 margin 1, or drawings (each one by itself, whatever its size).")] = "",
-                  pieces: Annotated[str, _about("With cut: show only these, like '1-40'.")] = "") -> list:
+                  pieces: Annotated[str, _about("With cut: show only these, like '1-40'.")] = "", ctx: Context = None):
     """A picture of up to 16 assets side by side, numbered in the order given. Pass project to see the game's own reference pictures first
     (marked YOUR GAME). 3D models are rendered with Blender, about a second or two each the first time. Always look before asset_place or asset_label.
     A sound shows as its waveform with its length. A sprite sheet with see-through gaps gets a note with the frame size it seems to have: check it against the picture.
@@ -439,10 +444,18 @@ def asset_preview(ids: Annotated[list[str], _about("1 to 16 asset ids from asset
     if project:
         root = games.root_of(project)
         references = [games.inside(root, r) for r in games.load(root)["style"].get("references", [])]
-    png, notes = preview.cut_up(*sources.find(ids[0]), cut, pieces) if cut else preview.sheet([sources.find(i) for i in ids], references, drawn_px)
+    items = [sources.find(i) for i in ids]
+    made = None if cut else preview.pictures(items)
+    png, notes = preview.cut_up(*items[0], cut, pieces) if cut else preview.sheet(items, references, drawn_px, made)
     path = CACHE / "last-preview.png"
     net.write_atomic(path, png)
-    return ["\n".join([f"Also saved at {path}", *notes]), Image(data=png, format="png")]
+    said = ["\n".join([f"Also saved at {path}", *notes]), Image(data=png, format="png")]
+    if cut or not ctx or not client_supports_apps(ctx):
+        return said
+    # A click is sent as the user's words, so it names no asset: names and ids can hold a stranger's words. The code tells sets of cards apart.
+    code = hashlib.sha256("\n".join(ids).encode()).hexdigest()[:4]
+    shown = {"set": code, "sheet": bool(references or drawn_px), "cards": [_row(a) | {"picture": p} for (_, a), p in zip(items, preview.small(made), strict=True)]}
+    return CallToolResult(content=[TextContent(type="text", text=said[0] + f"\nThe user sees these as cards, set {code}, and can pick one by clicking it. The numbers follow the order of ids."), said[1].to_image_content()], _meta={"game-assets/gallery": shown})
 
 
 @tool(idempotent=True)
