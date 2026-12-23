@@ -1,0 +1,212 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
+using System.Threading.Tasks;
+using Newtonsoft.Json.Linq;
+using UnityEditor;
+using UnityEngine;
+
+namespace RareWorks.GameAssets
+{
+    /// <summary>Searches free art and puts it in the game.</summary>
+    public class GameAssetsWindow : EditorWindow
+    {
+        static readonly (string label, string kind)[] Kinds =
+        {
+            ("Models", "model"), ("Surfaces", "texture"), ("Skies", "hdri"), ("Sprites", "sprite"), ("Tilesets", "tileset"), ("Backgrounds", "background"), ("UI", "ui"),
+            ("Effects", "effect"), ("Sounds", "audio"), ("Voices", "voice"), ("Fonts", "font"), ("Animations", "animation"), ("Everything", ""),
+        };
+        static readonly string[] Labels = Kinds.Select(k => k.label).ToArray();
+        const int PerPage = 12, Cell = 112;
+
+        /// <summary>Asks the user: (question, yes) -> agreed. A test can answer in its place.</summary>
+        public static Func<string, string, bool> Ask = (question, yes) => EditorUtility.DisplayDialog("Game Assets", question, yes, "Cancel");
+
+        public int kind;
+        public string words = "", slot = "";
+        public bool credit, inScene = true;
+        public string Says { get; private set; } = "";
+        public bool Busy { get; private set; }
+        public IReadOnlyList<Found> Rows => rows;
+        public int Pictures => pictures.Count(p => p != null);
+
+        List<Found> rows = new List<Found>();
+        List<Texture2D> pictures = new List<Texture2D>();
+        string[] asked = Array.Empty<string>(); // what the shown results were searched with
+        int page = 1, chosen = -1;
+        Vector2 scroll;
+        GUIStyle cell;
+
+        [MenuItem("Window/Game Assets")]
+        public static void Open() => GetWindow<GameAssetsWindow>("Game Assets").minSize = new Vector2(250, 320);
+
+        void OnDisable()
+        {
+            Tool.Stop();
+            Clear();
+        }
+
+        void OnGUI()
+        {
+            cell ??= new GUIStyle(GUI.skin.button) { imagePosition = ImagePosition.ImageAbove, wordWrap = false, clipping = TextClipping.Clip, fontSize = 10 };
+            var enter = Event.current.type == EventType.KeyDown && (Event.current.keyCode == KeyCode.Return || Event.current.keyCode == KeyCode.KeypadEnter) && GUI.GetNameOfFocusedControl() == "words";
+            kind = EditorGUILayout.Popup(kind, Labels);
+            GUI.SetNextControlName("words");
+            words = EditorGUILayout.TextField(new GUIContent("", "Plain words, like barrel or old brick wall"), words);
+            credit = EditorGUILayout.ToggleLeft(new GUIContent("Also art that asks for credit", "CC-BY and OGA-BY: free, but your game has to name the maker"), credit);
+            using (new EditorGUI.DisabledScope(Busy))
+                if (GUILayout.Button("Search") || enter && !Busy)
+                    _ = Look(1);
+            if (Says != "") EditorGUILayout.LabelField(Says, EditorStyles.wordWrappedLabel);
+            Grid();
+            if (rows.Count == PerPage)
+                using (new EditorGUI.DisabledScope(Busy))
+                    if (GUILayout.Button("More"))
+                        _ = Look(page + 1);
+            if (chosen < 0 || chosen >= rows.Count) return;
+            var a = rows[chosen];
+            EditorGUILayout.LabelField($"{a.title} by {a.author}, {a.license}{(a.aiMade ? ", made with AI" : "")}{(a.isPack ? "\nA whole pack: open it to pick from it." : "")}", EditorStyles.wordWrappedLabel);
+            if (!a.isPack)
+            {
+                slot = EditorGUILayout.TextField(new GUIContent("Name in your game", "Like tree-oak"), slot);
+                inScene = EditorGUILayout.ToggleLeft("Also put it in the open scene", inScene);
+            }
+            using (new EditorGUI.DisabledScope(Busy || !a.isPack && slot.Trim() == ""))
+                if (GUILayout.Button(a.isPack ? "Open the pack" : "Put in game", GUILayout.Height(26)))
+                    EditorApplication.delayCall += () => _ = Use(); // a question in the middle of drawing breaks the window's layout
+        }
+
+        void Grid()
+        {
+            scroll = EditorGUILayout.BeginScrollView(scroll, GUILayout.ExpandHeight(true));
+            var across = Mathf.Max(1, (int)((position.width - 20) / Cell));
+            for (var row = 0; row < rows.Count; row += across)
+            {
+                EditorGUILayout.BeginHorizontal();
+                for (var n = row; n < Mathf.Min(row + across, rows.Count); n++)
+                {
+                    var a = rows[n];
+                    var content = new GUIContent(a.title, n < pictures.Count ? pictures[n] : null, $"{a.title} by {a.author}, {a.license}\n{a.detail}");
+                    if (GUILayout.Toggle(n == chosen, content, cell, GUILayout.Width(Cell - 4), GUILayout.Height(Cell + 10)) && n != chosen) Choose(n);
+                }
+                EditorGUILayout.EndHorizontal();
+            }
+            EditorGUILayout.EndScrollView();
+        }
+
+        public void Choose(int n)
+        {
+            chosen = n;
+            slot = SlotOf(rows[n].title);
+            GUI.FocusControl(null); // a field being edited would go on showing its old text
+        }
+
+        /// <summary>A name the tool accepts.</summary>
+        public static string SlotOf(string title)
+        {
+            var name = Regex.Replace(title.ToLowerInvariant(), @"\.[a-z0-9]{3,4}$", "");
+            name = Regex.Replace(name, "[^a-z0-9]+", "-");
+            return (name.Length > 40 ? name.Substring(0, 40) : name).Trim('-');
+        }
+
+        void Clear()
+        {
+            foreach (var picture in pictures.Where(p => p != null)) DestroyImmediate(picture);
+            pictures = new List<Texture2D>();
+            rows = new List<Found>();
+            chosen = -1;
+        }
+
+        async Task Work(string say, Func<Task> work)
+        {
+            if (Busy) return;
+            Busy = true;
+            Says = say;
+            Repaint();
+            try { await work(); }
+            catch (ToolError e) { Says = e.Message; }
+            catch (Exception e)
+            {
+                Says = e.Message;
+                Debug.LogException(e);
+            }
+            Busy = false;
+            if (this) Repaint();
+        }
+
+        /// <summary>pack: the id of a pack to open, instead of the words.</summary>
+        public Task Look(int wanted, string pack = "") => Work("Searching...", async () =>
+        {
+            if (pack != "" || wanted == 1)
+            {
+                var only = Kinds[kind].kind;
+                var ask = new List<string>(pack != "" ? new[] { "--pack", pack } : only != "" ? new[] { "--kind", only } : Array.Empty<string>());
+                ask.AddRange(new[] { "--limit", PerPage.ToString(), "--json", "--project", Tool.Project });
+                if (credit) ask.Add("--credit");
+                ask.AddRange(new[] { "--", pack != "" || words.Trim() == "" ? " " : words });
+                asked = ask.ToArray();
+            }
+            var answer = Tool.Parsed(await Tool.Run(true, new[] { "search", "--page", wanted.ToString() }.Concat(asked).ToArray()));
+            if (!this) return;
+            Clear();
+            page = wanted;
+            scroll = Vector2.zero;
+            rows = answer["assets"].ToObject<List<Found>>();
+            if (rows.Count == 0)
+            {
+                Says = (page == 1 ? "Nothing found. Try one plain word." : "That was all.") + (answer["problems"].FirstOrDefault() is JToken why ? "\n" + why : "");
+                return;
+            }
+            Says = "Getting the pictures...";
+            Repaint();
+            var shown = Tool.Parsed(await Tool.Run(true, new[] { "preview", "--each", Path.Combine(Path.GetTempPath(), "game-assets-unity"), "--" }.Concat(rows.Select(a => a.id)).ToArray()));
+            if (!this) return;
+            pictures = rows.Select(a => Picture((string)shown[a.id]?["picture"])).ToList();
+            Says = "";
+        });
+
+        static Texture2D Picture(string path)
+        {
+            if (string.IsNullOrEmpty(path) || !File.Exists(path)) return null;
+            var picture = new Texture2D(2, 2) { hideFlags = HideFlags.HideAndDontSave };
+            if (picture.LoadImage(File.ReadAllBytes(path))) return picture;
+            DestroyImmediate(picture);
+            return null;
+        }
+
+        /// <summary>Opens the chosen pack, or puts the chosen asset in the game.</summary>
+        public Task Use()
+        {
+            if (Busy || chosen < 0 || chosen >= rows.Count) return Task.CompletedTask;
+            var a = rows[chosen];
+            if (a.isPack) return Look(1, a.id);
+            var name = slot.Trim();
+            var game = Tool.Listed();
+            var used = (game["assets"] as JObject)?[name];
+            if (used != null && !Ask($"{name} is already {used["title"]} by {used["author"]}. Its files are deleted if you swap it.", "Swap it")) return Task.CompletedTask;
+            var pay = a.asksCredit && !((bool?)game["style"]?["credit"] ?? false);
+            if (pay && !Ask($"{a.author} asks for credit ({a.license}). Your game then has to show the line in ASSET_CREDITS.md. This allows such art in this game from now on.", "I will credit them")) return Task.CompletedTask;
+            return Work($"Getting {a.title}...", async () =>
+            {
+                var args = new List<string> { "place", "--project", Tool.Project };
+                if (string.IsNullOrEmpty((string)game["style"]?["engine"])) args.AddRange(new[] { "--engine", "unity" });
+                if (used != null) args.Add("--replace");
+                if (pay) args.Add("--credit");
+                args.AddRange(new[] { "--", a.id, name });
+                var selected = Selection.gameObjects;
+                var users = used != null ? InScene.Users(Tool.Files(name)) : new List<UnityEngine.Object>();
+                await Tool.Run(false, args.ToArray());
+                AssetDatabase.Refresh();
+                var files = Tool.Files(name);
+                var main = InScene.Main(a.kind, files);
+                Says = $"{name} is in your game: {main ?? files.FirstOrDefault()}";
+                if (main == null) return;
+                EditorGUIUtility.PingObject(AssetDatabase.LoadMainAssetAtPath(main));
+                if (InScene.Swap(users, main)) Says += "\nThe one in your scene is the new one now.";
+                else if (inScene && !EditorApplication.isPlaying) Says += "\n" + InScene.Put(a, name, main, selected);
+            });
+        }
+    }
+}

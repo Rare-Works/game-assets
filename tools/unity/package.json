@@ -1,0 +1,19 @@
+{
+  "name": "com.rareworks.game-assets",
+  "version": "0.36.0",
+  "displayName": "Game Assets",
+  "description": "Search free game art inside Unity and put it in your game with one click. Every license is checked, and the credits file is written for you.",
+  "unity": "2022.3",
+  "keywords": ["assets", "cc0", "free", "models", "textures", "sprites", "sounds"],
+  "author": {"name": "Rare Works", "url": "https://github.com/Rare-Works/game-assets"},
+  "license": "MIT",
+  "documentationUrl": "https://github.com/Rare-Works/game-assets#readme",
+  "changelogUrl": "https://github.com/Rare-Works/game-assets/blob/main/CHANGELOG.md",
+  "licensesUrl": "https://github.com/Rare-Works/game-assets/blob/main/LICENSE",
+  "dependencies": {
+    "com.unity.cloud.gltfast": "6.18.0",
+    "com.unity.nuget.newtonsoft-json": "3.2.1",
+    "com.unity.modules.audio": "1.0.0",
+    "com.unity.modules.imageconversion": "1.0.0"
+  }
+}

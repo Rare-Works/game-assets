@@ -1,0 +1,179 @@
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+namespace RareWorks.GameAssets
+{
+    /// <summary>Puts placed art in the open scene, each time as one step the user can undo.</summary>
+    static class InScene
+    {
+        static readonly Dictionary<string, string[]> Endings = new Dictionary<string, string[]>
+        {
+            ["model"] = new[] { ".fbx", ".glb", ".gltf", ".obj" }, ["animation"] = new[] { ".fbx", ".glb", ".gltf" }, ["texture"] = new[] { ".mat", ".png", ".jpg" },
+            ["hdri"] = new[] { ".hdr", ".exr" }, ["audio"] = new[] { ".ogg", ".wav", ".mp3" }, ["voice"] = new[] { ".ogg", ".wav", ".mp3" }, ["font"] = new[] { ".ttf", ".otf" },
+        };
+
+        /// <summary>The file the game loads: a model, a surface's material, a picture or a sound.</summary>
+        public static string Main(string kind, List<string> files)
+        {
+            var endings = Endings.TryGetValue(kind, out var known) ? known : new[] { ".png", ".jpg" };
+            return endings.Select(e => files.FirstOrDefault(f => Path.GetExtension(f).ToLowerInvariant() == e)).FirstOrDefault(f => f != null);
+        }
+
+        static IEnumerable<T> All<T>() where T : Component =>
+            Enumerable.Range(0, SceneManager.sceneCount).Select(SceneManager.GetSceneAt).Where(s => s.isLoaded).SelectMany(s => s.GetRootGameObjects()).SelectMany(o => o.GetComponentsInChildren<T>(true));
+
+        /// <summary>Everything in the open scenes that shows one of these files. Asked before a swap, while the files are still there.</summary>
+        public static List<Object> Users(ICollection<string> files)
+        {
+            bool Shows(Object art) => art != null && files.Contains(AssetDatabase.GetAssetPath(art));
+            var users = new List<Object>();
+            users.AddRange(All<SpriteRenderer>().Where(r => Shows(r.sprite)));
+            users.AddRange(All<AudioSource>().Where(s => Shows(s.clip)));
+            users.AddRange(All<Renderer>().Where(r => r.sharedMaterials.Any(Shows)));
+            users.AddRange(All<Transform>().Select(t => t.gameObject).Where(o => PrefabUtility.IsAnyPrefabInstanceRoot(o) && files.Contains(PrefabUtility.GetPrefabAssetPathOfNearestInstanceRoot(o))));
+            if (RenderSettings.skybox != null && RenderSettings.skybox.HasProperty("_MainTex") && Shows(RenderSettings.skybox.mainTexture)) users.Add(RenderSettings.skybox);
+            return users;
+        }
+
+        /// <summary>A swap keeps a file's identity, so the scene follows by itself, unless the new art is another type of file: then its users get it here.</summary>
+        public static bool Swap(List<Object> users, string main)
+        {
+            users = users.Where(u => u != null).ToList();
+            if (users.Count == 0) return false;
+            var clip = AssetDatabase.LoadAssetAtPath<AudioClip>(main);
+            var model = AssetDatabase.LoadAssetAtPath<GameObject>(main);
+            Undo.SetCurrentGroupName("Game Assets: swap");
+            foreach (var user in users)
+            {
+                if (user is AudioSource source && clip != null && source.clip != clip)
+                {
+                    Undo.RecordObject(source, "Game Assets: swap");
+                    source.clip = clip;
+                }
+                else if (user is SpriteRenderer shown && shown.sprite == null && AsSprite(main, "") is Sprite sprite)
+                {
+                    Undo.RecordObject(shown, "Game Assets: swap");
+                    shown.sprite = sprite;
+                }
+                else if (user is GameObject old && model != null && PrefabUtility.GetPrefabAssetPathOfNearestInstanceRoot(old) != main)
+                {
+                    var fresh = (GameObject)PrefabUtility.InstantiatePrefab(model, old.scene);
+                    fresh.name = old.name;
+                    fresh.transform.SetParent(old.transform.parent, false);
+                    fresh.transform.SetSiblingIndex(old.transform.GetSiblingIndex());
+                    fresh.transform.SetPositionAndRotation(old.transform.position, old.transform.rotation);
+                    Undo.RegisterCreatedObjectUndo(fresh, "Game Assets: swap");
+                    Undo.DestroyObjectImmediate(old);
+                }
+            }
+            return true;
+        }
+
+        /// <returns>What happened, or "" when this kind does not go in a scene.</returns>
+        public static string Put(Found a, string slot, string main, GameObject[] selected)
+        {
+            switch (a.kind)
+            {
+                case "model":
+                case "animation":
+                    var model = AssetDatabase.LoadAssetAtPath<GameObject>(main);
+                    return model == null ? "Unity could not read it as a model; the Console says why." : Add((GameObject)PrefabUtility.InstantiatePrefab(model), slot);
+                case "texture":
+                    return Surface(AssetDatabase.LoadAssetAtPath<Material>(main), selected);
+                case "hdri":
+                    return Sky(slot, main);
+                case "audio":
+                case "voice":
+                    var clip = AssetDatabase.LoadAssetAtPath<AudioClip>(main);
+                    if (clip == null) return "";
+                    var source = new GameObject().AddComponent<AudioSource>();
+                    source.clip = clip;
+                    source.playOnAwake = false;
+                    return Add(source.gameObject, slot);
+                case "sprite":
+                case "background":
+                    var sprite = AsSprite(main, a.look);
+                    if (sprite == null) return "";
+                    var renderer = new GameObject().AddComponent<SpriteRenderer>();
+                    renderer.sprite = sprite;
+                    return Add(renderer.gameObject, slot);
+                default:
+                    return "";
+            }
+        }
+
+        static string Add(GameObject thing, string slot)
+        {
+            thing.name = slot;
+            GameObjectUtility.EnsureUniqueNameForSibling(thing);
+            StageUtility.PlaceGameObjectInCurrentStage(thing);
+            Undo.RegisterCreatedObjectUndo(thing, "Game Assets: add " + slot);
+            Selection.activeGameObject = thing;
+            return $"It is in the scene as {thing.name}." + OddSize(thing);
+        }
+
+        /// <summary>Makers work in all kinds of units. A model far too big or small to see is worth a word.</summary>
+        static string OddSize(GameObject thing)
+        {
+            var parts = thing.GetComponentsInChildren<Renderer>().Where(r => !(r is SpriteRenderer)).ToArray();
+            if (parts.Length == 0) return "";
+            var box = parts[0].bounds;
+            foreach (var part in parts) box.Encapsulate(part.bounds);
+            var longest = Mathf.Max(box.size.x, box.size.y, box.size.z);
+            return longest == 0 || longest > 0.05f && longest < 50 ? "" : $" It is {longest.ToString(longest > 1 ? "0" : "0.###", System.Globalization.CultureInfo.InvariantCulture)} m across there, so you may want to scale it.";
+        }
+
+        static string Surface(Material material, GameObject[] selected)
+        {
+            if (material == null) return "";
+            var renderers = selected.Where(o => o != null).Select(o => o.GetComponent<Renderer>()).Where(r => r is MeshRenderer || r is SkinnedMeshRenderer).ToArray();
+            if (renderers.Length == 0) return "Select an object with a mesh first to get a surface on it.";
+            Undo.RecordObjects(renderers, "Game Assets: surface");
+            foreach (var renderer in renderers) renderer.sharedMaterials = Enumerable.Repeat(material, Mathf.Max(1, renderer.sharedMaterials.Length)).ToArray();
+            return renderers.Length == 1 ? "It is on the selected object." : $"It is on the {renderers.Length} selected objects.";
+        }
+
+        static string Sky(string slot, string main)
+        {
+            var picture = AssetDatabase.LoadAssetAtPath<Texture>(main);
+            var shader = Shader.Find("Skybox/Panoramic");
+            if (picture == null || shader == null) return "";
+            var path = Path.ChangeExtension(main, null) + "-skybox.mat";
+            var sky = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (sky == null)
+            {
+                sky = new Material(shader);
+                AssetDatabase.CreateAsset(sky, path);
+            }
+            sky.mainTexture = picture;
+            EditorUtility.SetDirty(sky);
+            AssetDatabase.SaveAssetIfDirty(sky);
+            Undo.RecordObject(Unsupported.GetSerializedAssetInterfaceSingleton("RenderSettings"), "Game Assets: sky");
+            RenderSettings.skybox = sky;
+            EditorSceneManager.MarkSceneDirty(SceneManager.GetActiveScene());
+            DynamicGI.UpdateEnvironment();
+            return "It is the sky of your scene.";
+        }
+
+        /// <summary>The picture as a sprite. In a 3D project Unity reads new pictures as plain textures, so that is changed here.</summary>
+        static Sprite AsSprite(string path, string look)
+        {
+            var sprite = AssetDatabase.LoadAssetAtPath<Sprite>(path);
+            if (sprite != null || !(AssetImporter.GetAtPath(path) is TextureImporter importer)) return sprite;
+            importer.textureType = TextureImporterType.Sprite;
+            importer.spriteImportMode = SpriteImportMode.Single;
+            if (look == "pixel") // sharp corners and its own colors
+            {
+                importer.filterMode = FilterMode.Point;
+                importer.textureCompression = TextureImporterCompression.Uncompressed;
+            }
+            importer.SaveAndReimport();
+            return AssetDatabase.LoadAssetAtPath<Sprite>(path);
+        }
+    }
+}
