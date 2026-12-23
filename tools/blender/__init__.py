@@ -297,7 +297,7 @@ def register():
     _pictures = bpy.utils.previews.new()
     for c in CLASSES:
         bpy.utils.register_class(c)
-    bpy.types.Scene.game_assets_words = StringProperty(name="Words", description="Plain words, like barrel or old brick wall")
+    bpy.types.Scene.game_assets_words = StringProperty(name="Words", description="Like barrel, or a stone bridge over a river")
     bpy.types.Scene.game_assets_kind = EnumProperty(name="Kind", items=KINDS)
     bpy.types.Scene.game_assets_credit = BoolProperty(name="Also art that asks for credit", description="CC-BY and OGA-BY: free, but the maker must be named")
     bpy.types.Scene.game_assets_like = StringProperty()

@@ -1,6 +1,13 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.46.0 - 2026-12-22
+### Changed
+- Whole sentences find the right thing more often (#124). In "an old rusty car I can put in an abandoned street" the car counts most, filler words are left out, and "no leaves" no longer looks for leaves. On 40 sentences that were not used to build it, the right thing came first 39 times instead of 35. Plain words work as before.
+
+### Fixed
+- "in an" in an English sentence was read as the Vietnamese word for printing (#124).
+
 ## 0.45.0 - 2026-12-22
 ### Added
 - "Goes with it" on the browse page, in Godot and in Unity (#121), as in Blender: it shows what fits a piece, and the words you type next look for things that fit it too, until you turn it off. The VS Code extension shows the browse page, so it is there as well.

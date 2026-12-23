@@ -57,7 +57,7 @@ namespace RareWorks.GameAssets
             var enter = Event.current.type == EventType.KeyDown && (Event.current.keyCode == KeyCode.Return || Event.current.keyCode == KeyCode.KeypadEnter) && GUI.GetNameOfFocusedControl() == "words";
             kind = EditorGUILayout.Popup(kind, Labels);
             GUI.SetNextControlName("words");
-            words = EditorGUILayout.TextField(new GUIContent("", "Plain words, like barrel or old brick wall"), words);
+            words = EditorGUILayout.TextField(new GUIContent("", "Like barrel, or a stone bridge over a river"), words);
             credit = EditorGUILayout.ToggleLeft(new GUIContent("Also art that asks for credit", "CC-BY and OGA-BY: free, but your game has to name the maker"), credit);
             if (liked != null)
             {

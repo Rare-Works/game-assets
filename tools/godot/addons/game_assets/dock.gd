@@ -39,7 +39,7 @@ func _ready() -> void:
 	for label in KINDS:
 		kind.add_item(label)
 	kind.tooltip_text = "What to look for"
-	words.placeholder_text = "Plain words, like barrel or old brick wall"
+	words.placeholder_text = "Like barrel or a stone bridge over a river"
 	words.text_submitted.connect(func(_text: String) -> void: look(1))
 	credit.text = "Also art that asks for credit"
 	credit.tooltip_text = "CC-BY and OGA-BY: free, but your game has to name the maker"
