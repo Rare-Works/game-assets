@@ -1,6 +1,10 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.45.0 - 2026-12-22
+### Added
+- Keep the parts of a character separate, so a game can move its arms and feet (#120). Draw around it in "Pick pieces" and tick "Keep its parts separate", or `cut="parts around 430,300 680,590"` with an agent. Each part is its own picture, and `parts.json` says where each one goes.
+
 ## 0.44.0 - 2026-12-22
 ### Added
 - Draw roughly around a drawing on a sheet and get exactly that one (#118): its loose parts come along, bits of its neighbors stay out, and drawings that touch are cut at your line. On the browse page drag around it in "Pick pieces"; with an agent it is `cut="around 430,300 680,590"`.

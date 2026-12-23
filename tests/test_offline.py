@@ -2431,6 +2431,29 @@ def test_loose_parts_and_neighbors():
             sheets.chosen(dict.fromkeys(range(1, 10)), twice)
 
 
+def test_the_parts_of_a_character_stay_separate(library, game):
+    im = drawn_sheet((120, 100), (10, 10, 60, 60), (50, 40, 80, 70), (20, 70, 30, 80), (90, 10, 110, 30))
+    ImageDraw.Draw(im).rectangle((45, 35, 62, 62), fill=(0, 0, 0, 0))  # body and hand stand apart, their boxes overlap
+    im.putpixel((54, 48), (255, 0, 0, 255))  # a speck in the box of both
+    library("hero", {"LICENSE": "CC0", "sprites/parts.png": png_of(im)})
+    raw = {"a.png": png_of(im)}
+    whole = Image.open(io.BytesIO(sheets.pieces_of(raw, "around 5,5 85,85")["001.png"]))
+    files = sheets.pieces_of(raw, "parts around 5,5 85,85")
+    info = json.loads(files.pop("parts.json"))
+    assert len(files) == len(info["parts"]) == 3 and (info["width"], info["height"]) == whole.size
+    back = Image.new("RGBA", whole.size)
+    for part in info["parts"]:
+        one = Image.open(io.BytesIO(files[part["picture"]]))
+        assert one.size == (part["width"], part["height"])
+        back.paste(one, (part["x"], part["y"]), one.getchannel("A").point(lambda a: 255 if a else 0))
+    assert back.tobytes() == whole.tobytes()  # put back together it is the same picture
+    assert len(sheets.boxes(im, "parts")) == 4 and set(sheets.pieces_of(raw, "parts", "2")) == {"002.png"}
+    server.asset_place(str(game), "library:hero:sprites/parts.png", "hero", cut="parts around 5,5 85,85")
+    entry = project.load(game)["assets"]["hero"]
+    assert entry["changed"] == "cut into 3 pieces" and "public/assets/sprites/hero/parts.json" in entry["files"]
+    server.asset_audit(str(game))
+
+
 def test_a_rough_line_around_a_drawing_finds_it():
     im = drawn_sheet((200, 100), (10, 10, 50, 50), (15, 60, 25, 70), (60, 10, 100, 50), (120, 10, 190, 50))
     found, take = sheets.cut_up(im, "around 5,5 70,65")  # the loose part comes whole, the neighbor stays out

@@ -484,7 +484,8 @@ def place(root, asset_id, slot, fmt="", resolution="1k", replace=False, why="", 
     added = []
     if cut:
         files = sheets.pieces_of(files, cut, pieces, asset.ref.get("frame"))
-        changed.append(f"cut into {len(files)} pieces" if len(files) > 1 else "one piece cut out of the sheet")
+        count = len(files) - (sheets.PARTS in files)
+        changed.append(f"cut into {count} pieces" if count > 1 else "one piece cut out of the sheet")
     if other:
         files, added = _with_moves(files, other[0], other[1], clips)
         changed.append(f"animations added from {other[1].title}")

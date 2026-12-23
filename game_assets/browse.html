@@ -45,6 +45,9 @@ dialog[open] { display: flex; flex-direction: column; }
 #tools { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: end; padding: 0 12px 12px; }
 #tools label { flex-direction: column; gap: 2px; align-items: start; color: var(--soft); font-size: 13px; }
 #tools label input { width: 170px; color: var(--text); }
+#tools .tick { flex-direction: row; align-items: center; gap: 6px; padding-bottom: 8px; color: var(--text); }
+#tools .tick[hidden] { display: none; }
+#tools .tick input { width: auto; }
 #tools p { flex: 1 1 100%; margin: 0; min-height: 1.5em; max-height: 90px; overflow: auto; font-size: 13px; white-space: pre-line; }
 #bar { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 12px; }
 #bar h2 { flex: 1; min-width: 140px; }
@@ -260,7 +263,7 @@ async function pieces(a) {  // the sheet with a line around every piece: click t
   const field = (label, value) => { const l = make("label", label, tools), i = make("input", "", l); i.type = "text"; i.value = value; return i; };
   const paint = () => {
     ctx.imageSmoothingEnabled = scale < 1; ctx.clearRect(0, 0, c.width, c.height); ctx.globalAlpha = only ? .25 : 1; ctx.drawImage(im, 0, 0, c.width, c.height); ctx.globalAlpha = 1;
-    if (only) { const [l, t, r, b] = boxes[1].map(v => v * scale); ctx.drawImage(only, l, t, r - l, b - t); }
+    if (only) ctx.drawImage(only, ...[0, 1].map(side => Math.min(...all.map(n => boxes[n][side])) * scale), only.width * scale, only.height * scale);
     ctx.font = "11px system-ui"; ctx.textBaseline = "top";
     for (const n of all) {
       const [l, t, r, b] = boxes[n].map(v => v * scale), on = taken.has(n);
@@ -269,9 +272,10 @@ async function pieces(a) {  // the sheet with a line around every piece: click t
       if (r - l >= 28 && b - t >= 24) { ctx.fillStyle = "#1d1f22cc"; ctx.fillRect(l + 1, t + 1, ctx.measureText(n).width + 6, 14); ctx.fillStyle = "#fff"; ctx.fillText(n, l + 4, t + 2); }
     }
     if (line.length > 1) { ctx.strokeStyle = "#ffd166"; ctx.lineWidth = 2; ctx.beginPath(); line.forEach(([x, y]) => ctx.lineTo(x * scale, y * scale)); ctx.stroke(); }
-    $("tip").textContent = !all.length ? "" : only ? "This is what gets placed. Not right? Draw around it again." : taken.size ? `${taken.size} of ${all.length} pieces picked.` : `${all.length} pieces. Click the ones you want, or draw around one yourself.`;
+    $("tip").textContent = !all.length ? "" : only && all.length < 2 ? "This is what gets placed. Not right? Draw around it again." : only && !taken.size ? `${all.length} parts, each its own picture, and a file that says where they go.` : taken.size ? `${taken.size} of ${all.length} pieces picked.` : `${all.length} pieces. Click the ones you want, or draw around one yourself.`;
   };
   const how = field("Cut into", ""), which = field("Pieces, empty for all", ""), one = make("button", "Each drawing by itself", tools); how.placeholder = "32x32 gap 1 margin 1"; which.placeholder = "1-4, 9"; one.type = "button";
+  const loose = make("label", "", tools), apart = make("input", "", loose); loose.className = "tick"; loose.hidden = true; apart.type = "checkbox"; loose.append("Keep its parts separate, to move them");
   const note = make("p");
   note.setAttribute("role", "status");
   let again = () => {};
@@ -288,7 +292,7 @@ async function pieces(a) {  // the sheet with a line around every piece: click t
       if (!c.isConnected) { $("stage").className = "cut"; $("stage").replaceChildren(c); tools.hidden = false; }
       const part = got.piece && new Image();
       if (part) { const url = part.src = URL.createObjectURL(new Blob([Uint8Array.from(atob(got.piece), s => s.charCodeAt(0))], {type: "image/png"})); await part.decode(); URL.revokeObjectURL(url); if (!open() || mine !== asking) return; }
-      only = part || null; busy = false; boxes = got.pieces; all = Object.keys(boxes).map(Number); taken = new Set(); how.value = cut = got.cut; wrong = got.why || "";
+      only = part || null; loose.hidden = !only; apart.checked = got.cut.startsWith("parts"); busy = false; boxes = got.pieces; all = Object.keys(boxes).map(Number); taken = new Set(); how.value = cut = got.cut; wrong = got.why || "";
       const fit = () => {
         const sides = all.map(n => Math.min(boxes[n][2] - boxes[n][0], boxes[n][3] - boxes[n][1])).sort((x, y) => x - y), usual = sides[sides.length >> 1] || im.width, room = Math.min(($("stage").clientWidth - 24) / im.width, ($("stage").clientHeight - 24) / im.height);
         scale = Math.max(room, Math.min(20 / usual, 4));  // big enough to hit most pieces, then it scrolls
@@ -299,7 +303,7 @@ async function pieces(a) {  // the sheet with a line around every piece: click t
       fit(); write(); fit(); paint();  // twice: the words under the picture take room too
     } catch (e) { if (!open() || mine !== asking) return; busy = false; if (im) { wrong = note.textContent = e.message; paint(); } else $("stage").textContent = "Can't cut this one: " + e.message; }
   };
-  how.onchange = () => load(how.value.trim() || "auto"); one.onclick = () => load("drawings");
+  how.onchange = () => load(how.value.trim() || "auto"); one.onclick = () => load("drawings"); apart.onchange = () => load((apart.checked ? "parts " : "") + cut.replace("parts ", ""));
   which.onchange = () => {
     if (busy || !all.length) return;
     taken = new Set();
@@ -319,10 +323,10 @@ async function pieces(a) {  // the sheet with a line around every piece: click t
     if ((right - left) * scale > 8 && (down - up) * scale > 8) {
       const area = Math.abs(drawn.reduce((sum, [x, y], i) => { const [a, b] = drawn[(i + 1) % drawn.length]; return sum + x * b - a * y; }, 0)) / 2;
       const step = Math.ceil(drawn.length / 100), whole = area < (right - left) * (down - up) * .2 ? [[left, up], [right, down]] : drawn.filter((_, i) => i % step === 0);  // dragged from corner to corner: a box
-      load("around " + whole.map(p => p.map((v, i) => Math.round(Math.max(0, Math.min(v, i ? im.height : im.width)))).join(",")).join(" "));
+      load((apart.checked ? "parts " : "") + "around " + whole.map(p => p.map((v, i) => Math.round(Math.max(0, Math.min(v, i ? im.height : im.width)))).join(",")).join(" "));
       return;
     }
-    if (only) { paint(); return; }
+    if (only && all.length < 2) { paint(); return; }
     const x = e.offsetX / scale, y = e.offsetY / scale, size = n => (boxes[n][2] - boxes[n][0]) * (boxes[n][3] - boxes[n][1]);
     const n = all.filter(n => boxes[n][0] <= x && x < boxes[n][2] && boxes[n][1] <= y && y < boxes[n][3]).sort((p, q) => size(p) - size(q))[0];  // boxes can overlap: the smaller one is on top
     if (n && !busy) { if (!taken.delete(n)) taken.add(n); write(); }

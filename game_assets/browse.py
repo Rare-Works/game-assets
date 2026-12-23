@@ -137,8 +137,8 @@ def app(search, place, project=""):
                     try:
                         found, take = sheets.cut_up(im, how, known)
                         said = {"cut": how, "pieces": found}
-                        if how.startswith("around"):
-                            take([1]).save(data := io.BytesIO(), "PNG")
+                        if "around" in how:
+                            take(list(found)).save(data := io.BytesIO(), "PNG")
                             said["piece"] = base64.b64encode(data.getvalue()).decode()
                     except AssetError as e:  # the page still shows the picture, so the user can see what to ask for
                         said = {"cut": how, "pieces": {}, "why": str(e)}
