@@ -67,7 +67,10 @@ func _ready() -> void:
 	var unlike := Button.new()
 	unlike.text = "X"
 	unlike.tooltip_text = "Search all art again"
-	unlike.pressed.connect(func() -> void: goes_with({}))
+	unlike.pressed.connect(func() -> void:
+		if not search.disabled:  # it still searches or places
+			goes_with({})
+			look(1))
 	like.add_child(unlike)
 	goes.text = "Goes with it"
 	goes.tooltip_text = "Show what goes with this one: its pack first, then the same maker and look"

@@ -358,7 +358,7 @@ async function pieces(a) {  // the sheet with a line around every piece: click t
 }
 
 $("ask").onsubmit = e => { e.preventDefault(); before = []; show({words: $("words").value, kind: $("kind").value, look: $("look").value, credit: $("credit").checked ? "yes" : "", no_ai: $("no_ai").checked ? "yes" : "", pack: "", like: liked ? liked.id : ""}); };
-$("unlike").onclick = () => { likes(null); $("words").focus(); };
+$("unlike").onclick = () => { likes(null); $("words").focus(); $("ask").requestSubmit(); };
 $("more").onclick = () => show();
 $("back").onclick = () => {
   const was = before.pop();

@@ -63,7 +63,9 @@ namespace RareWorks.GameAssets
             {
                 EditorGUILayout.BeginHorizontal();
                 EditorGUILayout.LabelField($"Goes with {liked.title}", EditorStyles.wordWrappedLabel);
-                if (GUILayout.Button(new GUIContent("X", "Search all art again"), GUILayout.Width(24))) EditorApplication.delayCall += () => { liked = null; Repaint(); }; // a row that goes away in the middle of drawing breaks the window's layout
+                using (new EditorGUI.DisabledScope(Busy))
+                    if (GUILayout.Button(new GUIContent("X", "Search all art again"), GUILayout.Width(24)))
+                        EditorApplication.delayCall += () => _ = AllAgain(); // a row that goes away in the middle of drawing breaks the window's layout
                 EditorGUILayout.EndHorizontal();
             }
             using (new EditorGUI.DisabledScope(Busy))
@@ -189,6 +191,14 @@ namespace RareWorks.GameAssets
             words = ""; // no words: more of the same
             kind = Mathf.Max(0, Array.FindIndex(Kinds, k => k.kind == liked.kind));
             GUI.FocusControl(null);
+            return Look(1);
+        }
+
+        /// <summary>The words again, in all art.</summary>
+        public Task AllAgain()
+        {
+            if (Busy) return Task.CompletedTask;
+            liked = null;
             return Look(1);
         }
 
