@@ -2928,6 +2928,13 @@ def test_a_sentence_tells_what_is_asked_for():
             ("an old rusty can on a table", "old rusty can table", ["old", "rusty", "can"]),
             ("I need a player with a red hat", "player red hat", ["player"]),
             ("a chair players can sit on", "chair players sit", ["chair", "player", "sit"]),
+            ("look for a campfire where players can rest", "campfire players rest", ["campfire"]),
+            ("help me search for a campfire where players can rest", "campfire players rest", ["campfire"]),
+            ("I am making a game and need a lamp for the city", "lamp city", ["lamp"]),
+            ("I'm looking for a lamp that doesn't blink", "lamp blink", ["lamp"]),
+            ("I\u2019m after the king's chair with gold", "king's chair gold", ["king", "s", "chair"]),
+            ("show me a lamp for my city", "lamp city", ["lamp"]),
+            ("my game needs a lamp for the city", "lamp city", ["lamp"]),
             ("can I get a lamp for my city", "lamp city", ["lamp"]),
             ("something to sit on in a tavern", "sit tavern", []),
             ("tileset for a cave with water", "cave water", ["cave"])):
