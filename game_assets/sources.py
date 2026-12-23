@@ -13,6 +13,7 @@ import zipfile
 import zlib
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from functools import cache, lru_cache
 from pathlib import Path
@@ -1992,6 +1993,116 @@ def nearest(roots, path):
     return ""
 
 
+class _Remote(io.RawIOBase):
+    """A file on a server, read in parts, so that zipfile can take one file out of a big zip."""
+    PART = 2**18
+
+    def __init__(self, url, size, known_as):
+        self.url, self.size, self.known_as, self.at = url, size, known_as, 0
+
+    def seekable(self):
+        return True
+
+    def readable(self):
+        return True
+
+    def tell(self):
+        return self.at
+
+    def seek(self, to, whence=0):
+        self.at = max(0, to + (0, self.at, self.size)[whence])
+        return self.at
+
+    def readinto(self, out):
+        if self.at >= self.size:
+            return 0
+        start = self.at // self.PART * self.PART
+        part = net.get_range(self.url, start, min(self.PART, self.size - start), self.known_as)[self.at - start:][:len(out)]
+        out[:len(part)] = part
+        self.at += len(part)
+        return len(part)
+
+
+class GodotStore(OpenGameArt):
+    """The art packs in Godot's Asset Store that are CC0, over its official API. The list of them is ours (scripts/make_godot_store.py): most of the store is code.
+    A pack's files are read out of its zip by range requests, so only what is asked for comes down."""
+    name = "godotstore"
+    API = "https://store.godotengine.org/api/v1"
+
+    @property
+    def label(self):
+        return f"CC0 art packs from Godot's Asset Store, {len(self._entries())} of them, for any engine"
+
+    @staticmethod
+    @lru_cache(maxsize=1)
+    def _entries():
+        """{"publisher/pack": [title, author, kind, tags]}"""
+        return json.loads((Path(__file__).parent / "godotstore-index.json").read_text(encoding="utf-8"))
+
+    def _pack(self, entry, score=0.0):
+        title, author, kind, tags = self._entries()[entry]
+        words = f"{title} {tags.replace('pixelart', 'pixel art')}"
+
+        def guess(table):
+            return next((name for name, rx in table if re.search(rx, words, re.I)), "")
+        size = re.search(r"\b(8|16|24|32|48|64) ?x ?\1\b", words)
+        return Asset(f"{self.name}:{entry}", self.name, title, kind, author, f"https://store.godotengine.org/asset/{entry}/", look=guess(self.LOOK),
+                     view="3d" if kind == "model" else guess(self.VIEW), tile_px=int(size.group(1)) if size and kind != "model" else 0,
+                     guessed=frozenset({"look", "tile_px", "kind"} | ({"view"} if kind != "model" else set())), tags=tags,
+                     detail="pack: open it with asset_search(pack=...)", score=score, ref={"entry": entry})
+
+    def search(self, query, kind):
+        found = [self._pack(e, score) for e, (title, author, _, tags) in self._entries().items() if (score := match(query, title, f"{author} {tags}"))]
+        return of_kind(found, kind)
+
+    def release(self, entry):
+        """The newest finished download of a pack. Its link is good for ten minutes."""
+        files = [r for r in net.get_json(f"{self.API}/releases/{entry}/", 300) if r["stable"] and urllib.parse.urlsplit(r["download_url"]).path.lower().endswith(".zip")]
+        if not files:
+            raise AssetError(f"Godot's store has no zip of {entry} now.")
+        return max(files, key=lambda r: (r["created"], r["id"]))
+
+    @contextmanager
+    def _zip(self, entry):
+        release = self.release(entry)
+        name = f"{self.API}/releases/{entry}/{release['id']}"
+        try:
+            with zipfile.ZipFile(io.BufferedReader(_Remote(release["download_url"], net.size(release["download_url"], name), name), _Remote.PART)) as z:
+                yield z
+        except (zipfile.BadZipFile, RuntimeError, NotImplementedError) as e:  # the last two: a password, an unknown compression
+            raise AssetError(f"Can't open {entry} from Godot's store: {e}") from e
+
+    def _files(self, pack):
+        with self._zip(pack.ref["entry"]) as z:
+            return {i.filename: f"{i.CRC:08x}" for i in z.infolist() if not i.is_dir()}
+
+    def _read(self, asset, path):
+        with self._zip(asset.ref["entry"]) as z:
+            try:
+                return read_member(z, path)
+            except KeyError as e:
+                raise AssetError(f"{path} is missing from {asset.title}.") from e
+
+    def check_license(self, asset):
+        """What the store says now. A text in the pack that names another license wins over it."""
+        entry = self._opened(asset).ref["entry"]
+        for path in license_files(asset.ref["all"]):
+            got = licenses.classify_file(posixpath.basename(path), self._read(asset, path).decode("utf-8", "replace"))
+            if got["reason"] not in ("CC0", licenses.NOTHING):
+                return evidence(got, f"{asset.page} > {path}")
+        url = f"{self.API}/assets/{entry}/"
+        return evidence(licenses.classify(net.get_json(url, 0).get("license_type") or ""), url, stated_by=f"{asset.author} in Godot's Asset Store")
+
+    def origin(self, asset):
+        release = self.release(asset.ref["entry"])
+        return {"release": f"{asset.page}#{release['id']}", "version": release["version"], "files": list(asset.ref["files"].values())}
+
+    def thumb(self, asset):
+        if "files" in asset.ref:
+            return None if asset.kind == "model" else self._read(asset, next(iter(asset.ref["files"].values())))
+        raise AssetError("the pack has no picture; open it")
+
+
 class Library(Source):
     name = "library"
     label = "Optional: packs the user already has. Zips, folders and Unity packages in the library folder, and folders added with `game-assets folder`"
@@ -2417,7 +2528,7 @@ class Iconify(Source):
 
 BRANDS = "can show a real brand"
 SOURCES = {s.name: s for s in (
-    PolyHaven(), AmbientCG(), PolyPizza(), OpenAssets(), Mint(), Avatars(), Smithsonian(), OpenGameArt(), OpenGameArtBy(), Kenney3D(), Cleveland(),
+    PolyHaven(), AmbientCG(), PolyPizza(), OpenAssets(), Mint(), Avatars(), Smithsonian(), OpenGameArt(), OpenGameArtBy(), GodotStore(), Kenney3D(), Cleveland(),
     ThreeDAssets(), Spritefetch(), FreeGame3D(), Polyfork(), Grab3D(), Icosa(), Sketchfab(), TheMet(), Scenario(), Fsd50k(), LazyTextures(), TextureCan(),
     Hub3D("googlepoly", "Google Poly, the models its makers shared before it closed", look="lowpoly", credit="CC-BY-3.0"),
     Hub3D("abo", "Amazon Berkeley Objects, furniture and household products in real size", look="realistic", credit="CC-BY-4.0", note=BRANDS),
