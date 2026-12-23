@@ -43,6 +43,8 @@ tool_timeout_sec = 300
 
 **Godot 4.2 or newer:** install [uv](https://docs.astral.sh/uv/), download [game-assets-godot.zip](https://github.com/Rare-Works/game-assets/releases/latest/download/game-assets-godot.zip) and unpack it in your game's folder, so you get `addons/game_assets`. Turn it on in **Project > Project Settings > Plugins**. The Game Assets dock is beside the inspector. No AI agent needed.
 
+**Unity 2022.3 or newer:** install [uv](https://docs.astral.sh/uv/) and download [game-assets-unity.tgz](https://github.com/Rare-Works/game-assets/releases/latest/download/game-assets-unity.tgz). In **Window > Package Manager**, press **+** and pick **Install package from tarball**. With Git on your computer, **Install package from git URL** works too: `https://github.com/Rare-Works/game-assets.git?path=tools/unity`. Then open **Window > Game Assets**. No AI agent needed.
+
 **Gemini CLI, Copilot CLI, Windsurf, Cline, OpenCode, Zed, Antigravity, Kilo Code, Continue, JetBrains, LM Studio and Warp:** see [docs/install.md](https://github.com/Rare-Works/game-assets/blob/main/docs/install.md).
 
 **Agents that take skills**, without MCP: `npx skills add Rare-Works/game-assets`. The agent then uses the [command line](#without-an-agent).

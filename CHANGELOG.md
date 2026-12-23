@@ -1,6 +1,10 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.36.0 - 2026-12-22
+### Added
+- A package for Unity 2022.3 and newer: **Window > Game Assets** searches with pictures, and one click puts the asset in your game. It can also go straight into the open scene: a model, a surface on the selected objects, a sky, a sprite or a sound, and undo takes it out again. It installs from the Package Manager, with a Git address or `game-assets-unity.tgz` from the release (#96).
+
 ## 0.35.0 - 2026-12-22
 ### Added
 - An extension for VS Code 1.101 and newer: its agent gets the Game Assets tools without any setup, **Browse Free Art** opens the browse page in a tab beside your code, and **Save a Key** asks for a site's key in the terminal, where it stays hidden. `game-assets-vscode.vsix` is on every release (#95).
