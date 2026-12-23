@@ -589,6 +589,12 @@ def style_pick(project: Project, option: Annotated[str, _about("The look the use
                       f"Passed over, listed in game-assets.json: {', '.join(passed) or 'none'}"])
 
 
+_PLAYS = {
+    "godot": 'Give animations.tres to an AnimatedSprite2D (or 3D) as its Sprite Frames, then play("name").',
+    "unity": 'Put a SpriteRenderer and an Animator with animations.controller on an object, then Animator.Play("name"). It starts with the first one.',
+    "": 'Phaser: this.load.aseprite(key, "sheet.png", "sheet.json"), then this.anims.createFromAseprite(key) and sprite.play({key: "name", repeat: -1}). PixiJS: Assets.load("sheet.json"), then new AnimatedSprite(sheet.animations.name).'}
+
+
 @tool(destructive=True, online=True)
 def asset_place(project: Project, asset_id: Annotated[str, _about("An id from asset_search, after looking at it with asset_preview.")], slot: Slot,
                 format: Annotated[str, _about("Models only: glb (default, one file; made with Blender, if it is installed, when a model only has fbx or obj), fbx (default for Unity) or obj.")] = "",
@@ -598,16 +604,19 @@ def asset_place(project: Project, asset_id: Annotated[str, _about("An id from as
                 moves: Annotated[str, _about("Characters only: the id of another asset, like an animation library, whose clips to put on this one. Both need two arms and two legs.")] = "",
                 clips: Annotated[str, _about("With moves: which clips, like 'Walk_Loop, Sword_Attack'. Empty: the answer lists them.")] = "",
                 cut: Annotated[str, _about("Sprite sheets and tilesets: cut it into pieces. frames (the size it seems to have), a size like 32x32 or 16x16 gap 1 margin 1, or drawings (each one by itself, whatever its size), or around 10,20 90,140 (the drawing roughly in that box; more points make a line around it), or parts, or parts around 10,20 90,140 (a character's loose parts each by itself, so the game can move them; parts.json says where each one goes).")] = "",
-                pieces: Annotated[str, _about("With cut: only these, by their numbers in asset_preview with the same cut, like '1-4, 9'. 3+9 makes one picture of both, for a drawing in loose parts. Empty: all.")] = "") -> str:
+                pieces: Annotated[str, _about("With cut: only these, by their numbers in asset_preview with the same cut, like '1-4, 9'. 3+9 makes one picture of both, for a drawing in loose parts. Empty: all.")] = "",
+                play: Annotated[str, _about("With cut on a grid: which frames are which animation, like 'walk 1-6 at 12, die 7-10 once', by their numbers in asset_preview with the same cut. The sheet stays whole and gets what the engine plays: SpriteFrames for Godot, clips and an animator controller for Unity, a JSON file that Phaser and PixiJS read for others. at: pictures a second (10). once: it doesn't start over.")] = "") -> str:
     """Check an asset's license at its source, then download it into the game as a placeholder and record its source and license (game-assets.json, ASSET_CREDITS.md).
     Use it once the pick is made; point the game code at the path it returns. Final art goes in with asset_finalize instead.
     Anything that is not clearly CC0 is refused, except credit-only art when project_style has credit=true."""
-    files, gone, asset, proof = games.place(games.root_of(project), asset_id, f"{option}/{slot}" if option else slot, format.lower(), resolution, replace, why, moves, clips, cut, pieces)
+    files, gone, asset, proof = games.place(games.root_of(project), asset_id, f"{option}/{slot}" if option else slot, format.lower(), resolution, replace, why, moves, clips, cut, pieces, play)
     entry = games.load(games.root_of(project))["assets"][f"{option}/{slot}" if option else slot]
     out = [f"Placed {asset.title} by {asset.author} in slot {slot}:", *(f"  {f}" for f in files),
            f"License: {proof['license'] or proof['credit']}, checked at {proof['checked']}" + (f" (stated by {proof['stated_by']})" if proof["stated_by"] else "")]
     if m := entry.get("moves"):
         out.append(f"Animations added: {', '.join(m['clips'])}, from {m['title']} by {m['author']} ({m['license']}). Look at them in the game: a very different body can need another clip.")
+    if play:
+        out.append(_PLAYS.get(games.load(games.root_of(project))["style"].get("engine"), _PLAYS[""]))
     if proof["credit"] or entry.get("moves", {}).get("credit"):
         out.append("It asks for credit: the game must show the line in ASSET_CREDITS.md under 'Credits the game must show'. The user has to know that.")
     if gone:
@@ -808,6 +817,7 @@ def main():
     place.add_argument("--clips", default="", help='which ones, like "Walk_Loop, Sword_Attack"')
     place.add_argument("--cut", default="", help='cut a sprite sheet or tileset into pieces: frames, drawings, 32x32 or "16x16 gap 1"')
     place.add_argument("--pieces", default="", help='with --cut: only these, like "1-4, 9", or "3+9" for one picture of both; preview --cut shows the numbers')
+    place.add_argument("--play", default="", help='with --cut on a grid: ready-made animations for the engine, like "walk 1-6 at 12, die 7-10 once"')
     place.add_argument("--engine", default="", help="web, unity, godot, unreal, roblox or other; needed the first time in a game")
     place.add_argument("--credit", action="store_true", help="from now on, also allow art in this game that needs a credit line")
     commands.add_parser("restore", help="fetch a game's missing placeholders again, from its game-assets.json").add_argument("--project", default=".")
@@ -895,6 +905,6 @@ def _command(args):
             raise AssetError("First time in this game: add --engine web, unity, godot, unreal, roblox or other.")
         if args.engine or args.credit:
             project_style(game, engine=args.engine, credit=args.credit or None)
-        print(asset_place(game, args.id, args.slot, format=args.format, resolution=args.resolution, replace=args.replace, why=args.why, moves=args.moves, clips=args.clips, cut=args.cut, pieces=args.pieces))
+        print(asset_place(game, args.id, args.slot, format=args.format, resolution=args.resolution, replace=args.replace, why=args.why, moves=args.moves, clips=args.clips, cut=args.cut, pieces=args.pieces, play=args.play))
     else:
         print(asset_sources())

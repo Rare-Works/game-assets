@@ -16,7 +16,7 @@ from contextlib import contextmanager
 from functools import wraps
 from pathlib import Path
 
-from . import AssetError, glb, labels, licenses, motion, net, sheets, sources, unity
+from . import AssetError, glb, labels, licenses, motion, net, play, sheets, sources, unity
 
 MANIFEST = "game-assets.json"
 CREDITS = "ASSET_CREDITS.md"
@@ -364,7 +364,7 @@ def _where(folder, name, files):
     return {f"{folder}/{name}/{file}": content for file, content in files.items()}
 
 
-def _place(root, data, slot, kind, files, entry):
+def _place(root, data, slot, kind, files, entry, known=None):
     """Writes the files and the manifest. Never overwrites a file this tool did not place."""
     if not data["style"]:
         raise AssetError("This project has no style yet. Call project_style first with the engine; look and view can stay undecided.")
@@ -386,6 +386,10 @@ def _place(root, data, slot, kind, files, entry):
         files, metas = files | more, {f"{folder}/{name}/{file}": content for file, content in metas.items()}
         if more:
             entry = entry | {"material": mine}
+    if entry.get("play"):  # here and not at the download: the engine is only certain now
+        was = {f: unity.guid_in(p.read_bytes()) for f in [rel.rpartition("/")[2] for rel in old_files] if (p := inside(root, f"{folder}/{name}/{f}.meta")).exists()}
+        files, more, ids = play.made_for(data["style"], files, entry["cut"]["cut"], entry["play"], known, was)
+        metas, entry = {f"{folder}/{name}/{f}": c for f, c in more.items()}, entry | ({"unity_ids": ids} if ids else {})
     if changed and entry.get("material") != mine:
         raise AssetError(f"{mine} (slot {slot}) was changed by hand, and the new files would take its place. Move it somewhere safe first; nothing was replaced.")
     placed = _where(folder, name, files)
@@ -465,11 +469,13 @@ def _with_moves(files, from_source, moves, clips):
     return files | {model: made}, added, data
 
 
-def _fetch(source, asset, other, fmt, resolution, clips, cut, pieces):
+def _fetch(source, asset, other, fmt, resolution, clips, cut, pieces, plays=""):
     """The files of an asset the way the game gets them. -> (files, names of the clips put on it, the fingerprint of what was downloaded when the tool made something else of it)"""
     files, added = source.fetch(asset, fmt, resolution), []
     came = [c for _, c in sorted(files.items())]
-    if cut:
+    if plays:
+        play.sheet_of(files, cut, plays, asset.ref.get("frame"))  # says what is wrong before anything is written
+    elif cut:
         files = sheets.pieces_of(files, cut, pieces, asset.ref.get("frame"))
     if other:
         files, added, theirs = _with_moves(files, other[0], other[1], clips)
@@ -478,7 +484,7 @@ def _fetch(source, asset, other, fmt, resolution, clips, cut, pieces):
     return files, added, hashlib.sha256("".join(hashlib.sha256(c).hexdigest() for c in came).encode()).hexdigest() if cut or other else ""
 
 
-def place(root, asset_id, slot, fmt="", resolution="1k", replace=False, why="", moves="", clips="", cut="", pieces=""):
+def place(root, asset_id, slot, fmt="", resolution="1k", replace=False, why="", moves="", clips="", cut="", pieces="", plays=""):
     data = load(root)
     why = _reason(why)
     _check_free(root, data, slot, replace)
@@ -488,6 +494,8 @@ def place(root, asset_id, slot, fmt="", resolution="1k", replace=False, why="", 
         raise AssetError("clips names the animations to take from moves, so give moves too.")
     if pieces and not cut:
         raise AssetError("pieces names the parts to keep of a sheet that is cut, so give cut too.")
+    if plays and (not cut or pieces):
+        raise AssetError("play needs cut, so its numbers mean something, and names the frames itself, so leave pieces out. " + play.HOW)
     if cut and asset.kind not in ("sprite", "tileset", "ui", "background"):
         raise AssetError(f"Only a picture can be cut, and this is a {asset.kind}.")
     if moves and fmt not in ("", "glb"):
@@ -496,9 +504,11 @@ def place(root, asset_id, slot, fmt="", resolution="1k", replace=False, why="", 
         fmt = "glb"
     if asset.kind == "model" and not fmt:
         fmt = "fbx" if data["style"].get("engine") == "unity" and "fbx" in asset.formats else "glb"
-    files, added, made_from = _fetch(source, asset, other, fmt, resolution, clips, cut, pieces)
+    files, added, made_from = _fetch(source, asset, other, fmt, resolution, clips, cut, pieces, plays)
     changed = [f"turned from {'fbx' if 'fbx' in asset.formats else 'obj'} into glb with Blender"] if asset.kind == "model" and fmt == "glb" and asset.formats and "glb" not in asset.formats else []
-    if cut:
+    if plays:
+        changed.append("animations made of its frames")
+    elif cut:
         count = len(files) - (sheets.PARTS in files)
         changed.append(f"cut into {count} pieces" if count > 1 else "one piece cut out of the sheet")
     if other:
@@ -508,6 +518,8 @@ def place(root, asset_id, slot, fmt="", resolution="1k", replace=False, why="", 
         entry["moves"] = _record(*other, f"fitted to {asset.title}") | {"clips": added} | ({"asked": clips} if clips else {})
     if cut:
         entry["cut"] = {"cut": cut} | ({"pieces": pieces} if pieces else {})
+    if plays:
+        entry["play"] = plays
     if made_from:
         entry["made_from"] = made_from
     if why:
@@ -535,7 +547,7 @@ def place(root, asset_id, slot, fmt="", resolution="1k", replace=False, why="", 
             kind = used["kind"]
         if kind == "model" and labeled.narrow == "animation":  # clips kept in models/: still clips for the fit check
             entry["animation"] = True
-        return *_place(root, data, slot, kind, files, entry), asset, proof
+        return *_place(root, data, slot, kind, files, entry, asset.ref.get("frame")), asset, proof
 
 
 @exclusive
@@ -683,7 +695,7 @@ def _again(root, data, slot):
     moves, cut, had = entry.get("moves"), entry.get("cut", {}), entry["files"]
     other = _found(data, moves["asset_id"]) if moves else None
     fmt = next((e for e in ("fbx", "obj") if any(rel.endswith(f".{e}") for rel in had)), "glb") if asset.kind == "model" else ""
-    files, _, made_from = _fetch(source, asset, other, fmt, entry.get("resolution", "1k"), moves.get("asked", ", ".join(moves["clips"])) if moves else "", cut.get("cut", ""), cut.get("pieces", ""))
+    files, _, made_from = _fetch(source, asset, other, fmt, entry.get("resolution", "1k"), moves.get("asked", ", ".join(moves["clips"])) if moves else "", cut.get("cut", ""), cut.get("pieces", ""), entry.get("play", ""))
     folder, metas, ours = _folder(data, option, entry["kind"]), {}, set()
     if f"{folder}/{name}/material.tres" in had and "material.tres" not in files:
         files = files | {"material.tres": godot_material(files)}
@@ -693,6 +705,9 @@ def _again(root, data, slot):
         ids = unity.ids_in(there.read_bytes()) if there.exists() else {}  # the material that stayed points at its pictures by these
         metas = {f"{folder}/{name}/{f}": unity.meta(f.removesuffix(".meta"), ids[m]) if (m := f.partition(".")[0]) in ids else c for f, c in metas.items()}
         files, ours = files | more, {f"{folder}/{name}/{f}" for f in more}
+    if entry.get("play"):
+        files, more, _ = play.made_for(data["style"], files, cut["cut"], entry["play"], asset.ref.get("frame"), entry.get("unity_ids"))
+        metas = {f"{folder}/{name}/{f}": c for f, c in more.items()}
     placed = _where(folder, name, files)
     same = {rel for rel, c in placed.items() if hashlib.sha256(c).hexdigest() == had.get(rel)}
     if made_from and made_from == entry.get("made_from"):
