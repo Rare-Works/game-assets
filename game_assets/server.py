@@ -224,6 +224,9 @@ def _search(query, kind="", project="", source="", limit=24, option="", pack="",
     if several and (vague := [t for t in things if not sources.tokens(t)]):
         raise AssetError(f"Use plain English words; the names of the assets are in English. Not: {', '.join(vague)}")
     kind = kind or ("" if several else sources.kind_named(query))
+    about = []
+    if things and not several and not pack:  # a whole sentence: what it is about counts most, and "the players can" says nothing
+        query, about = sources.spoken(query)
     asked = {k: v for k, v in {"look": look, "view": view, "tile_px": tile_px, "no_ai": no_ai, "max_triangles": max_triangles, "min_size_m": min_size_m,
                              "max_size_m": max_size_m, "credit": credit}.items() if v}
     want = games.filters_of(style) | asked | {"kind": kind}

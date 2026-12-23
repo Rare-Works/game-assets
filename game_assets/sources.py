@@ -114,6 +114,27 @@ def match(query, name, context):
     return score / len(words) - min(0.05 * extra, 0.3) if score else 0
 
 
+# Words that start what an asset is for, where it goes or what happens to it: "a lamp FOR my city", "a chest THAT opens".
+_TURNS = frozenset("for that which who where when while with without in on at to from near behind beside under over around through toward towards into onto between after before because so i you we they he she it".split())
+_FILLER = frozenset("""i you we they he she it me my our your their his her its this these there someone somebody something anything thing everybody people
+    is are was be been being has have had do does can could should would will want need like looking look find give show get got put use used using make made let lets please just
+    very really some any every one ones no not without player game level where when while which who what that so because as if then than
+    in on at to from near behind beside under over around through toward towards into onto between after before by up down out off away about""".split())
+_NOT = ("no", "without")
+
+
+def spoken(query):
+    """-> (the words of a sentence that say something about the art, those that name what is asked for). Plain words, like "old barrel", come back as they are, with nothing."""
+    words = re.findall(r"[A-Za-z0-9][\w'-]*", query)
+    low = [w.lower() for w in words]
+    start = next((n for n, w in enumerate(low) if w not in _FILLER and w not in _STOP), 0)  # "I need a lamp for my city": from the lamp on
+    turn = next((n for n in range(start + 1, len(low)) if low[n] in _TURNS), 0)
+    if len(words) < 4 or not turn:
+        return query, []
+    kept = [n for n, w in enumerate(low) if w not in _FILLER and w not in _STOP and not (n and (low[n - 1] in _NOT or n > 1 and low[n - 2] in _NOT and low[n - 1] in _STOP))]
+    return " ".join(words[n] for n in kept), [t for n in kept if n < turn for t in tokens(words[n]) if t not in KINDS]
+
+
 @cache
 def _animations():
     """{asset id: {"clips": [[name, seconds]], "mesh": bool, "joints": [bone names]}} for the glTF models whose words say animation; see scripts/make_animations.py."""
