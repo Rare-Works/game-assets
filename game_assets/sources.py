@@ -2055,16 +2055,20 @@ class GodotStore(OpenGameArt):
         found = [self._pack(e, score) for e, (title, author, _, tags) in self._entries().items() if (score := match(query, title, f"{author} {tags}"))]
         return of_kind(found, kind)
 
-    def release(self, entry):
-        """The newest finished download of a pack. Its link is good for ten minutes."""
+    def release(self, entry, number=None):
+        """The newest finished download of a pack, or the one with this number. Its link is good for ten minutes."""
         files = [r for r in net.get_json(f"{self.API}/releases/{entry}/", 300) if r["stable"] and urllib.parse.urlsplit(r["download_url"]).path.lower().endswith(".zip")]
         if not files:
             raise AssetError(f"Godot's store has no zip of {entry} now.")
-        return max(files, key=lambda r: (r["created"], r["id"]))
+        if number is None:
+            return max(files, key=lambda r: (r["created"], r["id"]))
+        if found := next((r for r in files if r["id"] == number), None):
+            return found
+        raise AssetError(f"Godot's store just replaced this version of {entry}. Try again.")
 
     @contextmanager
-    def _zip(self, entry):
-        release = self.release(entry)
+    def _zip(self, entry, number=None):
+        release = self.release(entry, number)
         name = f"{self.API}/releases/{entry}/{release['id']}"
         try:
             with zipfile.ZipFile(io.BufferedReader(_Remote(release["download_url"], net.size(release["download_url"], name), name), _Remote.PART)) as z:
@@ -2073,28 +2077,29 @@ class GodotStore(OpenGameArt):
             raise AssetError(f"Can't open {entry} from Godot's store: {e}") from e
 
     def _files(self, pack):
-        with self._zip(pack.ref["entry"]) as z:
+        pack.ref["release"] = self.release(pack.ref["entry"])["id"]  # its files, license and record all come from this one, also when a newer one appears
+        with self._zip(pack.ref["entry"], pack.ref["release"]) as z:
             return {i.filename: f"{i.CRC:08x}" for i in z.infolist() if not i.is_dir()}
 
     def _read(self, asset, path):
-        with self._zip(asset.ref["entry"]) as z:
+        with self._zip(asset.ref["entry"], asset.ref["release"]) as z:
             try:
                 return read_member(z, path)
             except KeyError as e:
                 raise AssetError(f"{path} is missing from {asset.title}.") from e
 
     def check_license(self, asset):
-        """What the store says now. A text in the pack that names another license wins over it."""
+        """What the store says now. A pack with a text that names any other license is refused, also in a game that allows credit: one of the two is wrong."""
         entry = self._opened(asset).ref["entry"]
         for path in license_files(asset.ref["all"]):
             got = licenses.classify_file(posixpath.basename(path), self._read(asset, path).decode("utf-8", "replace"))
             if got["reason"] not in ("CC0", licenses.NOTHING):
-                return evidence(got, f"{asset.page} > {path}")
+                return evidence(got | {"license": None, "credit": None, "reason": f"the store says CC0, but a text in the pack does not: {got['reason']}"}, f"{asset.page} > {path}")
         url = f"{self.API}/assets/{entry}/"
         return evidence(licenses.classify(net.get_json(url, 0).get("license_type") or ""), url, stated_by=f"{asset.author} in Godot's Asset Store")
 
     def origin(self, asset):
-        release = self.release(asset.ref["entry"])
+        release = self.release(asset.ref["entry"], asset.ref["release"])
         return {"release": f"{asset.page}#{release['id']}", "version": release["version"], "files": list(asset.ref["files"].values())}
 
     def thumb(self, asset):
