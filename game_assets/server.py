@@ -39,7 +39,7 @@ Don't leave grey boxes or build stand-in art in code when something here fits.
 4. asset_place puts it in a slot: a fixed name and path. Point the game code at that path. Say in why what you matched it on.
    A character without the moves the game needs? Pass moves=<id of an animation asset> and clips="Walk_Loop, Sword_Attack": they are fitted to its body.
    The set stops looking like one? asset_audit lists those reasons: find the piece picked for another one.
-5. asset_finalize swaps in the final art at the same path, so no code changes. asset_audit lists the placeholders still left; asset_remove takes out one the game no longer needs.
+5. asset_finalize swaps in the final art at the same path, so no code changes. It says when a sprite would float or sink: ask the user, then feet=true. asset_audit lists the placeholders still left; asset_remove takes out one the game no longer needs.
 
 The user doesn't know what to ask for, or asked for something vague like "nice art"? Call asset_choices and offer the ones that suit the game, as multiple choice if you can.
 
@@ -671,12 +671,14 @@ def asset_finalize(project: Project, slot: Annotated[str, _about("A placeholder 
                    path: Annotated[str, _about("The final file, or a folder with the same file names as the placeholder. For a sheet placed with play, a new sheet of the same size is enough.")],
                    author: Annotated[str, _about("Who made the final art.")], license: Annotated[str, _about("Its license, like 'proprietary' or 'CC0-1.0'.")],
                    source: Annotated[str, _about("Where it came from: a link, or 'made for this game'.")],
-                   title: Annotated[str, _about("A name for it. Empty: the slot's name.")] = "") -> str:
+                   title: Annotated[str, _about("A name for it. Empty: the slot's name.")] = "",
+                   feet: Annotated[bool, _about("Sprites: move the drawing inside its picture, so its feet stand where the old ones stood. Only with the user's yes.")] = False) -> str:
     """Swap a placeholder for the final art at the same path, so the game code stays as it is. The placeholder's files are overwritten.
     Use it when someone made or generated the real art; asset_place is for free placeholders. author, license and source are recorded
-    as given: ask the user if you don't know them, don't guess. asset_audit then counts the slot as final."""
-    files = games.finalize(games.root_of(project), slot, path, author, license, source, title)
-    return "\n".join([f"Slot {slot} now holds the final art:", *(f"  {f}" for f in files)])
+    as given: ask the user if you don't know them, don't guess. asset_audit then counts the slot as final.
+    The answer says when a sprite's feet are not where the old ones were, so it would float or sink: feet=true puts that right."""
+    files, said = games.finalize(games.root_of(project), slot, path, author, license, source, title, feet)
+    return "\n".join([f"Slot {slot} now holds the final art:", *(f"  {f}" for f in files), *said])
 
 
 @tool(read_only=True)
