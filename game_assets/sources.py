@@ -118,12 +118,13 @@ def match(query, name, context):
 
 
 # Words that start what an asset is for, where it goes or what happens to it: "a lamp FOR my city", "a chest THAT opens".
-_TURNS = frozenset("for that which who where when while with without in on at to from near behind beside under over around through toward towards into onto between after before because so i you we they he she it".split())
+_TURNS = frozenset("for that which who where when while with without in on at to from near behind beside under over around through toward towards into onto between after before because so i you we they he she it the".split())
 _FILLER = frozenset("""i you we they he she it me my our your their his her its this these there someone somebody something anything thing everybody people
     is are was be been being has have had do does can could should would will want need like looking look find give show get got put use used using make made let lets please just
     very really some any every one ones no not without player game level where when while which who what that so because as if then than
     in on at to from near behind beside under over around through toward towards into onto between after before by up down out off away about""".split())
 _NOT = ("no", "without")
+_THINGS_ING = frozenset("building ring king wing string spring ceiling painting clothing lightning awning railing landing wedding evening morning sling earring swing viking icing pudding dumpling flooring lighting".split())
 
 
 def spoken(query):
@@ -135,7 +136,18 @@ def spoken(query):
     if len(words) < 4 or not turn:
         return query, []
     kept = [n for n, w in enumerate(low) if w not in _FILLER and w not in _STOP and not (n and (low[n - 1] in _NOT or n > 1 and low[n - 2] in _NOT and low[n - 1] in _STOP))]
-    return " ".join(words[n] for n in kept), [t for n in kept if n < turn for t in tokens(words[n]) if t not in KINDS]
+    if {"something", "anything"} & set(low[:start]):  # "something to sit on": it is not called sit
+        return " ".join(words[n] for n in kept), []
+    named = [t for n in kept if n < turn for t in tokens(words[n]) if t not in KINDS]
+    while len(named) > 1 and named[-1].endswith("ing") and named[-1] not in _THINGS_ING:  # "a zombie walking": the zombie is asked for
+        named.pop()
+    return " ".join(words[n] for n in kept), named
+
+
+def is_about(named, asset):
+    """How much better an asset fits a sentence because its title has the words that name what is asked for; the last one counts most: "old rusty CAR"."""
+    title = set(tokens(asset.title))
+    return 0.5 * sum(w in title for w in named) / len(named) + (1 if named[-1] in title else 0)
 
 
 @cache

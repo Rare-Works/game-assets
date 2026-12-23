@@ -2916,6 +2916,30 @@ def test_size_filter(monkeypatch):
     assert "NOT SURE: size" in out.split("grab3d:mystery")[1]
 
 
+def test_a_sentence_tells_what_is_asked_for():
+    for query, clean, named in (
+            ("I need a street lamp for my city at night", "street lamp city night", ["street", "lamp"]),
+            ("a campfire where the players can rest", "campfire players rest", ["campfire"]),
+            ("a big tree with no leaves for a spooky forest", "big tree spooky forest", ["big", "tree"]),
+            ("a spaceship the player can fly", "spaceship fly", ["spaceship"]),
+            ("a zombie walking toward the player", "zombie walking", ["zombie"]),
+            ("an old building in a ruined city", "old building ruined city", ["old", "building"]),
+            ("something to sit on in a tavern", "sit tavern", []),
+            ("tileset for a cave with water", "cave water", ["cave"])):
+        assert sources.spoken(query) == (clean, named)
+    for plain in ("old barrel", "can", "house with garden", "sword in stone", "red brick wall", "", "glass of water"):
+        assert sources.spoken(plain) == (plain, [])
+    car = "an old rusty car I can put in an abandoned street"
+    assert server.languages.read(car, sources.is_english) == (car, [], [])  # "in an" is not Vietnamese here
+
+
+def test_what_a_sentence_is_about_comes_first(library):
+    library("Camp", {"campfire.png": PNG, "can.png": PNG, "player rest.png": PNG})
+    out = server.asset_search("a campfire where the players can rest", kind="sprite", source="library")
+    assert out.index("library:Camp:campfire.png") < out.index("library:Camp:player rest.png") and "library:Camp:can.png" not in out
+    assert "library:Camp:can.png" in server.asset_search("can", source="library")  # plain words work as before
+
+
 def test_a_slow_site_does_not_hold_up_a_search(monkeypatch):
     asked, go_on = [], threading.Event()
 

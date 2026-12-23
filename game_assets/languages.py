@@ -23,6 +23,7 @@ def _names():
 
 # "mesa de madera": the small words between two that were read.
 _BETWEEN = set("a al la le les lo il el los las un una une uno der die das den dem ein eine einen de del della des di do da dos du von mit aus en et e y i und og och na con com".split())
+_ENGLISH = set("a an the in on at of to for from with and or by is it i".split())  # "in an" is English beside English words, although Vietnamese prints with it
 _PARTICLES = set("のにとをはがでやもへない的之和与")  # small words and endings in Japanese and Chinese
 _JOINED = re.compile("[\u0e00-\u0e7f\u3040-\u30ff\u3400-\u9fff]")  # Thai, Japanese and Chinese write words without spaces
 
@@ -90,7 +91,7 @@ def read(query, english):
             minus = "-" if words[i][0] == "-" and len(words[i]) > 1 else ""
             for n in (3, 2, 1):
                 said = " ".join(words[i:i + n])[len(minus):]
-                kept = in_english and said.isascii() and (n == 1 or all(english(w) for w in plain(said).split()))  # "pozione curativa" is a name as a whole
+                kept = in_english and said.isascii() and (n == 1 or all(english(w) or w in _ENGLISH for w in plain(said).split()))  # "pozione curativa" is a name as a whole
                 if i + n <= len(words) and not kept and (found := _look_up(said, english) or minus and _names()["names"].get(plain(said))):  # "Fahrzeug -Panzer": the rest shows which language
                     out.append((minus, said, found))
                     break
