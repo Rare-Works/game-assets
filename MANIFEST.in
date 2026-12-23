@@ -2,4 +2,5 @@ include game_assets/*.json
 include game_assets/browse.html
 include game_assets/gallery.html
 include game_assets/look.min.js
+include game_assets/decoders/*
 include game_assets/labels/*.json
