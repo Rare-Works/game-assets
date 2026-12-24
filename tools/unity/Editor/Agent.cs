@@ -115,8 +115,12 @@ namespace RareWorks.GameAssets
             var said = new List<string> { "Your agent: " + ((string)answer["says"]).TrimEnd(':').Replace(", not saved yet", "").Split(new[] { ". " }, StringSplitOptions.None)[0] };
             foreach (var row in things.Take(3)) said.Add($"{row["name"]} at {Numbers(row["at"], ", ")}" + (row["size"] != null ? $", size {Numbers(row["size"], " x ")}" : ""));
             if (things.Count > 3) said.Add($"and {things.Count - 3} more");
+            Debug.Log(string.Join("; ", said)); // stays in the Console, and in the bar at the bottom until something newer comes
             foreach (var window in new[] { SceneView.lastActiveSceneView, EditorWindow.focusedWindow }.Where(w => w != null).Distinct())
-                window.ShowNotification(new GUIContent(string.Join("\n", said)), 6);
+            {
+                window.ShowNotification(new GUIContent(string.Join("\n", said)), 8);
+                window.Repaint();
+            }
         }
 
         // Looking
