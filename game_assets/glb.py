@@ -1,6 +1,7 @@
 """Packs a .gltf and the files it points at into one .glb, so a model is always one file at one path."""
 import base64
 import json
+import re
 import struct
 import urllib.parse
 
@@ -202,16 +203,77 @@ def _own(node):
 _FULL = {5120: 127, 5121: 255, 5122: 32767, 5123: 65535}  # whole numbers that stand for 0 to 1
 
 
-def bounds(data):
-    """How far a .glb reaches as it stands, seen from its pivot: ((lowest x, y, z), (highest x, y, z)), y up. None without a body.
-    From the corners of each part, so a turned part can come out a little too big."""
-    doc, blob = split(data)
-    nodes, accessors, low, high = doc.get("nodes", []), doc.get("accessors", []), [float("inf")] * 3, [float("-inf")] * 3
-    places, todo = {}, [(n, None) for n in doc.get("scenes", [{}])[doc.get("scene", 0)].get("nodes", [])]
+_KIND = {5120: "b", 5121: "B", 5122: "h", 5123: "H", 5125: "I", 5126: "f"}
+_WIDE = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}
+
+
+def _values(doc, blob, n, step=1, most=None):
+    """Every step-th entry of an accessor, each a tuple. None when it is packed in a way that isn't read here."""
+    a = doc["accessors"][n]
+    if "bufferView" not in a or "sparse" in a or "EXT_meshopt_compression" in doc["bufferViews"][a["bufferView"]].get("extensions", {}):
+        return None
+    view, form = doc["bufferViews"][a["bufferView"]], f"<{_WIDE[a['type']]}{_KIND[a['componentType']]}"
+    start, apart = view.get("byteOffset", 0) + a.get("byteOffset", 0), view.get("byteStride") or struct.calcsize(form)
+    full = _FULL.get(a["componentType"], 1) if a.get("normalized") else 1
+    rows = (struct.unpack_from(form, blob, start + i * apart) for i in range(0, min(a["count"], most or a["count"]), step))
+    return [tuple(v / full for v in row) for row in rows] if full != 1 else list(rows)
+
+
+def _places(doc, own):
+    """{node: where it is, seen from the pivot of the file}. own: {node: the matrix a clip gives it}."""
+    nodes, places = doc.get("nodes", []), {}
+    todo = [(n, None) for n in doc.get("scenes", [{}])[doc.get("scene", 0)].get("nodes", [])]
     while todo:
         n, above = todo.pop()
-        places[n] = _times(above, _own(nodes[n])) if above else list(map(float, _own(nodes[n])))
+        mine = own.get(n) or _own(nodes[n])
+        places[n] = _times(above, mine) if above else list(map(float, mine))
         todo += [(c, places[n]) for c in nodes[n].get("children", []) if c not in places]
+    return places
+
+
+def _first_frame(doc, blob, wanted=r"idle|stand"):
+    """{node: its matrix at the start of a clip}: the one that stands, or else the first."""
+    clips = doc.get("animations", [])
+    if not clips:
+        return {}
+    clip, nodes = next((c for c in clips if re.search(wanted, c.get("name", ""), re.I)), clips[0]), {}
+    for c in clip["channels"]:
+        n, path, sampler = c["target"].get("node"), c["target"]["path"], clip["samplers"][c["sampler"]]
+        if n is None or path not in ("translation", "rotation", "scale"):
+            continue
+        first = _values(doc, blob, sampler["output"], most=2)
+        if first:  # a cubic one starts with a slope
+            nodes.setdefault(n, {k: v for k, v in doc["nodes"][n].items() if k in ("translation", "rotation", "scale")})[path] = first[-1 if sampler.get("interpolation") == "CUBICSPLINE" else 0]
+    return {n: _own(moved) for n, moved in nodes.items()}
+
+
+POINTS = 1500  # of each part: enough for its size
+
+
+def _skinned(doc, blob, part, skin, places, every=False):
+    """Some of the points of a part that bones move, where the bones put them. None when they can't be read."""
+    names = part["attributes"]
+    if not {"JOINTS_0", "WEIGHTS_0"} <= set(names) or "extensions" in part and "KHR_draco_mesh_compression" in part["extensions"]:
+        return None
+    step = 1 if every else max(1, doc["accessors"][names["POSITION"]]["count"] // POINTS)
+    points, joints, weights = (_values(doc, blob, names[k], step) for k in ("POSITION", "JOINTS_0", "WEIGHTS_0"))
+    bind = _values(doc, blob, skin["inverseBindMatrices"]) if "inverseBindMatrices" in skin else [_own({})] * len(skin["joints"])
+    if None in (points, joints, weights, bind):
+        return None
+    moves = [_times(places[j], bind[i]) if j in places else bind[i] for i, j in enumerate(skin["joints"])]
+    out = []
+    for p, which, much in zip(points, joints, weights, strict=True):
+        whole = sum(much) or 1
+        out.append([sum(w / whole * (sum(moves[j][c * 4 + k] * p[c] for c in range(3)) + moves[j][12 + k]) for j, w in zip(which, much, strict=True) if w) for k in range(3)])
+    return out
+
+
+def bounds(data, moving=False):
+    """How far a .glb reaches as it stands, seen from its pivot: ((lowest x, y, z), (highest x, y, z)), y up. None without a body.
+    From the corners of each part, so a turned part can come out a little too big. moving: at the start of a clip, the one that stands if it has one."""
+    doc, blob = split(data)
+    nodes, accessors, low, high = doc.get("nodes", []), doc.get("accessors", []), [float("inf")] * 3, [float("-inf")] * 3
+    places = _places(doc, _first_frame(doc, blob) if moving else {})
     for n, place in places.items():
         node = nodes[n]
         if "mesh" not in node:
@@ -224,6 +286,9 @@ def bounds(data):
                 view = doc["bufferViews"][a["bufferView"]]
                 place = _times(place, struct.unpack_from("<16f", blob, view.get("byteOffset", 0) + a.get("byteOffset", 0)))
         for part in doc["meshes"][node["mesh"]]["primitives"]:
+            if "skin" in node and (points := _skinned(doc, blob, part, doc["skins"][node["skin"]], places)):
+                low, high = [min(low[k], *(p[k] for p in points)) for k in range(3)], [max(high[k], *(p[k] for p in points)) for k in range(3)]
+                continue
             a = accessors[part["attributes"]["POSITION"]]
             full = _FULL.get(a["componentType"], 1) if a.get("normalized") else 1
             for corner in range(8):
@@ -232,3 +297,59 @@ def bounds(data):
                     v = sum(place[c * 4 + k] * p[c] for c in range(3)) + place[12 + k]
                     low[k], high[k] = min(low[k], v), max(high[k], v)
     return None if low[0] > high[0] else (tuple(low), tuple(high))
+
+
+_SIDE = re.compile(r"(left|right)|(?:^|[^a-z])([lr])(?=$|[^a-z])", re.I)
+
+
+def facing(data):
+    """'+z', '-z', '+x' or '-x': where a character with left and right bones looks. None when its bones don't tell."""
+    doc, _ = split(data)
+    places, sides = _places(doc, {}), {}
+    for skin in doc.get("skins", []):
+        for j in skin.get("joints", []):
+            bone = re.sub(r"([a-z])([A-Z])", r"\1 \2", doc["nodes"][j].get("name", ""))
+            if j in places and re.search(r"leg|thigh|foot|hip|arm|shoulder|hand", bone, re.I) and (m := _SIDE.search(bone)):
+                sides.setdefault((m[1] or m[2])[0].lower(), []).append(places[j][12:15])
+    if len(sides) < 2:
+        return None
+    left, right = ([sum(p[k] for p in sides[s]) / len(sides[s]) for k in (0, 2)] for s in "lr")
+    x, z = left[0] - right[0], left[1] - right[1]  # to its own left; its front is a quarter turn from there
+    front = {"+x": -z, "-x": z, "+z": x, "-z": -x}
+    best = max(front, key=front.get)
+    return best if front[best] > 1.5 * sorted(front.values())[-2] and front[best] > 0 else None
+
+
+MOST_DRAWN = 40000  # triangles in one drawing
+
+
+def solid(data):
+    """The triangles of a .glb where they stand, as [((x, y, z), (x, y, z), (x, y, z)), ...], with its first clip begun. [] when they can't be read, or there are too many."""
+    doc, blob = split(data)
+    places, out = _places(doc, _first_frame(doc, blob)), []
+    if sum(triangles(data)) > MOST_DRAWN:
+        return []
+    for n, place in places.items():
+        node = doc["nodes"][n]
+        for part in doc["meshes"][node["mesh"]]["primitives"] if "mesh" in node else ():
+            if part.get("mode", 4) != 4 or "KHR_draco_mesh_compression" in part.get("extensions", {}):
+                continue
+            points = _skinned(doc, blob, part, doc["skins"][node["skin"]], places, True) if "skin" in node else None
+            if not points and (raw := _values(doc, blob, part["attributes"]["POSITION"])):
+                points = [[sum(place[c * 4 + k] * p[c] for c in range(3)) + place[12 + k] for k in range(3)] for p in raw]
+            order = _values(doc, blob, part["indices"]) if "indices" in part else [(i,) for i in range(len(points or ()))]
+            if points and order:
+                out += [(points[order[i][0]], points[order[i + 1][0]], points[order[i + 2][0]]) for i in range(0, len(order) - 2, 3)]
+    return out
+
+
+def needs(data):
+    """What three.js can't show of this file without more code, one line for each."""
+    used = set(document(data).get("extensionsUsed", []))
+    said = []
+    if "KHR_materials_pbrSpecularGlossiness" in used:
+        said.append("Its materials are of an old kind (KHR_materials_pbrSpecularGlossiness) that three.js no longer reads: it loads without its colors and pictures, unless the game puts them on in code. Another model is less work.")
+    for name, tool in {"KHR_draco_mesh_compression": "DRACOLoader", "EXT_meshopt_compression": "MeshoptDecoder", "KHR_texture_basisu": "KTX2Loader"}.items():
+        if name in used:
+            said.append(f"It is packed with {name}: in three.js, give GLTFLoader its {tool}.")
+    return said

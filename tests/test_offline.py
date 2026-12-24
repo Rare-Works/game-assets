@@ -5588,3 +5588,70 @@ def test_a_look_leaves_out_sounds_only_when_none_is_asked_for(library):
     for query in ("audio", "sword sound", "sword sound, sword"):
         assert "audio" in kinds(query), query
     assert "audio" in kinds("sword", kind="audio")
+
+
+def _boned(turn=(0, 0, 0, 1), scale=1, extensions=()):
+    """A box 1 wide, 2 high and 0.5 deep that two bones move, left and right. scale: how much bigger the bones make it than its points say."""
+    points = [(x, y, z) for x in (-0.5, 0.5) for y in (0, 2) for z in (-0.25, 0.25)]
+    blob = b"".join(struct.pack("<3f", *p) for p in points)
+    joints = b"".join(struct.pack("<4B", 1 if p[0] > 0 else 2, 0, 0, 0) for p in points)
+    weights = b"".join(struct.pack("<4f", 1, 0, 0, 0) for _ in points)
+    one = lambda x: struct.pack("<16f", 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -x, 0, 0, 1)
+    binds = one(0) + one(0.5) + one(-0.5)
+    order = struct.pack("<36H", *[0, 1, 3, 0, 3, 2, 4, 6, 7, 4, 7, 5, 0, 4, 5, 0, 5, 1, 2, 3, 7, 2, 7, 6, 0, 2, 6, 0, 6, 4, 1, 5, 7, 1, 7, 3])
+    chunks, views, at = [blob, joints, weights, binds, order], [], 0
+    for c in chunks:
+        views.append({"buffer": 0, "byteOffset": at, "byteLength": len(c)})
+        at += len(c)
+    kinds = ((5126, 8, "VEC3"), (5121, 8, "VEC4"), (5126, 8, "VEC4"), (5126, 3, "MAT4"), (5123, 36, "SCALAR"))
+    accessors = [{"bufferView": i, "componentType": c, "count": n, "type": t} for i, (c, n, t) in enumerate(kinds)]
+    accessors[0] |= {"min": [-0.5, 0, -0.25], "max": [0.5, 2, 0.25]}
+    doc = {"asset": {"version": "2.0"}, "scene": 0, "scenes": [{"nodes": [0, 4]}],
+           "nodes": [{"name": "root", "children": [1], "rotation": list(turn)}, {"name": "hips", "children": [2, 3], "scale": [scale] * 3},
+                     {"name": "UpperLeg.L", "translation": [0.5, 0, 0]}, {"name": "UpperLeg.R", "translation": [-0.5, 0, 0]}, {"name": "body", "mesh": 0, "skin": 0}],
+           "skins": [{"joints": [0, 2, 3], "inverseBindMatrices": 3}], "accessors": accessors, "bufferViews": views, "buffers": [{"byteLength": at}],
+           "meshes": [{"primitives": [{"attributes": {"POSITION": 0, "JOINTS_0": 1, "WEIGHTS_0": 2}, "indices": 4}]}], "extensionsUsed": list(extensions)}
+    text = json.dumps(doc).encode()
+    text += b" " * (-len(text) % 4)
+    raw = b"".join(chunks)
+    raw += b"\0" * (-len(raw) % 4)
+    return struct.pack("<4sII", b"glTF", 2, 28 + len(text) + len(raw)) + struct.pack("<I4s", len(text), b"JSON") + text + struct.pack("<I4s", len(raw), b"BIN\0") + raw
+
+
+def test_a_character_is_as_big_as_its_bones_make_it():
+    for scale in (1, 100):
+        low, high = glb.bounds(_boned(scale=scale))
+        assert [round(b - a, 3) for a, b in zip(low, high, strict=True)] == [scale, 2 * scale, 0.5 * scale]
+
+
+def test_which_way_a_character_faces():
+    half = 2 ** -0.5
+    assert glb.facing(_boned()) == "+z" and glb.facing(_boned((0, 1, 0, 0))) == "-z"
+    assert glb.facing(_boned((0, half, 0, half))) == "+x" and glb.facing(_boned((0, -half, 0, half))) == "-x"
+
+
+def test_models_show_which_way_they_point_and_what_the_web_needs(library, game):
+    library("a", {"LICENSE": "CC0", "zombie.glb": _boned(extensions=["KHR_materials_pbrSpecularGlossiness", "KHR_draco_mesh_compression"])})
+    assert len(glb.solid(_boned())) == 12
+    text, picture = server.asset_preview(["library:a:zombie"])
+    assert "faces +z" in text and Image.open(io.BytesIO(picture.data)).width > 700  # its own picture and two drawings
+    project.set_style(game, {"engine": "web"})
+    said = server.asset_place(str(game), "library:a:zombie", "zombie")
+    assert "It faces +z." in said and "no longer reads" in said and "DRACOLoader" in said
+    project.set_style(game, {"engine": "godot", "asset_dir": "public/assets"})
+    assert "DRACOLoader" not in server.asset_place(str(game), "library:a:zombie", "zombie", replace=True)
+
+
+def test_a_sheet_with_a_plain_background_is_cut_into_its_drawings():
+    for back, inside in (("#00ffff", "#00ffff"), ("white", "white")):
+        im = Image.new("RGBA", (60, 30), back)
+        draw = ImageDraw.Draw(im)
+        for x in (5, 35):
+            draw.rectangle((x, 5, x + 19, 24), fill="#803020")
+            draw.rectangle((x + 8, 10, x + 11, 13), fill=inside)
+        found, take = sheets.cut_up(im, "drawings")
+        assert list(found.values()) == [(5, 5, 25, 25), (35, 5, 55, 25)]
+        one = take([1])
+        assert one.getpixel((0, 0))[3] == 255 and one.getpixel((9, 6))[3] == (0 if back != "white" else 255)  # a white eye stays, a hole in cyan is a hole
+    photo = Image.effect_noise((40, 40), 90).convert("RGBA")
+    assert sheets.keyed(photo) is photo

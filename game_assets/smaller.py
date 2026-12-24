@@ -97,7 +97,7 @@ def _shrunk(data, longest, kind, name, on_model=False):
     return out.getvalue()
 
 
-def _model(data, longest, name):
+def _model(data, longest, name, form=""):
     doc, blob = glb.split(data)
     new = {}
     for n, image in enumerate(doc.get("images", [])):
@@ -107,9 +107,18 @@ def _model(data, longest, name):
         view = doc["bufferViews"][image["bufferView"]]
         start = view.get("byteOffset", 0)
         old = bytes(blob[start:start + view["byteLength"]])
-        if (small := _shrunk(old, longest, kind, f"a picture in {name}", True)) is not old:
-            new[n] = (small, image["mimeType"])
+        small = _shrunk(old, longest, kind, f"a picture in {name}", True)
+        if form == "jpg" and kind == "png" and _full(small):  # its fourth channel would be lost, and a small flat one is smaller as png
+            small = min(small, _shrunk(small, 0, "jpg", f"a picture in {name}", True), key=len)
+        if small is not old:
+            new[n] = (small, "image/jpeg" if small[:2] == b"\xff\xd8" else image["mimeType"])
     return glb.rebuilt(doc, blob, new) if new else data
+
+
+def _full(data):
+    """Whether a png has nothing see-through and 8 bits a color, so a jpg can hold it."""
+    im = Image.open(io.BytesIO(data))
+    return im.mode in ("RGB", "L") or im.mode == "P" and "transparency" not in im.info or im.mode == "RGBA" and im.getchannel("A").getextrema()[0] == 255
 
 
 def made(files, longest=0, form=""):
@@ -122,7 +131,7 @@ def made(files, longest=0, form=""):
     for name, data in files.items():
         stem, _, end = name.rpartition(".")
         if end.lower() == "glb":
-            out[name] = _model(data, longest, name) if longest else data
+            out[name] = _model(data, longest, name, form) if longest or form else data
         elif end.lower() in KINDS:
             to = form or end.lower()
             out[f"{stem}.{to}" if form else name] = _shrunk(data, longest, to, name)

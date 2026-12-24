@@ -80,7 +80,7 @@ def _font_sample(data):
     im = Image.new("RGBA", (CELL, CELL))
     draw = ImageDraw.Draw(im)
     # Every letter and digit: in some fonts one of them is another sign.
-    for y, size, text in ((6, 56, "Aa Qq 12"), (78, 30, "Play Again?"), (120, 24, "ABCDEFGHIJKLM"), (148, 24, "NOPQRSTUVWXYZ"), (176, 24, "abcdefghijklm"), (204, 24, "nopqrstuvwxyz"), (232, 16, "Score: 0123456789 x3")):
+    for y, size, text in ((2, 46, "0123456789"), (58, 34, "Aa QO 1Il7"), (100, 26, "Play Again? x3"), (136, 24, "ABCDEFGHIJKLM"), (164, 24, "NOPQRSTUVWXYZ"), (192, 24, "abcdefghijklm"), (220, 24, "nopqrstuvwxyz")):
         font = ImageFont.truetype(io.BytesIO(data), size)
         if (wide := font.getlength(text)) > CELL - 12:  # a wide font gets smaller letters instead of losing the last ones
             font = ImageFont.truetype(io.BytesIO(data), max(int(size * (CELL - 12) / wide), 6))
@@ -109,6 +109,7 @@ def _waveform(data):
     return im, _seconds(seconds) + _heard(samples)
 
 
+PEOPLE = re.compile(r"\b(?:character|hero|soldier|zombie|knight|man|woman|guard|warrior|wizard|orc|goblin|skeleton|monster|enemy|robot|person|human|survivor|pirate|ninja)\b", re.I)
 HELD = re.compile(r"sword|shield|axe|bow|staff|wand|dagger|knife|spear|hammer|mace|gun|rifle|pistol|quiver|spellbook|mug|crossbow|arrow", re.I)
 
 
@@ -256,6 +257,47 @@ def _as_drawn(asset, im, size, frame, height):
     return im.resize((max(round(im.width * height / own), 1), height), Image.NEAREST if pixels else Image.LANCZOS), wrong
 
 
+def _seen_from(asset, source):
+    """Two drawings of a model that show which way it points: from above, and from its side. [] when it can't be drawn."""
+    try:
+        data = next(c for f, c in source.fetch(asset, "glb", "1k").items() if f.endswith(".glb"))
+        faces = glb.solid(data)
+    except (AssetError, OSError, StopIteration, ValueError, LookupError, TypeError, struct.error):
+        return []
+    if not faces:
+        return []
+    out = []
+    # (what goes right, what goes down, what comes nearer): from above with +z down, and from +x with +z left
+    for right, down, near, arrow in (((0, 1), (2, 1), (1, 1), "down"), ((2, -1), (1, -1), (0, 1), "left")):
+        flat = [[(p[right[0]] * right[1], p[down[0]] * down[1], p[near[0]] * near[1]) for p in face] for face in faces]
+        low = [min(p[k] for f in flat for p in f) for k in (0, 1)]
+        size = max(max(p[k] for f in flat for p in f) - low[k] for k in (0, 1)) or 1
+        room, im = CELL - 40, Image.new("RGBA", (CELL * 2, CELL * 2))
+        draw, scale = ImageDraw.Draw(im), room * 2 / size
+        off = [(CELL * 2 - (max(p[k] for f in flat for p in f) - low[k]) * scale) / 2 for k in (0, 1)]
+        for a, b, c in sorted(flat, key=lambda f: sum(p[2] for p in f)):
+            u, v = [b[k] - a[k] for k in range(3)], [c[k] - a[k] for k in range(3)]
+            normal = (u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0])
+            long = math.sqrt(sum(n * n for n in normal)) or 1
+            light = int(90 + 120 * abs(normal[2]) / long + 30 * normal[0] / long)
+            draw.polygon([(off[0] + (p[0] - low[0]) * scale, off[1] + (p[1] - low[1]) * scale) for p in (a, b, c)], fill=(light, light, min(255, light + 12), 255))
+        im = im.resize((CELL, CELL), Image.LANCZOS)
+        draw, font = ImageDraw.Draw(im), ImageFont.load_default(13)
+        if arrow == "down":
+            draw.line((12, CELL - 40, 12, CELL - 8), fill="#ffd24a", width=2)
+            draw.polygon([(7, CELL - 12), (17, CELL - 12), (12, CELL - 3)], fill="#ffd24a")
+            draw.text((8, CELL - 58), "+z", fill="#ffd24a", font=font)
+            draw.line((12, CELL - 40, 42, CELL - 40), fill="#ffd24a", width=2)
+            draw.polygon([(40, CELL - 45), (40, CELL - 35), (49, CELL - 40)], fill="#ffd24a")
+            draw.text((54, CELL - 48), "+x", fill="#ffd24a", font=font)
+        else:
+            draw.line((8, CELL - 12, 40, CELL - 12), fill="#ffd24a", width=2)
+            draw.polygon([(12, CELL - 17), (12, CELL - 7), (3, CELL - 12)], fill="#ffd24a")
+            draw.text((46, CELL - 20), "+z", fill="#ffd24a", font=font)
+        out.append(im)
+    return out
+
+
 def _inside(source, asset):
     """Lines on the parts and clips of a model, which its picture doesn't show."""
     if not {"glb", "gltf"} & set(asset.formats):
@@ -265,7 +307,11 @@ def _inside(source, asset):
         parts, clips = glb.parts(data), [f"{name} ({seconds:g} s)" for name, seconds in glb.motion(data)["clips"]]
     except (AssetError, OSError, StopIteration, ValueError, LookupError, TypeError, struct.error):
         return []  # only extra: the picture is there
-    said = [f"{len(parts)} parts: {', '.join(parts[:30])}{', ...' if len(parts) > 30 else ''}"] if len(parts) > 1 else []
+    if not glb.motion(data)["joints"] and PEOPLE.search(asset.title):
+        first = ["no skeleton, so it can't be animated: asset_place with moves won't work on it"]
+    else:
+        first = [f"faces {faces}"] if (faces := glb.facing(data)) else []
+    said = first + ([f"{len(parts)} parts: {', '.join(parts[:30])}{', ...' if len(parts) > 30 else ''}"] if len(parts) > 1 else [])
     held = [p for p in parts if HELD.search(p)]
     if len(held) > 1 and clips:
         said.append(f"holds all of these at once: {', '.join(held)}. In the game's code, hide the ones it should not carry")
@@ -320,6 +366,10 @@ def sheet(items, references=(), drawn=0, made=None):
             if wrong:
                 notes.append(f"{n}. {asset.title}: {wrong}")
 
+    if len(items) <= 4:
+        for n, (source, asset) in enumerate(items, 1):
+            if asset.kind == "model" and {"glb", "gltf"} & set(asset.formats):
+                cells += [(im, f"{n}. {asset.title}"[:24] + where, "which way it points") for im, where in zip(_seen_from(asset, source), (", from above", ", from +x"), strict=False)]
     # A few sheets get twice the room: what is on them is small.
     cell, columns = (CELL * 2, 2) if len(cells) <= 4 and items and all(a.kind in ("sprite", "tileset", "ui") for _, a in items) else (CELL, COLUMNS)
     rows, high = (len(cells) + columns - 1) // columns, cell + LABEL + (drawn + 8 if drawn else 0)

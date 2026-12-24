@@ -47,6 +47,8 @@ Don't leave grey boxes or build stand-in art in code when something here fits.
 The user has the game open in Unity or Godot, or a scene in Blender, and wants the art in the scene, not only in the project ("put three barrels by the door")? scene_look shows what is there and where, scene_add puts a slot's art in it,
 scene_change moves, turns, scales or takes out what was added. Look again afterwards: does it stand on the floor, face the right way and fit in size?
 
+The user wants several different games from the same art? That is no style_option, which compares looks of one game: give each game its own folder and project_style, find the pack once, and place from it in each with slots.
+
 The user doesn't know what to ask for, or asked for something vague like "nice art"? Call asset_choices and offer the ones that suit the game, as multiple choice if you can.
 
 Style not decided yet? Don't choose for the user. Build versions they can look at and pick from:
