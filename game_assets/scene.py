@@ -13,7 +13,7 @@ EDITORS = HOME / "editors"
 ALIVE = 120  # seconds since a panel last wrote. Long, because an editor that imports or compiles does nothing else
 TAKEN = 30  # seconds a panel has to take a question
 DONE = 240  # and to answer it: the first import of a big model takes a while
-KNOWN = ("unity", "godot", "blender")
+KNOWN = ("unity", "godot", "unreal", "blender")
 SWITCH = "Let my AI agent work in this scene"
 
 
@@ -31,7 +31,7 @@ def _open(root, editor="", again=True):
         time.sleep(0.3)
         return _open(root, editor, False)
     if not found:
-        raise AssetError(f'{editor.capitalize() or "No editor"} {"does not let" if editor else "lets"} you into its scene for {root}. Ask the user to open the game in Unity or Godot, or a scene in Blender, and in the Game Assets panel there to switch on "{SWITCH}". '
+        raise AssetError(f'{editor.capitalize() or "No editor"} {"does not let" if editor else "lets"} you into its scene for {root}. Ask the user to open the game in Unity, Godot or Unreal, or a scene in Blender, and in the Game Assets panel there (in Unreal: the Tools menu) to switch on "{SWITCH}". '
                          "It is off each time the editor starts. No panel there yet? The README says how to install it: https://github.com/Rare-Works/game-assets#set-up")
     return Path(max(found)[2])
 
