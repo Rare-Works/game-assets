@@ -27,6 +27,7 @@ var slot := LineEdit.new()
 var in_scene := CheckBox.new()
 var place := Button.new()
 var ask := ConfirmationDialog.new()
+var agent: Node = preload("agent.gd").new()
 var page := 1
 var liked := {}  # the piece that others should go with
 var asked: Array = []  # what the shown results were searched with
@@ -86,7 +87,8 @@ func _ready() -> void:
 	place.pressed.connect(put)
 	ask.dialog_autowrap = true
 	ask.min_size = Vector2i(420, 0) * int(ceil(EditorInterface.get_editor_scale()))
-	for control: Node in [kind, words, color, credit, like, search, says, found, more, about, goes, slot, in_scene, place, ask]:
+	agent.dock = self
+	for control: Node in [kind, words, color, credit, like, search, says, found, more, about, goes, slot, in_scene, place, agent.allow, ask, agent]:
 		add_child(control)
 	var system := EditorInterface.get_resource_filesystem()
 	if system.has_signal("resources_reimporting"):  # Godot 4.3
@@ -377,16 +379,8 @@ func _put(a: Dictionary, name: String, game: Dictionary, agreed: Array) -> void:
 func _bring_in(a: Dictionary, name: String, root: Variant, meshes: Array, swapped: bool) -> void:
 	var files: Array = listed().assets[name].files.keys().map(func(f: String) -> String: return "res://" + f)
 	says.text = "Godot is importing it..."
-	var system := EditorInterface.get_resource_filesystem()
 	var main := main_file(a.kind, files)
-	var end := Time.get_ticks_msec() + 120_000
-	while Time.get_ticks_msec() < end and _importing(system):  # a scan that started before the files were there
-		await get_tree().create_timer(0.1).timeout
-	system.scan_sources()  # after scan() Godot 4.8 imports a model's own textures twice at once
-	await get_tree().create_timer(0.1).timeout
-	while Time.get_ticks_msec() < end and (_importing(system) or main and not ResourceLoader.exists(main)):
-		await get_tree().create_timer(0.1).timeout
-	if _importing(system):
+	if not await imported(main):
 		says.text = "%s is in your game. Godot is still importing it." % name
 		return
 	var where := "%s is in your game: %s" % [name, (main if main else files[0]).trim_prefix("res://")]
@@ -401,6 +395,19 @@ func _bring_in(a: Dictionary, name: String, root: Variant, meshes: Array, swappe
 		says.text = where + "\nThe one in your scene is the new one now."
 		return
 	says.text = where + "\n" + into_scene(a, name, main, root, meshes.filter(func(m: Variant) -> bool: return is_instance_valid(m)))
+
+
+## Waits until Godot has read new files. main: the one that is needed. -> is it done?
+func imported(main: String) -> bool:
+	var system := EditorInterface.get_resource_filesystem()
+	var end := Time.get_ticks_msec() + 120_000
+	while Time.get_ticks_msec() < end and _importing(system):  # a scan that started before the files were there
+		await get_tree().create_timer(0.1).timeout
+	system.scan_sources()  # after scan() Godot 4.8 imports a model's own textures twice at once
+	await get_tree().create_timer(0.1).timeout
+	while Time.get_ticks_msec() < end and (_importing(system) or main and not ResourceLoader.exists(main)):
+		await get_tree().create_timer(0.1).timeout
+	return not _importing(system)
 
 
 ## Gives every node that shows this slot the new art. -> was there one?
@@ -454,36 +461,49 @@ static func main_file(kind_: String, files: Array) -> String:
 ## Puts it in the scene, as one step the user can undo. -> what happened
 func into_scene(a: Dictionary, name: String, main: String, root: Node, meshes: Array) -> String:
 	var art := load(main)
-	var node: Node = null
-	if art is PackedScene:
-		node = art.instantiate(PackedScene.GEN_EDIT_STATE_INSTANCE)
-	elif a.kind == "texture":
+	if a.kind == "texture":
 		if meshes.is_empty():
 			return "Select a mesh first to get a surface on it."
-		if art is Texture2D:
-			var plain := StandardMaterial3D.new()
-			plain.albedo_texture = art
-			art = plain
-		if not art is Material:
+		if not surface(name, art, meshes, root):
 			return ""
-		undo.create_action("Game Assets: %s" % name, UndoRedo.MERGE_DISABLE, root)
-		for mesh: GeometryInstance3D in meshes:
-			undo.add_do_property(mesh, "material_override", art)
-			undo.add_undo_property(mesh, "material_override", mesh.material_override)
-		undo.commit_action()
 		return "It is on the selected mesh." if meshes.size() == 1 else "It is on the %d selected meshes." % meshes.size()
-	elif a.kind == "hdri" and art is Texture2D:
-		return _sky(a, name, art, root)
-	elif art is AudioStream:
-		node = AudioStreamPlayer.new()
-		node.stream = art
-	elif a.kind in ["sprite", "background"] and art is Texture2D:
-		node = Sprite3D.new() if root is Node3D else Sprite2D.new()
-		node.texture = art
+	if a.kind == "hdri" and art is Texture2D:
+		return sky(a, name, art, root)
+	var node := node_for(a.kind, art, root is Node3D)
 	if not node:
 		return ""
-	_add(node, a, name, root)
+	add([node], a, name, root)
 	return "It is in the scene as %s." % node.name + _odd_size(node)
+
+
+## What shows this art in a scene, or null when it does not go in one. heard: a sound comes from one place.
+static func node_for(kind_: String, art: Resource, deep: bool, heard := false) -> Node:
+	var node: Node = null
+	if art is PackedScene:
+		return art.instantiate(PackedScene.GEN_EDIT_STATE_INSTANCE)
+	if art is AudioStream:
+		node = AudioStreamPlayer.new() if not heard else AudioStreamPlayer3D.new() if deep else AudioStreamPlayer2D.new()
+		node.stream = art
+	elif kind_ in ["sprite", "background"] and art is Texture2D:
+		node = Sprite3D.new() if deep else Sprite2D.new()
+		node.texture = art
+	return node
+
+
+## Puts a surface on meshes. -> could it be done?
+func surface(name: String, art: Resource, meshes: Array, root: Node) -> bool:
+	if art is Texture2D:
+		var plain := StandardMaterial3D.new()
+		plain.albedo_texture = art
+		art = plain
+	if not art is Material:
+		return false
+	undo.create_action("Game Assets: %s" % name, UndoRedo.MERGE_DISABLE, root)
+	for mesh: GeometryInstance3D in meshes:
+		undo.add_do_property(mesh, "material_override", art)
+		undo.add_undo_property(mesh, "material_override", mesh.material_override)
+	undo.commit_action()
+	return true
 
 
 ## Makers work in all kinds of units. A model far too big or small to see is worth a word.
@@ -496,20 +516,22 @@ static func _odd_size(node: Node) -> String:
 	return "" if longest == 0 or longest > 0.05 and longest < 50 else " It is %s m across there, so you may want to scale it." % String.num(longest, 0 if longest > 1 else 3)
 
 
-func _add(node: Node, a: Dictionary, name: String, root: Node) -> void:
-	node.name = name.to_pascal_case()
-	node.set_meta("game_assets", _about(a, name))
+func add(nodes: Array[Node], a: Dictionary, name: String, root: Node) -> void:
 	undo.create_action("Game Assets: add %s" % name, UndoRedo.MERGE_DISABLE, root)
-	undo.add_do_method(root, "add_child", node, true)
-	undo.add_do_property(node, "owner", root)
-	undo.add_do_reference(node)
-	undo.add_undo_method(root, "remove_child", node)
+	for node in nodes:
+		node.name = name.get_file().to_pascal_case()
+		node.set_meta("game_assets", _about(a, name))
+		undo.add_do_method(root, "add_child", node, true)
+		undo.add_do_property(node, "owner", root)
+		undo.add_do_reference(node)
+		undo.add_undo_method(root, "remove_child", node)
 	undo.commit_action()
 	EditorInterface.get_selection().clear()
-	EditorInterface.get_selection().add_node(node)
+	for node in nodes:
+		EditorInterface.get_selection().add_node(node)
 
 
-func _sky(a: Dictionary, name: String, picture: Texture2D, root: Node) -> String:
+func sky(a: Dictionary, name: String, picture: Texture2D, root: Node) -> String:
 	var world: WorldEnvironment = null
 	for n in [root] + root.find_children("*", "WorldEnvironment", true, true):
 		if n is WorldEnvironment:
@@ -523,7 +545,7 @@ func _sky(a: Dictionary, name: String, picture: Texture2D, root: Node) -> String
 	if not world:
 		world = WorldEnvironment.new()
 		world.environment = environment
-		_add(world, a, name, root)
+		add([world], a, name, root)
 		return "It is the sky of your scene."
 	undo.create_action("Game Assets: %s" % name, UndoRedo.MERGE_DISABLE, root)
 	undo.add_do_property(world, "environment", environment)
