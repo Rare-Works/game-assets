@@ -1,7 +1,7 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
-## Unreleased
+## 0.61.0 - 2026-12-24
 ### Added
 - The user's tastes: say "I love neon, I'm tired of scribbles, never AI-made art" and the agent keeps it with `user_tastes`, for all of their games. What they ask for comes first, then the game's own style, then their tastes. Likes and dislikes change the order; only "never" leaves art out, and the search says how much (#174).
 - Fresh looks: while a look is still open, packs that the user's other games used come later, and `style_option` asks for at least one look from other packs. A pack, a maker or a source asked for by name is not moved (#175).
