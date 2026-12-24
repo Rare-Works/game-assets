@@ -1,6 +1,10 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.52.0 - 2026-12-23
+### Added
+- Your agent can put art in the scene you have open in Unity, Godot or Blender (#139): "put three barrels by the door". `scene_look` shows it what is there, where and how big, with a picture; `scene_add` adds placed art, a surface or a sky; `scene_change` moves, turns, scales or takes out what it added. Undo takes back each step. Only while **Let my AI agent work in this scene** is on in the editor's Game Assets panel, and that is off each time the editor starts. The panels need this version too.
+
 ## 0.51.0 - 2026-12-23
 ### Added
 - Final art stands where the placeholder stood (#135): `asset_finalize` says when a sprite's feet moved, by how many pixels, and `feet=true` moves the drawing inside its picture so they are on the same spot again. Every frame of a sheet moves alike, a picture with more air around the same drawing gets its old size back, and nothing is ever cut off. Your own file is not changed.

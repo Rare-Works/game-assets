@@ -76,42 +76,49 @@ namespace RareWorks.GameAssets
         /// <returns>What happened, or "" when this kind does not go in a scene.</returns>
         public static string Put(Found a, string slot, string main, GameObject[] selected)
         {
+            if (a.kind == "texture") return Surface(AssetDatabase.LoadAssetAtPath<Material>(main), selected);
+            if (a.kind == "hdri") return Sky(slot, main);
+            var thing = Make(a, main);
+            if (thing == null) return a.kind == "model" || a.kind == "animation" ? "Unity could not read it as a model; the Console says why." : "";
+            return Add(thing, slot);
+        }
+
+        /// <summary>A new object that shows this art, or null when Unity can't read it or the kind does not go in a scene.</summary>
+        public static GameObject Make(Found a, string main)
+        {
             switch (a.kind)
             {
                 case "model":
                 case "animation":
                     var model = AssetDatabase.LoadAssetAtPath<GameObject>(main);
-                    return model == null ? "Unity could not read it as a model; the Console says why." : Add((GameObject)PrefabUtility.InstantiatePrefab(model), slot);
-                case "texture":
-                    return Surface(AssetDatabase.LoadAssetAtPath<Material>(main), selected);
-                case "hdri":
-                    return Sky(slot, main);
+                    return model == null ? null : (GameObject)PrefabUtility.InstantiatePrefab(model);
                 case "audio":
                 case "voice":
                     var clip = AssetDatabase.LoadAssetAtPath<AudioClip>(main);
-                    if (clip == null) return "";
+                    if (clip == null) return null;
                     var source = new GameObject().AddComponent<AudioSource>();
                     source.clip = clip;
                     source.playOnAwake = false;
-                    return Add(source.gameObject, slot);
+                    return source.gameObject;
                 case "sprite":
                 case "background":
                     var sprite = AsSprite(main, a.look);
-                    if (sprite == null) return "";
+                    if (sprite == null) return null;
                     var renderer = new GameObject().AddComponent<SpriteRenderer>();
                     renderer.sprite = sprite;
-                    return Add(renderer.gameObject, slot);
+                    return renderer.gameObject;
                 default:
-                    return "";
+                    return null;
             }
         }
 
-        static string Add(GameObject thing, string slot)
+        public static string Add(GameObject thing, string slot)
         {
+            StageUtility.PlaceGameObjectInCurrentStage(thing);
             thing.name = slot;
             GameObjectUtility.EnsureUniqueNameForSibling(thing);
-            StageUtility.PlaceGameObjectInCurrentStage(thing);
             Undo.RegisterCreatedObjectUndo(thing, "Game Assets: add " + slot);
+            Added.Note(thing);
             Selection.activeGameObject = thing;
             return $"It is in the scene as {thing.name}." + OddSize(thing);
         }
@@ -127,7 +134,7 @@ namespace RareWorks.GameAssets
             return longest == 0 || longest > 0.05f && longest < 50 ? "" : $" It is {longest.ToString(longest > 1 ? "0" : "0.###", System.Globalization.CultureInfo.InvariantCulture)} m across there, so you may want to scale it.";
         }
 
-        static string Surface(Material material, GameObject[] selected)
+        public static string Surface(Material material, GameObject[] selected)
         {
             if (material == null) return "";
             var renderers = selected.Where(o => o != null).Select(o => o.GetComponent<Renderer>()).Where(r => r is MeshRenderer || r is SkinnedMeshRenderer).ToArray();
@@ -141,7 +148,7 @@ namespace RareWorks.GameAssets
             return renderers.Length == 1 ? "It is on the selected object." : $"It is on the {renderers.Length} selected objects.";
         }
 
-        static string Sky(string slot, string main)
+        public static string Sky(string slot, string main)
         {
             var picture = AssetDatabase.LoadAssetAtPath<Texture>(main);
             var shader = Shader.Find("Skybox/Panoramic");
