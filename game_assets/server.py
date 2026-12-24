@@ -52,7 +52,7 @@ The user doesn't know what to ask for, or asked for something vague like "nice a
 Style not decided yet? Don't choose for the user. Build versions they can look at and pick from:
 a. project_style with the engine only, then style_option for 2 to 4 looks that really differ (theme, color, mood, not small changes).
 b. Fill the same slot names in every option (asset_search and asset_place with option=...). Things all looks share, like sounds, go in without an option.
-   One look needs its own? Place it in the same slot with that option: the game takes a slot from the look's list first, then from the shared one.
+   One look needs its own? Place it in the same slot with that option: the game takes a slot from the look's list first, then from the shared one. Not in Unity: there a slot is shared or in the looks, not both.
 c. The game loads from one base path, <asset_dir>/options/<option>/, and has a visible switch that changes the look without restarting. Only data differs per look
    (base path, colors, light), never the rules or the layout. A slot can be one picture in one look and several, or a model, in another: a web game reads asset-paths.json
    in each look's folder, {slot: [its files]}, kept up to date by every placement, and <asset_dir>/asset-paths.json for what all looks share. Never type those paths into the code.
@@ -333,8 +333,6 @@ def _searched(query, kind="", project="", source="", limit=24, option="", pack="
     left_kinds, left_sources = ({w for w in re.split(r"[,\s]+", without.lower()) if w in names} for names in (sources.KINDS, sources.SOURCES))
     if unknown := {w for w in re.split(r"[,\s]+", without.lower()) if w} - left_kinds - left_sources:
         raise AssetError(f"without takes kinds ({', '.join(sources.KINDS)}) and names of sources as asset_sources shows them. Not: {', '.join(sorted(unknown))}.")
-    if (look or view) and not kind and not pack and not like:
-        left_kinds |= {"audio"}  # a look is asked for, and a sound has none
     if source and source not in sources.SOURCES:
         raise AssetError(f"source must be one of: {', '.join(sources.SOURCES)}")
     if option and not project:
@@ -356,6 +354,8 @@ def _searched(query, kind="", project="", source="", limit=24, option="", pack="
     if several and (vague := [t for t in things if not sources.tokens(t)]):
         raise AssetError(f"Use plain English words; the names of the assets are in English. Not: {', '.join(vague)}")
     kind = kind or ("" if several else "font" if len(said := sources.tokens(query)) > 1 and said[-1] == "font" else sources.kind_named(query))  # "marker font" is no marker
+    if (look or view) and not kind and not pack and not like and not any(sources.asks_sound(t) for t in things):
+        left_kinds |= {"audio"}  # a look is asked for, and a sound has none
     # Asked here, as the user said it: a sentence loses the word tileset below.
     silent = {t for t in things if sources.about_pictures(t)} if several and not kind else set()
     all_silent = not several and not kind and sources.about_pictures(query)

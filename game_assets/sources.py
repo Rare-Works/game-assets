@@ -336,6 +336,10 @@ def only_near(found, query):
     return (near, len(found) - len(near)) if len(near) >= ENOUGH else (found, 0)
 
 
+def asks_sound(query):
+    return kind_named(query) in ("audio", "voice") or bool({"sound", "audio", "sfx", "music", "song", "noise", "voice", "jingle"} & set(tokens(query)))
+
+
 def asks_prints(query):
     return bool(_PRINTS & set(tokens(query)))
 

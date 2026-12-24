@@ -8,7 +8,7 @@ Version numbers follow [Semantic Versioning](https://semver.org): while it start
 - `asset_search` takes `without`, kinds and sources to leave out: `without="audio, iconify"`. On the command line: `--without` (#171).
 - Opening a pack names other packs by the same maker in the same style (#171).
 - Fonts are found by feel: gothic, medieval, uncial, fantasy, runic (#171).
-- One look can have its own art in a slot that all looks share. `style_pick` puts it in place of the shared one, and never deletes final art (#172).
+- One look can have its own art in a slot that all looks share. `style_pick` puts it in place of the shared one, and never deletes final art. Not in Unity, whose scenes would lose the shared one (#172).
 - A wav over 1 MB placed in a web or Godot game says how big it is and how to make it small (#172).
 
 ### Changed

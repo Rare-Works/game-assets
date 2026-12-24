@@ -30,6 +30,7 @@ ENGINES = {"web": "public/assets", "unity": "Assets/GameAssets", "godot": "asset
 FOLDERS = {"model": "models", "texture": "textures", "hdri": "hdris", "tileset": "tilesets", "sprite": "sprites", "background": "backgrounds",
            "ui": "ui", "audio": "audio", "font": "fonts", "effect": "effects", "voice": "voice", "animation": "animations"}
 TRACKED = {"glb", "gltf", "fbx", "obj", "png", "jpg", "jpeg", "webp", "hdr", "exr", "ogg", "wav", "mp3", "m4a", "svg", "ttf", "otf"}
+ONE_ID = "Unity's scenes find art by the id in its .meta file, and after picking a look one of the two would be missing in them."
 _SLOT = re.compile(r"[a-z0-9]+(?:[-_][a-z0-9]+)*")
 
 
@@ -270,6 +271,8 @@ def pick(root, option, why=""):
     shared = {slot: data["assets"][slot] for slot in mine if slot in data["assets"]}  # the look has its own in place of what all looks shared
     if final := [slot for slot, a in shared.items() if a["status"] == "final"]:
         raise AssetError(f"All looks share final art in {', '.join(final)}, and {option} has its own there. Final art is never deleted here: remove the slot from {option}, or move the final art somewhere safe first.")
+    if shared and style.get("engine") == "unity":  # placed before the project was set to Unity
+        raise AssetError(f"{', '.join(shared)}: used both inside and outside the options. {ONE_ID} Remove the slot in one of the two places first; nothing was changed.")
     for slot, a in shared.items():
         _unchanged(root, a, slot)
     replaced = {rel for a in shared.values() for rel in a["files"]}
@@ -487,6 +490,8 @@ def _place(root, data, slot, kind, files, entry):
     if not _SLOT.fullmatch(name) or option and not _SLOT.fullmatch(option):
         raise AssetError("slot must be a short name like 'tree-oak' or 'ground_grass' (a-z, 0-9, - and _).")
     style_for(data, option)
+    if data["style"]["engine"] == "unity" and slot not in data["assets"] and any(k.rpartition("/")[2] == name and bool(k.rpartition("/")[0]) != bool(option) for k in data["assets"]):
+        raise AssetError(f"Slot {name} is used both inside and outside the options. {ONE_ID} Use another name, or fill the slot in every option.")
     folder, old, metas = _folder(data, option, kind), data["assets"].get(slot), {}
     old_files = old["files"] if old else {}
     surface = kind == "texture" and len(files) > 1 and any(f.startswith("color.") for f in files)

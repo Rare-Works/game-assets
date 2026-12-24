@@ -5561,3 +5561,30 @@ def test_a_long_wav_says_so(library, game):
     library("a", {"LICENSE": "CC0", "music.wav": b"RIFF" + bytes(2 * 2**20), "hit.wav": b"RIFF" + bytes(2000)})
     assert "wav of 2.0 MB" in server.asset_place(str(game), "library:a:music.wav", "music")
     assert "wav of" not in server.asset_place(str(game), "library:a:hit.wav", "hit")
+
+
+def test_unity_keeps_a_slot_shared_or_in_the_looks(library, game):
+    library("a", {"LICENSE": "CC0", "s/hit.ogg": b"hit", "s/bell.ogg": b"bell"})
+    project.set_style(game, {"engine": "unity"})
+    project.set_option(game, "neon", {"look": "pixel"})
+    server.asset_place(str(game), "library:a:s/hit.ogg", "sfx-hit")
+    with pytest.raises(AssetError, match="inside and outside.*meta"):
+        server.asset_place(str(game), "library:a:s/bell.ogg", "sfx-hit", option="neon")
+    server.asset_place(str(game), "library:a:s/bell.ogg", "bell", option="neon")
+    with pytest.raises(AssetError, match="inside and outside.*meta"):
+        server.asset_place(str(game), "library:a:s/bell.ogg", "bell")
+    data = project.load(game)  # as if both were placed before the project was set to Unity
+    data["assets"]["bell"] = data["assets"]["sfx-hit"]
+    project.save(game, data)
+    with pytest.raises(AssetError, match="nothing was changed"):
+        project.pick(game, "neon")
+    assert project.load(game)["options"]
+
+
+def test_a_look_leaves_out_sounds_only_when_none_is_asked_for(library):
+    library("a", {"LICENSE": "CC0", "sword.png": b"p", "sword.ogg": b"o", "sword sound.ogg": b"o"})
+    kinds = lambda query, **more: {a.kind for a in server._search(query, source="library", look="pixel", **more)[1]}
+    assert "audio" not in kinds("sword")
+    for query in ("audio", "sword sound", "sword sound, sword"):
+        assert "audio" in kinds(query), query
+    assert "audio" in kinds("sword", kind="audio")
