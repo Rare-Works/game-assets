@@ -1,7 +1,7 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
-## Unreleased
+## 0.58.0 - 2026-12-24
 ### Added
 - `asset_preview` with `joins="sides"` tells which piece of a tileset goes where: on which sides its wall, floor or road goes on and where it ends, for full sets of 47 pieces as well as small ones. It builds sample rooms from the pieces, so a wrong one shows, and lists the shapes the set lacks (#162).
 - `asset_preview` with `cut="zoom 0,0 1000,800"` shows a part of a big sheet large enough to read (#164).
