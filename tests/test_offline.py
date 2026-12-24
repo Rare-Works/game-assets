@@ -8,6 +8,7 @@ import math
 import os
 import re
 import struct
+import subprocess
 import sys
 import tarfile
 import types
@@ -4358,3 +4359,11 @@ def test_every_panel_names_the_switch_as_the_answer_does():
     tools = Path(__file__).parent.parent / "tools"
     for panel in ("godot/addons/game_assets/agent.gd", "unity/Editor/GameAssetsWindow.cs", "blender/agent.py"):
         assert scene.SWITCH in (tools / panel).read_text(encoding="utf-8")
+
+
+def test_the_downloads_hold_every_file_of_the_panels(tmp_path):
+    root = Path(__file__).parent.parent
+    for script, folder, inside in (("make_blender_zip", "tools/blender", ""), ("make_godot_zip", "tools/godot/addons/game_assets", "addons/game_assets/")):
+        subprocess.run([sys.executable, str(root / f"scripts/{script}.py"), str(tmp_path)], check=True, capture_output=True)
+        with zipfile.ZipFile(next(tmp_path.glob(f"*{script.split('_')[1]}*"))) as z:
+            assert set(z.namelist()) >= {inside + p.name for p in (root / folder).iterdir() if p.suffix in (".py", ".gd", ".cfg", ".toml")}

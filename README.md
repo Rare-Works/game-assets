@@ -142,6 +142,14 @@ uvx game-assets restore --project path/to/game
 ```
 A file is written only when it is the same as the one that was placed. Files that are there are left alone, and your own final art has to come from you. In Unity, keep the `.meta` files in the repo.
 
+## In the scene you have open
+"Put three barrels by the door." With the game open in Unity or Godot, or a scene in Blender, your agent can do that too:
+
+1. Install the panel for your editor ([Set up](#set-up)) and switch on **Let my AI agent work in this scene** in it. It is off each time the editor starts.
+2. Ask. `scene_look` shows the agent what is in the open scene, where and how big, with a picture. `scene_add` puts placed art at the spots it picks, as many copies as you want, a surface on the things it names, or a sky around it all. `scene_change` moves, turns, scales or takes out what it added.
+
+Everything it does is a step that undo takes back, and it never saves your scene. It adds only art that is in your game already and never changes what you made yourself, except for the surface on a thing you want one on. It can't run code in your editor. The panel and the agent pass each other small files in `~/.game-assets/editors`, so nothing listens on the network. While the switch is on, your agent, and so the AI service behind it, can see the names of the things in the open scene and a picture of it.
+
 ## Without an agent
 The same tool works in a terminal:
 ```
@@ -202,7 +210,7 @@ Search everything or one site, turn models around, see surfaces in 3D, stand ins
 
 ## What it runs, fetches and writes
 - It runs on your computer, and starts Blender only to draw a model that has no picture or to turn one into GLB.
-- It sends your search words to Poly Haven, ambientCG, LazyTextures, Poly Pizza, the Smithsonian, the Cleveland Museum of Art, 3dassets.dev, Spritefetch, Free Game 3D Assets, Polyfork, Icosa Gallery, Sketchfab (when you saved a token), the Metropolitan Museum of Art and GitHub (`source_find`), and downloads lists, pictures and files from the sources above. Nothing else leaves your computer: no tracking, no project files, no accounts.
+- It sends your search words to Poly Haven, ambientCG, LazyTextures, Poly Pizza, the Smithsonian, the Cleveland Museum of Art, 3dassets.dev, Spritefetch, Free Game 3D Assets, Polyfork, Icosa Gallery, Sketchfab (when you saved a token), the Metropolitan Museum of Art and GitHub (`source_find`), and downloads lists, pictures and files from the sources above. Nothing else leaves your computer: no tracking, no project files, no accounts. What your agent sees goes to the AI service you use it with, as always.
 - It writes to the asset folder and the two record files in your game, and to `~/.game-assets`.
 
 ## What to expect

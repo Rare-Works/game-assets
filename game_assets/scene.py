@@ -91,15 +91,15 @@ def art(root, slot):
 def told(row):
     """One thing in the scene as a line for the agent."""
     def three(values):
-        return "(" + ", ".join(f"{v:.2f}".rstrip("0").rstrip(".") for v in values) + ")"
+        return "(" + ", ".join(f"{round(v, 2) + 0:.10g}" for v in values) + ")"
     facts = [row["what"], f"at {three(row['at'])}"]
     if row.get("size"):
         facts.append(f"size {three(row['size'])}")
     if any(abs(t) > 0.05 for t in row.get("turn", [])):
         facts.append(f"turned {three(row['turn'])}")
-    if abs(row.get("scale", 1) - 1) > 0.001:
-        facts.append(f"scale {row['scale']:.3g}")
     if row.get("slot"):
+        if abs(row.get("scale", 1) - 1) > 0.001:
+            facts.append(f"scale {row['scale']:.3g}")
         facts.append(f"shows slot {row['slot']}")
     return f"{row['name']}: " + ", ".join(facts)
 
