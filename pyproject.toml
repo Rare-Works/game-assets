@@ -1,15 +1,16 @@
 # No [build-system] or [tool] tables: the Claude plugin directory does not accept them beside a uv.lock.
 [project]
 name = "game-assets"
-version = "0.54.0"
+version = "0.55.0"
 description = "MCP server: find free game assets (CC0, and CC-BY with the credits written for you) that fit a project's style, place them, and track license, source and placeholders"
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.12"
-dependencies = ["keyring>=25", "mcp>=2.3,<3", "miniaudio>=1.70", "pillow>=11", "resvg-py>=0.5"]
+# lameenc has no version for Alpine and other musl Linuxes, and a marker can't tell those apart: on Linux the user adds it, so the rest installs everywhere.
+dependencies = ["keyring>=25", "lameenc>=1.8; sys_platform != 'linux'", "mcp>=2.3,<3", "miniaudio>=1.70", "pillow>=11", "resvg-py>=0.5"]
 
 [project.scripts]
 game-assets = "game_assets.server:main"
 
 [dependency-groups]
-dev = ["pytest>=8", "pytest-xdist>=3", "zstandard>=0.23"]  # zstandard: scripts/make_opengameart_by.py
+dev = ["lameenc>=1.8", "pytest>=8", "pytest-xdist>=3", "zstandard>=0.23"]  # zstandard: scripts/make_opengameart_by.py

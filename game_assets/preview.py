@@ -3,6 +3,7 @@ import base64
 import hashlib
 import io
 import math
+import re
 import struct
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
@@ -100,15 +101,40 @@ def _waveform(data):
         draw.line((x, CELL / 2 - top * 120, x, CELL / 2 - low * 120), fill="#7fd1ff")
     draw.line((0, CELL // 2, CELL, CELL // 2), fill="#7fd1ff")
     seconds = len(samples) / 8000
-    return im, f"{int(seconds // 60)}:{int(seconds % 60):02} min" if seconds >= 60 else f"{seconds:.1f} s"
+    return im, _seconds(seconds) + _heard(samples)
+
+
+HELD = re.compile(r"sword|shield|axe|bow|staff|wand|dagger|knife|spear|hammer|mace|gun|rifle|pistol|quiver|spellbook|mug|crossbow|arrow", re.I)
+
+
+def _heard(samples):
+    """How it sounds, in words that were measured: an agent can't listen."""
+    peak = max(map(abs, samples), default=0) / 32768
+    if peak < 0.02:
+        return ", almost silent: check it before using it"
+    tenth = peak * 3277  # of its loudest
+    first = next(i for i, v in enumerate(samples) if abs(v) > tenth)
+    last = len(samples) - 1 - next(i for i, v in enumerate(reversed(samples)) if abs(v) > tenth)
+    said = ["very quiet"] if peak < 0.1 else ["quiet"] if peak < 0.3 else []
+    if first > 1600:
+        said.append(f"starts after {first / 8000:.1f} s of silence")
+    body = samples[first:min(last + 1, first + 80000)]  # ten seconds tell enough
+    turns = sum((a < 0) != (b < 0) for a, b in zip(body, body[1:])) / max(len(body) / 8000, 0.01) / 2  # how often it swings: about its pitch
+    said.append("low pitch or dull" if turns < 300 else "high pitch or bright" if turns > 1500 else "medium pitch")
+    return ", " + ", ".join(said)
+
+
+def _seconds(seconds):
+    return f"{int(seconds // 60)}:{int(seconds % 60):02} min" if seconds >= 60 else f"{seconds:.1f} s"
 
 
 PIECES = 240  # of one cut sheet in one picture
+ONE_FRAME = "one frame of the sheet, enlarged"
 TO_DRAW = "still to be drawn by Blender"
 
 
 def pictures(items, draw=True, seconds=None, whole=False):
-    """items: [(source, asset)]. -> [(picture or None, its real size or None, length of a sound, why there is no picture)]
+    """items: [(source, asset)]. -> [(picture or None, its real size or None, length of a sound, why there is no picture; ONE_FRAME when it is not the whole sheet)]
     Without draw, a model that Blender has to draw first gets TO_DRAW as the reason. seconds: how long to wait for all the downloads together.
     whole: a sheet of which the site shows one frame, enlarged, comes as the whole file."""
     items = list(items)
@@ -123,7 +149,7 @@ def pictures(items, draw=True, seconds=None, whole=False):
                     return next(data for name, data in source.fetch(asset, "", "1k").items() if name.endswith(".png")), ""
                 except (AssetError, StopIteration):
                     pass  # then its one frame
-            return source.thumb(asset), ""
+            return source.thumb(asset), ONE_FRAME if asset.ref.get("zoomed") else ""
         except AssetError as e:
             return None, str(e)
 
@@ -138,6 +164,8 @@ def pictures(items, draw=True, seconds=None, whole=False):
             if data is not None:
                 if asset.kind == "audio":
                     im, length = _waveform(data)
+                    if data[:4] == b"RIFF" and len(data) > 2**20:
+                        length += f", {len(data) / 2**20:.1f} MB: format=mp3 makes it much smaller for a web game"
                 else:
                     im, size = _font_sample(data) if {"ttf", "otf"} & set(asset.formats) else _open(data)
             elif asset.kind == "model" and asset.id not in failed:
@@ -201,13 +229,17 @@ def _inside(source, asset):
     except (AssetError, OSError, StopIteration, ValueError, LookupError, TypeError, struct.error):
         return []  # only extra: the picture is there
     said = [f"{len(parts)} parts: {', '.join(parts[:30])}{', ...' if len(parts) > 30 else ''}"] if len(parts) > 1 else []
+    held = [p for p in parts if HELD.search(p)]
+    if len(held) > 1 and clips:
+        said.append(f"holds all of these at once: {', '.join(held)}. In the game's code, hide the ones it should not carry")
     return said + ([f"{len(clips)} clips: {', '.join(clips)}"] if clips else [])
 
 
 def sheet(items, references=(), drawn=0, made=None):
     """items: [(source, asset)]; references: image paths from the game; drawn: also show each one this many pixels high, 0: don't.
     made: what pictures(items) gave, when that is there already. -> (png bytes, notes)"""
-    cells, notes, small, known = [], [], {}, labels.load() if drawn else {}
+    cells, notes, small, labeled = [], [], {}, labels.load() if drawn else {}
+    clips = {}  # {a list of clips: the number of the model that had it first}
     for path in references:
         try:
             im, size = _open(path)
@@ -219,25 +251,33 @@ def sheet(items, references=(), drawn=0, made=None):
         if im is None:
             notes.append(f"{n}. {asset.id}: no preview ({why})")
         real_size = f" {size[0]}x{size[1]}px" if size and asset.kind in ("tileset", "sprite", "background", "ui") else ""
-        cut = sheets.frames(im) if im and size == im.size and asset.kind in ("sprite", "tileset") else None
+        known = sheets.hint(asset)
+        cut = sheets.frame_of(im, known) if im and size == im.size and asset.kind in ("sprite", "tileset") and why != ONE_FRAME else None
+        if made and im and why == ONE_FRAME and asset.ref.get("frame"):
+            notes.append(f"{n}. {asset.title}: only {ONE_FRAME}: the sheet could not be fetched, so look at it again before cutting it")
+        if cut and cut[2] * cut[3] < 2:
+            cut = None
         if im and "svg" in asset.formats and im.mode == "RGBA" and all(im.getpixel((x, y))[3] == 255 for x in (0, im.width - 1) for y in (0, im.height - 1)):
             notes.append(f"{n}. {asset.title}: has a solid background, so it covers what is behind it; asset_place with format=clear takes out a plain square")
         if asset.kind == "model" and len(items) <= 4:
-            notes += [f"{n}. {asset.title}: {line}" for line in _inside(source, asset)]
+            for line in _inside(source, asset):
+                if (first := clips.setdefault(line, n)) != n and " clips: " in line:
+                    line = f"the same {line.partition(':')[0]} as {first}"
+                notes.append(f"{n}. {asset.title}: {line}")
         if cut:
-            notes.append(f"{n}. {asset.title}: looks like {cut[2]} x {cut[3]} frames of {cut[0]}x{cut[1]}px (a guess: check it)")
+            notes.append(f"{n}. {asset.title}: looks like {cut[2]} x {cut[3]} frames of {cut[0]}x{cut[1]}px ({'a guess: check it' if isinstance(known, int) else 'its source states that size'})")
         if length:
             notes.append(f"{n}. {asset.title}: {length}")
         cells.append((im, f"{n}. {asset.title}", f"{length + ', ' if length else ''}{asset.pack or asset.source}{real_size}"))
         if drawn and im and asset.ref.get("zoomed"):  # its thumbnail says nothing about the size: take the file itself
             try:
                 im, size = _open(next(data for name, data in source.fetch(asset, "", "1k").items() if name.endswith(".png")))
-                cut = asset.ref.get("frame") or sheets.frames(im)
+                cut = sheets.frame_of(im, sheets.hint(asset))
             except (AssetError, OSError, StopIteration) as e:
                 notes.append(f"{n}. {asset.title}: can't show its size in the game ({str(e) or 'no picture in it'})")
                 im = None
         if drawn and im:
-            small[len(cells) - 1], wrong = _as_drawn(labels.apply(sources.narrowed(asset), known), im, size, cut, drawn)
+            small[len(cells) - 1], wrong = _as_drawn(labels.apply(sources.narrowed(asset), labeled), im, size, cut, drawn)
             if wrong:
                 notes.append(f"{n}. {asset.title}: {wrong}")
 
@@ -268,11 +308,13 @@ def cut_up(source, asset, cut, pieces=""):
     if asset.kind not in ("sprite", "tileset", "ui", "background"):
         raise AssetError(f"Only a picture can be cut, and this is a {asset.kind}.")
     im = sheets.picture_in(source.fetch(asset, "", "1k"))
-    found, take = sheets.cut_up(im, cut, asset.ref.get("frame"))
+    found, take = sheets.cut_up(im, cut, sheets.hint(asset))
     wanted = sheets.chosen(found, pieces)
     shown = list(wanted.items())[:PIECES]
     sizes = sorted({(b[2] - b[0], b[3] - b[1]) for b in found.values()})
     notes = [f"{asset.title}: {im.width}x{im.height}px, {len(found)} pieces" + (f" of {sizes[0][0]}x{sizes[0][1]}px" if len(sizes) == 1 else f", {sizes[0][0]}x{sizes[0][1]} to {sizes[-1][0]}x{sizes[-1][1]}px")]
+    if across := sheets.columns_of(im, cut, sheets.hint(asset)):
+        notes.append(f"{across} places in a row, and empty ones have a number too: the piece in row r, column c (both from 1) is number (r - 1) x {across} + c.")
     if len(shown) < len(wanted):
         notes.append(f"Shown: {len(shown)} of {len(wanted)}. For the next ones: pieces='{list(wanted)[PIECES]}-{max(wanted)}'.")
     columns = min(len(shown), max(8, math.ceil(math.sqrt(len(shown) * 1.5))))

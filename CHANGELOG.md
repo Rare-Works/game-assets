@@ -1,6 +1,24 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.55.0 - 2026-12-23
+The same small game built a third time, a third faster than before, and what still got in the way.
+### Added
+- `format=mp3` makes long sounds small enough for a web, Godot or Roblox game (#155): a 42 second track went from 7.7 MB to 0.64 MB. It uses [lameenc](https://github.com/chrisstaite/lameenc) (LGPL), which comes along on Windows and macOS; on Linux add it with `uvx --with lameenc game-assets@latest`.
+- `asset_preview` tells how a sound sounds in measured words (#155): how loud, high or low, silence at the start, and a warning when it is almost silent.
+- Find by maker (#153): `chest by:kenney`.
+- A character that carries all of its weapons at once says so (#154).
+
+### Changed
+- A pack that asks for credit opens when it is named, and says what placing something of it needs (#153).
+- Searching the CC-BY packs for a font no longer shows swords and buildings (#153), and the groups of OpenAssets open like packs.
+- Better frame sizes for small characters, from the tile size of their pack, and the same size whether a sheet is looked at, cut or animated (#154).
+- Packs whose files are all in a zip show a picture, and a pack of one file is looked at without opening it first (#154).
+- The pieces of a cut sheet say how their numbers follow from row and column (#154).
+- Characters with the same animations list them once (#154).
+- `asset_audit` says once what holds for many files, and names a tileset that may hold the slots a look seems to lack (#156).
+- `project_style` makes the folder of a new game (#156).
+
 ## 0.54.0 - 2026-12-23
 The same small game built a second time, and what got in the way this time.
 ### Added
