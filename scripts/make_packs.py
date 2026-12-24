@@ -53,7 +53,7 @@ REPOS = {
                                      "tags": "building house town city village summer winter 8 angles"},
     "vaarn/vaarn-tilesets": {"title": "Vaarn Tilesets", "look": "pixel", "view": "topdown", "tile_px": 8, "kind": "tileset", "only": r"^tilesets/", "tags": "hexagon map desert scifi world"},
     "yoku7hana/pixel-scrapbook": {"title": "Pixel Scrapbook", "look": "pixel", "tags": "scrapbook props 32px"},
-    "PHI-LABS-INC/phi-objects": {"title": "Phi Objects", "author": "Phi Labs", "look": "pixel", "view": "isometric", "only": r"^assets/[^/]+/1x/", "tags": "land object building"},
+    "PHI-LABS-INC/phi-objects": {"title": "Phi Objects", "author": "Phi Labs", "look": "pixel", "view": "isometric", "kind": "sprite", "only": r"^assets/[^/]+/1x/", "tags": "land object building"},
     "tstamborski/pixelart-icons": {"title": "Pixel-Art Icons", "author": "Tomasz Stamborski", "look": "pixel", "kind": "ui", "only": r"^png/", "tags": "icon item cursor"},
     "Nieobie/game-icon-pack": {"title": "Game Icon Pack", "author": "Nieobie", "kind": "ui", "only": r"^svg/no-padding/", "tags": "icon rounded white vector"},
     "gusvex/256ICONS": {"title": "256 Icons", "kind": "ui", "only": r"\.svg$", "tags": "icon vector interface"},
@@ -172,7 +172,7 @@ def useful(pack, path, tree=()):
 
 
 def opengameart(pool):
-    """Titles and authors of the entries the mirror really holds. Its plan also lists entries it has yet to copy."""
+    """Titles and authors of the entries the mirror really holds, how many files each has and how many of them are fonts. Its plan also lists entries it has yet to copy."""
     raw = "https://raw.githubusercontent.com/zuujis-cc0"
 
     def read(path):
@@ -190,8 +190,27 @@ def opengameart(pool):
     there = dict(zip(plan["repos"], pool.map(held, plan["repos"]), strict=True))
     out = {i: [a["repo"].removeprefix("opengameart-"), a["meta"]["name"], ", ".join(a["meta"]["authors"])]
            for i, a in plan["assets"].items() if i in there.get(a["repo"], ())}
+
+    def files_in(repo):
+        """{entry: its files} of one repo, from the list the mirror keeps"""
+        with urllib.request.urlopen(f"{raw}/opengameart-{repo}/HEAD/MANIFEST.tsv", timeout=60) as r:
+            rows = r.read().decode("utf-8").splitlines()[1:]
+        got = {}
+        for path in (row.split("\t")[0] for row in rows):
+            entry, _, rest = path.partition("/")
+            got.setdefault(entry, []).append(rest)
+        return got
+    repos = sorted({row[0] for row in out.values()})
+    files = dict(zip(repos, pool.map(files_in, repos), strict=True))
+    empty = []
+    for i, row in list(out.items()):
+        usable = [kind for kind, _ in sources.index_files(files[row[0]].get(i, [])).values()]
+        row += [len(usable), usable.count("font")]
+        if not usable:
+            empty.append(i)
+            del out[i]
     write_lines("opengameart-index.json", out)
-    print(f"OpenGameArt mirror: {len(out):,} of {len(plan['assets']):,} entries")
+    print(f"OpenGameArt mirror: {len(out):,} of {len(plan['assets']):,} entries; {len(empty)} more hold no file a game can use")
 
 
 def game_icons(ref):

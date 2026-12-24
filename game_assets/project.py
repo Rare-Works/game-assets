@@ -35,8 +35,10 @@ _SLOT = re.compile(r"[a-z0-9]+(?:[-_][a-z0-9]+)*")
 
 def root_of(project):
     path = Path(project)
-    if not path.is_absolute() or not path.is_dir():
-        raise AssetError(f"project must be the full path of a folder that exists: {project}")
+    if not path.is_absolute():
+        raise AssetError(f"project must be the full path of the game's folder: {project}")
+    if not path.is_dir():
+        raise AssetError(f"There is no folder {project}. For a new game, make the folder first, then call this again.")
     path = path.resolve()
     if path == Path(path.anchor) or path == Path.home():
         raise AssetError(f"{path} is not a game project.")
@@ -558,7 +560,9 @@ def _fetch(source, asset, other, fmt, resolution, clips, cut, pieces, plays="", 
         came.append(theirs)
     elif clips:
         files, took = _own_clips(files, asset.title, clips)
-    if max_px or form:
+    if form == smaller.CLEAR:
+        files = smaller.cleared(files, asset.title)
+    elif max_px or form:
         files = smaller.made(files, max_px, form)
     # The same pieces can be packed into other bytes on another computer, so those are known by what they were made from.
     return files, added, took, hashlib.sha256("".join(hashlib.sha256(c).hexdigest() for c in came).encode()).hexdigest() if cut or other or clips or max_px or form else ""
@@ -572,10 +576,13 @@ def place(root, asset_id, slot, fmt="", resolution="1k", replace=False, why="", 
     other = _found(data, moves) if moves else None
     if clips and not moves and asset.kind != "model":
         raise AssetError(f"clips names animations of a 3D model, and this is a {asset.kind}.")
-    form = fmt if fmt in smaller.FORMATS else ""
-    if form and (asset.kind not in labels.PICTURES or any(f in ("svg", *labels.FONT_EXT) for f in asset.formats)):
+    form = fmt if fmt in (*smaller.FORMATS, smaller.CLEAR) else ""
+    if form == smaller.CLEAR:
+        if "svg" not in asset.formats or cut or max_px:
+            raise AssetError("format=clear takes the solid square out from behind an svg icon, by itself: not with cut or max_px.")
+    elif form and (asset.kind not in labels.PICTURES or any(f in ("svg", *labels.FONT_EXT) for f in asset.formats)):
         raise AssetError(f"Only a picture can become {form}, and this is a {asset.kind}.")
-    if form and data["style"].get("engine") not in (None, "web", "godot", "other"):
+    if form in smaller.FORMATS and data["style"].get("engine") not in (None, "web", "godot", "other"):
         raise AssetError(f"jpg and webp make a download smaller. {data['style']['engine'].capitalize()} packs its pictures itself when the game is built, so keep the file as it comes; max_px still helps.")
     if (max_px or form) and cut:
         raise AssetError("A sheet that is cut keeps its size and format: every piece stays pixel for pixel.")
@@ -611,7 +618,7 @@ def place(root, asset_id, slot, fmt="", resolution="1k", replace=False, why="", 
     elif clips:
         changed.append("some of its animations left out")
     if max_px or form:
-        changed.append("pictures made smaller" if max_px else f"turned into {form}")
+        changed.append("pictures made smaller" if max_px else "the square behind it taken out" if form == smaller.CLEAR else f"turned into {form}")
     entry = {"status": "placeholder"} | _record(source, asset, proof, ", ".join(changed))
     if other:
         entry["moves"] = _record(*other, f"fitted to {asset.title}") | {"clips": added, "asked": took}
@@ -901,6 +908,29 @@ def restore(root):
     return back, failed
 
 
+def one_way_only(data, slot):
+    """What to say about a hero of a game seen from above whose sheet never shows it from behind, [] when there is nothing to say."""
+    names = re.findall(r"(?:^|,)\s*([\w-]+)", data["assets"][slot].get("play", "").lower())
+    if style_for(data, slot.rpartition("/")[0]).get("view") != "topdown" or not any(re.search(r"walk|run|move", n) for n in names) or any(re.search(r"up|back|north|away|rear", n) for n in names):
+        return []
+    return ["No walk here goes up. In a game seen from above that feels wrong for the hero: walking up, it should show its back. Look at the sheet for rows that face up and down, and name them walk-up, walk-down and walk-side. "
+            "None there? Choose a hero that has them; for a small enemy one side can do."]
+
+
+def lacking(data):
+    """[line for each look that has nothing in a slot the others fill]. No problem by itself: walls of tiles need more slots than walls of models."""
+    looks = {o: {k.partition("/")[2] for k in data["assets"] if k.startswith(f"{o}/")} for o in data.get("options", {})}
+    filled = {o: slots for o, slots in looks.items() if slots}  # one that is still empty is not begun yet
+    everything, out = set().union(*filled.values()), []
+    for o, slots in filled.items():
+        if lacks := everything - slots:
+            alone = {s for s in lacks if sum(s in other for other in filled.values()) == 1}
+            most = sorted(lacks - alone) if len(filled) > 2 else sorted(lacks)
+            if most:
+                out.append(f"{o}: {', '.join(most)}")
+    return out
+
+
 def audit(root):
     data = load(root)
     problems, known = [], set()
@@ -914,11 +944,6 @@ def audit(root):
                 problems.append(f"changed since it was placed: {rel} (slot {slot})")
         if not (a.get("license") and a.get("source")):
             problems.append(f"no license or source: {slot}")
-    looks = {o: {k.partition("/")[2] for k in data["assets"] if k.startswith(f"{o}/")} for o in data.get("options", {})}
-    filled = {o: slots for o, slots in looks.items() if slots}  # one that is still empty is not begun yet
-    for o, slots in filled.items() if len(filled) > 1 else ():
-        if lacks := sorted(set().union(*filled.values()) - slots):
-            problems.append(f"look {o} has nothing in: {', '.join(lacks)} (other looks do; leave it if this look needs none)")
     if data["style"]:
         base = inside(root, data["style"]["asset_dir"])
         for p in sorted(base.rglob("*")) if base.is_dir() else []:

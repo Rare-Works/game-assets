@@ -97,7 +97,10 @@ class Source:
 _SAME = [{"tree", "pine", "oak", "birch", "palm"}, {"house", "building", "home", "cottage", "hut"}, {"enemy", "monster", "creature"},
          {"rock", "stone", "boulder"}, {"person", "character", "human", "man", "woman", "npc", "villager"}, {"gun", "rifle", "pistol", "weapon"},
          {"sword", "blade", "weapon"}, {"ui", "hud", "interface", "button"}, {"sound", "sfx", "audio"}, {"ground", "terrain", "floor"},
-         {"medieval", "castle", "knight"}, {"scifi", "space"}, {"handdrawn", "doodle", "scribble", "sketch"}]
+         {"medieval", "castle", "knight"}, {"scifi", "space"}, {"handdrawn", "doodle", "scribble", "sketch"}, {"potion", "flask", "elixir", "vial"}, {"handwritten", "handwriting"}]
+# What fonts look like whose name doesn't say it, seen on a preview: {start of the file's name: words}
+_FONT_FEEL = {"CrayonLibre": "handwritten crayon chalk", "Drybrush": "handwritten brush marker comic", "FirstTimeWriting": "handwritten thin pen", "ErraticCursive": "handwritten script cursive pen",
+              "MagneticDrawing": "handwritten sketch thin", "Scabber": "handwritten marker comic cartoon", "Stampcraft": "handwritten marker comic", "FreeCheese": "comic cartoon bubble", "Skyte": "bubble round cartoon"}
 _STOP = {"a", "an", "the", "of", "for", "and", "with", "some", "asset", "pack", "tileset", "texture", "model", "sprite", "effect", "voice", "animation"}
 
 _PARTS = {"ii", "iii", "iv", "vi", "vii", "viii"}
@@ -111,11 +114,24 @@ def tokens(text):
     return [w[:-1] if len(w) > 3 and w.endswith("s") and not w.endswith("ss") else w for w in words]
 
 
+@lru_cache(maxsize=256)
+def _asked(query):
+    """-> (the words of a search, the spellings of which a text that matches has at least one). A search goes past every name there is,
+    and most have none of the words: this tells without taking each name apart."""
+    words = [w for w in tokens(query) if w not in _STOP]
+    any_of = set(words).union(*(g for g in _SAME if g & set(words)))
+    any_of |= {spelled for joined, spelled in (("scifi", "sci"), ("handdrawn", "hand")) if joined in any_of}  # tokens() joins these
+    return words, tuple(any_of)
+
+
 def match(query, name, context):
     """0 when nothing matches. A hit in the asset's own name counts most, a related word counts least."""
-    words = [w for w in tokens(query) if w not in _STOP]
+    words, possible = _asked(query)
     if not words:
         return 1.0 if tokens(query) or not query.strip() else 0
+    text = f"{name} {context}".lower()
+    if not any(spelled in text for spelled in possible):
+        return 0
     name, context, score = set(tokens(name)), set(tokens(context)), 0.0
     # "0x72 dungeon tileset II": a number, a letter or a part two says nothing by itself.
     strong = [w for w in words if not (w.isdigit() or len(w) == 1 or w in _PARTS)]
@@ -196,6 +212,11 @@ def other_words(query, found, enough):
     words = tokens(query)
     rare = [w for w in dict.fromkeys(words) if w not in _STOP and w in _related() and sum(w in n for n in named) < enough][:2]
     return [(w, r, " ".join(r if x == w else x for x in words)) for w in rare for r in [r for r in _related()[w].split() if r not in words][:3 if len(rare) == 1 else 2]]
+
+
+def has_all(query, asset):
+    """Whether it is named with every word, not only one of them."""
+    return {w for w in tokens(query) if w not in _STOP} <= set(tokens(f"{asset.title} {asset.pack} {asset.tags} {asset.id}"))
 
 
 def words_of(asset):
@@ -284,13 +305,16 @@ def may_be(asset, kind):
     """A kind that was only read from a title or file name does not rule out another kind of picture."""
     if kind in NARROW:
         return asset.narrow == kind
+    if kind == "font" and asset.kind != "font" and "entry" not in asset.ref and "font" not in tokens(asset.title):
+        return False  # one picture is only a font when it says so; a pack can hold some
     # An animation's guessed kind is animation or model, never a picture.
     return kind in ("", asset.kind) or "kind" in asset.guessed and kind in labels.PICTURES and asset.narrow != "animation"
 
 
 def of_kind(found, kind):
     """What is or may be this kind; the ones that only may be rank lower."""
-    return [a if kind in ("", a.kind) else replace(a, score=a.score * 0.8) for a in found if may_be(a, kind)]
+    # One picture that doesn't say it is a tileset seldom is one; a pack can well hold tiles.
+    return [a if kind in ("", a.kind) else replace(a, score=a.score * (0.4 if kind == "tileset" and "entry" not in a.ref else 0.8)) for a in found if may_be(a, kind)]
 
 
 def of_museum(found, kind):
@@ -651,9 +675,10 @@ class PolyPizza(Source):
             return []
         out = []
         # License=1 is CC0, 0 is CC-BY. The names are case-sensitive; a wrong one is ignored without an error.
-        for site, license in itertools.product(("", "psx"), (1, 0)):
-            url = f"{self.API}/search/{urllib.parse.quote(query.strip(), safe='')}?License={license}&Limit=32" + (f"&site={site}" if site else "")
-            for d in net.get_json(url, DAY)["results"]:
+        asks = list(itertools.product(("", "psx"), (1, 0)))
+        urls = [f"{self.API}/search/{urllib.parse.quote(query.strip(), safe='')}?License={license}&Limit=32" + (f"&site={site}" if site else "") for site, license in asks]
+        for (site, _), got_back in zip(asks, net.side_by_side(lambda url: net.get_json(url, DAY), urls, 4), strict=True):
+            for d in got_back["results"]:
                 if (got := licenses.classify(d["Licence"]))["license"] or got["credit"]:
                     out.append(self._asset(d, max(match(query, d["Title"], " ".join(d.get("Tags") or [])), 0.5), site))
         return out
@@ -732,7 +757,8 @@ class GitPacks(Source):
         out = []
         for p in self.packs:
             for key in self.index(p):
-                score = match(query, name_of(key), f"{p['title']} {p['tags']} {posixpath.dirname(key)}")
+                feel = _FONT_FEEL.get(re.split(r"[-!.]", posixpath.basename(key))[0], "")
+                score = match(query, name_of(key), f"{p['title']} {p['tags']} {posixpath.dirname(key)} {feel}")
                 if score:
                     out.append(self._asset(p, key, score))
         return of_kind(out, kind)
@@ -993,11 +1019,11 @@ class OpenGameArt(Source):
     @staticmethod
     @lru_cache(maxsize=1)
     def _entries():
-        """{entry: [repo, title, author]}"""
+        """{entry: [repo, title, author, how many files, how many of them are fonts]}"""
         return json.loads((Path(__file__).parent / "opengameart-index.json").read_text(encoding="utf-8"))
 
     def _pack(self, entry, score=0.0):
-        repo, title, author = self._entries()[entry]
+        repo, title, author, files, fonts = self._entries()[entry]
 
         def guess(table, default=""):
             return next((name for name, rx in table if re.search(rx, title, re.I)), default)
@@ -1008,10 +1034,12 @@ class OpenGameArt(Source):
         return Asset(f"opengameart:{entry}", self.name, title, known_kind or guess(self.GUESS, "sprite"), author, f"https://opengameart.org/content/{entry}",
                      look=guess(self.LOOK), view="3d" if model else guess(self.VIEW), tile_px=int(size.group(1)) if size and not model else 0,
                      guessed=frozenset({"look", "tile_px"} | ({"view"} if not model else set()) | ({"kind"} if not known_kind else set())),
-                     detail="pack: open it with asset_search(pack=...)", score=score, ref={"repo": f"opengameart-{repo}", "entry": entry})
+                     detail=f"pack of {files} file{'s' * (files != 1)}: open it with asset_search(pack=...)", score=score, ref={"repo": f"opengameart-{repo}", "entry": entry})
 
     def search(self, query, kind):
-        found = [self._pack(e, score) for e, (_, title, author) in self._entries().items() if (score := match(query, title, f"{author} {e}"))]
+        # A font made of pictures has no font file to count, but its name says what it is.
+        found = [self._pack(e, score) for e, (_, title, author, _, fonts) in self._entries().items()
+                 if (kind != "font" or fonts or {"font", "typeface", "alphabet"} & set(tokens(f"{title} {e}"))) and (score := match(query, title, f"{author} {e}"))]
         # A 2D pack can hold tiles, ui, backgrounds and fonts without its title saying so.
         return of_kind(found, kind)
 
@@ -1034,8 +1062,11 @@ class OpenGameArt(Source):
         files = self._files(pack)
         if not files:
             raise AssetError(f"The mirror no longer has {pack.id}.")
+        if not (usable := index_files(list(files))):
+            there = sorted({posixpath.splitext(f)[1] or f for f in files})
+            raise AssetError(f"{pack.id} has nothing this tool can place: only {', '.join(there[:8])}. Choose another one.")
         out = []
-        for key, (kind, group) in index_files(list(files)).items():
+        for key, (kind, group) in usable.items():
             kind = pack.kind if kind == "sprite" and pack.kind in ("texture", "ui", "background") else kind
             # A file name tells models, sounds and fonts apart, but not one kind of picture from another.
             sure = {"model": {"kind", "view"}, "audio": {"kind"}, "font": {"kind"}}.get(kind, {"kind"} - pack.guessed if kind == pack.kind else set())
@@ -2709,6 +2740,15 @@ def packs_with(picked, found):
         return []
     twins = [a for a in found if a.pack and a.author == picked.author and tokens(a.title) == tokens(picked.title)]
     return list(dict.fromkeys(a.id.rpartition(":")[0] for a in sorted(twins, key=lambda a: goes_with(picked, a), reverse=True)))[:3]
+
+
+def sisters(picked):
+    """The ids of up to three other packs by the same maker with the same first name: Scribble Platformer for Scribble Dungeons."""
+    own, source = tokens(picked.pack or picked.title), SOURCES[picked.source]
+    if len(own) < 2 or own[0] in _STOP or not picked.author or not hasattr(source, "in_pack") or getattr(source, "live", False):
+        return []
+    names = [(p["id"], p["title"], p["author"]) for p in source.packs] if hasattr(source, "packs") else [(a.id, a.title, a.author) for a in source.search(own[0], "") if "entry" in a.ref]
+    return [i for i, title, author in names if author == picked.author and tokens(title)[:1] == own[:1] and tokens(title) != own][:3]
 
 
 def goes_with(picked, a, packs=()):

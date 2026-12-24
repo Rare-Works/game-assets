@@ -903,7 +903,8 @@
   "tile_px": 0,
   "title": "Phi Objects",
   "only": "^assets/[^/]+/1x/",
-  "tags": "land object building"
+  "tags": "land object building",
+  "kind": "sprite"
  },
  {
   "id": "github/tstamborski/pixelart-icons",

@@ -852,7 +852,7 @@ def test_pages_reach_every_result(library, monkeypatch):
 
 def test_a_font_pack_that_does_not_say_font_is_still_found():
     source = sources.SOURCES["opengameart"]
-    title = next(a.title for a in source.search("", "") if a.kind == "sprite" and "kind" in a.guessed)
+    title = next(title for _, title, _, _, fonts in source._entries().values() if fonts and "font" not in title.lower())
     assert any(a.title == title for a in source.search(title, "font")) and not any(a.title == title for a in source.search(title, "audio"))
 
 
@@ -1055,7 +1055,7 @@ def test_opengameart_a_license_in_the_pack_beats_the_label(monkeypatch, game, in
     manifest = "path\tbytes\tsha256\n" + "".join(f"{p}\t1\t{hashlib.sha256(d).hexdigest()}\n" for p, d in files.items())
     readme = b"**1 assets, dedicated to the public domain under [CC0](https://creativecommons.org/publicdomain/zero/1.0/).**"
     web = {"MANIFEST.tsv": manifest.encode(), "README.md": readme} | files
-    monkeypatch.setattr(source, "_entries", lambda: {"e": ["2d-art-1", "Some Tiles", "Ann"]})
+    monkeypatch.setattr(source, "_entries", lambda: {"e": ["2d-art-1", "Some Tiles", "Ann", 1, 0]})
     monkeypatch.setattr(net, "get", lambda url, max_age=None: web[url.split("/HEAD/")[1]])
     source._manifest.cache_clear()
     if allowed:
@@ -4156,7 +4156,7 @@ def test_a_chat_that_can_gets_cards_to_pick_from(library, monkeypatch):
     Image.new("RGB", (32, 32), "red").save(red := io.BytesIO(), "PNG")
     library("Kit", {"License.txt": KENNEY, "PNG/torch.png": red.getvalue(), "PNG/lamp.png": b"broken"})
     ids, drawn = ["library:Kit:PNG/torch.png", "library:Kit:PNG/lamp.png"], []
-    monkeypatch.setattr(preview, "pictures", lambda items, *more, make=preview.pictures: drawn.append(1) or make(items, *more))
+    monkeypatch.setattr(preview, "pictures", lambda items, *more, make=preview.pictures, **how: drawn.append(1) or make(items, *more, **how))
 
     async def ask(extensions, **more):
         async with Client(server.mcp, extensions=extensions) as c:
@@ -4445,7 +4445,11 @@ def test_every_look_loads_the_same_way(library, game):
     assert [f.rpartition("/")[2] for f in ink["floor"]] == ["003.png", "001.png"]  # in the order they were asked for
     assert all((base / "options/ink" / f).is_file() for files in ink.values() for f in files) and (base / "options/blocks" / paths(base / "options/blocks")["wall"][0]).is_file()
     assert paths(base) == {"sfx-hit": ["audio/sfx-hit.ogg"]}
-    assert [p for p in project.audit(game)[1]] == ["look blocks has nothing in: floor (other looks do; leave it if this look needs none)"]
+    assert project.audit(game)[1] == [] and project.lacking(project.load(game)) == ["blocks: floor"] and "problems: 0" in server.asset_audit(str(game))
+    project.set_option(game, "clay", {"look": "lowpoly"})
+    server.asset_place(str(game), "library:a:t/wall.png", "wall", option="clay")
+    server.asset_place(str(game), "library:a:t/wall.png", "door", option="clay")
+    assert project.lacking(project.load(game)) == []  # floor and door are each in one look alone
     project.pick(game, "ink")
     now = paths(base)
     assert set(now) == {"floor", "wall", "sfx-hit"} and all((base / f).is_file() for files in now.values() for f in files) and not (base / "options").exists()
@@ -4456,6 +4460,111 @@ def test_every_look_loads_the_same_way(library, game):
     for wrong in ({}, {"slot": "x", "slots": {"y": "1"}}, {"slots": {"y": "1"}}):
         with pytest.raises(AssetError):
             server.asset_place(str(game), "library:a:t/ground.png", **wrong)
+
+
+def test_several_files_of_a_pack_in_one_call(library, game):
+    library("a", {"LICENSE": "CC0", "t/ground.png": b"g", "t/wall.png": b"wall", "s/hit.ogg": b"ogg"})
+    said = server.asset_place(str(game), "library:a", slots={"floor": "t/ground.png", "wall": "t/wall.png", "sfx-hit": "library:a:s/hit.ogg"}, why="one pack")
+    assert said.count("License: ") == 1 and said.count("Placed ") == 3 and set(project.load(game)["assets"]) == {"floor", "wall", "sfx-hit"}
+    server.asset_place(str(game), slots={"b": "library:a:t/wall.png"})
+    with pytest.raises(AssetError, match="(?s)Placed.*Slot d was not filled.*Not tried after that: e"):
+        server.asset_place(str(game), "library:a", slots={"c": "t/wall.png", "d": "t/none.png", "e": "t/wall.png"})
+    for wrong, why in (({}, "Give slot"), ({"slot": "x"}, "Give asset_id"), ({"slots": {"y": "t/wall.png"}}, "full asset ids"), ({"slots": {"y": "1"}, "cut": "16x16"}, "Give the sheet")):
+        with pytest.raises(AssetError, match=why):
+            server.asset_place(str(game), **wrong)
+
+
+def test_one_wrong_id_does_not_cost_the_sheet(library):
+    library("a", {"LICENSE": "CC0", **{f"{n}.png": png_of(Image.new("RGB", (8, 8), n)) for n in ("red", "blue")}})
+    said = server.asset_preview(["library:a:red.png", "library:a:none.png", "library:a:blue.png"])[0]
+    assert "Not on the sheet: library:a:none.png" in said and "1 red.png, 2 blue.png" in said
+    with pytest.raises(AssetError):
+        server.asset_preview(["library:a:none.png", "library:a:no.png"])
+
+
+def test_a_hero_seen_from_above_needs_a_back(library, game):
+    library("a", {"LICENSE": "CC0", "hero.png": png_of(Image.effect_noise((64, 32), 90).convert("RGB"))})
+    project.set_option(game, "crypt", {"look": "pixel", "view": "topdown"})
+    project.set_option(game, "hill", {"look": "pixel", "view": "side"})
+
+    def said(plays, look):
+        return server.asset_place(str(game), "library:a:hero.png", "hero", option=look, cut="16x16", play=plays, replace=True)
+    assert "No walk here goes up" in said("idle 1-2, walk 3-4", "crypt")
+    assert "No walk here" not in said("walk-up 1-2, walk-down 3-4, walk-side 5-6", "crypt") + said("idle 1-2", "crypt") + said("walk 1-2", "hill")
+
+
+def test_an_icon_without_the_square_behind_it(library, game):
+    drawn = '<path fill="#fff" d="M1 1h9v9H1z"/>'
+    svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">{}</svg>'
+    library("a", {"LICENSE": "CC0", "black.svg": svg.format('<path d="M0 0h512v512H0z"/>' + drawn).encode(), "rect.svg": svg.format('<rect width="512" height="512" fill="red"/>' + drawn).encode(),
+                  "bare.svg": svg.format(drawn).encode(), "only.svg": svg.format('<path d="M0 0h512v512H0z"/>').encode(), "p.png": b"png"})
+    for name in ("black", "rect"):
+        files = project.place(game, f"library:a:{name}.svg", name, "clear")[0]
+        assert (game / files[0]).read_text() == svg.format(drawn)
+        (game / files[0]).unlink()
+    assert len(project.restore(game)[0]) == 2 and (game / files[0]).read_text() == svg.format(drawn)
+    for name in ("bare.svg", "only.svg", "p.png"):
+        with pytest.raises(AssetError):
+            project.place(game, f"library:a:{name}", "x", "clear")
+
+
+def test_only_the_square_behind_an_icon_goes(library, game):
+    drawn, square = '<path d="M1 1h9v9H1z"/>', '<rect width="9" height="9"/>'
+    clip = f'<defs><clipPath id="c">{square}</clipPath></defs>'
+    svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9">{}</svg>'
+
+    def cleared(inside):
+        return smaller.cleared({"i.svg": svg.format(inside).encode()}, "Icon")["i.svg"].decode()
+    assert cleared(clip + square + drawn) == svg.format(clip + drawn)  # the one in the clip path stays
+    for kept in (clip + drawn, drawn + square, '<rect width="9" height="9" fill="none" stroke="red"/>' + drawn, '<rect x="4" width="9" height="9"/>' + drawn, f'<mask id="m">{square}</mask>{drawn}'):
+        with pytest.raises(AssetError):
+            cleared(kept)
+
+
+def test_fonts_made_of_pictures_are_found():
+    found = {a.id for a in sources.SOURCES["opengameart"].search("font alphabet", "font")}
+    assert {"opengameart:bitmap-handwriting-font", "opengameart:good-neighbors-pixel-font", "opengameart:fixed-width-fonts", "opengameart:full-alphabet"} <= found
+
+
+def test_what_goes_with_a_pack_has_its_sisters():
+    oga = sources.SOURCES["opengameart"]
+    one = replace(oga._pack("scribble-dungeons"), id="opengameart:scribble-dungeons:a/chest.png", pack="Scribble Dungeons", title="chest.png")
+    assert "opengameart:scribble-platformer" in sources.sisters(one) and "opengameart:scribble-dungeons" not in sources.sisters(one)
+    assert sources.sisters(replace(one, pack="Dungeons")) == []
+
+
+def test_two_searches_at_a_time(library, monkeypatch):
+    library("a", {"LICENSE": "CC0", "tree.png": b"1"})
+    running, most, lock = [0], [0], threading.Lock()
+
+    def slow(*_, **__):
+        with lock:
+            running[0] += 1
+            most[0] = max(most[0], running[0])
+        time.sleep(0.05)
+        with lock:
+            running[0] -= 1
+        return "", [], []
+    monkeypatch.setattr(server, "_searched", slow)
+    with ThreadPoolExecutor(6) as pool:
+        list(pool.map(server.asset_search, ["tree"] * 6))
+    assert most[0] == 2
+
+
+def test_a_new_game_is_told_to_make_its_folder(tmp_path):
+    with pytest.raises(AssetError, match="make the folder first"):
+        server.project_style(str(tmp_path / "new"), engine="web")
+
+
+def test_fonts_by_feel_and_packs_without_files():
+    git, oga = sources.SOURCES["github"], sources.SOURCES["opengameart"]
+    assert {"CrayonLibre-Regular.ttf", "FirstTimeWriting!.ttf"} <= {a.title for a in git.search("handwriting", "font")}
+    assert any(a.title.startswith("ErraticCursive") for a in git.search("script", "font"))
+    assert all(row[3] for row in oga._entries().values()) and "15-vocal-male-strainhurtpainjump-sounds" not in oga._entries()
+    assert not any("sword" in a.title.lower() for a in oga.search("medieval", "font")) and oga.search("font", "font")
+    assert not [a for a in git.search("medieval", "font") if a.kind != "font"]
+    assert "pack of 3 files: open it" in oga._pack("medieval-sword").detail
+    assert sources.SOURCES["iconify"].search("potion", "ui")
 
 
 def test_a_list_of_paths_that_is_not_ours_is_left_alone(library, game):
