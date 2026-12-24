@@ -67,6 +67,28 @@ def frames(im):
     return w, h, width // w, height // h
 
 
+def on_tiles(im, guess, tile):
+    """The guess, or frames as big as the tiles of its pack when no square was seen: a small character fills its square badly, so gaps lie."""
+    if not 8 <= tile <= 128 or guess and guess[0] == guess[1] or im.width % tile or im.height % tile or im.size == (tile, tile):
+        return guess
+    across, down = im.width // tile, im.height // tile
+    solid = im.getchannel("A")
+    if across * down > MOST or solid.getextrema()[0] > 0:
+        return guess
+    held = [bool(solid.crop((x * tile, y * tile, (x + 1) * tile, (y + 1) * tile)).getextrema()[1]) for y in range(down) for x in range(across)]
+    return (tile, tile, across, down) if sum(held) >= len(held) * 0.6 else guess
+
+
+def columns_of(im, cut, known=None):
+    """How many places a grid has in a row, 0 for a cut that is no grid."""
+    words = " ".join(cut.lower().split())
+    size = known or (frames(im) or ())[:2] if words == "frames" else ()
+    if m := re.fullmatch(r"(\d{1,4}) ?x ?(\d{1,4})(?: gap (\d{1,3}))?(?: margin (\d{1,3}))?", words):
+        w, _, gap, margin = (int(v or 0) for v in m.groups())
+        return (im.width - 2 * margin + gap) // (w + gap)
+    return im.width // size[0] if size else 0
+
+
 def _shadow(solid, axis):
     """For every column (axis 0) or row (axis 1): whether anything is drawn in it."""
     size, data = solid.size, solid.tobytes()

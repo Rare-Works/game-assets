@@ -1164,8 +1164,13 @@ class OpenGameArtBy(OpenGameArt):
                      tags=tags, credit=licenses.classify(license)["credit"] or "", detail="pack: open it with asset_search(pack=...)", score=score,
                      ref={"entry": entry})
 
+    @staticmethod
+    def _has_font(entry, row):
+        """Whether it has a font file, or says it is one: a font can be a picture, or be in a zip."""
+        return any(f[0].lower().endswith(labels.FONT_EXT) for f in row[6]) or {"font", "typeface", "alphabet"} & set(tokens(f"{row[2]} {row[5]} {entry}"))
+
     def search(self, query, kind):
-        found = [self._pack(e, score) for e, row in self._entries().items() if (score := match(query, row[2], f"{row[3]} {row[5]} {e}"))]
+        found = [self._pack(e, score) for e, row in self._entries().items() if (score := match(query, row[2], f"{row[3]} {row[5]} {e}")) and (kind != "font" or self._has_font(e, row))]
         return of_kind(found, kind)
 
     def _member(self, entry, file):
@@ -1240,6 +1245,11 @@ class OpenGameArtBy(OpenGameArt):
         entry = asset.ref["entry"]
         if picture := next((f for f in self._entries()[entry][6] if f[0].lower().endswith(IMAGE_EXT) and f[4] < 20 * 2**20), None):
             return self._member(entry, picture)
+        # All of it is in a zip: a picture made to show the pack, else the biggest name in it that is a picture.
+        if any(f[0].lower().endswith(".zip") and f[4] < 20 * 2**20 for f in self._entries()[entry][6][:1]):
+            inside = [p for p in self._listing(entry) if p.lower().endswith(IMAGE_EXT) and "__macosx" not in p.lower()]
+            if inside:
+                return self._read(asset, min(inside, key=lambda p: (not re.search(r"preview|sample|screenshot|cover|promo", p, re.I), not re.search(r"sheet|tile|all", p, re.I), p.count("/"), p)))
         raise AssetError("the pack has no picture; open it")
 
 
@@ -1590,6 +1600,13 @@ class OpenAssets(Catalog):
     LICENSE = "https://openassets.antgames.ai/license.txt"
     TYPES = {"sprite": "sprite", "portrait": "sprite", "icon": "ui", "ui": "ui", "background": "background", "tileset": "tileset", "model": "model",
              "texture": "texture", "hdri": "hdri", "music": "audio", "sound": "audio", "ambience": "audio"}
+
+    def in_pack(self, rest):
+        """One of its groups, like adventure-sounds, which every result names."""
+        group = rest.partition("/")[0]
+        if not (inside := [a for a in self.all().values() if a.pack == group]):
+            raise AssetError(f"Unknown pack: openassets:{group}. The group is the first part of an asset's id.")
+        return inside
 
     def load(self):
         out = []
@@ -2783,6 +2800,18 @@ def relabeled(known, kind, source_name):
             except AssetError as e:  # its art can be gone, like a zip that was removed
                 failed[i] = str(e)
     return list({a.id: a for a in out if not is_kind(a, kind) and is_kind(labels.apply(a, known), kind)}.values()), failed
+
+
+def only_one(source, asset):
+    """-> (source, asset): a pack in which there is one thing to use is that thing, so it can be looked at and listened to at once."""
+    if "entry" in asset.ref and "files" not in asset.ref and hasattr(source, "in_pack"):
+        try:
+            inside = source.in_pack(asset.id.partition(":")[2])
+        except AssetError:
+            inside = []
+        if len(inside) == 1:
+            return source, inside[0]
+    return source, asset
 
 
 def in_pack(pack_id, query=""):

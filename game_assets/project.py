@@ -927,7 +927,8 @@ def lacking(data):
             alone = {s for s in lacks if sum(s in other for other in filled.values()) == 1}
             most = sorted(lacks - alone) if len(filled) > 2 else sorted(lacks)
             if most:
-                out.append(f"{o}: {', '.join(most)}")
+                tiles = [s.partition("/")[2] for s, a in data["assets"].items() if s.startswith(f"{o}/") and a.get("kind") == "tileset"]
+                out.append(f"{o}: {', '.join(most)}" + (f" (its tileset{'s' * (len(tiles) > 1)} {', '.join(tiles)} may hold some of these)" if tiles else ""))
     return out
 
 

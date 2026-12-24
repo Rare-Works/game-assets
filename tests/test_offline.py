@@ -3327,9 +3327,9 @@ def test_preview_draws_sounds(monkeypatch):
     sound = next(a for a in source.search("laser", "audio"))
     monkeypatch.setattr(source, "fetch", lambda asset, fmt, resolution: {"audio.wav": wav(1.5)})
     png, notes = preview.sheet([(source, sound)])
-    assert png[:4] == b"\x89PNG" and notes == [f"1. {sound.title}: 1.5 s"]
+    assert png[:4] == b"\x89PNG" and notes == [f"1. {sound.title}: 1.5 s, high pitch or bright"]
     monkeypatch.setattr(source, "fetch", lambda asset, fmt, resolution: {"audio.wav": wav(75)})
-    assert preview.sheet([(source, sound)])[1][0].endswith("1:15 min")
+    assert "1:15 min, " in preview.sheet([(source, sound)])[1][0]
     monkeypatch.setattr(source, "fetch", lambda asset, fmt, resolution: {"audio.m4a": b"not a sound"})
     assert "can't be read" in preview.sheet([(source, sound)])[1][0]
 
@@ -4551,9 +4551,70 @@ def test_two_searches_at_a_time(library, monkeypatch):
     assert most[0] == 2
 
 
-def test_a_new_game_is_told_to_make_its_folder(tmp_path):
-    with pytest.raises(AssetError, match="make the folder first"):
-        server.project_style(str(tmp_path / "new"), engine="web")
+def test_a_new_game_gets_its_folder(tmp_path):
+    with pytest.raises(AssetError, match="make the folder first"):  # reading makes nothing
+        server.project_style(str(tmp_path / "new"))
+    with pytest.raises(AssetError, match="make the folder first"):  # a mistyped path is no new game
+        server.project_style(str(tmp_path / "no" / "new"), engine="web")
+    assert not list(tmp_path.iterdir())
+    server.project_style(str(tmp_path / "new"), engine="web")
+    assert (tmp_path / "new" / project.MANIFEST).is_file()
+
+
+def test_a_sound_in_measured_words():
+    from array import array
+
+    def tone(hz, high, silence=0.0):
+        return array("h", [0] * int(silence * 8000) + [int(high * 32767 * math.sin(2 * math.pi * hz * i / 8000)) for i in range(8000)])
+    assert "almost silent" in preview._heard(tone(500, 0.01)) and "almost silent" in preview._heard(array("h"))
+    assert preview._heard(tone(100, 0.05)) == ", very quiet, low pitch or dull"
+    assert preview._heard(tone(2500, 0.2, 0.5)) == ", quiet, starts after 0.5 s of silence, high pitch or bright"
+    assert preview._heard(tone(700, 0.9)) == ", medium pitch"
+
+
+def test_frames_as_big_as_the_tiles_of_the_pack():
+    im = drawn_sheet((64, 64), *[(x * 16 + 4, y * 16 + (0 if y % 2 else 4), x * 16 + 12, y * 16 + 16) for x in range(4) for y in range(4)])
+    assert sheets.on_tiles(im, (32, 16, 2, 4), 16) == sheets.on_tiles(im, None, 16) == (16, 16, 4, 4)
+    assert sheets.on_tiles(im, (32, 32, 2, 2), 16) == (32, 32, 2, 2)  # squares were seen
+    assert sheets.on_tiles(im, None, 0) is None and sheets.on_tiles(im, None, 48) is None
+    assert sheets.on_tiles(drawn_sheet((64, 64), (0, 0, 16, 16)), None, 16) is None  # mostly empty
+    assert sheets.columns_of(im, "16x16") == 4 and sheets.columns_of(im, "16x16 gap 1 margin 1") == 3 and sheets.columns_of(im, "drawings") == 0
+
+
+def test_find_by_maker():
+    out, shown, _ = server._search("platformer by:kenney", source="opengameart")
+    assert shown and all("kenney" in a.author.lower() for a in shown)
+    assert all("kenney" in a.author.lower() for a in server._search("by:kenney", source="opengameart")[1])
+
+
+def test_a_credit_pack_that_was_named_opens(monkeypatch):
+    by = sources.SOURCES["opengameart_by"]
+    entry = next(e for e, row in by._entries().items() if any(f[0].endswith(".png") for f in row[6]) and not any(f[0].endswith(".zip") for f in row[6]))
+    out, shown, _ = server._search("", pack=f"opengameart_by:{entry}")
+    assert shown and "asks for a credit line" in out and "left out" not in out
+
+
+def test_a_credit_font_search_has_no_swords():
+    for a in sources.SOURCES["opengameart_by"].search("medieval", "font"):
+        assert sources.SOURCES["opengameart_by"]._has_font(a.ref["entry"], sources.SOURCES["opengameart_by"]._entries()[a.ref["entry"]])
+
+
+def test_a_pack_with_one_thing_is_that_thing(monkeypatch):
+    oga = sources.SOURCES["opengameart"]
+    pack = oga._pack("scribble-dungeons")
+    one = replace(pack, id=pack.id + ":a.ogg", ref=pack.ref | {"files": {}})
+    monkeypatch.setattr(oga, "in_pack", lambda rest: [one])
+    assert sources.only_one(oga, pack)[1] is one and sources.only_one(oga, one)[1] is one
+    monkeypatch.setattr(oga, "in_pack", lambda rest: [one, one])
+    assert sources.only_one(oga, pack)[1] is pack
+
+
+def test_the_audit_says_once_what_holds_for_many(library, game):
+    library("a", {"LICENSE": "CC0", "t/ground.png": b"1", "t/wall.png": b"2", "t/door.png": b"3"})
+    for n in ("ground", "wall", "door"):
+        server.asset_place(str(game), f"library:a:t/{n}.png", n, why="one kit" if n != "door" else "")
+    said = server.asset_audit(str(game))
+    assert said.count("one kit") == 1 and "placeholder: 3" in said and re.search(r"2 slots by .*one kit:\n    ground \(.*\), wall \(", said) and re.search(r"\n  door: ", said)
 
 
 def test_fonts_by_feel_and_packs_without_files():

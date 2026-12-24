@@ -153,7 +153,7 @@ def _row(a):
 
 
 @tool(read_only=True, online=True)
-def asset_search(query: Annotated[str, _about("Short plain words, like 'barrel' or 'grass', best in English. Several things at once with commas: 'bucket, barrel, jug'. A minus leaves out what is named so: 'tank -water'. Empty lists everything of that kind.")],
+def asset_search(query: Annotated[str, _about("Short plain words, like 'barrel' or 'grass', best in English. Several things at once with commas: 'bucket, barrel, jug'. A minus leaves out what is named so: 'tank -water'. by:kenney finds only that maker's: 'chest by:kenney'. Empty lists everything of that kind.")],
                  kind: Kind = "", project: Annotated[str, _about("Full path of the game's folder; its style decides the order. Empty: no order by style.")] = "",
                  source: Annotated[str, _about("One source only, by the name asset_sources shows. Empty: all.")] = "",
                  limit: Annotated[int, _about("Results per page, 80 at most.")] = 24, option: Option = "",
@@ -299,6 +299,9 @@ def _searched(query, kind="", project="", source="", limit=24, option="", pack="
     if picture and color:
         raise AssetError("Give a picture or a color, not both: a picture brings its own colors.")
     wanted, tint = alike.opened(picture) if picture else None, alike.color_of(color) if color else None
+    by = [m.lower() for m in re.findall(r"(?<!\S)by:([^\s,]+)", query, re.I)]
+    if by:
+        query = re.sub(r"(?<!\S)by:[^\s,]+", "", query, flags=re.I).strip(" ,") or " ".join(by).replace("_", " ")
     listed = {part.strip() for part in re.split("[,、，،]", query) if re.search(r"(?<!\S)[^\s-]", part)}
     if len(listed) > THINGS:  # counted as typed: a word with two meanings is still one thing
         raise AssetError(f"At most {THINGS} things in one search.")
@@ -310,9 +313,9 @@ def _searched(query, kind="", project="", source="", limit=24, option="", pack="
     query = re.sub(minus, "", query).strip()
 
     def left_in(a):
-        """Not named with a word the search leaves out."""
-        name = set(sources.tokens(f"{a.title} {a.pack}"))
-        return not any(term <= name for term in unwanted)
+        """Not named with a word the search leaves out, and by the maker it names."""
+        name, maker = set(sources.tokens(f"{a.title} {a.pack}")), re.sub(r"[\W_]", "", a.author.lower())
+        return not any(term <= name for term in unwanted) and (not by or any(re.sub(r"[\W_]", "", m) in maker for m in by))
     if source and source not in sources.SOURCES:
         raise AssetError(f"source must be one of: {', '.join(sources.SOURCES)}")
     if option and not project:
@@ -427,9 +430,12 @@ def _searched(query, kind="", project="", source="", limit=24, option="", pack="
         """What is left of it after the labels and filters."""
         return games.sift([a for a in (labels.apply(sources.narrowed(b), known) for b in found) if sources.may_be(a, kind) and left_in(a)], want, order)[0]
 
-    tried = []
+    tried, owed = [], False
     if pack:
         answers = [(one_of(lambda t: sources.in_pack(pack, t)), "")]
+        # The user named this pack, so what is in it is shown; placing it still needs their yes.
+        if not want.get("credit") and answers[0][0] and all(a.credit for a in answers[0][0]):
+            want["credit"] = owed = True
     else:
         with ThreadPoolExecutor(12) as pool:
             # A museum has photos and scans of real objects: nothing for a pixel art or low-poly game, and slow to ask.
@@ -487,6 +493,8 @@ def _searched(query, kind="", project="", source="", limit=24, option="", pack="
            + (f", ordered for: {order.get('look', 'any look')}, {order.get('view', 'any view')}" if order else "")]
     if read_as or unread:
         out.append("; ".join([f"{said} read as {' or '.join(words.split()).replace('_', ' ')}" for said, words in read_as] + [f"{word} could not be read, so it was left out" for word in unread]) + ".")
+    if owed:
+        out.append("This pack asks for a credit line. Placing something of it needs the user's yes, then project_style(credit=true).")
     if wished > MOST and len(found) > MOST:
         out.append(f"{MOST} is the most on one page: use page for the rest.")
     if several:
@@ -576,7 +584,7 @@ def asset_preview(ids: Annotated[list[str], _about("1 to 16 asset ids from asset
                   pieces: Annotated[str, _about("With cut: show only these, like '1-40'.")] = "", ctx: Context = None):
     """A picture of up to 16 assets side by side, numbered in the order given. Pass project to see the game's own reference pictures first
     (marked YOUR GAME). 3D models are rendered with Blender, about a second or two each the first time. Always look before asset_place or asset_label.
-    A sound shows as its waveform with its length. Up to 4 models at a time also get their parts and clips listed. A sprite sheet with see-through gaps gets a note with the frame size it seems to have: check it against the picture.
+    A sound shows as its waveform, with its length, how loud it is and how it sounds in a few measured words. Up to 4 models at a time also get their parts and clips listed. A sprite sheet with see-through gaps gets a note with the frame size it seems to have: check it against the picture.
     cut shows how one sheet falls into pieces, with their numbers: do that before asset_place with the same cut.
     With drawn_px a note says which art turns blurry or uneven at that size. It downloads only what the picture needs and changes nothing in the game."""
     if not 1 <= len(ids) <= 16:
@@ -590,7 +598,7 @@ def asset_preview(ids: Annotated[list[str], _about("1 to 16 asset ids from asset
     items, wrong = [], []
     for i in ids:
         try:
-            items.append(sources.find(i))
+            items.append(sources.only_one(*sources.find(i)))
         except AssetError as e:
             if len(ids) == 1:
                 raise
@@ -625,13 +633,16 @@ def project_style(project: Project, look: Look = "", view: View = "",
                   credit: Annotated[bool | None, _about("Also use CC-BY and OGA-BY art, which needs a credit line in the game. Only when the user agrees.")] = None,
                   why: Annotated[str, _about("One line on why this style: the pictures, docs or wish of the user it comes from. Kept for the next session.")] = "") -> str:
     """Read a game's style, or set it by passing look, view and engine (later calls can change one value). Call it first in every project.
-    With only project it just reads. Setting writes game-assets.json and ASSET_CREDITS.md in the project, and asset-paths.json once a web game has art.
+    With only project it just reads. Setting makes the game's folder when only that is missing, and writes game-assets.json and ASSET_CREDITS.md in the project, and asset-paths.json once a web game has art.
     Still undecided? Set only the engine, then compare looks with style_option. The filters apply to every search in this project; false or 0 turns one off.
     With credit, asset_place writes each credit line in ASSET_CREDITS.md."""
-    root = games.root_of(project)
     changes = {"look": look, "view": view, "engine": engine, "tile_px": tile_px, "asset_dir": asset_dir.strip("/"), "notes": notes, "references": None if references is None else references[:4],
                "only_matching": only_matching, "no_ai": no_ai, "max_triangles": max_triangles, "credit": credit, "why": why}
-    if any(v not in ("", 0, None) for v in changes.values()) or any(changes[k] is not None for k in games.FILTERS):
+    setting = any(v not in ("", 0, None) for v in changes.values()) or any(changes[k] is not None for k in games.FILTERS)
+    if setting and (new := Path(project)).is_absolute() and not new.exists() and new.parent.is_dir():
+        new.mkdir()  # a new game: its style can come before its first file
+    root = games.root_of(project)
+    if setting:
         style = games.set_style(root, changes)
     else:
         style = games.load(root)["style"]
@@ -783,10 +794,20 @@ def asset_audit(project: Project) -> str:
     data, problems = games.audit(games.root_of(project))
     out = []
     for status in ("placeholder", "final"):
-        slots = [f"  {s}: {a['title']} by {a['author']}, {a['license']}" + (f". Picked because: {a['why']}" if a.get("why") else "")
-                 + (f". Its placeholder was picked because: {a['replaced']['why']}" if a.get("replaced", {}).get("why") else "")
-                 for s, a in data["assets"].items() if a["status"] == status]
-        out += [f"{status}: {len(slots)}", *slots]
+        slots, alike = 0, {}  # what holds for several slots is said once
+        for s, a in data["assets"].items():
+            if a["status"] == status:
+                slots += 1
+                facts = f" by {a['author']}, {a['license']}" + (f". Picked because: {a['why']}" if a.get("why") else "") \
+                    + (f". Its placeholder was picked because: {a['replaced']['why']}" if a.get("replaced", {}).get("why") else "")
+                alike.setdefault((s.rpartition("/")[0], facts), []).append((s, a["title"]))
+        out.append(f"{status}: {slots}")
+        for (look, facts), some in alike.items():
+            if len(some) == 1:
+                out.append(f"  {some[0][0]}: {some[0][1]}{facts}")
+            else:
+                out.append(f"  {look + ', ' if look else ''}{len(some)} slots{facts}:")
+                out.append("    " + ", ".join(f"{s.rpartition('/')[2]} ({title})" for s, title in some))
     if owed := games.credits(data):
         out += [f"credits the game must show: {len(owed)}", *(f"  {line}" for line in owed)]
     if lacks := games.lacking(data):
