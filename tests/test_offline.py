@@ -28,7 +28,7 @@ from pathlib import Path
 import pytest
 from PIL import Image, ImageDraw
 
-from game_assets import AssetError, alike, browse, choices, convert, glb, keys, labels, languages, licenses, motion, net, packs, preview, project, server, sheets, sources, unity
+from game_assets import AssetError, alike, browse, choices, convert, glb, keys, labels, languages, licenses, motion, net, packs, preview, project, scene, server, sheets, sources, unity
 
 KENNEY = "Tiny Town (1.1)\nCreated/distributed by Kenney (www.kenney.nl)\nLicense: (Creative Commons Zero, CC0)\nhttp://creativecommons.org/publicdomain/zero/1.0/"
 
@@ -2256,7 +2256,7 @@ def test_catalog_index_is_sane():
 def test_every_tool_input_is_described_and_every_tool_says_what_it_changes():
     import asyncio
     tools = asyncio.run(server.mcp.list_tools())
-    assert len(tools) == 16
+    assert len(tools) == 19
     for t in tools:
         assert t.description and all(p.get("description") for p in t.input_schema.get("properties", {}).values()), t.name
         assert t.annotations.read_only_hint is not None and t.annotations.open_world_hint is not None, t.name
@@ -4268,3 +4268,93 @@ def test_english_is_never_read_as_another_language():
              "tank -water", "loot, health bar", "turn", "son", "ember particles", "space shuttle", "chapel window", "dungeon tileset", "top-down", "8bit", "a, , b", ""]
     for said in words:
         assert languages.read(said, sources.is_english) == (said, [], []), said
+
+
+@pytest.fixture
+def editor(game, tmp_path, monkeypatch):
+    """Stands in for the panel in Unity or Godot: answers each question with what a test puts in says."""
+    monkeypatch.setattr(scene, "EDITORS", tmp_path / "editors")
+    monkeypatch.setattr(scene, "TAKEN", 0.4)
+    monkeypatch.setattr(scene, "DONE", 0.4)
+    box, stop = tmp_path / "editors" / "godot-1", threading.Event()
+    panel = types.SimpleNamespace(box=box, asked=[], says=lambda question: {"says": "Done:", "things": []}, takes=True)
+    net.write_atomic(box / "open.json", json.dumps({"project": str(game), "editor": "godot"}).encode())
+
+    def run():
+        while not stop.wait(0.01):
+            for ask in box.glob("*.ask") if panel.takes else ():
+                question = json.loads(ask.read_text(encoding="utf-8"))
+                ask.unlink()
+                panel.asked.append(question)
+                if (answer := panel.says(question)) is not None:
+                    net.write_atomic(ask.with_suffix(".answer"), json.dumps(answer).encode())
+    thread = threading.Thread(target=run)
+    thread.start()
+    yield panel
+    stop.set()
+    thread.join()
+
+
+def test_the_agent_sees_the_open_scene(game, editor):
+    png = editor.box / "picture-1.png"
+    png.write_bytes(b"a picture")
+    door = {"name": "Walls/Door", "what": "MeshInstance3D", "at": [2, 0, -3.95], "size": [1, 2.1, 0.25], "turn": [0, 0, 0], "scale": 1}
+    barrel = {"name": "Barrel", "what": "model", "at": [3.2, 0, -3], "size": [1, 1, 1], "turn": [0, 45, 0], "scale": 1.5, "slot": "barrel"}
+    editor.says = lambda question: {"scene": "res://room.tscn", "space": "3D, y is up.", "count": 9, "things": [door, barrel], "picture": str(png)}
+    text, picture = server.scene_look(str(game), find="Door, barrel", around="Barrel")
+    assert editor.asked == [{"do": "look", "find": ["door", "barrel"], "around": "Barrel", "picture": True}]
+    assert "9 things, the first 2 (use find for others)" in text and "  Walls/Door: MeshInstance3D, at (2, 0, -3.95), size (1, 2.1, 0.25)\n" in text
+    assert text.endswith("Barrel: model, at (3.2, 0, -3), size (1, 1, 1), turned (0, 45, 0), scale 1.5, shows slot barrel")
+    assert picture.data == b"a picture" and not png.exists()  # it is only for this answer
+    secret = game / "secret.png"
+    secret.write_bytes(b"x")
+    editor.says = lambda question: {"scene": "", "space": "", "count": 0, "things": [], "picture": str(secret)}
+    assert len(server.scene_look(str(game))) == 1 and secret.exists()  # only pictures from the panel's own folder
+
+
+def test_the_agent_puts_placed_art_in_the_scene(library, game, editor):
+    library("hud", {"LICENSE": "CC0", "ui/heart.png": b"heart", "sprites/coin.png": b"coin"})
+    project.place(game, "library:hud:sprites/coin.png", "coin")
+    server.scene_add(str(game), "coin", [server.Spot(at=[1, 2]), server.Spot(at=[3, 4], turn=[90], scale=2)])
+    asked = editor.asked[-1]
+    assert asked["spots"] == [{"at": [1, 2], "turn": [], "scale": 1}, {"at": [3, 4], "turn": [90], "scale": 2}] and asked["art"]["slot"] == "coin"
+    assert asked["art"]["id"] == "library:hud:sprites/coin.png" and [f.rpartition("/")[2] for f in asked["art"]["files"]] == ["coin.png"]
+    server.scene_change(str(game), "Coin", turn=[0, 90, 0])
+    assert editor.asked[-1] == {"do": "change", "thing": "Coin", "at": [], "turn": [0, 90, 0], "scale": 0, "remove": False}
+    before = len(editor.asked)
+    for wrong, why in ((lambda: server.scene_add(str(game), "nope", [server.Spot(at=[0, 0])]), "no slot nope"), (lambda: server.scene_add(str(game), "coin", [server.Spot(at=[0])]), "at must be"),
+                       (lambda: server.scene_add(str(game), "coin", [server.Spot(at=[0, float("nan")])]), "at must be"), (lambda: server.scene_add(str(game), "coin", [server.Spot(at=[0, 0], scale=0)]), "scale must"),
+                       (lambda: server.scene_add(str(game), "coin", [server.Spot(at=[0, 0], turn=[1, 2])]), "turn must be"), (lambda: server.scene_change(str(game), "Coin"), "Say what to change")):
+        with pytest.raises(AssetError, match=why):
+            wrong()
+    for file in editor.asked[0]["art"]["files"]:
+        (game / file).unlink()
+    with pytest.raises(AssetError, match="asset_restore fetches it"):
+        server.scene_add(str(game), "coin", [server.Spot(at=[0, 0])])
+    assert len(editor.asked) == before  # the editor never hears of any of these
+
+
+def test_an_editor_that_is_closed_silent_or_says_no(game, editor, tmp_path):
+    editor.says = lambda question: {"error": "Floor is the user's to change."}
+    with pytest.raises(AssetError, match="the user's to change"):
+        server.scene_change(str(game), "Floor", remove=True)
+    editor.says = lambda question: None
+    with pytest.raises(AssetError, match="didn't say how it went"):
+        server.scene_look(str(game))
+    editor.takes = False
+    with pytest.raises(AssetError, match="nothing was changed"):
+        server.scene_look(str(game))
+    assert not list(editor.box.glob("*.ask"))  # taken back, so it does not happen later
+    old = time.time() - 600
+    os.utime(editor.box / "open.json", (old, old))
+    with pytest.raises(AssetError, match="Let my AI agent work in this scene"):  # it crashed and left its folder
+        server.scene_look(str(game))
+    net.write_atomic(editor.box / "open.json", json.dumps({"project": str(tmp_path / "other")}).encode())
+    with pytest.raises(AssetError, match="No editor lets you in"):
+        server.scene_look(str(game))
+
+
+def test_both_panels_name_the_switch_as_the_answer_does():
+    tools = Path(__file__).parent.parent / "tools"
+    for panel in ("godot/addons/game_assets/agent.gd", "unity/Editor/GameAssetsWindow.cs"):
+        assert scene.SWITCH in (tools / panel).read_text(encoding="utf-8")
