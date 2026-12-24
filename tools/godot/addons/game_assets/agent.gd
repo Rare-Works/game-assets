@@ -438,7 +438,7 @@ func _show_user(nodes: Array[Node]) -> void:
 	await get_tree().process_frame  # the view hears of the selection a frame later
 	var center := fits and nodes.size() == 1
 	var settings: Object = EditorInterface.get_editor_settings()
-	var wanted: Variant = "F" if deep or center else "Shift+F"  # the keys it has unless the user changed them
+	var wanted: Variant = ["Focus Selection" if deep else "Center Selection" if center else "Frame Selection", "F" if deep or center else "Shift+F"]  # its name, or its keys where the editor speaks another language
 	if settings.has_method("get_shortcut"):  # from Godot 4.6
 		wanted = settings.call("get_shortcut", "spatial_editor/focus_aabb" if deep else "canvas_item_editor/center_selection" if center else "canvas_item_editor/frame_selection")
 	var place: Node = EditorInterface.get_editor_viewport_3d(0).get_parent().get_parent()
@@ -450,12 +450,12 @@ func _show_user(nodes: Array[Node]) -> void:
 		_pick(place, wanted)
 
 
-## Picks the command with this shortcut, or these keys, in a menu somewhere under the node.
+## Picks the command with this shortcut, or with a name or keys from this list, in a menu somewhere under the node.
 static func _pick(node: Node, wanted: Variant) -> bool:
 	if node is PopupMenu:
 		for item: int in node.item_count:
 			var shortcut: Shortcut = node.get_item_shortcut(item)
-			if shortcut and (shortcut.get_as_text() == wanted if wanted is String else shortcut == wanted):
+			if shortcut and (shortcut.resource_name in wanted or shortcut.get_as_text() in wanted if wanted is Array else shortcut == wanted):
 				node.id_pressed.emit(node.get_item_id(item))
 				return true
 	return node.get_children(true).any(func(child: Node) -> bool: return _pick(child, wanted))
