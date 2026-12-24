@@ -129,11 +129,12 @@ def _seconds(seconds):
 
 
 PIECES = 240  # of one cut sheet in one picture
+ONE_FRAME = "one frame of the sheet, enlarged"
 TO_DRAW = "still to be drawn by Blender"
 
 
 def pictures(items, draw=True, seconds=None, whole=False):
-    """items: [(source, asset)]. -> [(picture or None, its real size or None, length of a sound, why there is no picture)]
+    """items: [(source, asset)]. -> [(picture or None, its real size or None, length of a sound, why there is no picture; ONE_FRAME when it is not the whole sheet)]
     Without draw, a model that Blender has to draw first gets TO_DRAW as the reason. seconds: how long to wait for all the downloads together.
     whole: a sheet of which the site shows one frame, enlarged, comes as the whole file."""
     items = list(items)
@@ -148,7 +149,7 @@ def pictures(items, draw=True, seconds=None, whole=False):
                     return next(data for name, data in source.fetch(asset, "", "1k").items() if name.endswith(".png")), ""
                 except (AssetError, StopIteration):
                     pass  # then its one frame
-            return source.thumb(asset), ""
+            return source.thumb(asset), ONE_FRAME if asset.ref.get("zoomed") else ""
         except AssetError as e:
             return None, str(e)
 
@@ -250,9 +251,10 @@ def sheet(items, references=(), drawn=0, made=None):
         if im is None:
             notes.append(f"{n}. {asset.id}: no preview ({why})")
         real_size = f" {size[0]}x{size[1]}px" if size and asset.kind in ("tileset", "sprite", "background", "ui") else ""
-        # Without made, a picture that is one frame, enlarged, was not fetched as the whole sheet: the size its source states says nothing about it.
-        known = 0 if asset.ref.get("zoomed") and made is None else sheets.hint(asset)
-        cut = sheets.frame_of(im, known) if im and size == im.size and asset.kind in ("sprite", "tileset") else None
+        known = sheets.hint(asset)
+        cut = sheets.frame_of(im, known) if im and size == im.size and asset.kind in ("sprite", "tileset") and why != ONE_FRAME else None
+        if made and im and why == ONE_FRAME and asset.ref.get("frame"):
+            notes.append(f"{n}. {asset.title}: only {ONE_FRAME}: the sheet could not be fetched, so look at it again before cutting it")
         if cut and cut[2] * cut[3] < 2:
             cut = None
         if im and "svg" in asset.formats and im.mode == "RGBA" and all(im.getpixel((x, y))[3] == 255 for x in (0, im.width - 1) for y in (0, im.height - 1)):

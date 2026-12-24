@@ -4631,6 +4631,28 @@ def test_one_frame_size_for_looking_and_cutting(library, game, monkeypatch):
     assert cuts == [None]
 
 
+def test_one_frame_is_not_counted_as_a_sheet(monkeypatch):
+    big = png_of(drawn_sheet((128, 128), (8, 8, 120, 120)))
+    sheet = png_of(drawn_sheet((64, 32), (4, 4, 28, 28), (36, 4, 60, 28)))
+
+    class Site:
+        def thumb(self, asset):
+            return big
+
+        def fetch(self, asset, fmt, resolution):
+            if not self.up:
+                raise AssetError("down")
+            return {"sprite.png": sheet}
+    site, ref = Site(), {"zoomed": True, "frame": [32, 32]}
+    items = [(site, sources.Asset("spritefetch:hit", "spritefetch", "Hit", "sprite", "Ann", "", ref=ref))]
+    site.up = True
+    assert preview.sheet(items, made=preview.pictures(items, whole=True))[1] == ["1. Hit: looks like 2 x 1 frames of 32x32px (its source states that size)"]
+    assert preview.sheet(items)[1] == []
+    site.up = False
+    (said,) = preview.sheet(items, made=preview.pictures(items, whole=True))[1]
+    assert "frames of" not in said and "could not be fetched" in said
+
+
 def test_all_of_one_maker():
     out, shown, _ = server._search("by:quaternius", source="quaternius", limit=5)
     everything = server._search("", source="quaternius", limit=5)[0]
