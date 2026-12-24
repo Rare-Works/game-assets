@@ -92,7 +92,12 @@ func _tell_user(answer: Dictionary) -> void:
 		said.append("%s at %s" % [row.name, _numbers(row.at, ", ")] + (", size %s" % _numbers(row.size, " x ") if "size" in row else ""))
 	if answer.things.size() > 3:
 		said.append("and %d more" % (answer.things.size() - 3))
-	EditorInterface.get_editor_toaster().push_toast("Your agent: " + "; ".join(said))
+	var text := "Your agent: " + "; ".join(said)
+	if EditorInterface.has_method("get_editor_toaster"):  # by name: a call Godot doesn't know stops the whole add-on from loading
+		EditorInterface.call("get_editor_toaster").push_toast(text)
+	else:  # before Godot 4.4
+		print(text)
+		dock.says.text = text
 
 
 static func _numbers(all: Array, between: String) -> String:
@@ -431,19 +436,29 @@ func _show_user(nodes: Array[Node]) -> void:
 	for node in nodes:
 		picked.add_node(node)
 	await get_tree().process_frame  # the view hears of the selection a frame later
-	var shortcut := EditorInterface.get_editor_settings().get_shortcut("spatial_editor/focus_aabb" if deep else "canvas_item_editor/center_selection" if fits and nodes.size() == 1 else "canvas_item_editor/frame_selection")
-	if shortcut:
-		_pick(EditorInterface.get_editor_viewport_3d(0).get_parent().get_parent() if deep else EditorInterface.get_base_control(), shortcut)
+	var center := fits and nodes.size() == 1
+	var settings: Object = EditorInterface.get_editor_settings()
+	var wanted: Variant = "F" if deep or center else "Shift+F"  # the keys it has unless the user changed them
+	if settings.has_method("get_shortcut"):  # from Godot 4.6
+		wanted = settings.call("get_shortcut", "spatial_editor/focus_aabb" if deep else "canvas_item_editor/center_selection" if center else "canvas_item_editor/frame_selection")
+	var place: Node = EditorInterface.get_editor_viewport_3d(0).get_parent().get_parent()
+	if not deep:
+		place = EditorInterface.get_editor_viewport_2d()
+		while place and not place.is_class("CanvasItemEditor"):
+			place = place.get_parent()
+	if place and wanted:
+		_pick(place, wanted)
 
 
-## Picks the command with this shortcut in a menu somewhere under the node.
-static func _pick(node: Node, shortcut: Shortcut) -> bool:
+## Picks the command with this shortcut, or these keys, in a menu somewhere under the node.
+static func _pick(node: Node, wanted: Variant) -> bool:
 	if node is PopupMenu:
 		for item: int in node.item_count:
-			if node.get_item_shortcut(item) == shortcut:
+			var shortcut: Shortcut = node.get_item_shortcut(item)
+			if shortcut and (shortcut.get_as_text() == wanted if wanted is String else shortcut == wanted):
 				node.id_pressed.emit(node.get_item_id(item))
 				return true
-	return node.get_children(true).any(func(child: Node) -> bool: return _pick(child, shortcut))
+	return node.get_children(true).any(func(child: Node) -> bool: return _pick(child, wanted))
 
 
 func _change(question: Dictionary, root: Node) -> Dictionary:

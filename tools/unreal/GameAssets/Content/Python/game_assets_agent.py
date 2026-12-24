@@ -25,7 +25,7 @@ SKY, OLD_SKY = "game_assets_sky", "game_assets_old_sky"  # the ball with the sky
 LIGHT = "game_assets_light:"  # on a sky light that was there: how it was
 FAR = 100_000  # cm. What is bigger is a sky or a landscape: no use to frame a picture around it
 UNSEEN = ("WorldDataLayers", "WorldPartitionMiniMap", "WorldPartitionHLOD", "LandscapeStreamingProxy", "Brush", "DefaultPhysicsVolume", "WorldSettings", "LevelBounds", "RecastNavMesh", "AbstractNavData")
-_state = {"box": None, "beat": 0.0, "next": 0.0, "busy": False, "tick": None, "stop": None, "entry": None, "tell": []}
+_state = {"box": None, "beat": 0.0, "next": 0.0, "busy": False, "tick": None, "stop": None, "entry": None, "tell": [], "tell_at": 0.0}
 
 
 class No(Exception):
@@ -122,11 +122,13 @@ def tell_user(text):
 
 
 def tick(_):
-    if _state["tell"] and time.monotonic() >= _state["tell"][0][1]:
-        tell_user(_state["tell"].pop(0)[0])
-    if _state["busy"] or not allowed() or time.monotonic() < _state["next"]:
+    if _state["busy"]:  # an import draws its progress, which brings us here again
         return
-    _state["busy"] = True  # an import draws its progress, which would bring us here again
+    if _state["tell"] and time.monotonic() >= _state["tell_at"]:
+        tell_user(_state["tell"].pop(0))
+    if not allowed() or time.monotonic() < _state["next"]:
+        return
+    _state["busy"] = True
     try:
         if time.monotonic() >= _state["beat"]:
             _state["beat"] = time.monotonic() + BEAT
@@ -148,7 +150,8 @@ def tick(_):
                 answer = {"error": f"The panel in Unreal stopped at this: {e}"}
             write(asked.with_suffix(".answer").name, answer)
             if question.get("do") != "look" and "says" in answer:
-                _state["tell"].append((in_short(answer), time.monotonic() + 0.5))  # not at once: Unreal takes the time of a long import off the message
+                _state["tell"].append(in_short(answer))
+            _state["tell_at"] = time.monotonic() + 0.5  # not at once: Unreal takes the time of a long import off the messages
     except OSError:  # the server had the file open just now; the next round gets it
         pass
     finally:
@@ -580,14 +583,18 @@ def show_user(shown):
     axes = turn.get_forward_vector(), turn.get_right_vector(), turn.get_up_vector()
     corners = [[(unreal.Vector(x, y, z) - eye).dot(v) for v in axes] for x in (low.x, high.x) for y in (low.y, high.y) for z in (low.z, high.z)]
     ahead, aside, up = ((middle - eye).dot(v) for v in axes)
-    if ahead < far * 40 and abs(aside) < ahead * 0.6 and abs(up) < ahead * 0.35 and all(ahead > 0 and abs(aside) < ahead * 0.9 and abs(up) < ahead * 0.5 for ahead, aside, up in corners):  # Unreal looks 90 degrees wide
+    editor = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
+    size = views.get_level_viewport_size()
+    wide = math.tan(math.radians(editor.get_level_viewport_fov(editor.get_active_viewport_config_key()) or 90) / 2)  # how far aside it sees, one step ahead
+    tall = wide * (size.y / size.x if size and size.x and size.y else 9 / 16)
+    if ahead * wide < far * 40 and abs(aside) < ahead * wide * 0.6 and abs(up) < ahead * tall * 0.6 and all(ahead > 0 and abs(aside) < ahead * wide * 0.9 and abs(up) < ahead * tall * 0.9 for ahead, aside, up in corners):
         return
     light, yaw = sunlight(), turn.yaw
     if axes[0].x * light.x + axes[0].y * light.y < 0:  # the user looks into the sun, and would see the dark side
         yaw = math.degrees(math.atan2(light.y, light.x)) + 30
     turn = unreal.Rotator(roll=0, pitch=max(-60, min(-15, turn.pitch)), yaw=yaw)  # from above: below the ground there is nothing to see
-    views.set_level_viewport_camera_info(middle - turn.get_forward_vector() * (far * 3), turn)
-    unreal.get_editor_subsystem(unreal.LevelEditorSubsystem).editor_invalidate_viewports()  # or it is drawn only when the user comes back to it
+    views.set_level_viewport_camera_info(middle - turn.get_forward_vector() * (far * 1.7 / min(wide, tall)), turn)
+    editor.editor_invalidate_viewports()  # or it is drawn only when the user comes back to it
 
 
 def cover(art, files, on):
