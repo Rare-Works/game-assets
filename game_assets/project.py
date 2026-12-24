@@ -157,7 +157,8 @@ def set_option(root, option, changes):
     style = old | {k: v for k, v in changes.items() if v not in ("", 0, None)}
     _check_look(style)
     options[option] = style
-    save(root, data)
+    with all_or_nothing(root, _paths(data)):
+        save(root, data)
     return options
 
 
@@ -261,7 +262,8 @@ def set_style(root, changes):
         if not inside(root, ref).is_file():
             raise AssetError(f"No such reference image: {ref}. Give paths inside the project.")
     data["style"] = style
-    save(root, data)
+    with all_or_nothing(root, _paths(data)):
+        save(root, data)
     return style
 
 

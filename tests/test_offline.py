@@ -4506,6 +4506,25 @@ def test_picking_a_look_leaves_a_list_that_was_never_ours(library, game):
     assert not ours.exists() and "path_lists" not in project.load(game)
 
 
+def test_an_engine_change_that_fails_changes_nothing(library, game, monkeypatch):
+    library("a", {"LICENSE": "CC0", "wall.png": b"wall"})
+    project.place(game, "library:a:wall.png", "wall")
+    ours, record = game / "public/assets" / project.PATHS, (game / project.MANIFEST).read_bytes()
+    unlink = Path.unlink
+
+    def held(path, **kw):
+        if path.name == project.PATHS:
+            raise PermissionError(13, "in use", str(path))
+        unlink(path, **kw)
+    monkeypatch.setattr(Path, "unlink", held)
+    with pytest.raises(AssetError, match="Nothing was changed"):
+        project.set_style(game, {"engine": "godot", "asset_dir": "public/assets"})
+    assert ours.exists() and (game / project.MANIFEST).read_bytes() == record
+    monkeypatch.setattr(Path, "unlink", unlink)
+    project.set_style(game, {"engine": "godot", "asset_dir": "public/assets"})
+    assert not ours.exists()
+
+
 def test_what_a_smaller_picture_would_lose():
     frames = [Image.new("RGB", (64, 64), c) for c in ("red", "blue")]
     for form in ("PNG", "WEBP"):
