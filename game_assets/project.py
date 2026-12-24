@@ -16,7 +16,7 @@ from contextlib import contextmanager
 from functools import wraps
 from pathlib import Path
 
-from . import AssetError, feet, glb, labels, licenses, motion, net, play, sheets, smaller, sources, unity
+from . import AssetError, feet, fonts, glb, labels, licenses, motion, net, play, sheets, smaller, sources, unity
 
 MANIFEST = "game-assets.json"
 CREDITS = "ASSET_CREDITS.md"
@@ -493,7 +493,7 @@ def _check_allowed(data, asset, proof):
 
 def _found(data, asset_id):
     """-> (source, asset, proof), or an error when it isn't allowed in this game"""
-    source, asset = sources.find(asset_id, now=True)
+    source, asset = sources.only_one(*sources.find(asset_id, now=True))
     _check_allowed(data, asset, None)
     proof = source.check_license(asset)
     _check_allowed(data, asset, proof)
@@ -552,7 +552,7 @@ def _fetch(source, asset, other, fmt, resolution, clips, cut, pieces, plays="", 
     files, added, took = source.fetch(asset, fmt, resolution), [], []
     if " ".join(cut.lower().split()) == "frames":  # the size and not "frames" is kept: final art in its place, and the same sheet fetched again, are cut the same way
         cut = play.size_of(files, cut, sheets.hint(asset) if tiles else asset.ref.get("frame"))
-    came = [c for _, c in sorted(files.items())]
+    came, came_as = [c for _, c in sorted(files.items())], files
     if plays:
         play.sheet_of(files, cut, plays)  # says what is wrong before anything is written
     elif cut:
@@ -571,8 +571,10 @@ def _fetch(source, asset, other, fmt, resolution, clips, cut, pieces, plays="", 
         files = made
     elif max_px or form:
         files = smaller.made(files, max_px, form)
+    elif mended := {f: new for f, c in files.items() if f.lower().endswith(labels.FONT_EXT) and (new := fonts.mended(c)) != c}:
+        files = files | mended
     # The same pieces can be packed into other bytes on another computer, so those are known by what they were made from.
-    return files, added, took, cut, hashlib.sha256("".join(hashlib.sha256(c).hexdigest() for c in came).encode()).hexdigest() if cut or other or clips or max_px or form else ""
+    return files, added, took, cut, hashlib.sha256("".join(hashlib.sha256(c).hexdigest() for c in came).encode()).hexdigest() if cut or other or clips or max_px or form or files != came_as else ""
 
 
 def place(root, asset_id, slot, fmt="", resolution="1k", replace=False, why="", moves="", clips="", cut="", pieces="", plays="", max_px=0):
@@ -631,6 +633,8 @@ def place(root, asset_id, slot, fmt="", resolution="1k", replace=False, why="", 
         changed.append("some of its animations left out")
     if max_px or form:
         changed.append("pictures made smaller" if max_px else "the square behind it taken out" if form == smaller.CLEAR else f"turned into {form}")
+    if made_from and any(f.lower().endswith(labels.FONT_EXT) for f in files):
+        changed.append("one wrong entry in its character table put right, so browsers open it")
     entry = {"status": "placeholder"} | _record(source, asset, proof, ", ".join(changed))
     if other:
         entry["moves"] = _record(*other, f"fitted to {asset.title}") | {"clips": added, "asked": took}
@@ -860,7 +864,8 @@ def _again(root, data, slot):
         metas = {f"{folder}/{name}/{f}": c for f, c in more.items()}
     placed = _where(folder, name, files)
     same = {rel for rel, c in placed.items() if hashlib.sha256(c).hexdigest() == had.get(rel)}
-    if made_from and made_from == entry.get("made_from"):
+    before = entry.get("made_from") or hashlib.sha256("".join(had[rel] for rel in sorted(had)).encode()).hexdigest()  # a font placed up to 0.57 came as it was
+    if made_from and made_from == before:
         same = set(placed)
     if not set(had) - ours <= same or not set(had) <= set(placed):
         raise AssetError("what its source has now is not the same file. asset_place with replace=true takes the new one.")

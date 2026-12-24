@@ -29,9 +29,9 @@ from functools import partial
 from pathlib import Path
 
 import pytest
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFont
 
-from game_assets import AssetError, alike, browse, choices, convert, glb, joins, keys, labels, languages, licenses, motion, net, packs, preview, project, scene, server, sheets, smaller, sources, updates, unity
+from game_assets import AssetError, alike, browse, choices, convert, fonts, glb, joins, keys, labels, languages, licenses, motion, net, packs, preview, project, scene, server, sheets, smaller, sources, updates, unity
 
 KENNEY = "Tiny Town (1.1)\nCreated/distributed by Kenney (www.kenney.nl)\nLicense: (Creative Commons Zero, CC0)\nhttp://creativecommons.org/publicdomain/zero/1.0/"
 
@@ -5171,3 +5171,82 @@ def test_preview_tells_which_piece_goes_where(monkeypatch):
     for wrong, why in (({"joins": "sides"}, "goes with cut"), ({"joins": "x", "cut": "16x16"}, "swap")):
         with pytest.raises(AssetError, match=why):
             server._check_cut(["a"], wrong.get("cut", ""), "", wrong["joins"])
+
+
+def _font(broken):
+    """A real font, with the entry that ends its character table as it should be, or naming a drawing that doesn't exist."""
+    data = bytearray(ImageFont.load_default(20).font_bytes)
+    rows = {bytes(data[at:at + 4]): struct.unpack_from(">I", data, at + 8)[0] for at in range(12, 12 + 16 * struct.unpack_from(">H", data, 4)[0], 16)}
+    drawings, at = struct.unpack_from(">H", data, rows[b"maxp"] + 4)[0], rows[b"cmap"]
+    subs = {at + struct.unpack_from(">I", data, at + 8 + 8 * i)[0] for i in range(struct.unpack_from(">H", data, at + 2)[0])}
+    ends = [sub + 14 + 3 * double - 2 + 2 for sub in subs if struct.unpack_from(">H", data, sub)[0] == 4 for double in struct.unpack_from(">H", data, sub + 6)]
+    assert ends
+    for end in ends:
+        struct.pack_into(">H", data, end, drawings + 1 if broken else 1)
+    return bytes(data), ends
+
+
+def test_a_font_browsers_refuse_is_put_right():
+    broken, ends = _font(True)
+    good, _ = _font(False)
+    mended = fonts.mended(broken)
+    assert mended != broken and all(mended[e:e + 2] == b"\0\1" for e in ends) and fonts.mended(mended) == mended
+    assert sum(a != b for a, b in zip(mended, broken, strict=True)) <= 2 * len(ends) + 8  # those entries and two checksums
+    assert fonts._sum(mended) == fonts.SUM
+    assert [ImageFont.truetype(io.BytesIO(f), 30).getbbox("Play 123") for f in (mended,)] == [ImageFont.truetype(io.BytesIO(good), 30).getbbox("Play 123")]
+    for other in (good, b"wOF2" + bytes(60), broken[:200], b"\0\1\0\0", b""):
+        assert fonts.mended(other) == other
+
+
+def test_a_mended_font_is_placed_and_comes_back(library, game):
+    broken, _ = _font(True)
+    library("type", {"LICENSE": "CC0", "Title.ttf": broken})
+    server.asset_place(str(game), "library:type:Title.ttf", "title")
+    path, entry = game / "public/assets/fonts/title.ttf", project.load(game)["assets"]["title"]
+    assert path.read_bytes() == fonts.mended(broken) and "browsers open it" in entry["changed"]
+    path.unlink()
+    assert "title.ttf" in server.asset_restore(str(game)) and path.read_bytes() == fonts.mended(broken)
+    # Placed by an older version: the file as it came, and nothing noted.
+    data = project.load(game)
+    old = data["assets"]["title"]
+    old["files"] = {rel: hashlib.sha256(broken).hexdigest() for rel in old["files"]}
+    del old["made_from"], old["changed"]
+    project.save(game, data)
+    path.unlink()
+    assert "title.ttf" in server.asset_restore(str(game)) and path.read_bytes() == fonts.mended(broken)
+
+
+def test_packs_with_nothing_to_place_are_not_offered():
+    source = sources.SOURCES["opengameart_by"]
+    assert not {"knight-3", "dungeon-tileset-2", "top-down-boss-characters"} & set(source._entries()) and len(source._entries()) > 9000
+    assert "heart-1616" in source._entries()
+
+
+def test_a_pack_with_one_thing_is_placed_by_its_id(game, monkeypatch):
+    one = types.SimpleNamespace(id="s:pack:heart.png")
+    pack = types.SimpleNamespace(id="s:pack", ref={"entry": "pack"})
+    source = types.SimpleNamespace(in_pack=lambda rest: [one], check_license=lambda asset: pytest.fail("the pack") if asset is pack else {"credit": None})
+    monkeypatch.setattr(project.sources, "find", lambda i, now=False: (source, pack))
+    monkeypatch.setattr(project, "_check_allowed", lambda *a: None)
+    assert project._found({}, "s:pack")[1] is one
+
+
+def test_a_sheet_on_a_grid_is_shown_as_it_is(monkeypatch):
+    im = Image.new("RGBA", (64, 32), "#336699")
+    im.paste((0, 0, 0, 0), (16, 0, 32, 16))  # place 2 is empty
+    im.save(data := io.BytesIO(), "PNG")
+    asset = types.SimpleNamespace(kind="tileset", title="Tiles", ref={}, pack_tile_px=0, tile_px=16)
+    source = types.SimpleNamespace(fetch=lambda *a: {"t.png": data.getvalue()})
+    shown = lambda cut, pieces="": (lambda png, notes: (Image.open(io.BytesIO(png)), "\n".join(notes)))(*preview.cut_up(source, asset, cut, pieces))
+    picture, told = shown("16x16")
+    assert picture.size == (640, 320) and "as it is" in told and "7 pieces" in told
+    assert picture.getpixel((240, 80)) == (0x3a, 0x3d, 0x42) and picture.getpixel((80, 80)) == picture.getpixel((560, 240)) == (0x33, 0x66, 0x99)
+    assert shown("16x16", "5-8")[0].size == (640, 160)
+    assert "as it is" not in shown("16x16", "1, 5")[1]  # chosen ones stand side by side
+    monkeypatch.setattr(preview, "HIGH", 160)
+    assert "pieces='5-8'" in shown("16x16")[1]
+    picture, told = shown("zoom 16,0 64,32")
+    assert picture.size == (48 * 31, 32 * 31) and picture.getpixel((20, 20)) == (0x3a, 0x3d, 0x42) and "from 16,0 to 64,32, 31 times" in told
+    for wrong in ("zoom", "zoom 70,0 90,9", "zoom 5,5 5,9"):
+        with pytest.raises(AssetError, match="64x32px, like zoom"):
+            shown(wrong)

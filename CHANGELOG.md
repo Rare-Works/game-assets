@@ -4,6 +4,16 @@ Version numbers follow [Semantic Versioning](https://semver.org): while it start
 ## Unreleased
 ### Added
 - `asset_preview` with `joins="sides"` tells which piece of a tileset goes where: on which sides its wall, floor or road goes on and where it ends, for full sets of 47 pieces as well as small ones. It builds sample rooms from the pieces, so a wrong one shows, and lists the shapes the set lacks (#162).
+- `asset_preview` with `cut="zoom 0,0 1000,800"` shows a part of a big sheet large enough to read (#164).
+
+### Changed
+- A sheet cut on a grid is shown as it is, with a number on every piece, in place of loose pieces in rows. Neighbors stay together, its own labels can be read, and far bigger sheets fit in one picture (#164).
+- The picture cards in chat say that no answer is needed: the agent picks, and a click is for choosing one yourself (#164).
+
+### Fixed
+- Fonts that every browser refuses because of one wrong entry in their character table, like all nine of Kenney's pixel fonts, are put right when they are placed. Every letter stays as it was (#164).
+- A pack with only one thing in it can be placed by the pack's id, as it could already be looked at (#164).
+- 878 credit-only packs with nothing in them that can be placed, like only a .7z or a Photoshop file, no longer show up in searches (#164).
 
 ## 0.57.1 - 2026-12-24
 ### Fixed

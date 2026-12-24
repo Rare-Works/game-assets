@@ -1166,8 +1166,10 @@ class OpenGameArtBy(OpenGameArt):
     @staticmethod
     @lru_cache(maxsize=1)
     def _index():
-        """{"datasets": ["name@commit"], "entries": {entry: [dataset, license, title, author, kind group, tags, [[file, zip, offset, packed, size, method, crc]]]}}"""
-        return json.loads((Path(__file__).parent / "opengameart-by-index.json").read_text(encoding="utf-8"))
+        """{"datasets": ["name@commit"], "entries": {entry: [dataset, license, title, author, kind group, tags, [[file, zip, offset, packed, size, method, crc]]]}}
+        Without the entries that hold nothing to place, like only a .7z or a Photoshop file."""
+        index = json.loads((Path(__file__).parent / "opengameart-by-index.json").read_text(encoding="utf-8"))
+        return index | {"entries": {e: row for e, row in index["entries"].items() if any(f[0].lower().endswith(".zip") for f in row[6]) or index_files([f[0] for f in row[6]])}}
 
     def _entries(self):
         return self._index()["entries"]

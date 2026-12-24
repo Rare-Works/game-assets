@@ -9,6 +9,7 @@
 html { scrollbar-gutter: stable; scrollbar-width: thin; }  /* a bar that comes and goes changes the height the chat app is told */
 [hidden] { display: none !important; }
 body { padding: 10px; background: var(--page); color: var(--text); font: 14px/1.4 var(--font-sans, system-ui, sans-serif); }
+#how { margin-bottom: 8px; }
 #grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
 article { display: flex; flex-direction: column; overflow: hidden; background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
 .frame { display: grid; place-items: center; height: 140px; padding: 6px; overflow: hidden; background: #3a3d42; color: #c3c7cc; font-size: 12px; text-align: center; }
@@ -26,6 +27,7 @@ button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 </head>
 <body>
 <p id="says" role="status">Waiting for the pictures</p>
+<p id="how" hidden>No answer needed: your agent picks. Want one yourself? Click it.</p>
 <main id="grid"></main>
 <img id="whole" alt="The assets side by side, with their numbers" hidden>
 <script>
@@ -65,7 +67,7 @@ function card(a, n, set) {
 
 function show(result) {
   const got = result._meta?.["game-assets/gallery"], picture = result.content?.find(c => c.type === "image");
-  $("grid").replaceChildren(); $("whole").hidden = true; $("says").hidden = true;
+  $("grid").replaceChildren(); $("whole").hidden = true; $("says").hidden = true; $("how").hidden = !got;
   got?.cards.forEach((a, i) => card(a, i + 1, got.set));
   // The sheet also has the game's own pictures and the sizes on screen.
   if (picture && !result.isError && (!got || got.sheet)) { $("whole").src = `data:${picture.mimeType};base64,${picture.data}`; $("whole").hidden = false; }

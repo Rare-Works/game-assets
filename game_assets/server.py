@@ -609,7 +609,7 @@ def _check_drawn(px):
 def asset_preview(ids: Annotated[list[str], _about("1 to 16 asset ids from asset_search, in the order to number them. Or one pack: 16 of its files from all its folders.")],
                   project: Annotated[str, _about("Full path of the game's folder, to show its own reference pictures first. Empty: none.")] = "",
                   drawn_px: Annotated[int, _about("How many pixels high the game shows this art on screen, like 48. Each sprite, icon and model is then also shown at that size. 0: not shown.")] = 0,
-                  cut: Annotated[str, _about("Sprite sheets and tilesets: show one sheet cut into its pieces, numbered. frames (the size it seems to have), a size like 32x32 or 16x16 gap 1 margin 1, or drawings (each one by itself, whatever its size), or around 10,20 90,140 (the drawing roughly in that box; more points make a line around it), or parts, or parts around 10,20 90,140 (a character's loose parts each by itself, so the game can move them; parts.json says where each one goes).")] = "",
+                  cut: Annotated[str, _about("Sprite sheets and tilesets: show one sheet cut into its pieces, numbered. frames (the size it seems to have), a size like 32x32 or 16x16 gap 1 margin 1, or drawings (each one by itself, whatever its size), or around 10,20 90,140 (the drawing roughly in that box; more points make a line around it), or parts, or parts around 10,20 90,140 (a character's loose parts each by itself, so the game can move them; parts.json says where each one goes). Or only look closer: zoom 0,0 800,600 shows that part of a big picture.")] = "",
                   pieces: Annotated[str, _about("With cut: show only these, like '1-40'.")] = "",
                   joins: Annotated[str, _about("With cut and pieces: these are one set of walls, floors, roads or water edges that join up. sides says which piece goes where and builds sample rooms from them. swap: the same with the other color as the wall.")] = "", ctx: Context = None):
     """A picture of up to 16 assets side by side, numbered in the order given. Pass project to see the game's own reference pictures first
@@ -656,7 +656,7 @@ def asset_preview(ids: Annotated[list[str], _about("1 to 16 asset ids from asset
     # A click is sent as the user's words, so it names no asset: names and ids can hold a stranger's words. The code tells sets of cards apart.
     code = hashlib.sha256("\n".join(ids).encode()).hexdigest()[:4]
     shown = {"set": code, "sheet": bool(references or drawn_px), "cards": [_row(a) | {"picture": p} for (_, a), p in zip(items, preview.small(made), strict=True)]}
-    return CallToolResult(content=[TextContent(type="text", text=said[0] + f"\nThe user sees these as cards, set {code}, and can pick one by clicking it. The numbers follow the order of ids."), said[1].to_image_content()], _meta={"game-assets/gallery": shown})
+    return CallToolResult(content=[TextContent(type="text", text=said[0] + f"\nThe user sees these as cards, set {code}, and can click one to choose it. Pick by yourself and go on, don't wait for a click, unless they want to choose. The numbers follow the order of ids."), said[1].to_image_content()], _meta={"game-assets/gallery": shown})
 
 
 @tool(idempotent=True)
