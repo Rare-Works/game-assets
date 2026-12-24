@@ -320,6 +320,9 @@ def _search(query, kind="", project="", source="", limit=24, option="", pack="",
     if several and (vague := [t for t in things if not sources.tokens(t)]):
         raise AssetError(f"Use plain English words; the names of the assets are in English. Not: {', '.join(vague)}")
     kind = kind or ("" if several else sources.kind_named(query))
+    # Asked here, as the user said it: a sentence loses the word tileset below.
+    silent = {t for t in things if sources.about_pictures(t)} if several and not kind else set()
+    all_silent = not several and not kind and sources.about_pictures(query)
     about = []
     if things and not several and not pack:  # a whole sentence: what it is about counts most, and "the players can" says nothing
         query, about = sources.spoken(query)
@@ -335,7 +338,6 @@ def _search(query, kind="", project="", source="", limit=24, option="", pack="",
         want["kind"] = kind = kind or picked.narrow or picked.kind
         asked |= {k: v for k, v in {"look": picked.look, "view": picked.view}.items() if v and k not in asked}  # only the order: want is already made
     words = picked.title if like and not query.strip() else query
-    silent = {t for t in things or [query] if not kind and sources.about_pictures(t)}
     wished, limit = limit, max(1, min(limit, MOST))
     if query.strip() and not sources.tokens(query):
         raise AssetError("Use plain English words; the names of the assets are in English.")
@@ -392,7 +394,7 @@ def _search(query, kind="", project="", source="", limit=24, option="", pack="",
     def ask_with_labels(s, words=words):
         # An effect is a sprite or a texture, a voice a sound: ask for those, and a pack that is two of them comes once.
         got, problem = ask(s, lambda: list({a.id: a for k in sources.base_kinds(kind) for a in s.search(words, k)}.values())) if sources.can_have(s.name, kind) else ([], "")
-        if words in silent:
+        if all_silent or words in silent:
             got = [a for a in got if a.kind != "audio"]
         if kind:
             (more, failed), other_problem = ask(s, lambda: sources.relabeled(known, kind, s.name), ([], {}))

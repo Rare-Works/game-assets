@@ -97,7 +97,7 @@ def _views(some):
 
 def rebuilt(doc, blob, pictures=None):
     """The .glb again with only the data its JSON part still uses. pictures: {number of a picture: (new bytes, its type)}"""
-    if any("extensions" in v for v in doc.get("bufferViews", [])) or len(doc.get("buffers", [])) > 1:
+    if any("extensions" in v for v in doc.get("bufferViews", [])) or len(doc.get("buffers", [])) > 1 or "EXT_structural_metadata" in doc.get("extensionsUsed", []):
         raise AssetError("This model's data is packed in a way the tool can't change. Place it as it is.")
     places = list(_numbered(doc))
     used = sorted({where[k] for where, k in places})

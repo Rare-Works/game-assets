@@ -50,7 +50,8 @@ def load(root):
 
 def save(root, data):
     lists = {rel: (json.dumps(slots, indent=1, ensure_ascii=False) + "\n").encode() for rel, slots in _paths(data).items() if slots or rel in data.get("path_lists", {})}
-    _own_lists(root, data, lists)  # before anything is written
+    old = [rel for rel in data.get("path_lists", {}) if rel not in lists]  # of a look that is gone, or from when this was a web game
+    _own_lists(root, data, lists, old)  # before anything is written
     if lists:
         data["path_lists"] = {rel: _text_hash(content) for rel, content in lists.items()}
     else:
@@ -71,13 +72,16 @@ def save(root, data):
     net.write_atomic(root / CREDITS, ("\n".join(lines) + "\n").encode())
     for rel, content in lists.items():
         net.write_atomic(inside(root, rel), content)
+    for rel in old:
+        inside(root, rel).unlink(missing_ok=True)
 
 
-def _own_lists(root, data, lists):
-    """Stops when a list of paths is one the user made or changed: it is not ours to replace."""
-    for rel in {*lists, *data.get("path_lists", {})}:
+def _own_lists(root, data, lists, old):
+    """Stops when a list of paths that would be written or deleted is one the user made or changed: it is not ours."""
+    ours = data.get("path_lists", {})
+    for rel in (*lists, *old):
         path = inside(root, rel)
-        if path.exists() and (now := _text_hash(path.read_bytes())) != data.get("path_lists", {}).get(rel) and now != _text_hash(lists.get(rel, b"")):
+        if path.exists() and (now := _text_hash(path.read_bytes())) != ours.get(rel) and now != _text_hash(lists.get(rel, b"")):
             raise AssetError(f"{rel} is not as this tool wrote it, and it keeps the paths of all art there. Move it or give it another name first; nothing was changed.")
 
 
@@ -208,7 +212,6 @@ def pick(root, option, why=""):
         if inside(root, new).exists() or inside(root, new + ".meta").exists():
             raise AssetError(f"{new} or its .meta file already exists. Nothing was changed.")
 
-    lists = [rel for rel in _paths(data) if rel.startswith(f"{base}/options/")]
     passed = data.setdefault("passed_over", {})
     for name, s in data.pop("options").items():
         if name != option:
@@ -224,8 +227,6 @@ def pick(root, option, why=""):
             inside(root, rel).unlink(missing_ok=True)
             inside(root, rel + ".meta").unlink(missing_ok=True)
         save(root, data)
-        for rel in lists:
-            inside(root, rel).unlink(missing_ok=True)
     folder = inside(root, f"{base}/options")
     for d in sorted((p for p in folder.rglob("*") if p.is_dir()), reverse=True) + [folder]:
         if d.is_dir() and not any(d.iterdir()):

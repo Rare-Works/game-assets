@@ -1,7 +1,7 @@
 """Smaller pictures for a game that has to load over the web: no longer than so many pixels, as jpg or webp, also the pictures inside a .glb."""
 import io
 
-from PIL import Image
+from PIL import Image, ImageOps
 
 from . import AssetError, glb
 from .sources import DATA_EXT
@@ -10,8 +10,8 @@ KINDS = {"jpg": ("JPEG", "image/jpeg"), "jpeg": ("JPEG", "image/jpeg"), "png": (
 FORMATS = ("jpg", "webp")  # what a picture can be turned into
 
 
-def _shrunk(data, longest, kind, name):
-    """-> the picture's bytes, the same ones when nothing had to change"""
+def _shrunk(data, longest, kind, name, on_model=False):
+    """on_model: its fourth channel can hold anything, like how shiny it is. -> the picture's bytes, the same ones when nothing had to change"""
     try:
         im = Image.open(io.BytesIO(data))
         im.load()
@@ -20,10 +20,15 @@ def _shrunk(data, longest, kind, name):
     same = KINDS[kind][0] == im.format
     if same and (not longest or max(im.size) <= longest):
         return data
+    if getattr(im, "n_frames", 1) > 1:
+        raise AssetError(f"{name} moves: it has {im.n_frames} frames, and only one would be left. Place it as it is.")
     if im.mode.startswith("I") or im.mode == "F":
         raise AssetError(f"{name} has 16 bits for each color, which would be lost. Place it as it is.")
-    if im.mode == "P":
-        im = im.convert("RGBA" if "transparency" in im.info else "RGB")
+    keep = {"icc_profile": im.info["icc_profile"]} if im.info.get("icc_profile") and im.mode != "CMYK" else {}
+    im = ImageOps.exif_transpose(im)  # a photo can be stored on its side, with a note to turn it that is not kept
+    if im.mode in ("P", "LA") or "transparency" in im.info:
+        see = im.mode == "LA" or "transparency" in im.info
+        im = im.convert("RGBA" if see else "RGB")
     see_through = "A" in im.mode and im.getchannel("A").getextrema()[0] < 255
     if kind in ("jpg", "jpeg"):
         if see_through:
@@ -33,8 +38,8 @@ def _shrunk(data, longest, kind, name):
         scale = longest / max(im.size)
         size = [max(1, round(side * scale)) for side in im.size]
         # Colors under see-through places must not bleed into the edges.
-        im = im.convert("RGBa").resize(size, Image.LANCZOS).convert("RGBA") if im.mode == "RGBA" else im.resize(size, Image.LANCZOS)
-    im.save(out := io.BytesIO(), KINDS[kind][0], **({} if kind == "png" else {"quality": 88}))
+        im = im.convert("RGBa").resize(size, Image.LANCZOS).convert("RGBA") if im.mode == "RGBA" and not on_model else im.resize(size, Image.LANCZOS)
+    im.save(out := io.BytesIO(), KINDS[kind][0], **keep, **({} if kind == "png" else {"quality": 88}))
     return out.getvalue()
 
 
@@ -48,7 +53,7 @@ def _model(data, longest, name):
         view = doc["bufferViews"][image["bufferView"]]
         start = view.get("byteOffset", 0)
         old = bytes(blob[start:start + view["byteLength"]])
-        if (small := _shrunk(old, longest, kind, f"a picture in {name}")) is not old:
+        if (small := _shrunk(old, longest, kind, f"a picture in {name}", True)) is not old:
             new[n] = (small, image["mimeType"])
     return glb.rebuilt(doc, blob, new) if new else data
 

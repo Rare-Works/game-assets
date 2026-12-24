@@ -4405,10 +4405,14 @@ def test_a_pixel_game_does_not_wait_for_museums(monkeypatch, game):
     assert set(asked) == {"cleveland"}
 
 
-def test_a_pack_is_listed_in_short_and_says_what_is_the_most():
+def test_a_pack_is_listed_in_short_and_says_what_is_the_most(monkeypatch):
     found = server.asset_search("", pack="superpowers/ninja-adventure", limit=200).splitlines()
     assert "80 is the most on one page: use page for the rest." in found
     assert sum("Ninja Adventure" in row for row in found) == 1 and all(row.startswith("superpowers/") for row in found[-40:])
+    monkeypatch.setattr(sources, "SOURCES", {n: s for n, s in sources.SOURCES.items() if n in ("opengameart", "iconify", "polypizza")})
+    for asked in ("dungeon tileset", "a dungeon tileset for my pixel game", "dungeon tileset, dungeon sprite"):
+        assert " | audio" not in server.asset_search(asked, source="opengameart", limit=80)
+    assert " | audio" in server.asset_search("dungeon", source="opengameart", limit=80)
     sets = server.asset_sources("iconify")
     one = sets.partition(": ")[0]
     assert one.startswith("iconify:") and one in server.asset_search("", pack=one, credit=True, limit=3)
@@ -4484,6 +4488,44 @@ def test_a_changed_list_of_a_look_stops_the_pick(library, game):
     with pytest.raises(AssetError, match="not as this tool wrote it"):
         project.pick(game, "ink")
     assert theirs.read_text() == "{}" and (game / "public/assets/options/ink").is_dir() and "options" in project.load(game)
+
+
+def test_picking_a_look_leaves_a_list_that_was_never_ours(library, game):
+    library("a", {"LICENSE": "CC0", "wall.png": b"wall"})
+    for look in ("ink", "blocks"):
+        project.set_option(game, look, {"look": "painted"})
+    project.place(game, "library:a:wall.png", "ink/wall")
+    theirs = game / "public/assets/options/blocks" / project.PATHS
+    theirs.parent.mkdir(parents=True)
+    theirs.write_text('{"mine": 1}')
+    project.pick(game, "ink")
+    assert theirs.read_text() == '{"mine": 1}' and not (game / "public/assets/options/ink").exists()
+    ours = game / "public/assets" / project.PATHS
+    assert ours.exists()
+    project.set_style(game, {"engine": "godot", "asset_dir": "public/assets"})
+    assert not ours.exists() and "path_lists" not in project.load(game)
+
+
+def test_what_a_smaller_picture_would_lose():
+    frames = [Image.new("RGB", (64, 64), c) for c in ("red", "blue")]
+    for form in ("PNG", "WEBP"):
+        frames[0].save(out := io.BytesIO(), form, save_all=True, append_images=frames[1:], duration=100, lossless=True)
+        moving = {f"a.{form.lower()}": out.getvalue()}
+        with pytest.raises(AssetError, match="moves: it has 2 frames"):
+            smaller.made(moving, 32)
+        assert smaller.made(moving, 64) == moving
+    for mode, clear in (("RGB", (0, 0, 0)), ("L", 0)):  # one color stands for see-through
+        Image.new(mode, (64, 64)).save(out := io.BytesIO(), "PNG", transparency=clear)
+        with pytest.raises(AssetError, match="Use webp"):
+            smaller.made({"a.png": out.getvalue()}, form="jpg")
+        small = Image.open(io.BytesIO(smaller.made({"a.png": out.getvalue()}, 32)["a.png"]))
+        assert small.mode == "RGBA" and small.getchannel("A").getextrema() == (0, 0)
+    Image.new("RGBA", (64, 64), (200, 100, 50, 0)).save(out := io.BytesIO(), "PNG")
+    assert Image.open(io.BytesIO(smaller._shrunk(out.getvalue(), 32, "png", "a", True))).getpixel((5, 5)) == (200, 100, 50, 0)  # on a model the color stays
+    turned = Image.Exif()
+    turned[0x0112] = 6
+    Image.new("RGB", (80, 40)).save(out := io.BytesIO(), "JPEG", exif=turned)
+    assert Image.open(io.BytesIO(smaller.made({"a.jpg": out.getvalue()}, 40)["a.jpg"])).size == (20, 40)
 
 
 def test_a_sheet_with_frame_data_is_not_made_smaller(library, game):
