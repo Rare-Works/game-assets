@@ -164,6 +164,64 @@ def set_option(root, option, changes):
     return options
 
 
+def _without_option(root, data, option, moves, dropped):
+    """Moves or deletes the files of a look, saves, and tidies up behind it."""
+    with all_or_nothing(root, [rel + end for rel in (*moves, *moves.values(), *dropped) for end in ("", ".meta")] + list(_paths(data))):
+        for old, new in moves.items():
+            _move(inside(root, old), inside(root, new))
+        for rel in dropped:
+            inside(root, rel).unlink(missing_ok=True)
+            inside(root, rel + ".meta").unlink(missing_ok=True)
+        save(root, data)
+    folder = inside(root, f"{data['style']['asset_dir']}/options/{option}")
+    for d in sorted((p for p in folder.rglob("*") if p.is_dir()), reverse=True) + [folder, folder.parent]:
+        if d.is_dir() and not any(d.iterdir()):
+            d.rmdir()
+
+
+@exclusive
+def rename_option(root, option, new):
+    """Another name for a look: its files move along. -> the folder it had and the one it has"""
+    data = load(root)
+    style_for(data, option)
+    if not _SLOT.fullmatch(new):
+        raise AssetError("rename must be a short name like 'medieval' or 'neon-city' (a-z, 0-9, - and _).")
+    if new in data["options"]:
+        raise AssetError(f"There is an option called {new} already.")
+    old_folder, new_folder = (f"{data['style']['asset_dir']}/options/{name}/" for name in (option, new))
+    mine = {k: a for k, a in data["assets"].items() if k.startswith(f"{option}/")}
+    moves = {rel: new_folder + rel.removeprefix(old_folder) for a in mine.values() for rel in a["files"]}
+    for rel in moves:
+        if not inside(root, rel).exists():
+            raise AssetError(f"{rel} is missing. asset_restore fetches it again; nothing was changed.")
+    if inside(root, new_folder).exists():
+        raise AssetError(f"The folder {new_folder} is there already. Nothing was changed.")
+    data["options"] = {new if name == option else name: s for name, s in data["options"].items()}
+    data["assets"] = {k: a for k, a in data["assets"].items() if k not in mine} | {
+        f"{new}/{k.partition('/')[2]}": a | {"files": {moves[rel]: digest for rel, digest in a["files"].items()}} | ({"material": moves[a["material"]]} if a.get("material") else {}) for k, a in mine.items()}
+    _without_option(root, data, option, moves, [])
+    return old_folder, new_folder
+
+
+@exclusive
+def remove_option(root, option):
+    """Takes one look out of the comparison with its placeholders; what they were made of stays in the manifest. -> [files that are gone]"""
+    data = load(root)
+    style = style_for(data, option) and data["options"].pop(option)
+    mine = {k: a for k, a in data["assets"].items() if k.startswith(f"{option}/")}
+    if final := [k for k, a in mine.items() if a["status"] == "final"]:
+        raise AssetError(f"These hold final art, which is never deleted here. Move it somewhere safe first: {', '.join(final)}")
+    for key, a in mine.items():
+        _unchanged(root, a, key)
+    data.setdefault("passed_over", {})[option] = style | {"assets": {k.partition("/")[2]: a["asset_id"] for k, a in mine.items()}}
+    data["assets"] = {k: a for k, a in data["assets"].items() if k not in mine}
+    if not data["options"]:
+        del data["options"]
+    dropped = [rel for a in mine.values() for rel in a["files"]]
+    _without_option(root, data, option, {}, dropped)
+    return dropped
+
+
 def style_for(data, option=""):
     if not option:
         return data["style"]
@@ -188,7 +246,7 @@ def pick(root, option, why=""):
     data = load(root)
     if not option:
         raise AssetError("Say which option was picked.")
-    style = {k: v for k, v in style_for(data, option).items() if k != "why"} | ({"why": _reason(why)} if _reason(why) else {})
+    style = {k: v for k, v in style_for(data, option).items() if k not in ("why", "without")} | ({"why": _reason(why)} if _reason(why) else {})
     base = data["style"]["asset_dir"]
     mine, others = {}, {}
     for key, a in data["assets"].items():
@@ -753,6 +811,94 @@ def _motion(root, entry):
     return None
 
 
+def _reach(root, entry):
+    """glb.bounds of a slot's model, or None when it can't be read."""
+    for rel in entry["files"]:
+        if rel.endswith(".glb"):
+            try:
+                return glb.bounds(inside(root, rel).read_bytes())
+            except (AssetError, OSError, ValueError, KeyError, IndexError, TypeError, struct.error):
+                return None
+    return None
+
+
+def _round(v):
+    return f"{v + 0:.3g}" if abs(v) >= 0.0005 else "0"
+
+
+def measures(root, slot):
+    """Lines on how big a model is, where its pivot sits, and whether it goes with the other models of its look."""
+    data = load(root)
+    entry = data["assets"][slot]
+    if entry["kind"] != "model" or not (reach := _reach(root, entry)):
+        return []
+    (low, high), size = reach, [b - a for a, b in zip(*reach, strict=True)]
+    middle = all(abs(low[k] + high[k]) <= 0.1 * max(size[0], size[2]) for k in (0, 2))
+    tall = size[1] or 1
+    place = "on the floor" if abs(low[1]) <= 0.05 * tall else "at half its height" if abs(low[1] + high[1]) <= 0.1 * tall else f"{_round(abs(low[1]))} {'above its lowest point' if low[1] < 0 else 'under its lowest point'}"
+    out = [f"Size: {_round(size[0])} wide, {_round(size[1])} high, {_round(size[2])} deep (x, y, z in the file's own units, as it stands). Its pivot is {place}, {'in the middle' if middle else 'not in the middle'}: "
+           f"x {_round(low[0])} to {_round(high[0])}, y {_round(low[1])} to {_round(high[1])}, z {_round(low[2])} to {_round(high[2])}."]
+    look = slot.rpartition("/")[0]
+    others = [max(b - a for a, b in zip(*r, strict=True)) for k, a in data["assets"].items() if k != slot and k.rpartition("/")[0] == look and a["kind"] == "model" and (r := _reach(root, a))]
+    if len(others) > 2:
+        usual, mine = sorted(others)[len(others) // 2], max(size)
+        if usual and mine and not 1 / 20 < mine / usual < 20:
+            out.append(f"That is about {round(usual / mine) if mine < usual else round(mine / usual)} times {'smaller' if mine < usual else 'bigger'} than the other models here: scale it in the game.")
+    return out
+
+
+def standing(root, slot):
+    """Where the feet of a character's sheet are in each frame: for its shadow, and for drawing who stands lower in front."""
+    entry = load(root)["assets"][slot]
+    if entry["kind"] != "sprite" or not re.search(r"walk|run|idle|move", entry.get("play", ""), re.I):
+        return []
+    try:
+        sheet = {rel: inside(root, rel).read_bytes() for rel in entry["files"] if rel.endswith(feet.KINDS)}
+    except OSError:
+        return []
+    if not (found := feet.stand(sheet, entry["cut"]["cut"])):
+        return []
+    spots = [tuple(map(float, one.partition(":")[2].split(","))) for one in found["feet"].split()]
+    x, y = (sorted(s[k] for s in spots)[len(spots) // 2] for k in (0, 1))
+    many = sum(abs(s[1] - y) <= 1 and abs(s[0] - x) <= 2 for s in spots)
+    return [f"In a frame of {found['cut']} its feet are at {x:g},{y:g} from the top left" + ("." if many == len(spots) else f" in most frames ({many} of {len(spots)}).") + " Put its shadow there, and sort by that line."]
+
+
+CODE = {".js", ".mjs", ".ts", ".jsx", ".tsx", ".vue", ".svelte", ".html", ".css", ".json", ".gd", ".tscn", ".tres", ".cs", ".py", ".lua", ".rs", ".go", ".java", ".kt", ".cpp", ".h", ".hx", ".yaml", ".yml", ".toml", ".xml", ".txt"}
+NOT_CODE = {"node_modules", "dist", "build", "out", "target", "vendor", "__pycache__", "venv", MANIFEST, PATHS, "package-lock.json"}
+
+
+def _pieced(name, code):
+    """Whether the code puts names like this one together, as in 'sfx-' + what or `${who}-weapon`."""
+    cuts = [m.start() for m in re.finditer(r"[-_]", name)]
+    return any(re.search(re.escape(name[:i + 1]) + r"""['"`$%{]""", code) or re.search(r"""['"`}]""" + re.escape(name[i:]) + r"""['"`$.]""", code) for i in cuts)
+
+
+def unused(root, data):
+    """Slots whose name no file of the game's code has in it, also not written as one word or put together from parts. Unity names art by ids in its scenes, so not there."""
+    if data["style"].get("engine") not in ("web", "godot", "other") or not data["assets"]:
+        return []
+    names = {re.sub(r"[-_]", "", k.rpartition("/")[2]): [] for k in data["assets"]}
+    for k in data["assets"]:
+        names[re.sub(r"[-_]", "", k.rpartition("/")[2])].append(k)
+    left, seen, todo, art = set(names), 0, [root], inside(root, data["style"]["asset_dir"])
+    while todo and left:
+        folder = todo.pop()
+        for p in sorted(folder.iterdir()):
+            if p.name.startswith(".") or p.name in NOT_CODE or p == art or p.is_symlink():
+                continue
+            if p.is_dir():
+                todo.append(p)
+            elif p.suffix.lower() in CODE and p.stat().st_size < 2**20:
+                seen += 1
+                if seen > 3000:
+                    return []  # too much to read for a hint
+                raw = p.read_text(encoding="utf-8", errors="replace").lower()
+                text = re.sub(r"[-_]", "", raw)
+                left = {n for n in left if n not in text and not any(_pieced(k.rpartition("/")[2], raw) for k in names[n])}
+    return sorted(k for n in left for k in names[n]) if seen else []
+
+
 def fits(root, slot):
     """Lines that say which of the game's characters an animation's clips fit, or which of its animations fit a character.
     Clips play only on a skeleton with the same bones; for anything else, place can put them on the character."""
@@ -926,9 +1072,15 @@ def restore(root):
     return back, failed
 
 
+_HERO = re.compile(r"hero|player|avatar|protagonist|main", re.I)
+
+
 def one_way_only(data, slot):
     """What to say about a hero of a game seen from above whose sheet never shows it from behind, [] when there is nothing to say."""
     names = re.findall(r"(?:^|,)\s*([\w-]+)", data["assets"][slot].get("play", "").lower())
+    look, _, mine = slot.rpartition("/")
+    if not _HERO.search(mine) and any(k != slot and k.rpartition("/")[0] == look and (a.get("play") or _HERO.search(k.rpartition("/")[2])) for k, a in data["assets"].items()):
+        return []  # the hero is another one, or was placed before this one
     if style_for(data, slot.rpartition("/")[0]).get("view") != "topdown" or not any(re.search(r"walk|run|move", n) for n in names) or any(re.search(r"up|back|north|away|rear", n) for n in names):
         return []
     return ["No walk here goes up. In a game seen from above that feels wrong for the hero: walking up, it should show its back. Look at the sheet for rows that face up and down, and name them walk-up, walk-down and walk-side. "
@@ -941,7 +1093,7 @@ def lacking(data):
     filled = {o: slots for o, slots in looks.items() if slots}  # one that is still empty is not begun yet
     everything, out = set().union(*filled.values()), []
     for o, slots in filled.items():
-        if lacks := everything - slots:
+        if lacks := everything - slots - set(data["options"][o].get("without", [])):
             alone = {s for s in lacks if sum(s in other for other in filled.values()) == 1}
             most = sorted(lacks - alone) if len(filled) > 2 else sorted(lacks)
             if most:

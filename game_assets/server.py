@@ -691,15 +691,26 @@ def project_style(project: Project, look: Look = "", view: View = "",
     return json.dumps(style | ({"options": data["options"]} if data.get("options") else {}), indent=2, ensure_ascii=False)
 
 
-@tool(idempotent=True)
+@tool(destructive=True)
 def style_option(project: Project, option: Annotated[str, _about("The look's name, like 'medieval'. An existing name is changed.")],
                  look: Look = "", view: View = "", tile_px: TilePx = 0,
-                 notes: Annotated[str, _about("What makes this look different: theme, palette, mood.")] = "") -> str:
+                 notes: Annotated[str, _about("What makes this look different: theme, palette, mood.")] = "",
+                 without: Annotated[list[str] | None, _about("Slots this look does without, like ['floor', 'wall'] when its tileset holds them: asset_audit stops naming them.")] = None,
+                 rename: Annotated[str, _about("A new name for this look. Its folder changes with it.")] = "",
+                 remove: Annotated[bool, _about("Take this look out, with its placeholder files. Only when the user doesn't want it any more.")] = False) -> str:
     """Add or change one of several looks to compare, only while the user hasn't decided the style. Make 2 to 4 that really differ.
     Fill each with asset_place(option=...), using the same slot names in every option; style_pick ends the comparison.
-    It writes game-assets.json and ASSET_CREDITS.md only, and returns every option."""
-    options = games.set_option(games.root_of(project), option, {"look": look, "view": view, "tile_px": tile_px, "notes": notes})
-    return json.dumps(options, indent=2, ensure_ascii=False)
+    It writes game-assets.json and ASSET_CREDITS.md only, and returns every option. rename moves the look's files too, and remove deletes them: never final art or a file changed by hand."""
+    root, changes = games.root_of(project), {"look": look, "view": view, "tile_px": tile_px, "notes": notes}
+    if rename or remove:
+        if rename and remove or without is not None or any(changes.values()):
+            raise AssetError("rename and remove go alone, one at a time.")
+        if remove:
+            gone = games.remove_option(root, option)
+            return "\n".join([f"Took out {option}; game-assets.json still says what it was made of. Take it out of the game's switch. Deleted:", *(f"  {f}" for f in gone)])
+        old, new = games.rename_option(root, option, rename)
+        return f"{option} is now called {rename}. In the code, change {old} to {new}, and the name in the switch."
+    return json.dumps(games.set_option(root, option, changes | {"without": without}), indent=2, ensure_ascii=False)
 
 
 @tool(destructive=True)
@@ -773,7 +784,10 @@ def _placed(project, asset_id, slot, format, resolution, replace, option, why, m
         out.append(f"Animations added: {', '.join(m['clips'])}, from {m['title']} by {m['author']} ({m['license']}). Look at them in the game: a very different body can need another clip.")
     if play:
         out.append(_PLAYS.get(games.load(games.root_of(project))["style"].get("engine")) or for_code(play))
+        out += games.standing(games.root_of(project), f"{option}/{slot}" if option else slot)
         out += games.one_way_only(games.load(games.root_of(project)), f"{option}/{slot}" if option else slot)
+    if option and entry["kind"] != (asset.narrow or asset.kind) and any(k != f"{option}/{slot}" and k.rpartition("/")[2] == slot and a["kind"] == entry["kind"] for k, a in games.load(games.root_of(project))["assets"].items()):
+        out.append("Its folder is the one this slot has in the other looks, so the path is the same in each.")
     if proof["credit"] or entry.get("moves", {}).get("credit"):
         out.append("It asks for credit: the game must show the line in ASSET_CREDITS.md under 'Credits the game must show'. The user has to know that.")
     own = [] if clips or moves or entry["kind"] != "model" else entry.get("clips", [])
@@ -781,8 +795,9 @@ def _placed(project, asset_id, slot, format, resolution, replace, option, why, m
         out.append("Kept as it comes: as an mp3 it would not be smaller.")
     if entry.get("picture_format") == smaller.MP3:
         out.append("An mp3 starts and ends with a moment of silence. For music that loops without a gap, let the code loop between the first and last sound (loopStart and loopEnd in Web Audio), or place it again without format.")
-    if len(own) > 12:
-        out.append(f"It brings {len(own)} clips: {', '.join(own)}. For a smaller file, place it again with replace=true and only the clips the game plays in clips.")
+    if own:
+        out.append(f"It brings {len(own)} clip{'s' * (len(own) > 1)}: {', '.join(own)}." + (" For a smaller file, place it again with replace=true and only the clips the game plays in clips." if len(own) > 12 else ""))
+    out += games.measures(games.root_of(project), f"{option}/{slot}" if option else slot)
     if gone:
         out += ["Removed with the old placeholder (check the code for these paths):", *(f"  {f}" for f in gone)]
     out += games.fits(games.root_of(project), f"{option}/{slot}" if option else slot)
@@ -853,7 +868,9 @@ def asset_audit(project: Project) -> str:
     if owed := games.credits(data):
         out += [f"credits the game must show: {len(owed)}", *(f"  {line}" for line in owed)]
     if lacks := games.lacking(data):
-        out += ["slots that other looks fill and this one doesn't (fine when it needs none; slots of one look alone are left out when there are three or more):", *(f"  {line}" for line in lacks)]
+        out += ["slots that other looks fill and this one doesn't (fine when it needs none: style_option with without settles that; slots of one look alone are left out when there are three or more):", *(f"  {line}" for line in lacks)]
+    if idle := games.unused(games.root_of(project), data):
+        out += [f"slots the game's code never names: {', '.join(idle)}. Not used after all? asset_remove takes them out. First make sure the code doesn't put such a name together from parts."]
     lost = any(p.startswith("missing: ") for p in problems)
     return "\n".join(out + [f"problems: {len(problems)}", *(f"  {p}" for p in problems), *(["asset_restore fetches missing placeholders again."] if lost else [])])
 

@@ -5,10 +5,15 @@ Version numbers follow [Semantic Versioning](https://semver.org): while it start
 ### Added
 - `asset_preview` with `joins="sides"` tells which piece of a tileset goes where: on which sides its wall, floor or road goes on and where it ends, for full sets of 47 pieces as well as small ones. It builds sample rooms from the pieces, so a wrong one shows, and lists the shapes the set lacks (#162).
 - `asset_preview` with `cut="zoom 0,0 1000,800"` shows a part of a big sheet large enough to read (#164).
+- Placing a model says how big it is and where its pivot sits, says so when it is 20 times bigger or smaller than the others, and lists its clips, also for models that show only a picture at their source (#165).
+- Placing a walking character says where its feet are in a frame, for its shadow and for who is drawn in front (#165).
+- `style_option` can rename a look, take one out, and note which slots a look does without (#165).
+- `asset_audit` names slots the game's code never uses (#165).
 
 ### Changed
 - A sheet cut on a grid is shown as it is, with a number on every piece, in place of loose pieces in rows. Neighbors stay together, its own labels can be read, and far bigger sheets fit in one picture (#164).
 - The picture cards in chat say that no answer is needed: the agent picks, and a click is for choosing one yourself (#164).
+- The warning that no walk goes up is given for the hero, no longer for every enemy (#165).
 
 ### Fixed
 - Fonts that every browser refuses because of one wrong entry in their character table, like all nine of Kenney's pixel fonts, are put right when they are placed. Every letter stays as it was (#164).

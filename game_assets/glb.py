@@ -182,3 +182,53 @@ def motion(data):
         clips.append([anim.get("name") or f"clip {n + 1}", round(max(ends, default=0), 2)])
     joints = sorted({nodes[j].get("name", "") for skin in doc.get("skins", []) for j in skin.get("joints", [])} - {""})
     return {"clips": clips, "mesh": bool(doc.get("meshes")), "joints": joints}
+
+
+def _times(a, b):
+    """Two 4x4 matrices, column by column as glTF keeps them, multiplied."""
+    return [sum(a[k * 4 + r] * b[c * 4 + k] for k in range(4)) for c in range(4) for r in range(4)]
+
+
+def _own(node):
+    if "matrix" in node:
+        return node["matrix"]
+    x, y, z, w = node.get("rotation", (0, 0, 0, 1))
+    s, t = node.get("scale", (1, 1, 1)), node.get("translation", (0, 0, 0))
+    turned = (1 - 2 * (y * y + z * z), 2 * (x * y + z * w), 2 * (x * z - y * w), 2 * (x * y - z * w), 1 - 2 * (x * x + z * z), 2 * (y * z + x * w),
+              2 * (x * z + y * w), 2 * (y * z - x * w), 1 - 2 * (x * x + y * y))
+    return [v for c in range(3) for v in (*(turned[c * 3 + r] * s[c] for r in range(3)), 0)] + [*t, 1]
+
+
+_FULL = {5120: 127, 5121: 255, 5122: 32767, 5123: 65535}  # whole numbers that stand for 0 to 1
+
+
+def bounds(data):
+    """How far a .glb reaches as it stands, seen from its pivot: ((lowest x, y, z), (highest x, y, z)), y up. None without a body.
+    From the corners of each part, so a turned part can come out a little too big."""
+    doc, blob = split(data)
+    nodes, accessors, low, high = doc.get("nodes", []), doc.get("accessors", []), [float("inf")] * 3, [float("-inf")] * 3
+    places, todo = {}, [(n, None) for n in doc.get("scenes", [{}])[doc.get("scene", 0)].get("nodes", [])]
+    while todo:
+        n, above = todo.pop()
+        places[n] = _times(above, _own(nodes[n])) if above else list(map(float, _own(nodes[n])))
+        todo += [(c, places[n]) for c in nodes[n].get("children", []) if c not in places]
+    for n, place in places.items():
+        node = nodes[n]
+        if "mesh" not in node:
+            continue
+        if "skin" in node:  # its bones say where it is, not its own place
+            skin = doc["skins"][node["skin"]]
+            place = places.get(skin["joints"][0], place)
+            if "inverseBindMatrices" in skin:
+                a = accessors[skin["inverseBindMatrices"]]
+                view = doc["bufferViews"][a["bufferView"]]
+                place = _times(place, struct.unpack_from("<16f", blob, view.get("byteOffset", 0) + a.get("byteOffset", 0)))
+        for part in doc["meshes"][node["mesh"]]["primitives"]:
+            a = accessors[part["attributes"]["POSITION"]]
+            full = _FULL.get(a["componentType"], 1) if a.get("normalized") else 1
+            for corner in range(8):
+                p = [a[("min", "max")[corner >> k & 1]][k] / full for k in range(3)]
+                for k in range(3):
+                    v = sum(place[c * 4 + k] * p[c] for c in range(3)) + place[12 + k]
+                    low[k], high[k] = min(low[k], v), max(high[k], v)
+    return None if low[0] > high[0] else (tuple(low), tuple(high))

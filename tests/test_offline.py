@@ -5250,3 +5250,113 @@ def test_a_sheet_on_a_grid_is_shown_as_it_is(monkeypatch):
     for wrong in ("zoom", "zoom 70,0 90,9", "zoom 5,5 5,9"):
         with pytest.raises(AssetError, match="64x32px, like zoom"):
             shown(wrong)
+
+
+def _box(low, high, scale=1, turn=(0, 0, 0, 1), skin=False):
+    """A .glb whose one part reaches from low to high, under a node with this scale and turn. skin: hung on a bone with that scale, as many characters are."""
+    doc = {"asset": {"version": "2.0"}, "scene": 0, "scenes": [{"nodes": [0]}], "accessors": [{"componentType": 5126, "count": 3, "type": "VEC3", "min": low, "max": high}],
+           "meshes": [{"primitives": [{"attributes": {"POSITION": 0}}]}], "nodes": [{"scale": [scale] * 3, "rotation": turn, "children": [1]}, {"mesh": 0}]}
+    blob = b""
+    if skin:
+        blob = struct.pack("<16f", *(float(i % 5 == 0) for i in range(16)))
+        doc["accessors"].append({"componentType": 5126, "count": 1, "type": "MAT4", "bufferView": 0})
+        doc |= {"bufferViews": [{"buffer": 0, "byteLength": 64}], "buffers": [{"byteLength": 64}], "skins": [{"joints": [1], "inverseBindMatrices": 1}],
+                "nodes": [{"scale": [scale] * 3, "children": [1]}, {"name": "hips"}, {"mesh": 0, "skin": 0, "scale": [7, 7, 7]}], "scenes": [{"nodes": [0, 2]}]}
+    text = json.dumps(doc).encode()
+    text += b" " * (-len(text) % 4)
+    return struct.pack("<4sII", b"glTF", 2, 20 + len(text) + (8 + len(blob) if blob else 0)) + struct.pack("<I4s", len(text), b"JSON") + text + (struct.pack("<I4s", len(blob), b"BIN\0") + blob if blob else b"")
+
+
+def test_how_big_a_model_is():
+    near = lambda got, low, high: all(abs(a - b) < 1e-6 for a, b in zip((*got[0], *got[1]), (*low, *high), strict=True))
+    assert near(glb.bounds(_box([-1, 0, -1], [1, 2, 1], 2)), (-2, 0, -2), (2, 4, 2))
+    assert near(glb.bounds(_box([-1, 0, 0], [1, 2, 5], turn=(-(0.5 ** 0.5), 0, 0, 0.5 ** 0.5))), (-1, 0, -2), (1, 5, 0))  # lying on its back in the file
+    assert near(glb.bounds(_box([-0.01, 0, -0.01], [0.01, 0.02, 0.01], 100, skin=True)), (-1, 0, -1), (1, 2, 1))  # its bones make it 100 times bigger
+    doc = glb.document(_box([0, 0, 0], [1, 1, 1]))
+    doc["nodes"] = [{"name": "nothing"}]
+    assert glb.bounds(glb.rebuilt(doc, b"")) is None
+
+
+def test_a_placed_model_tells_its_size(library, game):
+    library("things", {"LICENSE": "CC0", **{f"{n}.glb": _box([-1, 0, -1], [1, 2, 1]) for n in ("crate", "barrel", "table")}, "bug.glb": _box([0, 0.01, 0], [0.02, 0.03, 0.02])})
+    for n in ("crate", "barrel", "table"):
+        said = server.asset_place(str(game), f"library:things:{n}", n)
+        assert "2 wide, 2 high, 2 deep" in said and "on the floor, in the middle" in said and "times smaller" not in said
+    said = server.asset_place(str(game), "library:things:bug", "bug")
+    assert "about 100 times smaller" in said and "0.01 under its lowest point, not in the middle" in said
+
+
+def _walker(frames=6):
+    sheet = Image.new("RGBA", (32 * frames, 32))
+    for i in range(frames):
+        ImageDraw.Draw(sheet).rectangle((32 * i + 10, 6, 32 * i + 19, 27), fill="#a04020")
+    sheet.save(data := io.BytesIO(), "PNG")
+    return data.getvalue()
+
+
+def test_a_walking_sheet_tells_where_the_feet_are_and_only_the_hero_must_walk_up(library, game):
+    server.project_style(str(game), view="topdown", look="pixel")
+    library("people", {"LICENSE": "CC0", **{f"sprites/{n}.png": _walker() for n in ("hero", "bat", "rat", "coin")}})
+    place = lambda n, slot, play="walk 1-6": server.asset_place(str(game), f"library:people:sprites/{n}.png", slot, cut="32x32", play=play)
+    said = place("bat", "bat")
+    assert "its feet are at 15,28 from the top left." in said and "No walk here goes up" in said  # nobody else yet: it may be the hero
+    assert "No walk here goes up" in place("hero", "hero")
+    assert "No walk here goes up" not in place("rat", "rat")
+    assert "feet are at" not in place("coin", "coin", "spin 1-6")
+
+
+def _two_looks(library, game):
+    library("hud", {"LICENSE": "CC0", "ui/heart.png": b"heart", "ui/coin.png": b"coin"})
+    server.project_style(str(game), engine="web")
+    for look in ("ink", "neon"):
+        server.style_option(str(game), look, notes=look)
+        server.asset_place(str(game), "library:hud:ui/heart.png", "heart", option=look)
+    server.asset_place(str(game), "library:hud:ui/coin.png", "coin", option="neon")
+
+
+def test_a_look_can_be_renamed_and_taken_out(library, game):
+    _two_looks(library, game)
+    base = game / "public/assets/options"
+    said = server.style_option(str(game), "ink", rename="doodle")
+    data = project.load(game)
+    assert "options/ink/" in said and "options/doodle/" in said and list(data["options"]) == ["doodle", "neon"]
+    assert not (base / "ink").exists() and (base / "doodle/ui/heart.png").read_bytes() == b"heart"
+    assert json.loads((base / "doodle/asset-paths.json").read_text()) == {"heart": ["ui/heart.png"]} and project.audit(game)[1] == []
+    for wrong, why in (({"rename": "neon"}, "already"), ({"rename": "No Good"}, "short name"), ({"rename": "x", "remove": True}, "go alone"), ({"remove": True, "notes": "x"}, "go alone")):
+        with pytest.raises(AssetError, match=why):
+            server.style_option(str(game), "doodle", **wrong)
+    (base / "neon/ui/coin.png").write_bytes(b"drawn over")
+    with pytest.raises(AssetError):
+        server.style_option(str(game), "neon", remove=True)
+    assert (base / "neon/ui/heart.png").exists()  # all or nothing
+    (base / "neon/ui/coin.png").write_bytes(b"coin")
+    assert "neon/ui/coin.png" in server.style_option(str(game), "neon", remove=True)
+    data = project.load(game)
+    assert not (base / "neon").exists() and list(data["options"]) == ["doodle"] and list(data["assets"]) == ["doodle/heart"]
+    assert set(data["passed_over"]["neon"]["assets"]) == {"heart", "coin"} and project.audit(game)[1] == []
+    server.style_option(str(game), "doodle", remove=True)
+    assert not base.exists() and "options" not in project.load(game)
+
+
+def test_final_art_in_a_look_is_never_taken_out(library, game, tmp_path):
+    _two_looks(library, game)
+    (tmp_path / "final.png").write_bytes(b"final")
+    server.asset_finalize(str(game), "ink/heart", str(tmp_path / "final.png"), "Alex", "proprietary", "made for this game")
+    with pytest.raises(AssetError, match="final art"):
+        server.style_option(str(game), "ink", remove=True)
+
+
+def test_the_audit_names_what_the_code_never_uses(library, game):
+    _two_looks(library, game)
+    assert "never names" not in server.asset_audit(str(game))  # no code yet, nothing to say
+    (game / "src").mkdir()
+    (game / "src/main.js").write_text("draw('heart');")
+    (game / "node_modules").mkdir()
+    (game / "node_modules/x.js").write_text("coin")
+    assert "the game's code never names: neon/coin." in server.asset_audit(str(game))
+    assert "ink: coin" in server.asset_audit(str(game))
+    server.style_option(str(game), "ink", without=["coin"])
+    assert "ink: coin" not in server.asset_audit(str(game))
+    (game / "src/main.js").write_text("draw('heart'); const theCoin = 1;")
+    assert "never names" not in server.asset_audit(str(game))
+    assert project._pieced("sfx-coin", "play('sfx-' + what)") and project._pieced("bat-weapon", "`${who}-weapon`") and not project._pieced("sfx-coin", "sfx coin")
