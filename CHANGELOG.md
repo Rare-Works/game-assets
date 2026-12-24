@@ -1,7 +1,7 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
-## Unreleased
+## 0.63.0 - 2026-12-24
 
 - You see what your agent does in Unity, Godot, Blender and Unreal. The editor's view turns to what was added or moved, unless it is well in view already, and a message says what it was, where it stands and how big it is. The message shows on whatever tab you have open; the editor never switches tabs by itself (#184).
 
