@@ -13,7 +13,7 @@ It covers 3D models, sprites, tilesets, backgrounds, textures, skies, UI, icons,
 [![game-assets MCP server](https://glama.ai/mcp/servers/Rare-Works/game-assets/badges/card.svg)](https://glama.ai/mcp/servers/Rare-Works/game-assets)
 
 ## Set up
-It's on [PyPI](https://pypi.org/project/game-assets/) and in the [official MCP Registry](https://registry.modelcontextprotocol.io/v0/servers?search=Rare-Works/game-assets). Needs [uv](https://docs.astral.sh/uv/getting-started/installation/) and Python 3.12 or newer (`uv python install 3.12` if you have none). `game-assets@latest` checks for a new version each time your client starts it.
+It's on [PyPI](https://pypi.org/project/game-assets/) and in the [official MCP Registry](https://registry.modelcontextprotocol.io/v0/servers?search=Rare-Works/game-assets). Needs [uv](https://docs.astral.sh/uv/getting-started/installation/) and Python 3.12 or newer (`uv python install 3.12` if you have none). See [Staying up to date](#staying-up-to-date) for how each one gets new versions.
 
 **One click:** [Install in Cursor](https://cursor.com/en/install-mcp?name=game-assets&config=eyJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyJnYW1lLWFzc2V0c0BsYXRlc3QiXX0%3D) · [Install in VS Code](https://insiders.vscode.dev/redirect/mcp/install?name=game-assets&config=%7B%22command%22%3A%22uvx%22%2C%22args%22%3A%5B%22game-assets%40latest%22%5D%7D)
 
@@ -61,6 +61,18 @@ tool_timeout_sec = 300
 Optional: install [Blender](https://www.blender.org/download/) to get pictures of 3D models from sources that have none, and to turn models that only come as FBX or OBJ into GLB. Set `GAME_ASSETS_BLENDER` to its path if it isn't found.
 
 **Try it before installing:** its [Glama listing](https://glama.ai/mcp/servers/Rare-Works/game-assets) shows every tool and its quality score, and you can run it online there with the [MCP Inspector](https://glama.ai/mcp/inspector).
+
+## Staying up to date
+| Installed as | New versions |
+|---|---|
+| `uvx game-assets@latest` | by itself, each time your client starts it. Without `@latest` it stays on the version it first got |
+| Claude Code plugin | turn it on once: `/plugin`, **Marketplaces**, pick `rare-works`, turn on auto-update. By hand: **Update marketplace** in the same place, then `/reload-plugins` |
+| Claude Desktop file | download [game-assets.mcpb](https://github.com/Rare-Works/game-assets/releases/latest/download/game-assets.mcpb) again and open it |
+| Blender, Godot, Unity and VS Code add-ons | download the file again from [Set up](#set-up) and install it over the old one. In Unity, a git URL is updated with **Update** in the Package Manager |
+
+From 0.56.0 on, your agent tells you once per session when a newer version is out, and how to get it. The tool never updates itself. The add-ons don't tell you yet: press **Watch > Custom > Releases** on this page to get a mail from GitHub.
+
+It looks on PyPI once a day, and says nothing when you are offline. `GAME_ASSETS_NO_UPDATE_CHECK=1` in its environment turns that off.
 
 ## API keys
 Every source works without a key except two:
@@ -211,7 +223,7 @@ Search everything or one site, turn models around, see surfaces in 3D, stand ins
 
 ## What it runs, fetches and writes
 - It runs on your computer, and starts Blender only to draw a model that has no picture or to turn one into GLB.
-- It sends your search words to Poly Haven, ambientCG, LazyTextures, Poly Pizza, the Smithsonian, the Cleveland Museum of Art, 3dassets.dev, Spritefetch, Free Game 3D Assets, Polyfork, Icosa Gallery, Sketchfab (when you saved a token), the Metropolitan Museum of Art and GitHub (`source_find`), and downloads lists, pictures and files from the sources above. Nothing else leaves your computer: no tracking, no project files, no accounts. What your agent sees goes to the AI service you use it with, as always.
+- It sends your search words to Poly Haven, ambientCG, LazyTextures, Poly Pizza, the Smithsonian, the Cleveland Museum of Art, 3dassets.dev, Spritefetch, Free Game 3D Assets, Polyfork, Icosa Gallery, Sketchfab (when you saved a token), the Metropolitan Museum of Art and GitHub (`source_find`), and downloads lists, pictures and files from the sources above. Once a day it asks PyPI for its own newest version ([you can turn that off](#staying-up-to-date)). Nothing else leaves your computer: no tracking, no project files, no accounts. What your agent sees goes to the AI service you use it with, as always.
 - It writes to the asset folder and the two record files in your game, and to `~/.game-assets`.
 
 ## What to expect

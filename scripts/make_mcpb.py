@@ -20,7 +20,7 @@ def files():
         "description": plugin["description"], "author": plugin["author"], "repository": {"type": "git", "url": plugin["repository"]},
         "homepage": plugin["homepage"], "license": plugin["license"], "keywords": plugin["keywords"], "icon": "icon.png",
         "server": {"type": "uv", "entry_point": "server.py", "mcp_config": {
-            "command": "uv", "args": ["run", "--directory", "${__dirname}", "server.py"], "env": {"POLY_PIZZA_API": "${user_config.poly_pizza_key}"}}},
+            "command": "uv", "args": ["run", "--directory", "${__dirname}", "server.py"], "env": {"POLY_PIZZA_API": "${user_config.poly_pizza_key}", "GAME_ASSETS_FROM": "mcpb"}}},
         "user_config": {k: v | {"required": False} for k, v in plugin["userConfig"].items()},
         "compatibility": {"platforms": ["darwin", "win32", "linux"], "runtimes": {"python": ours["requires-python"]}}}
     project = f'[project]\nname = "game-assets-desktop"\nversion = "{ours["version"]}"\nrequires-python = "{ours["requires-python"]}"\ndependencies = ["game-assets=={ours["version"]}"]\n'

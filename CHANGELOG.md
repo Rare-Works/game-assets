@@ -1,6 +1,11 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.56.0 - 2026-12-23
+### Added
+- Your agent tells you when a newer version is out (#158), once per session and with how to update for the way you installed it. It looks on PyPI once a day, never updates itself, and `GAME_ASSETS_NO_UPDATE_CHECK=1` turns it off.
+- [Staying up to date](README.md#staying-up-to-date) in the README: how each kind of install gets new versions.
+
 ## 0.55.0 - 2026-12-23
 The same small game built a third time, a third faster than before, and what still got in the way.
 ### Added
