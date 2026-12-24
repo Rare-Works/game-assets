@@ -49,7 +49,7 @@ def test_protocol(game):
         assert "placeholders" in hello.instructions
         tools = {t.name for t in (await s.list_tools()).tools}
         assert tools == {"asset_search", "asset_choices", "asset_label", "asset_preview", "project_style", "asset_place", "asset_finalize", "asset_remove", "asset_restore", "scene_look", "scene_add", "scene_change", "asset_audit", "asset_sources", "library_note",
-                         "style_option", "style_pick", "source_find", "source_add"}
+                         "style_option", "style_pick", "user_tastes", "source_find", "source_add"}
         text, _, _ = await call("asset_search", query="barrel", kind="model", project=str(game), limit=10)
         assert "lowpoly" in text and "polyhaven:" not in text  # realistic ones sort after the low-poly ones
         text, images, _ = await call("asset_preview", ids=["superpowers/ninja-adventure:background-elements/tileset.png", "ambientcg:Grass005"])

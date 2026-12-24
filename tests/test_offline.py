@@ -32,7 +32,7 @@ from pathlib import Path
 import pytest
 from PIL import Image, ImageDraw, ImageFont
 
-from game_assets import AssetError, alike, browse, choices, convert, fonts, glb, joins, keys, labels, languages, licenses, motion, net, packs, preview, project, scene, server, sheets, smaller, sources, updates, unity
+from game_assets import AssetError, alike, browse, choices, convert, fonts, glb, joins, keys, labels, languages, licenses, motion, net, packs, preview, project, scene, server, sheets, smaller, sources, tastes, unity, updates
 
 KENNEY = "Tiny Town (1.1)\nCreated/distributed by Kenney (www.kenney.nl)\nLicense: (Creative Commons Zero, CC0)\nhttp://creativecommons.org/publicdomain/zero/1.0/"
 
@@ -119,6 +119,7 @@ SHARED = labels.shared  # the real one, for the tests of shared labels
 def own_home(tmp_path, monkeypatch):
     monkeypatch.setattr(net, "HOME", tmp_path / "home")
     monkeypatch.setattr(labels, "LABELS", tmp_path / "home" / "labels.json")
+    monkeypatch.setattr(tastes, "TASTES", tmp_path / "home" / "tastes.json")
     monkeypatch.setattr(server, "_slow", {})
     monkeypatch.setenv(updates.OFF, "1")
     monkeypatch.setattr(net, "_cached", lambda url, real=net._cached: tmp_path / "home" / "update" if url == updates.RELEASES else real(url))
@@ -2301,7 +2302,7 @@ def test_catalog_index_is_sane():
 def test_every_tool_input_is_described_and_every_tool_says_what_it_changes():
     import asyncio
     tools = asyncio.run(server.mcp.list_tools())
-    assert len(tools) == 19
+    assert len(tools) == 20
     for t in tools:
         assert t.description and all(p.get("description") for p in t.input_schema.get("properties", {}).values()), t.name
         assert t.annotations.read_only_hint is not None and t.annotations.open_world_hint is not None, t.name
@@ -5741,3 +5742,85 @@ def test_fonts_of_one_name_in_two_folders_are_two(library):
         return sources.Asset(id=f"x:{i}", title=i.rpartition("/")[2], kind="font", source="x", author="A", page="", pack="P")
     ids = ["regular/font.ttf", "bold/font.ttf", "V/OpenType (.otf)/V.otf", "V/TrueType (.ttf)/V.ttf", "V/Web Fonts/V.woff2"]
     assert [a.id for a in sources.one_font([font(i) for i in ids])] == ["x:regular/font.ttf", "x:bold/font.ttf", "x:V/OpenType (.otf)/V.otf"]
+
+
+def names_of(query, **more):
+    return [a.id.rpartition("/")[2].removesuffix(".png") for a in server._search(query, source=more.pop("source", "library"), **more)[1]]
+
+
+def test_tastes_change_the_order_and_never_leaves_out(library):
+    library("a", {"LICENSE": "CC0", "sprites/barrel a.png": PNG + b"1", "sprites/barrel neon.png": PNG + b"2", "sprites/barrel scribble.png": PNG + b"3"})
+    assert "No tastes saved" in server.user_tastes()
+    said = server.user_tastes(likes=["Neon"], dislikes=["scribbles"])
+    assert "likes Neon; is tired of scribbles" in said and "this computer only" in said
+    assert names_of("barrel") == ["barrel neon", "barrel a", "barrel scribble"]
+    server.user_tastes(never=["Scribbles"])  # what was said last counts
+    assert tastes.load()["dislikes"] == [] and names_of("barrel") == ["barrel neon", "barrel a"]
+    assert "1 left out because the user said never" in server.asset_search("barrel", source="library")
+    assert "barrel scribble" in names_of("scribble barrel")  # asked for now
+    server.user_tastes(forget=["neon", "scribbles"])
+    assert len(names_of("barrel")) == 3 and tastes.told() == ""
+    with pytest.raises(AssetError, match="Not among"):
+        server.user_tastes(forget=["neon"])
+    with pytest.raises(AssetError, match="Too long"):
+        server.user_tastes(likes=["x" * 80])
+
+
+def test_a_game_goes_before_the_tastes(library, game):
+    library("a", {"LICENSE": "CC0", "sprites/barrel a.png": PNG + b"1", "sprites/barrel scribble.png": PNG + b"2"})
+    server.user_tastes(likes=["low poly"], never=["scribbles", "AI-made art"])
+    made = sources.Asset(id="x:1", title="barrel", kind="model", source="x", author="A", page="", look="lowpoly", made="AI")
+    assert tastes.sorter("barrel", {})(made) is None and tastes.sorter("ai barrel", {})(made) == 0.5
+    assert tastes.sorter("pixel art barrel", {})(made) is None and tastes.sorter("barrel", {})(replace(made, made="AI-written code")) is None
+    assert tastes.sorter("barrel", {})(replace(made, made="")) == 0.5 and tastes.sorter("barrel", {"look": "pixel"})(replace(made, made="")) == 0
+    assert "never wants scribbles" in json.loads(server.project_style(str(game)))["user_tastes"]
+    assert len(names_of("barrel", project=str(game))) == 1
+    server.project_style(str(game), no_tastes=True)
+    assert len(names_of("barrel", project=str(game))) == 2 and "user_tastes" not in server.project_style(str(game))
+    server.project_style(str(game), no_tastes=False)
+    assert len(names_of("barrel", project=str(game))) == 1
+
+
+def test_a_new_game_is_offered_other_packs(library, tmp_path):
+    for pack in ("old", "new"):
+        library(pack, {"LICENSE": "CC0", "sprites/barrel.png": painting((8, 8)) + pack.encode(), "sounds/hit.wav": wav(0.1)})
+    roots = []
+    for name in ("one", "two"):
+        (root := tmp_path / name).mkdir()
+        server.project_style(str(root), engine="web")
+        roots.append(str(root))
+    first = server._search("barrel", source="library", project=roots[1])[1][0].id
+    server.asset_place(roots[0], first, "barrel")
+    pack = tastes.pack_of(sources.find(first)[1])
+    assert list(tastes.earlier()) == [pack] and roots[0] not in tastes.TASTES.read_text(encoding="utf-8")
+    mover = tastes.sorter("barrel", {}, Path(roots[1]).resolve(), new=True)
+    assert mover(sources.find(first)[1]) == -0.6
+    kit = sources.Asset(id="kenney3d:castle-kit/wall", title="wall", kind="model", source="kenney3d", author="Kenney", page="", pack="Castle Kit")
+    tastes.used(Path(roots[0]).resolve(), kit)
+    assert tastes.sorter("castle wall", {}, Path(roots[1]).resolve(), new=True)(kit) == -0.6
+    assert tastes.sorter("castle kit wall", {}, Path(roots[1]).resolve(), new=True)(kit) == 0  # asked for by name
+    server.user_tastes(forget=["everything"])
+    server.asset_place(roots[0], first, "barrel", replace=True)
+    assert tastes.sorter("barrel", {}, Path(roots[0]).resolve(), new=True) is None  # its own pack goes with it
+    assert "Make at least one of the looks from other packs" in server.style_option(roots[1], "neon", look="pixel")
+    server.user_tastes(fresh=False)
+    assert not tastes.earlier() and "other packs" not in server.style_option(roots[1], "neon", look="pixel")
+    server.user_tastes(fresh=True, forget=["everything"])
+    assert tastes.load()["games"] == {}
+    server.project_style(roots[0], no_tastes=True)
+    server.asset_place(roots[0], first, "barrel", replace=True)
+    assert tastes.load()["games"] == {}  # a game without tastes is not remembered either
+
+
+def test_broken_tastes_are_told_and_never_stop_a_placement(game):
+    tastes.TASTES.parent.mkdir(parents=True, exist_ok=True)
+    for broken in ('{"likes": [null]}', '{"games": null}', '{"games": {"a": ["b"]}}', "[]", "{"):
+        tastes.TASTES.write_text(broken, encoding="utf-8")
+        assert tastes.sorter("barrel", {}, game, new=True) is None and tastes.earlier() == {}
+        tastes.used(game, sources.Asset(id="x:1", title="barrel", kind="model", source="x", author="A", page=""))
+        assert tastes.TASTES.read_text(encoding="utf-8") == broken
+    with pytest.raises(AssetError, match="can't be read"):
+        server.user_tastes()
+    assert tastes.told() == "" and tastes.sorter("barrel", {}) is None and tastes.fresh_line(game) == ""  # a search goes on
+    tastes.used(game, sources.Asset(id="x:1", title="barrel", kind="model", source="x", author="A", page=""))
+    assert tastes.TASTES.read_text(encoding="utf-8") == "{"
