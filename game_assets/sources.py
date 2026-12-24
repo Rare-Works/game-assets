@@ -11,7 +11,7 @@ import time
 import urllib.parse
 import zipfile
 import zlib
-from collections import Counter
+from collections import Counter, deque
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
@@ -2837,6 +2837,53 @@ def only_one(source, asset):
         if len(inside) == 1:
             return source, inside[0]
     return source, asset
+
+
+_SIZE = re.compile(r"/([^/]*(?:\d+ ?px|\b(?:default|retina|double|half)\b|@\dx)[^/]*)/", re.I)  # a folder with every drawing in one size
+
+
+def one_size(found):
+    """A pack often has each drawing in two sizes, in folders like Default (64px) and Double (128px). -> (the assets with the first size only, what to say about it)
+    Only when both folders hold the same names."""
+    names = {}  # {(what is before the folder): {folder: names in it}}
+    for a in found:
+        if m := _SIZE.search(a.id):
+            names.setdefault(a.id[:m.start()], {}).setdefault(m[1], set()).add(a.id[m.end():])
+    out, said = found, []
+    for before, folders in names.items():
+        first, *more = folders
+        same = [f for f in more if folders[f] == folders[first]]
+        if same:
+            out = [a for a in out if not a.id.startswith(tuple(f"{before}/{f}/" for f in same))]
+            said.append(f"Every file in the folder {first} is also there in {' and '.join(same)}, not listed again: write that folder in the id to get it.")
+    return out, said
+
+
+def some_of(pack_id, most):
+    """-> (up to so many assets that show what is in a pack, from each of its folders in turn; how many it holds), or ([], 0) for what is no pack.
+    Sounds and fonts only when there is nothing to see."""
+    try:
+        inside = in_pack(pack_id)
+    except AssetError:
+        return [], 0
+    seen, _ = one_size([a for a in inside if a.kind not in ("audio", "font")] or inside)
+    folders = {}
+    for a in seen:
+        folders.setdefault(a.id.rpartition("/")[0], []).append(a)
+    turns = [a for row in itertools.zip_longest(*map(_spread, folders.values())) for a in row if a]
+    return sorted(turns[:most], key=lambda a: a.id), len(inside)
+
+
+def _spread(row):
+    """The first, the middle one, then those between: the first names of a folder are often one thing in every color."""
+    out, parts = [], deque([(0, len(row))])
+    while parts:
+        low, high = parts.popleft()
+        if low < high:
+            middle = (low + high) // 2 if out else low
+            out.append(row[middle])
+            parts += [(low, middle), (middle + 1, high)]
+    return out
 
 
 def in_pack(pack_id, query=""):

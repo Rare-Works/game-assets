@@ -4730,6 +4730,25 @@ def test_a_pack_lists_each_drawing_in_one_size(library):
     assert len(server._search("", pack="library:b", limit=20)[1]) == 9  # not the same drawings, so all of them are listed
 
 
+def test_a_pack_is_looked_at_by_what_is_in_it(library):
+    art = {f"kit/{folder}/{size}/{n:02}.png": PNG for folder in ("tiles", "people") for size in ("Default (64px)", "Double (128px)") for n in range(30)}
+    library("a", {"LICENSE": "CC0", **art, "kit/hit.wav": wav(1)})
+    some, count = sources.some_of("library:a", 16)
+    assert len(some) == 16 and count == 121 and not any("Double" in a.id or a.kind == "audio" for a in some)
+    assert sum("/tiles/" in a.id for a in some) == 8 and any(a.id.endswith(("/24.png", "/25.png", "/26.png", "/27.png")) for a in some) and any("/00" in a.id for a in some)
+    said, picture = server.asset_preview(["library:a"])
+    assert "16 of the 121 files" in said and "\n16. library:a:kit/tiles/" in said and picture.data
+    assert sources.some_of("polyhaven:rock_01", 16) == sources.some_of("nothing", 16) == ([], 0)
+
+
+def test_music_tells_its_pace():
+    def beats(gap):
+        return [int(9000 * math.sin(i / 3) * max(0, 1 - (i % gap) / 900)) for i in range(8000 * 12)]
+    slow, quick = preview._heard(beats(8000)), preview._heard(beats(1600))
+    assert "calm (1.0 notes" in slow and "busy (5.0 notes" in quick
+    assert "notes" not in preview._heard(beats(1600)[:8000 * 3])  # a sound effect
+
+
 def test_deleted_files_never_stand_under_placed(library, game):
     library("a", {"LICENSE": "CC0", **{f"{n}.png": PNG for n in ("a", "b", "c", "d")}})
     server.asset_place(str(game), "library:a", slots={"one": "a.png", "two": "b.png"}, cut="", why="x")

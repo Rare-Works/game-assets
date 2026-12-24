@@ -127,26 +127,6 @@ def _line(a, unsaid=()):
     return f"{a.id}\n    {a.title}" + (f" ({a.pack})" if a.pack else "") + f" by {a.author} | " + ", ".join(_facts(a, unsaid))
 
 
-_SIZE = re.compile(r"/([^/]*(?:\d+ ?px|\b(?:default|retina|double|half)\b|@\dx)[^/]*)/", re.I)  # a folder with every drawing in one size
-
-
-def _one_size(found):
-    """A pack often has each drawing in two sizes, in folders like Default (64px) and Double (128px). -> (the assets with the first size only, what to say about it)
-    Only when both folders hold the same names."""
-    names = {}  # {(what is before the folder): {folder: names in it}}
-    for a in found:
-        if m := _SIZE.search(a.id):
-            names.setdefault(a.id[:m.start()], {}).setdefault(m[1], set()).add(a.id[m.end():])
-    out, said = found, []
-    for before, folders in names.items():
-        first, *more = folders
-        same = [f for f in more if folders[f] == folders[first]]
-        if same:
-            out = [a for a in out if not a.id.startswith(tuple(f"{before}/{f}/" for f in same))]
-            said.append(f"Every file in the folder {first} is also there in {' and '.join(same)}, not listed again: write that folder in the id to get it.")
-    return out, said
-
-
 def _pack_lines(shown, unsaid):
     """A pack's files are alike: what counts for all is said once, and each has one line."""
     if not shown:
@@ -523,7 +503,7 @@ def _searched(query, kind="", project="", source="", limit=24, option="", pack="
     if several:
         thing = {i: which for i, (_, which) in best.items()}
         found = _mixed(found, thing, things, choices.ELSE.get(things[0].lower().removesuffix("s"), "").split() if covers else ())
-    found, sizes = _one_size(found) if pack else (found, [])
+    found, sizes = sources.one_size(found) if pack else (found, [])
     compared, page = 0, max(page, 1)
     if wanted or tint:
         found, compared = _by_picture(wanted, tint, found, query, page)
@@ -622,7 +602,7 @@ def _check_drawn(px):
 
 
 @tool(read_only=True, online=True, page=GALLERY)
-def asset_preview(ids: Annotated[list[str], _about("1 to 16 asset ids from asset_search, in the order to number them.")],
+def asset_preview(ids: Annotated[list[str], _about("1 to 16 asset ids from asset_search, in the order to number them. Or one pack: 16 of its files from all its folders.")],
                   project: Annotated[str, _about("Full path of the game's folder, to show its own reference pictures first. Empty: none.")] = "",
                   drawn_px: Annotated[int, _about("How many pixels high the game shows this art on screen, like 48. Each sprite, icon and model is then also shown at that size. 0: not shown.")] = 0,
                   cut: Annotated[str, _about("Sprite sheets and tilesets: show one sheet cut into its pieces, numbered. frames (the size it seems to have), a size like 32x32 or 16x16 gap 1 margin 1, or drawings (each one by itself, whatever its size), or around 10,20 90,140 (the drawing roughly in that box; more points make a line around it), or parts, or parts around 10,20 90,140 (a character's loose parts each by itself, so the game can move them; parts.json says where each one goes).")] = "",
@@ -640,7 +620,12 @@ def asset_preview(ids: Annotated[list[str], _about("1 to 16 asset ids from asset
     if project:
         root = games.root_of(project)
         references = [games.inside(root, r) for r in games.load(root)["style"].get("references", [])]
-    items, wrong = [], []
+    items, wrong, about = [], [], []
+    if len(ids) == 1 and not cut:
+        some, count = sources.some_of(ids[0], 16)
+        if len(some) > 1:
+            about = [f"{len(some)} of the {count} files in this pack, from each of its folders. asset_search with this pack lists all of them."]
+            ids = [a.id for a in some]
     for i in ids:
         try:
             items.append(sources.only_one(*sources.find(i)))
@@ -657,7 +642,9 @@ def asset_preview(ids: Annotated[list[str], _about("1 to 16 asset ids from asset
     png, notes = preview.cut_up(*items[0], cut, pieces) if cut else preview.sheet(items, references, drawn_px, made)
     path = CACHE / "last-preview.png"
     net.write_atomic(path, png)
-    said = ["\n".join([f"Also saved at {path}", *wrong, *notes]), Image(data=png, format="png")]
+    if about:
+        about += [f"{n}. {i}" for n, i in enumerate(ids, 1)]
+    said = ["\n".join([f"Also saved at {path}", *about, *wrong, *notes]), Image(data=png, format="png")]
     if cut or not ctx or not client_supports_apps(ctx):
         return said
     # A click is sent as the user's words, so it names no asset: names and ids can hold a stranger's words. The code tells sets of cards apart.
