@@ -7,6 +7,7 @@ import json
 import math
 import os
 import re
+import shutil
 import struct
 import subprocess
 import sys
@@ -4342,6 +4343,10 @@ def test_an_editor_that_is_closed_silent_or_says_no(game, editor, tmp_path):
     editor.says = lambda question: None
     with pytest.raises(AssetError, match="didn't say how it went"):
         server.scene_look(str(game))
+    editor.says = lambda question: shutil.rmtree(editor.box)
+    with pytest.raises(AssetError, match="switched this off"):
+        server.scene_look(str(game))
+    net.write_atomic(editor.box / "open.json", json.dumps({"project": str(game), "editor": "godot"}).encode())
     editor.takes = False
     with pytest.raises(AssetError, match="nothing was changed"):
         server.scene_look(str(game))

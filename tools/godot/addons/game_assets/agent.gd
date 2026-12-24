@@ -2,7 +2,7 @@
 extends Node
 ## Lets the user's AI agent put art in the open scene, while the user allows it. The agent's game-assets server writes a question as a small file
 ## in ~/.game-assets/editors/godot-<number>, and the answer goes back the same way: nothing listens on the network.
-## It can look at the scene, add art that is already in the game, and move or take out what shows such art. It runs no code of the agent.
+## It can look at the scene, add art that is already in the game, and move or take out what this tool put there. It runs no code of the agent.
 
 const BEAT := 1.5  # seconds between signs of life
 const MOST := 200  # things in one answer
@@ -14,6 +14,7 @@ var allow := CheckBox.new()  # off each time Godot starts
 var _box := ""
 var _beat := 0.0
 var _busy := false
+var _turn := 0  # goes up when the user switches it off or on, so work from before stops
 
 
 func _init() -> void:
@@ -40,10 +41,12 @@ func _allowed(yes: bool) -> void:
 		dock.says.text = "%s can't be written to." % home
 		return
 	_beat = 0
+	_turn += 1
 	_busy = false  # a question that got lost, as when the panel is updated in the middle of one
 
 
 func _leave() -> void:
+	_turn += 1
 	if _box:
 		for file in DirAccess.get_files_at(_box):
 			DirAccess.remove_absolute(_box.path_join(file))
@@ -73,9 +76,10 @@ func _take(number: String) -> void:
 	var question: Variant = JSON.parse_string(FileAccess.get_file_as_string(taken))
 	DirAccess.remove_absolute(taken)
 	_busy = true
+	var turn := _turn
 	var answer: Dictionary = await _answer(question) if question is Dictionary else {"error": "The panel in Godot can't read this question. Is it up to date?"}
-	_busy = false
-	if _box:
+	if turn == _turn:
+		_busy = false
 		_write(number + ".answer", answer)
 
 
@@ -290,7 +294,10 @@ func _add(question: Dictionary, root: Node) -> Dictionary:
 	var main: String = dock.main_file(a.kind, a.files.map(func(f: String) -> String: return "res://" + f))
 	if not main:
 		return {"error": "Art of the kind %s doesn't go in a scene by itself. Use it from the game's code." % a.kind}
+	var turn := _turn
 	var done: bool = await dock.imported(main)
+	if turn != _turn:
+		return {"error": "The user switched this off. Nothing was added."}
 	if not done or not ResourceLoader.exists(main):
 		return {"error": "Godot is still importing %s, or can't read it. Try again in a moment; its Output panel says more." % main}
 	if not is_instance_valid(root) or root != EditorInterface.get_edited_scene_root():
@@ -382,8 +389,8 @@ func _change(question: Dictionary, root: Node) -> Dictionary:
 	var node := root.get_node_or_null(NodePath(question.thing))
 	if not node:
 		return {"error": "There is no %s in the scene. scene_look lists the names." % question.thing}
-	if node == root or node.owner != root or not _slot(node, _slots()):
-		return {"error": "%s doesn't show art from this tool, so it is the user's to change." % question.thing}
+	if node == root or node.owner != root or not node.get_meta("game_assets", {}).get("added", false):
+		return {"error": "%s wasn't added with this tool, so it is the user's to change." % question.thing}
 	if question.remove:
 		if not node.find_children("*").filter(func(n: Node) -> bool: return n.owner == root).is_empty():
 			return {"error": "%s holds other things of the user, so it stays." % question.thing}

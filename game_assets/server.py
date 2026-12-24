@@ -740,7 +740,7 @@ def scene_change(project: Project, thing: Annotated[str, _about("Its name, as sc
                  turn: Annotated[list[float], _about("Its new turn, as in scene_add. Empty: stays.")] = [],
                  scale: Annotated[float, _about("How big it is, 1 being its own size. 0: stays.")] = 0,
                  remove: Annotated[bool, _about("Take it out of the scene. Its files stay in the game.")] = False, editor: Editor = "") -> str:
-    """Move, turn, scale or take out a thing in the open scene. Only things that show art from this tool; what the user made is never touched. One step the user can undo."""
+    """Move, turn, scale or take out a thing in the open scene. Only things this tool put there; what the user made is refused. One step the user can undo."""
     if not (at or turn or scale or remove):
         raise AssetError("Say what to change: at, turn, scale or remove.")
     new = scene.spot(at or [0, 0], turn, scale or 1)

@@ -148,7 +148,7 @@ A file is written only when it is the same as the one that was placed. Files tha
 1. Install the panel for your editor ([Set up](#set-up)) and switch on **Let my AI agent work in this scene** in it. It is off each time the editor starts.
 2. Ask. `scene_look` shows the agent what is in the open scene, where and how big, with a picture. `scene_add` puts placed art at the spots it picks, as many copies as you want, a surface on the things it names, or a sky around it all. `scene_change` moves, turns, scales or takes out what it added.
 
-Everything it does is a step that undo takes back, and it never saves your scene. It adds only art that is in your game already and never changes what you made yourself, except for the surface on a thing you want one on. It can't run code in your editor. The panel and the agent pass each other small files in `~/.game-assets/editors`, so nothing listens on the network. While the switch is on, your agent, and so the AI service behind it, can see the names of the things in the open scene and a picture of it.
+Everything it does is a step that undo takes back, and it never saves your scene. It adds only art that is in your game already and never moves or removes what you made yourself. Only a surface or a sky you ask for replaces the one that was there. It can't run code in your editor. The panel and the agent pass each other small files in `~/.game-assets/editors`, so nothing listens on the network. While the switch is on, your agent, and so the AI service behind it, can see the names of the things in the open scene and a picture of it.
 
 ## Without an agent
 The same tool works in a terminal:

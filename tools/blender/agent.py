@@ -1,6 +1,6 @@
 """Lets the user's AI agent put art in the scene, while the user allows it. The agent's game-assets server writes a question as a small file
 in ~/.game-assets/editors/blender-<number>, and the answer goes back the same way: nothing listens on the network.
-It can look at the scene, add art that is already in the game, and move or take out what shows such art. It runs no code of the agent."""
+It can look at the scene, add art that is already in the game, and move or take out what this tool put there. It runs no code of the agent."""
 import json
 import math
 import os
@@ -123,9 +123,19 @@ def rows(found):
 
 
 def named(scene, name):
-    if name not in scene.objects:
+    found = [o for o in scene.objects if o.name == name]
+    if not found:
         raise No(f"There is no {name} in the scene. scene_look lists the names.")
-    return scene.objects[name]
+    if len(found) > 1:  # one of them comes from another file
+        raise No(f"Two things in the scene are called {name}. Ask the user to give one another name. Nothing was changed.")
+    return found[0]
+
+
+def only_here(things_):
+    """An object can be in several scenes, or belong to another file. The user sees only this scene."""
+    for o in things_:
+        if len(o.users_scene) > 1 or o.library:
+            raise No(f"{o.name} is also in another scene or file, which would change with it. Ask the user. Nothing was changed.")
 
 
 def look(scene, question):
@@ -240,6 +250,10 @@ def add(scene, question):
         raise No("Say in on which things get this surface.")
     if bare := next((o for o in meshes if o.type != "MESH"), None):
         raise No(f"{bare.name} is not a mesh, so it can't get a surface. Nothing was changed.")
+    only_here(meshes)
+    for o in meshes:
+        if o.data.users > 1 or o.data.library:  # copies share their mesh, and only this one was meant
+            o.data = o.data.copy()
     made = _state["bring_in"]({"scene": scene.name, "at": Vector(), "objects": question["on"]}, art | {"title": art["slot"].rpartition("/")[2]}, files)
     if art["kind"] == "texture":
         step(f"{art['slot']} on {len(meshes)}")
@@ -269,7 +283,8 @@ def add(scene, question):
 def change(scene, question):
     thing = named(scene, question["thing"])
     if not ours(thing):
-        raise No(f"{thing.name} doesn't show art from this tool, so it is the user's to change.")
+        raise No(f"{thing.name} wasn't added with this tool, so it is the user's to change.")
+    only_here([thing, *thing.children_recursive])
     if bpy.context.mode != "OBJECT":
         raise No("The user is editing something in Blender. Ask them to go back to Object Mode first.")
     if question["remove"]:

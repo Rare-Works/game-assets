@@ -13,7 +13,7 @@ namespace RareWorks.GameAssets
 {
     /// <summary>Lets the user's AI agent put art in the open scene, while the user allows it. The agent's game-assets server writes a question as a small file
     /// in ~/.game-assets/editors/unity-(number), and the answer goes back the same way: nothing listens on the network.
-    /// It can look at the scene, add art that is already in the game, and move or take out what shows such art. It runs no code of the agent.</summary>
+    /// It can look at the scene, add art that is already in the game, and move or take out what this tool put there. It runs no code of the agent.</summary>
     public static class Agent
     {
         const string Key = "GameAssets.Agent"; // lives until Unity closes, also when scripts are compiled again
@@ -140,7 +140,7 @@ namespace RareWorks.GameAssets
             }
             var stage = PrefabStageUtility.GetCurrentPrefabStage();
             var roots = stage != null ? new[] { stage.prefabContentsRoot }
-                : Enumerable.Range(0, SceneManager.sceneCount).Select(SceneManager.GetSceneAt).Where(s => s.isLoaded).SelectMany(s => s.GetRootGameObjects());
+                : SceneManager.GetActiveScene().GetRootGameObjects(); // with several scenes open, the one new things go in
             foreach (var root in roots) Walk(root.transform);
             return found;
         }
@@ -157,8 +157,12 @@ namespace RareWorks.GameAssets
             return (thing.parent != null ? NameOf(thing.parent) + "/" : "") + thing.name + (same > 0 ? $"#{same + 1}" : "");
         }
 
-        static Transform Named(IEnumerable<Transform> all, string name) =>
-            all.FirstOrDefault(t => NameOf(t) == name) ?? throw new ToolError($"There is no {name} in the scene. scene_look lists the names.");
+        static Transform Named(IEnumerable<Transform> all, string name)
+        {
+            var found = all.Where(t => NameOf(t) == name).Take(2).ToArray();
+            if (found.Length == 0) throw new ToolError($"There is no {name} in the scene. scene_look lists the names.");
+            return found.Length == 1 ? found[0] : throw new ToolError($"Two things in the scene go by {name}. Ask the user to give one another name. Nothing was changed.");
+        }
 
         static bool Deep(IEnumerable<Transform> all) => EditorSettings.defaultBehaviorMode == EditorBehaviorMode.Mode3D || all.Any(t => t.GetComponentInChildren<MeshRenderer>() != null || t.GetComponentInChildren<SkinnedMeshRenderer>() != null);
 
@@ -347,7 +351,7 @@ namespace RareWorks.GameAssets
             var name = (string)question["thing"];
             var all = Things();
             var thing = Named(all, name);
-            if (SlotOf(thing.gameObject, Slots()) == null) throw new ToolError($"{name} doesn't show art from this tool, so it is the user's to change.");
+            if (!Added.Has(thing.gameObject)) throw new ToolError($"{name} wasn't added with this tool, so it is the user's to change.");
             Undo.IncrementCurrentGroup();
             if ((bool)question["remove"])
             {

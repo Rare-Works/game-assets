@@ -118,6 +118,7 @@ namespace RareWorks.GameAssets
             thing.name = slot;
             GameObjectUtility.EnsureUniqueNameForSibling(thing);
             Undo.RegisterCreatedObjectUndo(thing, "Game Assets: add " + slot);
+            Added.Note(thing);
             Selection.activeGameObject = thing;
             return $"It is in the scene as {thing.name}." + OddSize(thing);
         }

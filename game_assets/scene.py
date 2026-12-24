@@ -54,6 +54,8 @@ def ask(root, question, editor=""):
         time.sleep(0.05)
     end = time.monotonic() + DONE
     while not answer.exists():
+        if not box.exists():  # the panel takes it away
+            raise AssetError("The user switched this off in the editor, or closed it. Ask before you try again.")
         if time.monotonic() > end:
             raise AssetError("The editor took the job but didn't say how it went. Look at the scene with scene_look before you try again.")
         time.sleep(0.05)
