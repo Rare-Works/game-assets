@@ -12,6 +12,8 @@ import bpy
 import bpy.utils.previews
 from bpy.props import BoolProperty, CollectionProperty, EnumProperty, IntProperty, StringProperty
 
+from . import agent
+
 KINDS = [("model", "Models", "Objects, buildings, characters"), ("texture", "Surfaces", "Wood, stone, metal: a material on the selected object"), ("hdri", "Skies", "Light and background for the world")]
 COLORS = [("ANY", "Any color", ""), *((name, name, "Sorts the best matches by how much of this color they show") for name in ("Red", "Orange", "Yellow", "Green", "Turquoise", "Blue", "Purple", "Pink", "Brown", "Beige", "Gold", "White", "Gray", "Black"))]
 MAPS = {"color": "Base Color", "roughness": "Roughness", "metalness": "Metallic", "opacity": "Alpha"}
@@ -279,6 +281,7 @@ class GAMEASSETS_PT_panel(bpy.types.Panel):
             box.label(text=a["license"])
         if len(scene.game_assets_found) == 12:
             layout.operator("gameassets.search", text="More").page = scene.game_assets_page + 1
+        layout.prop(context.window_manager, "game_assets_agent")
 
 
 class GameAssetsPreferences(bpy.types.AddonPreferences):
@@ -300,6 +303,9 @@ def register():
     _pictures = bpy.utils.previews.new()
     for c in CLASSES:
         bpy.utils.register_class(c)
+    agent._state["bring_in"] = bring_in
+    bpy.types.WindowManager.game_assets_agent = BoolProperty(name=agent.SWITCH, get=agent.allowed, set=agent.allow, description="Your agent can then see what is in the scene, add art from your game to it, "
+                                                             "and move or take out that art. Undo takes back each step. Off again when Blender starts anew")
     bpy.types.Scene.game_assets_words = StringProperty(name="Words", description="Like barrel, or a stone bridge over a river")
     bpy.types.Scene.game_assets_kind = EnumProperty(name="Kind", items=KINDS)
     bpy.types.Scene.game_assets_color = EnumProperty(name="Color", items=COLORS)
@@ -311,6 +317,8 @@ def register():
 
 
 def unregister():
+    agent.leave()
+    del bpy.types.WindowManager.game_assets_agent
     if _job["timer"] and bpy.app.timers.is_registered(_job["timer"]):  # a download that is still running must not touch the scene anymore
         bpy.app.timers.unregister(_job["timer"])
     _job.update(thread=None, timer=None, say="")

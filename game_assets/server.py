@@ -41,7 +41,7 @@ Don't leave grey boxes or build stand-in art in code when something here fits.
    The set stops looking like one? asset_audit lists those reasons: find the piece picked for another one.
 5. asset_finalize swaps in the final art at the same path, so no code changes. It says when a sprite would float or sink: ask the user, then feet=true. asset_audit lists the placeholders still left; asset_remove takes out one the game no longer needs.
 
-The user has the game open in Unity or Godot and wants the art in the scene, not only in the project ("put three barrels by the door")? scene_look shows what is there and where, scene_add puts a slot's art in it,
+The user has the game open in Unity or Godot, or a scene in Blender, and wants the art in the scene, not only in the project ("put three barrels by the door")? scene_look shows what is there and where, scene_add puts a slot's art in it,
 scene_change moves, turns, scales or takes out what was added. Look again afterwards: does it stand on the floor, face the right way and fit in size?
 
 The user doesn't know what to ask for, or asked for something vague like "nice art"? Call asset_choices and offer the ones that suit the game, as multiple choice if you can.
@@ -98,6 +98,7 @@ Kind = Annotated[str, _about("model, texture, hdri, tileset, sprite, background,
 Option = Annotated[str, _about("Name of one of the looks being compared while the style is undecided, like 'medieval' (see style_option). Empty: the normal style.")]
 Slot = Annotated[str, _about("The name the game knows the art by, like 'tree-oak'. Its file path comes from it and stays the same when the art is swapped.")]
 Ids = Annotated[list[str], _about("Asset ids exactly as asset_search shows them, like 'polyhaven:rock_01'.")]
+Editor = Annotated[str, _about("unity, godot or blender. Empty: the one that has this game open.")]
 Tags = Annotated[str, _about("Words that help the search find it, comma separated, like 'dungeon, stone'.")]
 
 
@@ -711,10 +712,10 @@ class Spot(BaseModel):
 def scene_look(project: Project,
                find: Annotated[str, _about("Only things with one of these words in their name, comma separated, like 'door, wall'. Empty: everything.")] = "",
                around: Annotated[str, _about("The name of a thing from an earlier answer: the picture shows it and what is near it. Empty: the whole scene.")] = "",
-               picture: Annotated[bool, _about("Also give a picture of the scene.")] = True) -> list[str | Image]:
-    """See the scene that is open in the user's Unity or Godot editor: every thing in it with its place and size, and a picture. Read only.
+               picture: Annotated[bool, _about("Also give a picture of the scene.")] = True, editor: Editor = "") -> list[str | Image]:
+    """See the scene that is open in the user's Unity, Godot or Blender: every thing in it with its place and size, and a picture. Read only.
     Use it before scene_add to find where something goes, and after it to check how it looks. It works when the user has switched it on in the editor's Game Assets panel."""
-    said = scene.ask(games.root_of(project), {"do": "look", "find": [w.strip().lower() for w in find.split(",") if w.strip()], "around": around, "picture": picture})
+    said = scene.ask(games.root_of(project), {"do": "look", "find": [w.strip().lower() for w in find.split(",") if w.strip()], "around": around, "picture": picture}, editor)
     rows = said["things"]
     out = [f"Scene {said['scene']}, {said['space']} {said['count']} things" + (f", the first {len(rows)} (use find for others)" if said["count"] > len(rows) else "") + ":", *(f"  {scene.told(r)}" for r in rows)]
     return ["\n".join(out), *([Image(data=png, format="png")] if (png := scene.picture(said)) else [])]
@@ -723,13 +724,13 @@ def scene_look(project: Project,
 @tool()
 def scene_add(project: Project, slot: Annotated[str, _about("A slot that asset_place filled, like 'barrel'.")],
               spots: Annotated[list[Spot], _about("One for each copy. Not needed for a surface, a sky or a sound that plays everywhere.")] = [],
-              on: Annotated[list[str], _about("Surfaces only: the names of the things that get it, as scene_look shows them.")] = []) -> str:
+              on: Annotated[list[str], _about("Surfaces only: the names of the things that get it, as scene_look shows them.")] = [], editor: Editor = "") -> str:
     """Put a slot's art in the scene that is open in the user's editor: models, pictures and sounds at the spots given, a surface on the things named, a sky around it all.
     All of it is one step that the user can undo. Nothing is saved: that stays up to the user. Look with scene_look first, and again afterwards."""
     root = games.root_of(project)
     if len(spots) > 200:
         raise AssetError("At most 200 at a time.")
-    said = scene.ask(root, {"do": "add", "art": scene.art(root, slot), "spots": [scene.spot(s.at, s.turn, s.scale) for s in spots], "on": on})
+    said = scene.ask(root, {"do": "add", "art": scene.art(root, slot), "spots": [scene.spot(s.at, s.turn, s.scale) for s in spots], "on": on}, editor)
     return "\n".join([said["says"], *(f"  {scene.told(r)}" for r in said["things"])])
 
 
@@ -738,12 +739,12 @@ def scene_change(project: Project, thing: Annotated[str, _about("Its name, as sc
                  at: Annotated[list[float], _about("Its new place, as in scene_add. Empty: it stays there.")] = [],
                  turn: Annotated[list[float], _about("Its new turn, as in scene_add. Empty: stays.")] = [],
                  scale: Annotated[float, _about("How big it is, 1 being its own size. 0: stays.")] = 0,
-                 remove: Annotated[bool, _about("Take it out of the scene. Its files stay in the game.")] = False) -> str:
+                 remove: Annotated[bool, _about("Take it out of the scene. Its files stay in the game.")] = False, editor: Editor = "") -> str:
     """Move, turn, scale or take out a thing in the open scene. Only things that show art from this tool; what the user made is never touched. One step the user can undo."""
     if not (at or turn or scale or remove):
         raise AssetError("Say what to change: at, turn, scale or remove.")
     new = scene.spot(at or [0, 0], turn, scale or 1)
-    said = scene.ask(games.root_of(project), {"do": "change", "thing": thing, "at": new["at"] if at else [], "turn": new["turn"], "scale": new["scale"] if scale else 0, "remove": remove})
+    said = scene.ask(games.root_of(project), {"do": "change", "thing": thing, "at": new["at"] if at else [], "turn": new["turn"], "scale": new["scale"] if scale else 0, "remove": remove}, editor)
     return "\n".join([said["says"], *(f"  {scene.told(r)}" for r in said["things"])])
 
 

@@ -13,31 +13,34 @@ EDITORS = HOME / "editors"
 ALIVE = 120  # seconds since a panel last wrote. Long, because an editor that imports or compiles does nothing else
 TAKEN = 30  # seconds a panel has to take a question
 DONE = 240  # and to answer it: the first import of a big model takes a while
+KNOWN = ("unity", "godot", "blender")
 SWITCH = "Let my AI agent work in this scene"
 
 
-def _open(root, again=True):
-    """The folder of the editor that has this game open."""
+def _open(root, editor="", again=True):
+    """The folder of the editor that has this game open. Blender has no game open, so it comes last, unless it is asked for by name."""
     found = []
     for note in EDITORS.glob("*/open.json"):
         try:
             said, at = json.loads(note.read_text(encoding="utf-8")), note.stat().st_mtime
-            if time.time() - at < ALIVE and Path(said["project"]).resolve() == root:
-                found.append((at, str(note.parent)))
+            if time.time() - at < ALIVE and editor in ("", said["editor"]) and (not said["project"] or Path(said["project"]).resolve() == root):
+                found.append((bool(said["project"]), at, str(note.parent)))
         except (OSError, ValueError, KeyError, TypeError):  # closed just now, or not one of ours
             continue
     if not found and again:  # the note may just be written anew
         time.sleep(0.3)
-        return _open(root, False)
+        return _open(root, editor, False)
     if not found:
-        raise AssetError(f'No editor lets you into its scene for {root}. Ask the user to open the game in Unity or Godot, and in the Game Assets panel there to switch on "{SWITCH}". '
+        raise AssetError(f'{editor.capitalize() or "No editor"} {"does not let" if editor else "lets"} you into its scene for {root}. Ask the user to open the game in Unity or Godot, or a scene in Blender, and in the Game Assets panel there to switch on "{SWITCH}". '
                          "It is off each time the editor starts. No panel there yet? The README says how to install it: https://github.com/Rare-Works/game-assets#set-up")
-    return Path(max(found)[1])
+    return Path(max(found)[2])
 
 
-def ask(root, question):
+def ask(root, question, editor=""):
     """Asks the panel and waits. -> its answer"""
-    box, name = _open(root), str(time.time_ns())
+    if editor not in ("", *KNOWN):
+        raise AssetError(f"editor must be one of: {', '.join(KNOWN)}")
+    box, name = _open(root, editor), str(time.time_ns())
     asked, answer = box / f"{name}.ask", box / f"{name}.answer"
     net.write_atomic(asked, json.dumps(question, ensure_ascii=False).encode())
     end = time.monotonic() + TAKEN
@@ -81,7 +84,7 @@ def art(root, slot):
         raise AssetError(f"There is no slot {slot} in this game. Put the art in the game with asset_place first.")
     if gone := [f for f in entry["files"] if not (root / f).exists()]:
         raise AssetError(f"{gone[0]} is missing. asset_restore fetches it again.")
-    return {"slot": slot, "kind": entry["kind"], "look": games.style_for(data, slot.rpartition("/")[0]).get("look", ""), "id": entry.get("asset_id", ""), "title": entry["title"], "author": entry["author"],
+    return {"root": str(root), "slot": slot, "kind": entry["kind"], "look": games.style_for(data, slot.rpartition("/")[0]).get("look", ""), "id": entry.get("asset_id", ""), "title": entry["title"], "author": entry["author"],
             "license": entry["license"], "page": entry["source"], "files": list(entry["files"])}
 
 

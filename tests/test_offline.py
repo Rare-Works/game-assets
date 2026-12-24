@@ -4349,12 +4349,12 @@ def test_an_editor_that_is_closed_silent_or_says_no(game, editor, tmp_path):
     os.utime(editor.box / "open.json", (old, old))
     with pytest.raises(AssetError, match="Let my AI agent work in this scene"):  # it crashed and left its folder
         server.scene_look(str(game))
-    net.write_atomic(editor.box / "open.json", json.dumps({"project": str(tmp_path / "other")}).encode())
+    net.write_atomic(editor.box / "open.json", json.dumps({"project": str(tmp_path / "other"), "editor": "godot"}).encode())
     with pytest.raises(AssetError, match="No editor lets you in"):
         server.scene_look(str(game))
 
 
-def test_both_panels_name_the_switch_as_the_answer_does():
+def test_every_panel_names_the_switch_as_the_answer_does():
     tools = Path(__file__).parent.parent / "tools"
-    for panel in ("godot/addons/game_assets/agent.gd", "unity/Editor/GameAssetsWindow.cs"):
+    for panel in ("godot/addons/game_assets/agent.gd", "unity/Editor/GameAssetsWindow.cs", "blender/agent.py"):
         assert scene.SWITCH in (tools / panel).read_text(encoding="utf-8")
