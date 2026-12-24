@@ -25,7 +25,7 @@ SKY, OLD_SKY = "game_assets_sky", "game_assets_old_sky"  # the ball with the sky
 LIGHT = "game_assets_light:"  # on a sky light that was there: how it was
 FAR = 100_000  # cm. What is bigger is a sky or a landscape: no use to frame a picture around it
 UNSEEN = ("WorldDataLayers", "WorldPartitionMiniMap", "WorldPartitionHLOD", "LandscapeStreamingProxy", "Brush", "DefaultPhysicsVolume", "WorldSettings", "LevelBounds", "RecastNavMesh", "AbstractNavData")
-_state = {"box": None, "beat": 0.0, "next": 0.0, "busy": False, "tick": None, "stop": None, "entry": None}
+_state = {"box": None, "beat": 0.0, "next": 0.0, "busy": False, "tick": None, "stop": None, "entry": None, "tell": [], "tell_at": 0.0}
 
 
 class No(Exception):
@@ -93,10 +93,42 @@ def write(name, what):
     new.replace(path)
 
 
+def in_short(answer):
+    """What happened, for the user: they may be looking at something else in the editor."""
+    said = [answer["says"].rstrip(":").replace(", not saved yet", "").partition(". ")[0]]
+    for row in answer["things"][:3]:
+        said.append(f"{row['name']} at {', '.join(f'{v:.4g}' for v in row['at'])}" + (f", size {' x '.join(f'{v:.3g}' for v in row['size'])} cm" if "size" in row else ""))
+    if len(answer["things"]) > 3:
+        said.append(f"and {len(answer['things']) - 3} more")
+    return "by your agent: " + "; ".join(said)
+
+
+@unreal.uclass()
+class GameAssetsNotice(unreal.EditorUtilityTask):
+    """A message in the corner of Unreal, over whatever is open there. Python has no other way to one than a task that is done at once."""
+    @unreal.ufunction(override=True)
+    def get_task_title_override(self):
+        return _state["notice"]  # Unreal writes "Task" before it
+
+    @unreal.ufunction(override=True)
+    def receive_begin_execution(self):
+        self.finish_executing_task(True)
+
+
+def tell_user(text):
+    unreal.log(f"Game Assets: {text}")  # the message goes away, this stays in the Output Log
+    _state["notice"] = text
+    unreal.get_editor_subsystem(unreal.EditorUtilitySubsystem).register_and_execute_task(unreal.new_object(GameAssetsNotice))
+
+
 def tick(_):
-    if _state["busy"] or not allowed() or time.monotonic() < _state["next"]:
+    if _state["busy"]:  # an import draws its progress, which brings us here again
         return
-    _state["busy"] = True  # an import draws its progress, which would bring us here again
+    if _state["tell"] and time.monotonic() >= _state["tell_at"]:
+        tell_user(_state["tell"].pop(0))
+    if not allowed() or time.monotonic() < _state["next"]:
+        return
+    _state["busy"] = True
     try:
         if time.monotonic() >= _state["beat"]:
             _state["beat"] = time.monotonic() + BEAT
@@ -117,6 +149,9 @@ def tick(_):
                 unreal.log_error(f"Game Assets: {e!r}")
                 answer = {"error": f"The panel in Unreal stopped at this: {e}"}
             write(asked.with_suffix(".answer").name, answer)
+            if question.get("do") != "look" and "says" in answer:
+                _state["tell"].append(in_short(answer))
+            _state["tell_at"] = time.monotonic() + 0.5  # not at once: Unreal takes the time of a long import off the messages
     except OSError:  # the server had the file open just now; the next round gets it
         pass
     finally:
@@ -197,6 +232,12 @@ def look(question):
     return answer
 
 
+def sunlight():
+    """The way the sun shines."""
+    sun = next((a for a in actors().get_all_level_actors() if isinstance(a, unreal.DirectionalLight)), None)
+    return sun.get_actor_forward_vector() if sun else unreal.Vector(0, -1, 0)
+
+
 def shoot(shown, name, room):
     """A picture from the sunny side, a little above. The user's view and selection stay as they are."""
     boxes = [box for a in shown if not a.is_hidden_ed() and (box := whole(a)) and max((box[1] - box[0]).to_tuple()) < FAR]
@@ -205,8 +246,7 @@ def shoot(shown, name, room):
         boxes = [(start - unreal.Vector(300, 300, 100), start + unreal.Vector(300, 300, 100))]
     low, high = (unreal.Vector(*(pick(getattr(b[n], a) for b in boxes) for a in "xyz")) for n, pick in enumerate((min, max)))
     middle, far = (low + high) * 0.5, max((high - low).length() / 2, 10) * room
-    sun = next((a for a in actors().get_all_level_actors() if isinstance(a, unreal.DirectionalLight)), None)
-    light = sun.get_actor_forward_vector() if sun else unreal.Vector(0, -1, 0)
+    light = sunlight()
     side = math.atan2(-light.y, -light.x) + math.radians(30) if math.hypot(light.x, light.y) > 0.01 else math.radians(60)  # a bit beside the sun, so there are shadows to see
     way = unreal.Vector(math.cos(side), math.sin(side), 0.5).normal()
     eye = middle + way * (far / math.sin(math.radians(22.5)))
@@ -520,6 +560,7 @@ def add(question):
             place(thing, spot)
             made.append(thing)
         actors().set_selected_level_actors(made)
+    show_user(made)
     says, folder = "Added to the level, not saved yet", what.get_path_name().rpartition("/")[0]
     if isinstance(what, unreal.SoundWave):
         says += ". The game has to start the sound (Play on its audio component)"
@@ -528,6 +569,32 @@ def add(question):
     if followed:
         says += f". {followed} that were there show the new art too"
     return {"says": says + ":", "things": rows(made)}
+
+
+def show_user(shown):
+    """Turns the user's view to these things, unless they are well in it already. It isn't a step to undo."""
+    boxes = [whole(a) or (a.get_actor_location(),) * 2 for a in shown]
+    low, high = (unreal.Vector(*(pick(getattr(b[n], a) for b in boxes) for a in "xyz")) for n, pick in enumerate((min, max)))
+    middle, far = (low + high) * 0.5, max((high - low).length() / 2, 50)
+    views = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem)
+    if not (view := views.get_level_viewport_camera_info()):
+        return
+    eye, turn = view
+    axes = turn.get_forward_vector(), turn.get_right_vector(), turn.get_up_vector()
+    corners = [[(unreal.Vector(x, y, z) - eye).dot(v) for v in axes] for x in (low.x, high.x) for y in (low.y, high.y) for z in (low.z, high.z)]
+    ahead, aside, up = ((middle - eye).dot(v) for v in axes)
+    editor = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
+    size = views.get_level_viewport_size()
+    wide = math.tan(math.radians(editor.get_level_viewport_fov(editor.get_active_viewport_config_key()) or 90) / 2)  # how far aside it sees, one step ahead
+    tall = wide * (size.y / size.x if size and size.x and size.y else 9 / 16)
+    if ahead * wide < far * 40 and abs(aside) < ahead * wide * 0.6 and abs(up) < ahead * tall * 0.6 and all(ahead > 0 and abs(aside) < ahead * wide * 0.9 and abs(up) < ahead * tall * 0.9 for ahead, aside, up in corners):
+        return
+    light, yaw = sunlight(), turn.yaw
+    if axes[0].x * light.x + axes[0].y * light.y < 0:  # the user looks into the sun, and would see the dark side
+        yaw = math.degrees(math.atan2(light.y, light.x)) + 30
+    turn = unreal.Rotator(roll=0, pitch=max(-60, min(-15, turn.pitch)), yaw=yaw)  # from above: below the ground there is nothing to see
+    views.set_level_viewport_camera_info(middle - turn.get_forward_vector() * (far * 1.7 / min(wide, tall)), turn)
+    editor.editor_invalidate_viewports()  # or it is drawn only when the user comes back to it
 
 
 def cover(art, files, on):
@@ -544,6 +611,7 @@ def cover(art, files, on):
                 mesh.modify()
                 for n in range(mesh.get_num_materials()):
                     mesh.set_material(n, material)
+    show_user(on)
     return {"says": f"The surface {art['slot']} is on:", "things": rows(on)}
 
 
@@ -676,4 +744,5 @@ def change(question):
     with step(f"move {name}"):
         thing.modify()
         place(thing, question)
+    show_user([thing])
     return {"says": "Changed, not saved yet:", "things": rows([thing])}

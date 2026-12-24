@@ -24,3 +24,21 @@ jobs:
           cd "$RUNNER_TEMP"
           uv run --no-project --isolated --with "$GITHUB_WORKSPACE" game-assets --help
           uv run --no-project --isolated --with "$GITHUB_WORKSPACE" python -c "from game_assets import sources as s; assert all(x.index(p) for x in s.SOURCES.values() if hasattr(x, 'packs') for p in x.packs) and s.SOURCES['opengameart']._entries()"
+  godot:  # the add-on in the oldest Godot it supports, and in one between that and today's
+    strategy:
+      fail-fast: false
+      matrix:
+        godot: [4.2.2, 4.4.1]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Load it in the editor, without a window
+        run: |
+          curl -sSfL -o godot.zip "https://github.com/godotengine/godot/releases/download/${{ matrix.godot }}-stable/Godot_v${{ matrix.godot }}-stable_linux.x86_64.zip"
+          unzip -q godot.zip -d "$RUNNER_TEMP/godot"
+          mkdir tests/godot/addons
+          cp -r tools/godot/addons/game_assets tests/godot/check tests/godot/addons/
+          timeout 120 "$RUNNER_TEMP"/godot/Godot_v* --headless --editor --path tests/godot 2>&1 | tee said.txt || true
+          grep -q CHECKED said.txt
+          ! grep -E "Parse Error|SCRIPT ERROR" said.txt

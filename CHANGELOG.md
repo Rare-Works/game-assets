@@ -1,6 +1,11 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.63.0 - 2026-12-24
+
+- You see what your agent does in Unity, Godot, Blender and Unreal. The editor's view turns to what was added or moved, unless it is well in view already, and a message says what it was, where it stands and how big it is. The message shows on whatever tab you have open; the editor never switches tabs by itself (#184).
+- The Godot add-on loads in Godot 4.2 again. It did not since 0.52.0. Every change is now tried in Godot 4.2 and 4.4 before it goes out.
+
 ## 0.62.0 - 2026-12-24
 - **Put art in the open level in Unreal.** `scene_look`, `scene_add` and `scene_change` now work in Unreal 5.9 as they do in Unity, Godot and Blender: the agent sees the level, with a picture, and puts models, surfaces, skies and sounds in it. Each time it is one step that undo takes back. The user switches it on in the Tools menu. The plugin is a download in every release and needs nothing compiled.
 - Characters come into Unreal as one thing, with what they hold and wear, and their animations.

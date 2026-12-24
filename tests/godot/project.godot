@@ -1,0 +1,10 @@
+; An empty game, to try the Godot add-on in without a window.
+config_version=5
+
+[application]
+
+config/name="check"
+
+[editor_plugins]
+
+enabled=PackedStringArray("res://addons/game_assets/plugin.cfg", "res://addons/check/plugin.cfg")
