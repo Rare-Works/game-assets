@@ -1,7 +1,7 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
-## Unreleased
+## 0.60.0 - 2026-12-24
 ### Added
 - `asset_preview` says which way a character faces, and shows up to 4 models from above and from the side with their axes, so a gun or a car points the right way at once (#176).
 - `format="jpg"` works on a model: its pictures become jpg where nothing is see-through, for a much smaller download (#176).

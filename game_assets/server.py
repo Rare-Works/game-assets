@@ -532,13 +532,15 @@ def _searched(query, kind="", project="", source="", limit=24, option="", pack="
         labeled = [replace(a, score=a.score + (2.5 if "pack" in sources.tokens(a.title) else 1.5)) if "entry" in a.ref and "files" not in a.ref and {"particle", "vfx"} & set(sources.tokens(a.title)) else a for a in labeled]
     problems = list(dict.fromkeys(line for _, problem in answers for line in problem.splitlines()))
     found, unsaid, left_out = games.sift(labeled, want, order, spread=not like)
-    filtered_out, far_off = len(labeled) - len(found), 0
+    filtered_out, far_off, alone = len(labeled) - len(found), 0, []
     if not pack and not like and not covers and not about and kind != "effect":  # after the filters, so a page full is what is really shown
         if several:
             kept = []
             for n, t in enumerate(things):
                 near, gone = sources.only_near([a for a in found if best.get(a.id, (0, 0))[1] == n], t, 4)
                 kept, far_off = kept + near, far_off + gone
+                if near and not gone and len(t.split()) > 1 and not any(sources.words_met(t, a) > 1 for a in near):
+                    alone.append(t)
             found = kept
         else:
             found, far_off = sources.only_near(found, query)
@@ -566,6 +568,8 @@ def _searched(query, kind="", project="", source="", limit=24, option="", pack="
            + (f", ordered for: {order.get('look', 'any look')}, {order.get('view', 'any view')}" if order else "")]
     if later:
         out.append(f"{THINGS} things is the most in one search, so not looked for yet: {', '.join(later)}.")
+    if alone:
+        out.append(f"Nothing is named {' or '.join(alone)}: what is shown for it meets one of its words.")
     if by and several:
         out.append(f"by:{by[0]} counts for everything in the list.")
     if far_off:
@@ -850,7 +854,7 @@ def asset_place(project: Project, asset_id: Annotated[str, _about("An id from as
         except AssetError as e:
             wrong.append(f"Slot {one} was NOT filled: {e}")
             continue
-        each |= {one: ids[0]} if len(ids) == 1 else {f"{one}-{n:03}": i for n, i in enumerate(ids)}
+        each |= {one: ids[0]} if len(ids) == 1 else {f"{one}-{int(re.findall(r'[0-9]+', i.rpartition('/')[2].partition('.')[0])[-1]):03}": i for i in ids}  # the pack's own numbers
     asked = len(each) + len(wrong)
     for one, its in each.items():
         which = {"asset_id": asset_id, "pieces": its} if cut else {"asset_id": its, "pieces": ""}
