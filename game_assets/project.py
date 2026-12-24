@@ -35,8 +35,10 @@ _SLOT = re.compile(r"[a-z0-9]+(?:[-_][a-z0-9]+)*")
 
 def root_of(project):
     path = Path(project)
-    if not path.is_absolute() or not path.is_dir():
-        raise AssetError(f"project must be the full path of a folder that exists: {project}")
+    if not path.is_absolute():
+        raise AssetError(f"project must be the full path of the game's folder: {project}")
+    if not path.is_dir():
+        raise AssetError(f"There is no folder {project}. For a new game, make the folder first, then call this again.")
     path = path.resolve()
     if path == Path(path.anchor) or path == Path.home():
         raise AssetError(f"{path} is not a game project.")
@@ -901,6 +903,20 @@ def restore(root):
     return back, failed
 
 
+def lacking(data):
+    """[line for each look that has nothing in a slot the others fill]. No problem by itself: walls of tiles need more slots than walls of models."""
+    looks = {o: {k.partition("/")[2] for k in data["assets"] if k.startswith(f"{o}/")} for o in data.get("options", {})}
+    filled = {o: slots for o, slots in looks.items() if slots}  # one that is still empty is not begun yet
+    everything, out = set().union(*filled.values()), []
+    for o, slots in filled.items():
+        if lacks := everything - slots:
+            alone = {s for s in lacks if sum(s in other for other in filled.values()) == 1}
+            most = sorted(lacks - alone) if len(filled) > 2 else sorted(lacks)
+            if most:
+                out.append(f"{o}: {', '.join(most)}")
+    return out
+
+
 def audit(root):
     data = load(root)
     problems, known = [], set()
@@ -914,11 +930,6 @@ def audit(root):
                 problems.append(f"changed since it was placed: {rel} (slot {slot})")
         if not (a.get("license") and a.get("source")):
             problems.append(f"no license or source: {slot}")
-    looks = {o: {k.partition("/")[2] for k in data["assets"] if k.startswith(f"{o}/")} for o in data.get("options", {})}
-    filled = {o: slots for o, slots in looks.items() if slots}  # one that is still empty is not begun yet
-    for o, slots in filled.items() if len(filled) > 1 else ():
-        if lacks := sorted(set().union(*filled.values()) - slots):
-            problems.append(f"look {o} has nothing in: {', '.join(lacks)} (other looks do; leave it if this look needs none)")
     if data["style"]:
         base = inside(root, data["style"]["asset_dir"])
         for p in sorted(base.rglob("*")) if base.is_dir() else []:

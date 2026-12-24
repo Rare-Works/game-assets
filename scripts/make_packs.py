@@ -172,7 +172,7 @@ def useful(pack, path, tree=()):
 
 
 def opengameart(pool):
-    """Titles and authors of the entries the mirror really holds. Its plan also lists entries it has yet to copy."""
+    """Titles and authors of the entries the mirror really holds, how many files each has and how many of them are fonts. Its plan also lists entries it has yet to copy."""
     raw = "https://raw.githubusercontent.com/zuujis-cc0"
 
     def read(path):
@@ -190,8 +190,27 @@ def opengameart(pool):
     there = dict(zip(plan["repos"], pool.map(held, plan["repos"]), strict=True))
     out = {i: [a["repo"].removeprefix("opengameart-"), a["meta"]["name"], ", ".join(a["meta"]["authors"])]
            for i, a in plan["assets"].items() if i in there.get(a["repo"], ())}
+
+    def files_in(repo):
+        """{entry: its files} of one repo, from the list the mirror keeps"""
+        with urllib.request.urlopen(f"{raw}/opengameart-{repo}/HEAD/MANIFEST.tsv", timeout=60) as r:
+            rows = r.read().decode("utf-8").splitlines()[1:]
+        got = {}
+        for path in (row.split("\t")[0] for row in rows):
+            entry, _, rest = path.partition("/")
+            got.setdefault(entry, []).append(rest)
+        return got
+    repos = sorted({row[0] for row in out.values()})
+    files = dict(zip(repos, pool.map(files_in, repos), strict=True))
+    empty = []
+    for i, row in list(out.items()):
+        usable = [kind for kind, _ in sources.index_files(files[row[0]].get(i, [])).values()]
+        row += [len(usable), usable.count("font")]
+        if not usable:
+            empty.append(i)
+            del out[i]
     write_lines("opengameart-index.json", out)
-    print(f"OpenGameArt mirror: {len(out):,} of {len(plan['assets']):,} entries")
+    print(f"OpenGameArt mirror: {len(out):,} of {len(plan['assets']):,} entries; {len(empty)} more hold no file a game can use")
 
 
 def game_icons(ref):

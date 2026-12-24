@@ -577,12 +577,24 @@ def asset_preview(ids: Annotated[list[str], _about("1 to 16 asset ids from asset
     if project:
         root = games.root_of(project)
         references = [games.inside(root, r) for r in games.load(root)["style"].get("references", [])]
-    items = [sources.find(i) for i in ids]
+    items, wrong = [], []
+    for i in ids:
+        try:
+            items.append(sources.find(i))
+        except AssetError as e:
+            if len(ids) == 1:
+                raise
+            wrong.append(f"Not on the sheet: {i}. {e}")
+    if not items:
+        raise AssetError("\n".join(wrong))
+    if wrong:
+        ids = [a.id for _, a in items]
+        wrong.append("The numbers follow the ones that are left: " + ", ".join(f"{n} {a.title}" for n, (_, a) in enumerate(items, 1)))
     made = None if cut else preview.pictures(items)
     png, notes = preview.cut_up(*items[0], cut, pieces) if cut else preview.sheet(items, references, drawn_px, made)
     path = CACHE / "last-preview.png"
     net.write_atomic(path, png)
-    said = ["\n".join([f"Also saved at {path}", *notes]), Image(data=png, format="png")]
+    said = ["\n".join([f"Also saved at {path}", *wrong, *notes]), Image(data=png, format="png")]
     if cut or not ctx or not client_supports_apps(ctx):
         return said
     # A click is sent as the user's words, so it names no asset: names and ids can hold a stranger's words. The code tells sets of cards apart.
@@ -649,7 +661,7 @@ _PLAYS = {
 
 
 @tool(destructive=True, online=True)
-def asset_place(project: Project, asset_id: Annotated[str, _about("An id from asset_search, after looking at it with asset_preview.")], slot: Slot = "",
+def asset_place(project: Project, asset_id: Annotated[str, _about("An id from asset_search, after looking at it with asset_preview. With slots of separate files: the pack they are in, or empty.")] = "", slot: Slot = "",
                 format: Annotated[str, _about("Models: glb (default, one file; made with Blender, if it is installed, when a model only has fbx or obj), fbx (default for Unity) or obj. Pictures: webp or jpg, for a smaller download in a web or Godot game; empty keeps the file as it is.")] = "",
                 resolution: Annotated[str, _about("1k, 2k or 4k, for Poly Haven, ambientCG, LazyTextures and TextureCan. For Grab3D and the Met, 2k takes the full file instead of the light one.")] = "1k",
                 replace: Annotated[bool, _about("Swap the placeholder already in this slot; its old files are deleted.")] = False, option: Option = "",
@@ -660,24 +672,40 @@ def asset_place(project: Project, asset_id: Annotated[str, _about("An id from as
                 pieces: Annotated[str, _about("With cut: only these, by their numbers in asset_preview with the same cut, like '1-4, 9'. 3+9 makes one picture of both, for a drawing in loose parts. Empty: all.")] = "",
                 play: Annotated[str, _about("With cut on a grid: which frames are which animation, like 'walk 1-6 at 12, die 7-10 once', by their numbers in asset_preview with the same cut. The sheet stays whole and gets what the engine plays: SpriteFrames for Godot, clips and an animator controller for Unity, a JSON file that Phaser and PixiJS read for others. at: pictures a second (10). once: it doesn't start over.")] = "",
                 max_px: Annotated[int, _about("Make a picture, or the pictures on a model, at most this many pixels long, like 1024. For big paintings, textures and models; not for pixel art. 0: as it is.")] = 0,
-                slots: Annotated[dict[str, str] | None, _about("Instead of slot and pieces: several slots from one cut sheet at once, like {'floor': '272-279', 'chest': '573, 574'}.")] = None) -> str:
+                slots: Annotated[dict[str, str] | None, _about("Instead of slot: several slots at once. With cut, the pieces of one sheet: {'floor': '272-279', 'chest': '573, 574'}. Without cut, a separate file for each: {'chest': 'chest.glb', 'coin': 'coin.glb'} with the pack as asset_id, or full asset ids. format, max_px, why and the rest then go for all of them.")] = None) -> str:
     """Check an asset's license at its source, then download it into the game as a placeholder and record its source and license (game-assets.json, ASSET_CREDITS.md).
     Use it once the pick is made; point the game code at the path it returns. Final art goes in with asset_finalize instead.
     Anything that is not clearly CC0 is refused, except credit-only art when project_style has credit=true."""
     if bool(slots) == bool(slot):
-        raise AssetError("Give slot, or slots for several from one cut sheet.")
-    if slots:
-        if not cut or pieces or play:
-            raise AssetError("slots goes with cut, and names the pieces itself, so leave pieces and play out.")
-        if max_px or format or moves or clips:
-            raise AssetError("A sheet that is cut keeps its size and format, so max_px, format, moves and clips don't go with slots. Nothing was placed.")
-        out = []
-        for n, (one, its) in enumerate(slots.items()):
-            try:
-                out.append(asset_place(project, asset_id, one, format, resolution, replace, option, why, cut=cut, pieces=its))
-            except AssetError as e:
-                raise AssetError("\n".join([*out, f"Slot {one} was not filled: {e}", *([f"Not tried after that: {', '.join(list(slots)[n + 1:])}"] if n + 1 < len(slots) else [])])) from e
-        return "\n\n".join(out)
+        raise AssetError("Give slot, or slots for several at once.")
+    if not slots:
+        if not asset_id:
+            raise AssetError("Give asset_id, an id from asset_search.")
+        return "\n".join(_placed(project, asset_id, slot, format, resolution, replace, option, why, moves, clips, cut, pieces, play, max_px))
+    if pieces or play:
+        raise AssetError("slots names the pieces or files itself, so leave pieces and play out.")
+    if cut and (max_px or format or moves or clips):
+        raise AssetError("A sheet that is cut keeps its size and format, so max_px, format, moves and clips don't go with slots. Nothing was placed.")
+    if cut and not asset_id:
+        raise AssetError("Give the sheet as asset_id.")
+    if not asset_id and (short := [its for its in slots.values() if ":" not in its]):
+        raise AssetError(f"Give the pack as asset_id, or full asset ids. Not one: {', '.join(short)}. Nothing was placed.")
+    out, said = [], set()
+    for n, (one, its) in enumerate(slots.items()):
+        # A file in a pack can have a colon in no source, so what has one is a full id.
+        which = {"asset_id": asset_id, "pieces": its} if cut else {"asset_id": its if ":" in its else f"{asset_id}:{its}", "pieces": ""}
+        try:
+            lines = _placed(project, slot=one, format=format, resolution=resolution, replace=replace, option=option, why=why, moves=moves, clips=clips, cut=cut, play="", max_px=max_px, **which)
+        except AssetError as e:
+            raise AssetError("\n".join([*out, f"Slot {one} was not filled: {e}", *([f"Not tried after that: {', '.join(list(slots)[n + 1:])}"] if n + 1 < len(slots) else [])])) from e
+        # What holds for all of them, like the license, is said once.
+        out += [line for line in lines if line.startswith("  ") or line not in said]
+        said |= set(lines)
+    return "\n".join(out)
+
+
+def _placed(project, asset_id, slot, format, resolution, replace, option, why, moves, clips, cut, pieces, play, max_px):
+    """Fills one slot. -> what to say about it, line by line"""
     files, gone, asset, proof = games.place(games.root_of(project), asset_id, f"{option}/{slot}" if option else slot, format.lower(), resolution, replace, why, moves, clips, cut, pieces, play, max_px)
     entry = games.load(games.root_of(project))["assets"][f"{option}/{slot}" if option else slot]
     out = [f"Placed {asset.title} by {asset.author} in slot {slot}:", *(f"  {f}" for f in files),
@@ -695,7 +723,7 @@ def asset_place(project: Project, asset_id: Annotated[str, _about("An id from as
         out += ["Removed with the old placeholder (check the code for these paths):", *(f"  {f}" for f in gone)]
     out += games.fits(games.root_of(project), f"{option}/{slot}" if option else slot)
     out += games.for_roblox(games.root_of(project), f"{option}/{slot}" if option else slot)
-    return "\n".join(out)
+    return out
 
 
 @tool(destructive=True)
@@ -750,6 +778,8 @@ def asset_audit(project: Project) -> str:
         out += [f"{status}: {len(slots)}", *slots]
     if owed := games.credits(data):
         out += [f"credits the game must show: {len(owed)}", *(f"  {line}" for line in owed)]
+    if lacks := games.lacking(data):
+        out += ["slots that other looks fill and this one doesn't (fine when it needs none; slots of one look alone are left out when there are three or more):", *(f"  {line}" for line in lacks)]
     lost = any(p.startswith("missing: ") for p in problems)
     return "\n".join(out + [f"problems: {len(problems)}", *(f"  {p}" for p in problems), *(["asset_restore fetches missing placeholders again."] if lost else [])])
 

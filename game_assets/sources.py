@@ -97,7 +97,10 @@ class Source:
 _SAME = [{"tree", "pine", "oak", "birch", "palm"}, {"house", "building", "home", "cottage", "hut"}, {"enemy", "monster", "creature"},
          {"rock", "stone", "boulder"}, {"person", "character", "human", "man", "woman", "npc", "villager"}, {"gun", "rifle", "pistol", "weapon"},
          {"sword", "blade", "weapon"}, {"ui", "hud", "interface", "button"}, {"sound", "sfx", "audio"}, {"ground", "terrain", "floor"},
-         {"medieval", "castle", "knight"}, {"scifi", "space"}, {"handdrawn", "doodle", "scribble", "sketch"}]
+         {"medieval", "castle", "knight"}, {"scifi", "space"}, {"handdrawn", "doodle", "scribble", "sketch"}, {"potion", "flask", "elixir", "vial"}, {"handwritten", "handwriting"}]
+# What fonts look like whose name doesn't say it, seen on a preview: {start of the file's name: words}
+_FONT_FEEL = {"CrayonLibre": "handwritten crayon chalk", "Drybrush": "handwritten brush marker comic", "FirstTimeWriting": "handwritten thin pen", "ErraticCursive": "handwritten script cursive pen",
+              "MagneticDrawing": "handwritten sketch thin", "Scabber": "handwritten marker comic cartoon", "Stampcraft": "handwritten marker comic", "FreeCheese": "comic cartoon bubble", "Skyte": "bubble round cartoon"}
 _STOP = {"a", "an", "the", "of", "for", "and", "with", "some", "asset", "pack", "tileset", "texture", "model", "sprite", "effect", "voice", "animation"}
 
 _PARTS = {"ii", "iii", "iv", "vi", "vii", "viii"}
@@ -284,6 +287,8 @@ def may_be(asset, kind):
     """A kind that was only read from a title or file name does not rule out another kind of picture."""
     if kind in NARROW:
         return asset.narrow == kind
+    if kind == "font" and asset.kind != "font" and "entry" not in asset.ref and "font" not in tokens(asset.title):
+        return False  # one picture is only a font when it says so; a pack can hold some
     # An animation's guessed kind is animation or model, never a picture.
     return kind in ("", asset.kind) or "kind" in asset.guessed and kind in labels.PICTURES and asset.narrow != "animation"
 
@@ -732,7 +737,8 @@ class GitPacks(Source):
         out = []
         for p in self.packs:
             for key in self.index(p):
-                score = match(query, name_of(key), f"{p['title']} {p['tags']} {posixpath.dirname(key)}")
+                feel = _FONT_FEEL.get(re.split(r"[-!.]", posixpath.basename(key))[0], "")
+                score = match(query, name_of(key), f"{p['title']} {p['tags']} {posixpath.dirname(key)} {feel}")
                 if score:
                     out.append(self._asset(p, key, score))
         return of_kind(out, kind)
@@ -993,11 +999,11 @@ class OpenGameArt(Source):
     @staticmethod
     @lru_cache(maxsize=1)
     def _entries():
-        """{entry: [repo, title, author]}"""
+        """{entry: [repo, title, author, how many files, how many of them are fonts]}"""
         return json.loads((Path(__file__).parent / "opengameart-index.json").read_text(encoding="utf-8"))
 
     def _pack(self, entry, score=0.0):
-        repo, title, author = self._entries()[entry]
+        repo, title, author, files, fonts = self._entries()[entry]
 
         def guess(table, default=""):
             return next((name for name, rx in table if re.search(rx, title, re.I)), default)
@@ -1008,10 +1014,10 @@ class OpenGameArt(Source):
         return Asset(f"opengameart:{entry}", self.name, title, known_kind or guess(self.GUESS, "sprite"), author, f"https://opengameart.org/content/{entry}",
                      look=guess(self.LOOK), view="3d" if model else guess(self.VIEW), tile_px=int(size.group(1)) if size and not model else 0,
                      guessed=frozenset({"look", "tile_px"} | ({"view"} if not model else set()) | ({"kind"} if not known_kind else set())),
-                     detail="pack: open it with asset_search(pack=...)", score=score, ref={"repo": f"opengameart-{repo}", "entry": entry})
+                     detail=f"pack of {files} file{'s' * (files != 1)}: open it with asset_search(pack=...)", score=score, ref={"repo": f"opengameart-{repo}", "entry": entry})
 
     def search(self, query, kind):
-        found = [self._pack(e, score) for e, (_, title, author) in self._entries().items() if (score := match(query, title, f"{author} {e}"))]
+        found = [self._pack(e, score) for e, (_, title, author, _, fonts) in self._entries().items() if (fonts or kind != "font") and (score := match(query, title, f"{author} {e}"))]
         # A 2D pack can hold tiles, ui, backgrounds and fonts without its title saying so.
         return of_kind(found, kind)
 
@@ -1034,8 +1040,11 @@ class OpenGameArt(Source):
         files = self._files(pack)
         if not files:
             raise AssetError(f"The mirror no longer has {pack.id}.")
+        if not (usable := index_files(list(files))):
+            there = sorted({posixpath.splitext(f)[1] or f for f in files})
+            raise AssetError(f"{pack.id} has nothing this tool can place: only {', '.join(there[:8])}. Choose another one.")
         out = []
-        for key, (kind, group) in index_files(list(files)).items():
+        for key, (kind, group) in usable.items():
             kind = pack.kind if kind == "sprite" and pack.kind in ("texture", "ui", "background") else kind
             # A file name tells models, sounds and fonts apart, but not one kind of picture from another.
             sure = {"model": {"kind", "view"}, "audio": {"kind"}, "font": {"kind"}}.get(kind, {"kind"} - pack.guessed if kind == pack.kind else set())

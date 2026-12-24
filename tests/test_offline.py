@@ -852,7 +852,7 @@ def test_pages_reach_every_result(library, monkeypatch):
 
 def test_a_font_pack_that_does_not_say_font_is_still_found():
     source = sources.SOURCES["opengameart"]
-    title = next(a.title for a in source.search("", "") if a.kind == "sprite" and "kind" in a.guessed)
+    title = next(title for _, title, _, _, fonts in source._entries().values() if fonts and "font" not in title.lower())
     assert any(a.title == title for a in source.search(title, "font")) and not any(a.title == title for a in source.search(title, "audio"))
 
 
@@ -1055,7 +1055,7 @@ def test_opengameart_a_license_in_the_pack_beats_the_label(monkeypatch, game, in
     manifest = "path\tbytes\tsha256\n" + "".join(f"{p}\t1\t{hashlib.sha256(d).hexdigest()}\n" for p, d in files.items())
     readme = b"**1 assets, dedicated to the public domain under [CC0](https://creativecommons.org/publicdomain/zero/1.0/).**"
     web = {"MANIFEST.tsv": manifest.encode(), "README.md": readme} | files
-    monkeypatch.setattr(source, "_entries", lambda: {"e": ["2d-art-1", "Some Tiles", "Ann"]})
+    monkeypatch.setattr(source, "_entries", lambda: {"e": ["2d-art-1", "Some Tiles", "Ann", 1, 0]})
     monkeypatch.setattr(net, "get", lambda url, max_age=None: web[url.split("/HEAD/")[1]])
     source._manifest.cache_clear()
     if allowed:
@@ -4445,7 +4445,11 @@ def test_every_look_loads_the_same_way(library, game):
     assert [f.rpartition("/")[2] for f in ink["floor"]] == ["003.png", "001.png"]  # in the order they were asked for
     assert all((base / "options/ink" / f).is_file() for files in ink.values() for f in files) and (base / "options/blocks" / paths(base / "options/blocks")["wall"][0]).is_file()
     assert paths(base) == {"sfx-hit": ["audio/sfx-hit.ogg"]}
-    assert [p for p in project.audit(game)[1]] == ["look blocks has nothing in: floor (other looks do; leave it if this look needs none)"]
+    assert project.audit(game)[1] == [] and project.lacking(project.load(game)) == ["blocks: floor"] and "problems: 0" in server.asset_audit(str(game))
+    project.set_option(game, "clay", {"look": "lowpoly"})
+    server.asset_place(str(game), "library:a:t/wall.png", "wall", option="clay")
+    server.asset_place(str(game), "library:a:t/wall.png", "door", option="clay")
+    assert project.lacking(project.load(game)) == []  # floor and door are each in one look alone
     project.pick(game, "ink")
     now = paths(base)
     assert set(now) == {"floor", "wall", "sfx-hit"} and all((base / f).is_file() for files in now.values() for f in files) and not (base / "options").exists()
@@ -4456,6 +4460,42 @@ def test_every_look_loads_the_same_way(library, game):
     for wrong in ({}, {"slot": "x", "slots": {"y": "1"}}, {"slots": {"y": "1"}}):
         with pytest.raises(AssetError):
             server.asset_place(str(game), "library:a:t/ground.png", **wrong)
+
+
+def test_several_files_of_a_pack_in_one_call(library, game):
+    library("a", {"LICENSE": "CC0", "t/ground.png": b"g", "t/wall.png": b"wall", "s/hit.ogg": b"ogg"})
+    said = server.asset_place(str(game), "library:a", slots={"floor": "t/ground.png", "wall": "t/wall.png", "sfx-hit": "library:a:s/hit.ogg"}, why="one pack")
+    assert said.count("License: ") == 1 and said.count("Placed ") == 3 and set(project.load(game)["assets"]) == {"floor", "wall", "sfx-hit"}
+    server.asset_place(str(game), slots={"b": "library:a:t/wall.png"})
+    with pytest.raises(AssetError, match="(?s)Placed.*Slot d was not filled.*Not tried after that: e"):
+        server.asset_place(str(game), "library:a", slots={"c": "t/wall.png", "d": "t/none.png", "e": "t/wall.png"})
+    for wrong, why in (({}, "Give slot"), ({"slot": "x"}, "Give asset_id"), ({"slots": {"y": "t/wall.png"}}, "full asset ids"), ({"slots": {"y": "1"}, "cut": "16x16"}, "Give the sheet")):
+        with pytest.raises(AssetError, match=why):
+            server.asset_place(str(game), **wrong)
+
+
+def test_one_wrong_id_does_not_cost_the_sheet(library):
+    library("a", {"LICENSE": "CC0", **{f"{n}.png": png_of(Image.new("RGB", (8, 8), n)) for n in ("red", "blue")}})
+    said = server.asset_preview(["library:a:red.png", "library:a:none.png", "library:a:blue.png"])[0]
+    assert "Not on the sheet: library:a:none.png" in said and "1 red.png, 2 blue.png" in said
+    with pytest.raises(AssetError):
+        server.asset_preview(["library:a:none.png", "library:a:no.png"])
+
+
+def test_a_new_game_is_told_to_make_its_folder(tmp_path):
+    with pytest.raises(AssetError, match="make the folder first"):
+        server.project_style(str(tmp_path / "new"), engine="web")
+
+
+def test_fonts_by_feel_and_packs_without_files():
+    git, oga = sources.SOURCES["github"], sources.SOURCES["opengameart"]
+    assert {"CrayonLibre-Regular.ttf", "FirstTimeWriting!.ttf"} <= {a.title for a in git.search("handwriting", "font")}
+    assert any(a.title.startswith("ErraticCursive") for a in git.search("script", "font"))
+    assert all(row[3] for row in oga._entries().values()) and "15-vocal-male-strainhurtpainjump-sounds" not in oga._entries()
+    assert not any("sword" in a.title.lower() for a in oga.search("medieval", "font")) and oga.search("font", "font")
+    assert not [a for a in git.search("medieval", "font") if a.kind != "font"]
+    assert "pack of 3 files: open it" in oga._pack("medieval-sword").detail
+    assert sources.SOURCES["iconify"].search("potion", "ui")
 
 
 def test_a_list_of_paths_that_is_not_ours_is_left_alone(library, game):
