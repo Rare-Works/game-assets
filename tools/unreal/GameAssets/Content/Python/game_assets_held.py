@@ -38,7 +38,7 @@ def held(data):
     scene, body = json.loads(data[20:20 + size]), bytearray(data[28 + size:28 + size + struct.unpack_from("<I", data, 20 + size)[0]] if len(data) > 28 + size else b"")
     try:
         return _join(scene, body) if _hold(scene, body) else data
-    except (KeyError, IndexError, ValueError, struct.error):
+    except (KeyError, IndexError, TypeError, AttributeError, ValueError, struct.error):
         return data
 
 
@@ -75,8 +75,11 @@ def _hold(scene, body):
     for n, node in enumerate(nodes):
         if "mesh" not in node or "skin" in node:
             continue
-        way, bone = ONE, n
+        way, bone, seen = ONE, n, set()
         while bone is not None and bone not in bones:
+            if bone in seen:
+                raise ValueError("a ring")  # a broken file: it would go round for ever
+            seen.add(bone)
             way, bone = times(local(nodes[bone]), way), parent.get(bone)
         if bone is None or bones[bone][0] not in worn:
             continue

@@ -4558,6 +4558,10 @@ def test_what_a_character_holds_becomes_part_of_it(monkeypatch):
     scene_["accessors"][0]["componentType"] = 5122
     packed = held._join(scene_, body)
     assert held.held(packed) == packed
+    for ring in ([1, 3, 0], ["x"], None):
+        scene_["nodes"] = [{"mesh": 0, "children": ring}, {"mesh": 0, "children": [0]}]
+        broken = held._join(scene_, body)
+        assert held.held(broken) == broken  # and it comes back
 
 
 def test_loose_words_do_not_fill_a_search():

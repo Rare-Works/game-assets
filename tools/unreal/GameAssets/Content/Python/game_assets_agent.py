@@ -22,7 +22,7 @@ WIDTH, HEIGHT = 1024, 768
 SWITCH = "Let my AI agent work in this scene"
 OURS, SLOT = "game_assets", "game_assets_slot:"  # tags on what this tool added
 SKY, OLD_SKY = "game_assets_sky", "game_assets_old_sky"  # the ball with the sky on it, and what was the sky before
-MADE = "game_assets_files"  # on an imported asset: what it was made from
+LIGHT = "game_assets_light:"  # on a sky light that was there: how it was
 FAR = 100_000  # cm. What is bigger is a sky or a landscape: no use to frame a picture around it
 UNSEEN = ("WorldDataLayers", "WorldPartitionMiniMap", "WorldPartitionHLOD", "LandscapeStreamingProxy", "Brush", "DefaultPhysicsVolume", "WorldSettings", "LevelBounds", "RecastNavMesh", "AbstractNavData")
 _state = {"box": None, "beat": 0.0, "next": 0.0, "busy": False, "tick": None, "stop": None, "entry": None}
@@ -244,9 +244,10 @@ def home(art):
 def moves_whole(file):
     """Whether a glb or gltf is animated without bones, like a door or a mill."""
     data = file.read_bytes()
-    if data[:4] == b"glTF":
-        data = data[20:20 + struct.unpack("<I", data[12:16])[0]]
-    scene = json.loads(data)
+    try:
+        scene = json.loads(data[20:20 + struct.unpack("<I", data[12:16])[0]] if data[:4] == b"glTF" else data)
+    except (ValueError, struct.error):
+        raise No(f"{file.name} is broken. asset_restore fetches it again. Nothing was added.") from None
     return bool(scene.get("animations")) and not scene.get("skins")
 
 
@@ -256,20 +257,58 @@ def assets(folder, *kinds):
     return [a for kind in kinds for a in found if isinstance(a, kind)]
 
 
-def bring_in(art, files, kinds, get):
-    """The slot's asset of one of these kinds. It is imported once, and again when its files are others."""
+def digest(file):
+    return hashlib.sha256(file.read_bytes()).hexdigest()
+
+
+def records():
+    """What was imported by this tool: {folder: what it was made from, the asset that is used, and the files as they were saved}. In the game's folder, so it goes with the game."""
+    path = Path(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir())) / "game-assets-unreal.json"
+    return path, json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+
+
+def on_disk(package):
+    return Path(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_content_dir())) / (package.removeprefix("/Game/") + ".uasset")
+
+
+def packages(folder):
+    library = unreal.EditorAssetLibrary
+    return {p.partition(".")[0] for p in library.list_assets(folder)} if library.does_directory_exist(folder) else set()
+
+
+def untouched(folder, made):
+    """Refuses when something in the folder isn't this tool's, or was changed since."""
+    unsaved = {p.get_name() for p in unreal.EditorLoadingAndSavingUtils.get_dirty_content_packages()}
+    for package in sorted(packages(folder)):
+        if package not in made:
+            raise No(f"{package} was not made by this tool, and the art would go in its folder. Ask the user to move it, or place the art in a slot of another name. Nothing was changed.")
+        if package in unsaved or on_disk(package).exists() and digest(on_disk(package)) != made[package]:
+            raise No(f"{package} was changed in Unreal since this tool made it, and new art would replace it. Ask the user to move or delete it. Nothing was changed.")
+
+
+def bring_in(art, files, get):
+    """The slot's asset. It is imported once, and again when its files are others."""
     folder, library = home(art), unreal.EditorAssetLibrary
-    print_ = hashlib.sha256(b"".join(hashlib.sha256(f.read_bytes()).digest() for f in sorted(files))).hexdigest()
-    old = next((a for a in assets(folder, *kinds) if library.get_metadata_tag(a, MADE)), None)
-    if old and library.get_metadata_tag(old, MADE) == print_:
-        return old
-    get(folder)
-    main = next(iter(assets(folder, *kinds)), None)
-    if not main:
-        raise No(f"Unreal could not read {art['slot']}. Its Output Log says why. Nothing was added.")
-    library.set_metadata_tag(main, MADE, print_)
-    library.save_directory(folder, only_if_is_dirty=True, recursive=False)
-    return main
+    print_ = hashlib.sha256("".join(map(digest, sorted(files))).encode()).hexdigest()
+    path, known = records()
+    old = known.get(folder)
+    main = library.load_asset(old["main"]) if old and library.does_asset_exist(old["main"]) else None
+    if main and old["from"] == print_:
+        return main
+    untouched(folder, old["files"] if old else {})
+    before = packages(folder)
+    try:
+        new = get(folder)
+        if not new:
+            raise No(f"Unreal could not read {art['slot']}. Its Output Log says why. Nothing was added.")
+    except Exception:
+        for package in packages(folder) - before:  # half an import helps nobody
+            library.delete_asset(package)
+        raise
+    library.save_directory(folder, only_if_is_dirty=True, recursive=True)
+    known[folder] = {"from": print_, "main": new.get_path_name().partition(".")[0], "files": {p: digest(on_disk(p)) for p in sorted(packages(folder)) if on_disk(p).exists()}}
+    path.write_text(json.dumps(known, indent=2) + "\n", encoding="utf-8")
+    return new
 
 
 def plain(file, folder, name):
@@ -288,10 +327,13 @@ def model(art, files):
 
     def get(folder):
         """As one thing: what a character holds is part of it."""
-        source = file
-        if file.suffix.lower() == ".glb":
-            source = Path(tempfile.mkdtemp(prefix="game-assets-")) / file.name  # the name is what Unreal calls it
-            source.write_bytes(game_assets_held.held(file.read_bytes()))
+        scratch = Path(tempfile.mkdtemp(prefix="game-assets-"))
+        for other in files:  # an obj or gltf names the files beside it
+            if other != file:
+                (scratch / other.relative_to(file.parent)).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(other, scratch / other.relative_to(file.parent))
+        source = scratch / (art["slot"].rpartition("/")[2] + file.suffix.lower())  # Unreal names its asset after the file, and other art in this slot has to get the same name
+        source.write_bytes(game_assets_held.held(file.read_bytes()))
         pipe = unreal.InterchangeGenericAssetsPipeline()
         if file.suffix.lower() in (".glb", ".gltf") and moves_whole(file):  # not for one with bones: it would mix up its limbs
             pipe.get_editor_property("common_meshes_properties").set_editor_property("force_all_mesh_as_type", unreal.InterchangeForceMeshType.IFMT_SKELETAL_MESH)
@@ -303,10 +345,12 @@ def model(art, files):
         how = unreal.ImportAssetParameters()
         for key, value in (("is_automated", True), ("replace_existing", True), ("override_pipelines", [unreal.SoftObjectPath(pipe.get_path_name())])):
             how.set_editor_property(key, value)
-        unreal.InterchangeManager.get_interchange_manager_scripted().import_asset(folder, unreal.InterchangeManager.create_source_data(str(source)), how)
-        if source != file:
-            shutil.rmtree(source.parent, ignore_errors=True)
-    return bring_in(art, files, (unreal.SkeletalMesh, unreal.StaticMesh), get)
+        try:
+            made = unreal.InterchangeManager.get_interchange_manager_scripted().import_asset(folder, unreal.InterchangeManager.create_source_data(str(source)), how) or []
+        finally:
+            shutil.rmtree(scratch, ignore_errors=True)
+        return next((a for kind in (unreal.SkeletalMesh, unreal.StaticMesh) for a in made if isinstance(a, kind)), None)
+    return bring_in(art, files, get)
 
 
 def new_material(folder, name):
@@ -348,7 +392,8 @@ def surface(art, files):
         if "opacity" in pictures:
             material.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
         edit.recompile_material(material)
-    return bring_in(art, files, (unreal.Material,), get)
+        return material
+    return bring_in(art, files, get)
 
 
 def sky(art, files):
@@ -375,8 +420,8 @@ def sky(art, files):
         edit.connect_material_expressions(back, "", picture, "UVs")
         edit.connect_material_property(picture, "RGB", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
         edit.recompile_material(material)
-    material = bring_in(art, files, (unreal.Material,), get)
-    return material, assets(home(art), unreal.TextureCube)[0]
+        return material
+    return bring_in(art, files, get), assets(home(art), unreal.TextureCube)[0]
 
 
 def old_skies(level):
@@ -440,11 +485,12 @@ def add(question):
         what = model(art, files)
     elif art["kind"] in ("audio", "voice"):
         file = next((f for end in (".wav", ".ogg", ".flac", ".mp3") for f in files if f.suffix.lower() == end), files[0])
-        what = bring_in(art, files, (unreal.SoundWave,), lambda folder: plain(file, folder, art["slot"].rpartition("/")[2]))
+        what = bring_in(art, files, lambda folder: plain(file, folder, art["slot"].rpartition("/")[2]))
     else:
         raise No(f"Art of the kind {art['kind']} doesn't go in a level in Unreal by itself. Use it in a material or a widget.")
     made = []
     with step(f"add {art['slot']}"):
+        followed = follow(art, what) if isinstance(what, (unreal.StaticMesh, unreal.SkeletalMesh)) else 0
         for spot in spots or [{"at": [0, 0, 0], "turn": [], "scale": 1}]:
             if isinstance(what, unreal.SoundWave):
                 thing = put(unreal.AmbientSound, art, taken)
@@ -462,6 +508,8 @@ def add(question):
         says += ". The game has to start the sound (Play on its audio component)"
     elif isinstance(what, unreal.SkeletalMesh) and (clips := [a.get_name() for a in assets(home(art), unreal.AnimSequence)]):
         says += f". Its animations are in {home(art)}: {', '.join(clips[:30])}"
+    if followed:
+        says += f". {followed} that were there show the new art too"
     return {"says": says + ":", "things": rows(made)}
 
 
@@ -482,6 +530,38 @@ def cover(art, files, on):
     return {"says": f"The surface {art['slot']} is on:", "things": rows(on)}
 
 
+def follow(art, mesh):
+    """What shows this slot in the open level gets its new art, also when a still model became an animated one. -> how many"""
+    count = 0
+    for a in things():
+        if not (ours(a) and a.actor_has_tag(SLOT + art["slot"])):
+            continue
+        if isinstance(a, unreal.StaticMeshActor) and isinstance(mesh, unreal.StaticMesh):
+            if a.static_mesh_component.get_editor_property("static_mesh") == mesh:
+                continue
+            a.static_mesh_component.modify()
+            a.static_mesh_component.set_static_mesh(mesh)
+        elif isinstance(a, unreal.SkeletalMeshActor) and isinstance(mesh, unreal.SkeletalMesh):
+            if a.skeletal_mesh_component.get_skeletal_mesh_asset() == mesh:
+                continue
+            a.skeletal_mesh_component.modify()
+            a.skeletal_mesh_component.set_skinned_asset_and_update(mesh)
+        elif isinstance(a, (unreal.StaticMeshActor, unreal.SkeletalMeshActor)):
+            new = actors().spawn_actor_from_object(mesh, a.get_actor_location(), a.get_actor_rotation())
+            new.set_actor_scale3d(a.get_actor_scale3d())
+            new.tags = list(a.tags)
+            keep = unreal.AttachmentRule.KEEP_WORLD
+            for other in a.get_attached_actors():
+                other.attach_to_actor(new, "", keep, keep, keep, False)
+            if holder := a.get_attach_parent_actor():
+                new.attach_to_actor(holder, a.get_attach_parent_socket_name(), keep, keep, keep, False)
+            name = a.get_actor_label()
+            actors().destroy_actor(a)
+            new.set_actor_label(name)
+        count += 1
+    return count
+
+
 def show(thing, yes):
     """Hides what was the sky, or brings it back. The mark on it says it was visible."""
     thing.modify()
@@ -494,11 +574,18 @@ def show(thing, yes):
 def old_sky_back():
     for a in actors().get_all_level_actors():
         if a.actor_has_tag(OLD_SKY):
-            if isinstance(a, unreal.SkyLight):
-                a.light_component.modify()
-                a.light_component.set_editor_property("source_type", unreal.SkyLightSourceType.SLS_CAPTURED_SCENE)
-                a.light_component.recapture_sky()
             show(a, True)
+        elif isinstance(a, unreal.SkyLight) and ours(a):
+            actors().destroy_actor(a)
+        elif was := next((str(t) for t in a.tags if str(t).startswith(LIGHT)), ""):
+            kind, _, cube = was[len(LIGHT):].partition(":")
+            a.modify()
+            a.tags = [t for t in a.tags if str(t) != was]
+            glow = a.light_component
+            glow.modify()
+            glow.set_editor_property("source_type", getattr(unreal.SkyLightSourceType, kind))
+            glow.set_editor_property("cubemap", unreal.EditorAssetLibrary.load_asset(cube) if cube else None)
+            glow.recapture_sky()
 
 
 def surround(art, files, taken):
@@ -524,9 +611,10 @@ def surround(art, files, taken):
         shape.set_editor_property("cast_shadow", False)
         light = next((a for a in level if isinstance(a, unreal.SkyLight)), None) or put(unreal.SkyLight, art, taken)
         glow = light.light_component
-        if glow.get_editor_property("source_type") == unreal.SkyLightSourceType.SLS_CAPTURED_SCENE:
+        if not ours(light) and not any(str(t).startswith(LIGHT) for t in light.tags):
+            lit = glow.get_editor_property("cubemap")
             light.modify()
-            light.tags = [*light.tags, OLD_SKY]
+            light.tags = [*light.tags, f"{LIGHT}{glow.get_editor_property('source_type').name}:{lit.get_path_name() if lit else ''}"]
         glow.modify()
         glow.set_editor_property("source_type", unreal.SkyLightSourceType.SLS_SPECIFIED_CUBEMAP)
         glow.set_editor_property("cubemap", cube)
