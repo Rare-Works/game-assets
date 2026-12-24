@@ -67,12 +67,12 @@ def _render_models(todo):
     return failed
 
 
-def _fit(im):
+def _fit(im, cell=CELL):
     """Scales into a cell. Small pixel art grows by whole steps so its pixels stay square."""
-    if max(im.size) * 2 <= CELL:
-        step = CELL // max(im.size)
+    if max(im.size) * 2 <= cell:
+        step = cell // max(im.size)
         return im.resize((im.width * step, im.height * step), Image.NEAREST)
-    im.thumbnail((CELL, CELL), Image.LANCZOS)
+    im.thumbnail((cell, cell), Image.LANCZOS)
     return im
 
 
@@ -144,6 +144,21 @@ def _heard(samples):
     # Music is a mix of high and low, so it is never far from the middle.
     said.append("dark sound" if music and turns < 340 else "bright sound" if music and turns > 560 else "warm sound" if music else "low pitch or dull" if turns < 300 else "high pitch or bright" if turns > 1500 else "medium pitch")
     return ", " + ", ".join(said)
+
+
+_MOVES = (("idle", r"idle|breath|sit|stand"), ("walk and run", r"walk|run|sprint|jog|strafe|crouch|crawl|sneak"), ("jump and dodge", r"jump|dodge|roll|dash|climb|fall|land"),
+          ("attack", r"attack|slash|slice|stab|chop|punch|kick|shoot|throw|cast|spell|melee|ranged|swing|aim|reload"), ("block and hit", r"block|hit|hurt|react|damage|stun"), ("death", r"death|die|dead|lie|spawn|resurrect"))
+
+
+def grouped(clips):
+    """The names of clips, by what they are when there are too many to read through."""
+    if len(clips) <= 16:
+        return ", ".join(clips)
+    groups = {}
+    for clip in clips:
+        words = re.sub(r"([a-z])([A-Z])", r"\1_\2", clip).lower()
+        groups.setdefault(next((name for name, moves in _MOVES if re.search(rf"(?<![a-z])(?:{moves})", words)), "other"), []).append(clip)
+    return "; ".join(f"{name.upper()} {', '.join(groups[name])}" for name in (*(n for n, _ in _MOVES), "other") if name in groups)
 
 
 def _seconds(seconds):
@@ -254,7 +269,7 @@ def _inside(source, asset):
     held = [p for p in parts if HELD.search(p)]
     if len(held) > 1 and clips:
         said.append(f"holds all of these at once: {', '.join(held)}. In the game's code, hide the ones it should not carry")
-    return said + ([f"{len(clips)} clips: {', '.join(clips)}"] if clips else [])
+    return said + ([f"{len(clips)} clips: {grouped(clips)}"] if clips else [])
 
 
 def sheet(items, references=(), drawn=0, made=None):
@@ -305,23 +320,25 @@ def sheet(items, references=(), drawn=0, made=None):
             if wrong:
                 notes.append(f"{n}. {asset.title}: {wrong}")
 
-    rows, high = (len(cells) + COLUMNS - 1) // COLUMNS, CELL + LABEL + (drawn + 8 if drawn else 0)
-    out = Image.new("RGB", (min(len(cells), COLUMNS) * (CELL + 8), rows * (high + 8)), "#3a3d42")
+    # A few sheets get twice the room: what is on them is small.
+    cell, columns = (CELL * 2, 2) if len(cells) <= 4 and items and all(a.kind in ("sprite", "tileset", "ui") for _, a in items) else (CELL, COLUMNS)
+    rows, high = (len(cells) + columns - 1) // columns, cell + LABEL + (drawn + 8 if drawn else 0)
+    out = Image.new("RGB", (min(len(cells), columns) * (cell + 8), rows * (high + 8)), "#3a3d42")
     draw, font = ImageDraw.Draw(out), ImageFont.load_default(13)
     for i, (im, top, bottom) in enumerate(cells):
-        x, y = i % COLUMNS * (CELL + 8) + 4, i // COLUMNS * (high + 8) + 4
+        x, y = i % columns * (cell + 8) + 4, i // columns * (high + 8) + 4
         if top == "YOUR GAME":
-            draw.rectangle((x - 3, y - 3, x + CELL + 2, y + high), outline="#ffd24a", width=2)
+            draw.rectangle((x - 3, y - 3, x + cell + 2, y + high), outline="#ffd24a", width=2)
         if im is None:
             draw.text((x + 80, y + 120), "no preview", fill="#999", font=font)
         else:
-            im = _fit(im)
-            out.paste(im, (x + (CELL - im.width) // 2, y + (CELL - im.height) // 2), im)
-        draw.text((x, y + CELL + 1), top[:36], fill="white", font=font)
-        draw.text((x, y + CELL + 16), bottom[:40], fill="#b8bec8", font=font)
+            im = _fit(im, cell)
+            out.paste(im, (x + (cell - im.width) // 2, y + (cell - im.height) // 2), im)
+        draw.text((x, y + cell + 1), top[:36], fill="white", font=font)
+        draw.text((x, y + cell + 16), bottom[:40], fill="#b8bec8", font=font)
         if tiny := small.get(i):
-            tiny = tiny.crop((0, 0, min(tiny.width, CELL), drawn))
-            out.paste(tiny, (x, y + CELL + LABEL + 4), tiny)
+            tiny = tiny.crop((0, 0, min(tiny.width, cell), drawn))
+            out.paste(tiny, (x, y + cell + LABEL + 4), tiny)
     buffer = io.BytesIO()
     out.save(buffer, "PNG")
     return buffer.getvalue(), notes
@@ -331,6 +348,11 @@ def _rooms(shown, take, swap):
     """What goes where among pieces that join up. -> (sample rooms built from them, {number: its open sides}, notes)"""
     pictures = {n: take(numbers) for n, numbers in shown}
     shapes, wall, other = joins.read(pictures, swap)
+    if joins.mixed(pictures, wall, other):
+        apart = [g for g in joins.split(pictures) if len(g) > 3]
+        return None, dict.fromkeys(pictures, ""), [
+            f"These pieces have more than two materials on their borders, so they look like two sets in one, like a floor and a wall, and no rooms were built. LOOK at the numbers below and name one set."
+            + (" By their colors these belong together: " + " and ".join(f"pieces='{', '.join(map(str, g))}'" for g in apart) + "." if len(apart) > 1 else "")]
     rooms, missing = joins.sample(pictures, shapes, wall)
     colors = ["see-through" if joins.see_through(c) else "#" + "".join(f"{round(v):02x}" for v in c) for c in (wall, other)]
     notes = [f"What goes on into the next piece is {colors[0]}, and it ends in {colors[1]}. The wrong way round? joins='swap'.",
@@ -369,6 +391,46 @@ def _zoomed(im, title, cut):
 ACROSS, HIGH = 40, 1600  # how many places fit side by side with a number that can be read, and how high the picture gets
 
 
+def _laid(found, take, text):
+    """Pieces laid out the way the game would, from rows of numbers. -> (png bytes, notes)"""
+    rows = [[0 if w in ("0", ".", "_") else w for w in row.replace(",", " ").split()] for row in re.split(r"[/\n]", text) if row.strip()]
+    if not rows or any(w and not (str(w).isdigit() and int(w) in found) for row in rows for w in row):
+        raise AssetError("pieces with / lays them out: rows of piece numbers, 0 for nothing there, like '1 2 3 / 4 0 5 / 6 7 8'.")
+    rows = [[int(w) for w in row] for row in rows]
+    across, used = max(map(len, rows)), sorted({n for row in rows for n in row if n})
+    if not used or across > 40 or len(rows) > 40:
+        raise AssetError("A layout holds 1 to 40 pieces across and 1 to 40 rows.")
+    pictures = {n: take([n]) for n in used}
+    if len({p.size for p in pictures.values()}) > 1:
+        raise AssetError("A layout needs pieces of one size: cut the sheet on its grid, like 16x16.")
+    width, height = pictures[used[0]].size
+    scale = min(1200 / (across * width), 640 / (len(rows) * height))
+    scale = int(scale) if scale >= 1 else scale
+    w, h = max(1, int(width * scale)), max(1, int(height * scale))
+    room = Image.new("RGB", (across * w, len(rows) * h), "#3a3d42")
+    for y, row in enumerate(rows):
+        for x, n in enumerate(row):
+            if n:
+                piece = pictures[n].resize((w, h), Image.NEAREST if scale >= 1 else Image.BOX)
+                room.paste(piece, (x * w, y * h), piece)
+    marked = room.copy()
+    draw, font = ImageDraw.Draw(marked), ImageFont.load_default(max(9, min(16, w // 3)))
+    bad = [(y, x, side) for y, x, side, much in joins.seams(pictures, rows) if much > 0.3]
+    for y, x, side in bad:
+        draw.line(((x + 1) * w, y * h, (x + 1) * w, (y + 1) * h) if side == "e" else (x * w, (y + 1) * h, (x + 1) * w, (y + 1) * h), fill="#ff2d44", width=3)
+    for y, row in enumerate(rows):
+        for x, n in enumerate(row):
+            if n:
+                draw.text((x * w + 2, y * h + 1), str(n), fill="#ffe45e", stroke_width=1, stroke_fill="black", font=font)
+    out = Image.new("RGB", (room.width, room.height * 2 + 8), "#3a3d42")
+    out.paste(room, (0, 0))
+    out.paste(marked, (0, room.height + 8))
+    pairs = list(dict.fromkeys(f"{rows[y][x]} {'right of it' if side == 'e' else 'below it'} {rows[y][x + 1] if side == 'e' else rows[y + 1][x]}" for y, x, side in bad))
+    return _png(out), ["Laid out as asked, and once more with the numbers. LOOK at the bends and doorways first.",
+                       "Nowhere do the colors jump between two neighbors." if not bad else
+                       "Red lines: the colors jump there. Right where two things meet, like a wall and a floor, wrong inside one wall: " + ", ".join(pairs[:20]) + (f" and {len(pairs) - 20} more" if len(pairs) > 20 else "") + "."]
+
+
 def _in_place(found, take, across, wanted, notes):
     """The sheet as it is, with a number on each piece: neighbors stay together and its own labels can be read."""
     left, top, right, bottom = found[wanted[0]]
@@ -401,6 +463,11 @@ def cut_up(source, asset, cut, pieces="", join=""):
     if cut.strip().lower().startswith("zoom"):
         return _zoomed(im, asset.title, cut)
     found, take = sheets.cut_up(im, cut, sheets.hint(asset))
+    if "/" in pieces:
+        if join:
+            raise AssetError("Rows of pieces show your own layout, joins builds one: give one of the two.")
+        png, notes = _laid(found, take, pieces)
+        return png, [asset.title + ":", *notes]
     wanted = sheets.chosen(found, pieces)
     shown = list(wanted.items())[:PIECES]
     sizes = sorted({(b[2] - b[0], b[3] - b[1]) for b in found.values()})

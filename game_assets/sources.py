@@ -101,7 +101,9 @@ _SAME = [{"tree", "pine", "oak", "birch", "palm"}, {"house", "building", "home",
          {"hero", "warrior", "adventurer"}]
 # What fonts look like whose name doesn't say it, seen on a preview: {start of the file's name: words}
 _FONT_FEEL = {"CrayonLibre": "handwritten crayon chalk", "Drybrush": "handwritten brush marker comic", "FirstTimeWriting": "handwritten thin pen", "ErraticCursive": "handwritten script cursive pen",
-              "MagneticDrawing": "handwritten sketch thin", "Scabber": "handwritten marker comic cartoon", "Stampcraft": "handwritten marker comic", "FreeCheese": "comic cartoon bubble", "Skyte": "bubble round cartoon"}
+              "MagneticDrawing": "handwritten sketch thin", "Scabber": "handwritten marker comic cartoon", "Stampcraft": "handwritten marker comic", "FreeCheese": "comic cartoon bubble", "Skyte": "bubble round cartoon",
+              "Vyaz Pixel": "gothic medieval blackletter narrow", "Vaticanus": "gothic medieval old book", "Coconut": "uncial medieval celtic round", "OSerif": "fantasy medieval elegant serif",
+              "Unsightly": "rune runic fantasy", "Novem": "stars constellation"}
 _STOP = {"a", "an", "the", "of", "for", "and", "with", "some", "asset", "pack", "tileset", "texture", "model", "sprite", "effect", "voice", "animation"}
 
 _PARTS = {"ii", "iii", "iv", "vi", "vii", "viii"}
@@ -316,9 +318,35 @@ def ways(asset):
 _PRINTS = {"painting", "engraving", "print", "etching", "portrait", "museum", "drawing", "art", "artwork", "photo"}
 
 
+def words_met(query, asset):
+    """How many of the words it is named with, or with a word that means the same."""
+    has = set(tokens(f"{asset.title} {asset.pack} {asset.tags} {asset.id}"))
+    return sum(w in has or any(w in g and g & has for g in _SAME) for w in dict.fromkeys(tokens(query)) if w not in _STOP)
+
+
+ENOUGH = 24
+
+
+def only_near(found, query):
+    """Without what meets a single word of a phrase, when a page full meets more. -> (what is left, how many are gone)
+    "dungeon characters four directions" is no search for every character there is."""
+    if len({w for w in tokens(query) if w not in _STOP}) < 2:
+        return found, 0
+    near = [a for a in found if words_met(query, a) > 1]
+    return (near, len(found) - len(near)) if len(near) >= ENOUGH else (found, 0)
+
+
+def asks_sound(query):
+    return kind_named(query) in ("audio", "voice") or bool({"sound", "audio", "sfx", "music", "song", "noise", "voice", "jingle"} & set(tokens(query)))
+
+
+def asks_prints(query):
+    return bool(_PRINTS & set(tokens(query)))
+
+
 def museum_last(found, query, kind):
     """A print of a knight or a photo of an old coin is no sprite: behind the game art, unless pictures like that are asked for."""
-    if kind in ("background", "texture") or _PRINTS & set(tokens(query)):
+    if kind in ("background", "texture") or asks_prints(query):
         return found
     return sorted(found, key=lambda a: a.kind != "model" and getattr(SOURCES.get(a.source), "museum", False))
 
@@ -1143,7 +1171,11 @@ class OpenGameArt(Source):
 
     def _opened(self, asset):
         if "files" not in asset.ref:
-            raise AssetError(f"{asset.title} is a pack. Choose a file from asset_search(pack=\"{asset.id}\").")
+            try:
+                inside = [a.id for a in self.in_pack(asset.id.partition(":")[2])]
+            except AssetError:
+                inside = []
+            raise AssetError(f"{asset.title} is a pack{f' of {len(inside)} things' if inside else ''}. Choose " + (f"one of these: {', '.join(inside)}." if 0 < len(inside) < 9 else f"a file from asset_search(pack=\"{asset.id}\")."))
         return asset
 
     def check_license(self, asset):

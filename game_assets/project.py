@@ -30,6 +30,7 @@ ENGINES = {"web": "public/assets", "unity": "Assets/GameAssets", "godot": "asset
 FOLDERS = {"model": "models", "texture": "textures", "hdri": "hdris", "tileset": "tilesets", "sprite": "sprites", "background": "backgrounds",
            "ui": "ui", "audio": "audio", "font": "fonts", "effect": "effects", "voice": "voice", "animation": "animations"}
 TRACKED = {"glb", "gltf", "fbx", "obj", "png", "jpg", "jpeg", "webp", "hdr", "exr", "ogg", "wav", "mp3", "m4a", "svg", "ttf", "otf"}
+ONE_ID = "Unity's scenes find art by the id in its .meta file, and after picking a look one of the two would be missing in them."
 _SLOT = re.compile(r"[a-z0-9]+(?:[-_][a-z0-9]+)*")
 
 
@@ -267,10 +268,18 @@ def pick(root, option, why=""):
                 raise AssetError(f"{rel} is missing. Place it again first; nothing was changed.")
     for key, a in others.items():
         _unchanged(root, a, key)
+    shared = {slot: data["assets"][slot] for slot in mine if slot in data["assets"]}  # the look has its own in place of what all looks shared
+    if final := [slot for slot, a in shared.items() if a["status"] == "final"]:
+        raise AssetError(f"All looks share final art in {', '.join(final)}, and {option} has its own there. Final art is never deleted here: remove the slot from {option}, or move the final art somewhere safe first.")
+    if shared and style.get("engine") == "unity":  # placed before the project was set to Unity
+        raise AssetError(f"{', '.join(shared)}: used both inside and outside the options. {ONE_ID} Remove the slot in one of the two places first; nothing was changed.")
+    for slot, a in shared.items():
+        _unchanged(root, a, slot)
+    replaced = {rel for a in shared.values() for rel in a["files"]}
     prefix = f"{base}/options/{option}/"
     moves = {rel: f"{base}/{rel.removeprefix(prefix)}" for a in mine.values() for rel in a["files"]}
     for new in moves.values():
-        if inside(root, new).exists() or inside(root, new + ".meta").exists():
+        if new not in replaced and (inside(root, new).exists() or inside(root, new + ".meta").exists()):
             raise AssetError(f"{new} or its .meta file already exists. Nothing was changed.")
 
     passed = data.setdefault("passed_over", {})
@@ -280,13 +289,13 @@ def pick(root, option, why=""):
     data["style"] = style
     data["assets"] = {k: a for k, a in data["assets"].items() if "/" not in k} | {
         slot: a | {"files": {moves[rel]: digest for rel, digest in a["files"].items()}} | ({"material": moves[a["material"]]} if a.get("material") else {}) for slot, a in mine.items()}
-    dropped = [rel for a in others.values() for rel in a["files"]]
-    with all_or_nothing(root, [rel + end for rel in (*moves, *moves.values(), *dropped) for end in ("", ".meta")]):
-        for old, new in moves.items():
-            _move(inside(root, old), inside(root, new))
-        for rel in dropped:
+    dropped = [rel for a in others.values() for rel in a["files"]] + sorted(replaced)
+    with all_or_nothing(root, [rel + end for rel in dict.fromkeys((*moves, *moves.values(), *dropped)) for end in ("", ".meta")]):
+        for rel in dropped:  # first: the look's own file can go where the shared one was
             inside(root, rel).unlink(missing_ok=True)
             inside(root, rel + ".meta").unlink(missing_ok=True)
+        for old, new in moves.items():
+            _move(inside(root, old), inside(root, new))
         save(root, data)
     folder = inside(root, f"{base}/options")
     for d in sorted((p for p in folder.rglob("*") if p.is_dir()), reverse=True) + [folder]:
@@ -481,8 +490,8 @@ def _place(root, data, slot, kind, files, entry):
     if not _SLOT.fullmatch(name) or option and not _SLOT.fullmatch(option):
         raise AssetError("slot must be a short name like 'tree-oak' or 'ground_grass' (a-z, 0-9, - and _).")
     style_for(data, option)
-    if slot not in data["assets"] and any(k.rpartition("/")[2] == name and bool(k.rpartition("/")[0]) != bool(option) for k in data["assets"]):
-        raise AssetError(f"Slot {name} is used both inside and outside the options, which would clash after picking one. Use another name.")
+    if data["style"]["engine"] == "unity" and slot not in data["assets"] and any(k.rpartition("/")[2] == name and bool(k.rpartition("/")[0]) != bool(option) for k in data["assets"]):
+        raise AssetError(f"Slot {name} is used both inside and outside the options. {ONE_ID} Use another name, or fill the slot in every option.")
     folder, old, metas = _folder(data, option, kind), data["assets"].get(slot), {}
     old_files = old["files"] if old else {}
     surface = kind == "texture" and len(files) > 1 and any(f.startswith("color.") for f in files)
@@ -1096,7 +1105,7 @@ def lacking(data):
     filled = {o: slots for o, slots in looks.items() if slots}  # one that is still empty is not begun yet
     everything, out = set().union(*filled.values()), []
     for o, slots in filled.items():
-        if lacks := everything - slots - set(data["options"][o].get("without", [])):
+        if lacks := everything - slots - set(data["assets"]) - set(data["options"][o].get("without", [])):  # what all looks share fills it too
             alone = {s for s in lacks if sum(s in other for other in filled.values()) == 1}
             most = sorted(lacks - alone) if len(filled) > 2 else sorted(lacks)
             if most:
