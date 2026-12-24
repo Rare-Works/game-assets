@@ -301,7 +301,7 @@ def _searched(query, kind="", project="", source="", limit=24, option="", pack="
     wanted, tint = alike.opened(picture) if picture else None, alike.color_of(color) if color else None
     by = [m.lower() for m in re.findall(r"(?<!\S)by:([^\s,]+)", query, re.I)]
     if by:
-        query = re.sub(r"(?<!\S)by:[^\s,]+", "", query, flags=re.I).strip(" ,") or " ".join(by).replace("_", " ")
+        query = re.sub(r"(?<!\S)by:[^\s,]+", "", query, flags=re.I).strip(" ,")  # with nothing else asked: everything of that maker
     listed = {part.strip() for part in re.split("[,、，،]", query) if re.search(r"(?<!\S)[^\s-]", part)}
     if len(listed) > THINGS:  # counted as typed: a word with two meanings is still one thing
         raise AssetError(f"At most {THINGS} things in one search.")

@@ -12,7 +12,7 @@ The same small game built a third time, a third faster than before, and what sti
 ### Changed
 - A pack that asks for credit opens when it is named, and says what placing something of it needs (#153).
 - Searching the CC-BY packs for a font no longer shows swords and buildings (#153), and the groups of OpenAssets open like packs.
-- Better frame sizes for small characters, from the tile size of their pack (#154).
+- Better frame sizes for small characters, from the tile size of their pack, and the same size whether a sheet is looked at, cut or animated (#154).
 - Packs whose files are all in a zip show a picture, and a pack of one file is looked at without opening it first (#154).
 - The pieces of a cut sheet say how their numbers follow from row and column (#154).
 - Characters with the same animations list them once (#154).

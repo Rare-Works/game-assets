@@ -151,7 +151,7 @@ def app(search, place, project=""):
                 source, asset = sources.find(ask["id"])
                 im = sheets.picture_in(source.fetch(asset, "", "1k"))
                 known = asset.ref.get("frame")
-                cut = known or sheets.frames(im)
+                cut = sheets.frame_of(im, sheets.hint(asset))
                 if cut and cut[0] >= im.width and cut[1] >= im.height:
                     cut = None
                 if how := " ".join(ask.get("cut", "").lower().split()):  # to pick pieces from it. auto: the way that seems right
@@ -159,7 +159,7 @@ def app(search, place, project=""):
                     if how == "auto":
                         how = f"{size[0]}x{size[1]}" if all(size) else "drawings"
                     try:
-                        found, take = sheets.cut_up(im, how, known)
+                        found, take = sheets.cut_up(im, how, sheets.hint(asset))
                         said = {"cut": how, "pieces": found}
                         if "around" in how:
                             take(list(found)).save(data := io.BytesIO(), "PNG")

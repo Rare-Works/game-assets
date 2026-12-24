@@ -79,10 +79,22 @@ def on_tiles(im, guess, tile):
     return (tile, tile, across, down) if sum(held) >= len(held) * 0.6 else guess
 
 
+def hint(asset):
+    """What is known about the frames of an asset's sheet: the size its source states, else how big the tiles of its pack are, else 0."""
+    return asset.ref.get("frame") or asset.pack_tile_px or asset.tile_px
+
+
+def frame_of(im, known=None):
+    """(frame width, frame height, columns, rows) or None: the one answer for looking at a sheet, cutting it and making animations of it. known: see hint."""
+    if known and not isinstance(known, int):
+        return *known[:2], im.width // known[0], im.height // known[1]
+    return on_tiles(im, frames(im), known or 0)
+
+
 def columns_of(im, cut, known=None):
     """How many places a grid has in a row, 0 for a cut that is no grid."""
     words = " ".join(cut.lower().split())
-    size = known or (frames(im) or ())[:2] if words == "frames" else ()
+    size = (frame_of(im, known) or ())[:2] if words == "frames" else ()
     if m := re.fullmatch(r"(\d{1,4}) ?x ?(\d{1,4})(?: gap (\d{1,3}))?(?: margin (\d{1,3}))?", words):
         w, _, gap, margin = (int(v or 0) for v in m.groups())
         return (im.width - 2 * margin + gap) // (w + gap)
@@ -211,7 +223,7 @@ def boxes(im, cut, known=None):
 def cut_up(im, cut, known=None):
     """-> (where the pieces are, take(numbers): the picture of those pieces together, every pixel as it was).
     Where the pieces of an RGBA sheet are, numbered from 1 in reading order: {number: (left, top, right, bottom)}. Empty places keep their number and are left out.
-    cut: see HOW. known: the frame size its source states."""
+    cut: see HOW. known: see hint."""
     words, others = " ".join(cut.lower().split()), None
     if line := re.fullmatch(r"(?:parts )?around((?: \d{1,4},\d{1,4}){2,200})", words):
         im, box = _around(im, [tuple(map(int, p.split(","))) for p in line[1].split()])
@@ -237,7 +249,7 @@ def cut_up(im, cut, known=None):
     else:
         gap = margin = 0
         if words == "frames":
-            size = known or (frames(im) or ())[:2]
+            size = (frame_of(im, known) or ())[:2]
             if not size:
                 raise AssetError("Can't tell the frame size of this sheet. Look at it and give the size, like 32x32, or cut it by its drawings.")
             w, h = size

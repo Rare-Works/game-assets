@@ -4607,6 +4607,36 @@ def test_frames_as_big_as_the_tiles_of_the_pack():
     assert sheets.columns_of(im, "16x16") == 4 and sheets.columns_of(im, "16x16 gap 1 margin 1") == 3 and sheets.columns_of(im, "drawings") == 0
 
 
+def test_one_frame_size_for_looking_and_cutting(library, game, monkeypatch):
+    im = drawn_sheet((64, 64), *[(x * 16 + 4, y * 16 + (0 if y % 2 else 4), x * 16 + 12, y * 16 + 16) for x in range(4) for y in range(4)])
+    assert sheets.frames(im) != (16, 16, 4, 4)  # what the gaps alone say is wrong here
+    library("a", {"LICENSE": "CC0", "ant.png": png_of(im)})
+    real = sources.find
+    monkeypatch.setattr(sources, "find", lambda i, **how: (lambda s, a: (s, replace(a, pack_tile_px=16)))(*real(i, **how)))
+    assert "4 x 4 frames of 16x16px" in server.asset_preview(["library:a:ant.png"])[0]
+    assert "16 pieces of 16x16px" in server.asset_preview(["library:a:ant.png"], cut="frames")[0]
+    files = project.place(game, "library:a:ant.png", "ant", cut="frames")[0]
+    assert len(files) == 16 and Image.open(game / files[0]).size == (16, 16)
+    server.asset_place(str(game), "library:a:ant.png", "walker", cut="frames", play="walk 1-4")
+    data = project.load(game)
+    assert data["assets"]["ant"]["cut"]["cut"] == data["assets"]["walker"]["cut"]["cut"] == "16x16"
+    (game / files[3]).unlink()
+    assert project.restore(game)[0] == [files[3]]
+    # One of an older version kept the word, and was cut by its gaps alone.
+    data["assets"]["ant"]["cut"] = {"cut": "frames"}
+    cuts = []
+    monkeypatch.setattr(project.play, "size_of", lambda files, cut, known=None, real=project.play.size_of: cuts.append(known) or real(files, cut, known))
+    with pytest.raises(AssetError):
+        project._again(game, data, "ant")
+    assert cuts == [None]
+
+
+def test_all_of_one_maker():
+    out, shown, _ = server._search("by:quaternius", source="quaternius", limit=5)
+    everything = server._search("", source="quaternius", limit=5)[0]
+    assert shown and out.split(" found")[0] == everything.split(" found")[0]
+
+
 def test_find_by_maker():
     out, shown, _ = server._search("platformer by:kenney", source="opengameart")
     assert shown and all("kenney" in a.author.lower() for a in shown)
