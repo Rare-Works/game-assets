@@ -618,7 +618,8 @@ def _fetch(source, asset, other, fmt, resolution, clips, cut, pieces, plays="", 
     """The files of an asset the way the game gets them. tiles: whether cut=frames may go by the tiles of its pack. -> (files, names of the clips put on it, their names at the source, the cut with its frame size, the fingerprint of what was downloaded when the tool made something else of it)"""
     files, added, took = source.fetch(asset, fmt, resolution), [], []
     if " ".join(cut.lower().split()) == "frames":  # the size and not "frames" is kept: final art in its place, and the same sheet fetched again, are cut the same way
-        cut = play.size_of(files, cut, sheets.hint(asset) if tiles else asset.ref.get("frame"))
+        own = sheets.stated(files)
+        cut = play.size_of(files, cut, own[0] if own else sheets.hint(asset) if tiles else asset.ref.get("frame"))
     came, came_as = [c for _, c in sorted(files.items())], files
     if plays:
         play.sheet_of(files, cut, plays)  # says what is wrong before anything is written
@@ -661,12 +662,14 @@ def place(root, asset_id, slot, fmt="", resolution="1k", replace=False, why="", 
             raise AssetError(f"Only a sound can become mp3, and this is a {asset.kind}.")
         if data["style"].get("engine") not in (None, "web", "godot", "roblox", "other"):
             raise AssetError(f"mp3 makes a download smaller. {data['style']['engine'].capitalize()} packs its sounds itself when the game is built, so keep the file as it comes.")
-    elif form and (asset.kind not in labels.PICTURES or any(f in ("svg", *labels.FONT_EXT) for f in asset.formats)):
+    elif form == "webp" and asset.kind == "model":
+        raise AssetError("The pictures inside a model can become jpg, not webp: not every engine reads that in a model.")
+    elif form and (asset.kind not in (*labels.PICTURES, "model") or any(f in ("svg", *labels.FONT_EXT) for f in asset.formats)):
         raise AssetError(f"Only a picture can become {form}, and this is a {asset.kind}.")
     if form in smaller.FORMATS and data["style"].get("engine") not in (None, "web", "godot", "other"):
         raise AssetError(f"jpg and webp make a download smaller. {data['style']['engine'].capitalize()} packs its pictures itself when the game is built, so keep the file as it comes; max_px still helps.")
-    if (max_px or form) and cut:
-        raise AssetError("A sheet that is cut keeps its size and format: every piece stays pixel for pixel.")
+    if (max_px or form) and plays:
+        raise AssetError("A sheet with animations keeps its size and format: play goes by its pixels.")
     if max_px and asset.kind not in (*labels.PICTURES, "model"):
         raise AssetError(f"max_px is for pictures and models, and this is a {asset.kind}.")
     if form:
@@ -682,7 +685,7 @@ def place(root, asset_id, slot, fmt="", resolution="1k", replace=False, why="", 
     if moves:
         fmt = "glb"
     if asset.kind == "model" and not fmt:
-        fmt = "fbx" if data["style"].get("engine") == "unity" and "fbx" in asset.formats and not clips and not max_px else "glb"
+        fmt = "fbx" if data["style"].get("engine") == "unity" and "fbx" in asset.formats and not clips and not max_px and not form else "glb"
     if (clips or max_px) and asset.kind == "model" and fmt != "glb":
         raise AssetError("clips and max_px work on a model as glb.")
     files, added, took, cut, made_from = _fetch(source, asset, other, fmt, resolution, clips, cut, pieces, plays, max_px, form)
@@ -821,11 +824,11 @@ def _motion(root, entry):
 
 
 def _reach(root, entry):
-    """glb.bounds of a slot's model, or None when it can't be read."""
+    """glb.bounds of a slot's model as a clip begins, or None when it can't be read."""
     for rel in entry["files"]:
         if rel.endswith(".glb"):
             try:
-                return glb.bounds(inside(root, rel).read_bytes())
+                return glb.bounds(inside(root, rel).read_bytes(), True)
             except (AssetError, OSError, ValueError, KeyError, IndexError, TypeError, struct.error):
                 return None
     return None
@@ -847,6 +850,14 @@ def measures(root, slot):
     place = "on the floor" if abs(low[1]) <= 0.05 * tall else "at half its height" if abs(low[1] + high[1]) <= 0.1 * tall else f"{_round(abs(low[1]))} {'above its lowest point' if low[1] < 0 else 'under its lowest point'}"
     out = [f"Size: {_round(size[0])} wide, {_round(size[1])} high, {_round(size[2])} deep (x, y, z in the file's own units, as it stands). Its pivot is {place}, {'in the middle' if middle else 'not in the middle'}: "
            f"x {_round(low[0])} to {_round(high[0])}, y {_round(low[1])} to {_round(high[1])}, z {_round(low[2])} to {_round(high[2])}."]
+    file = next(inside(root, rel) for rel in entry["files"] if rel.endswith(".glb"))
+    model = file.read_bytes()
+    if faces := glb.facing(model):
+        out.append(f"It faces {faces}.")
+    if data["style"].get("engine") == "web":
+        out += glb.needs(model)
+        if len(model) > 5 * 2**20 and not (entry.get("max_px") and entry.get("picture_format")):
+            out.append(f"It is {len(model) / 2**20:.0f} MB, a lot for a web game. Mostly pictures? Place it again with replace=true, max_px=1024 and format=jpg.")
     look = slot.rpartition("/")[0]
     others = [max(b - a for a, b in zip(*r, strict=True)) for k, a in data["assets"].items() if k != slot and k.rpartition("/")[0] == look and a["kind"] == "model" and (r := _reach(root, a))]
     if len(others) > 2:
@@ -905,7 +916,8 @@ def unused(root, data):
                         return []  # too much to read for a hint
                     raw = p.read_text(encoding="utf-8", errors="replace").lower()
                     text = re.sub(r"[-_]", "", raw)
-                    left = {n for n in left if n not in text and not any(_pieced(k.rpartition("/")[2], raw) for k in names[n])}
+                    # walk-000 and the others of a row: the code counts the number up, so 'walk' is enough.
+                    left = {n for n in left if n not in text and not (len(row := re.sub(r"\d+$", "", n)) > 2 and row != n and re.search(rf"""['"`/]{re.escape(row)}['"`$]""", text)) and not any(_pieced(k.rpartition("/")[2], raw) for k in names[n])}
     except OSError:  # a folder it may not read, or a file a build just took away: no hint, and the rest of the audit goes on
         return []
     return sorted(k for n in left for k in names[n]) if seen else []

@@ -79,6 +79,40 @@ def on_tiles(im, guess, tile):
     return (tile, tile, across, down) if sum(held) >= len(held) * 0.6 else guess
 
 
+def stated(files):
+    """What the frame list beside a sheet says, a .json as many packers write it. -> ((frame width, frame height), [(x, y, name)]) when all frames are one size on one grid, else None"""
+    for name, data in files.items():
+        if not name.lower().endswith(".json"):
+            continue
+        try:
+            some = json.loads(data)["frames"]
+            some = [{"name": k} | v for k, v in some.items()] if isinstance(some, dict) else some
+            found = []
+            for f in some:
+                r = f.get("rectangle") or f["frame"]
+                found.append((int(r["x"]), int(r["y"]), int(r.get("width", r.get("w"))), int(r.get("height", r.get("h"))), str(f.get("name", f.get("filename", "")))))
+        except (ValueError, LookupError, TypeError, AttributeError):
+            continue
+        sizes = {f[2:4] for f in found}
+        if len(sizes) == 1 and min(size := sizes.pop()) > 0 and all(x % size[0] == 0 and y % size[1] == 0 for x, y, *_ in found):
+            return size, [(x, y, name) for x, y, _, _, name in found]
+    return None
+
+
+def strips(im):
+    """{side: how many pixels} of plain white along one side of a picture, left there by mistake. White on both sides is part of the drawing."""
+    if im.getchannel("A").getextrema()[0] < 255 or min(im.size) < 32:
+        return {}
+    grey, out = im.convert("RGB").convert("L"), {}
+    box = grey.point(lambda v: 0 if v > 250 else 255).getbbox()
+    if not box:
+        return {}
+    for (one, near), (other, far) in ((("left", box[0]), ("right", im.width - box[2])), (("top", box[1]), ("bottom", im.height - box[3]))):
+        if max(near, far) >= 4 and not min(near, far):
+            out[one if near else other] = max(near, far)
+    return out
+
+
 def hint(asset):
     """What is known about the frames of an asset's sheet: the size its source states, else how big the tiles of its pack are, else 0."""
     return asset.ref.get("frame") or asset.pack_tile_px or asset.tile_px
@@ -213,6 +247,32 @@ def _around(im, points):
     return out, keep.getbbox()
 
 
+def keyed(im):
+    """The picture with its plain background color taken out, as old sheets have one, cyan or white, in place of see-through. The same picture when it has none.
+    The color must be in at least three corners and along most of the border, and only what is joined to the border goes: a white eye stays."""
+    if im.getchannel("A").getextrema()[0] <= 8 or min(im.size) < 3:
+        return im
+    w, h = im.size
+    plain = im.convert("RGB")
+    corners = [plain.getpixel(p) for p in ((0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1))]
+    color = max(corners, key=corners.count)
+    edge = [*plain.crop((0, 0, w, 1)).get_flattened_data(), *plain.crop((0, h - 1, w, h)).get_flattened_data(), *plain.crop((0, 0, 1, h)).get_flattened_data(), *plain.crop((w - 1, 0, w, h)).get_flattened_data()]
+    if corners.count(color) < 3 or edge.count(color) < 0.7 * len(edge):
+        return im
+    same = ImageChops.difference(plain, Image.new("RGB", im.size, color)).convert("RGB").split()
+    same = ImageChops.lighter(ImageChops.lighter(same[0], same[1]), same[2]).point(lambda d: 255 if d < 9 else 0)
+    if max(color) - min(color) < 150:  # white, black or gray is also in drawings: only what the border reaches
+        room = Image.new("L", (w + 2, h + 2), 255)  # a frame around it joins all of the border
+        room.paste(same, (1, 1))
+        ImageDraw.floodfill(room, (0, 0), 128)
+        same = room.crop((1, 1, w + 1, h + 1)).point(lambda v: 255 if v == 128 else 0)
+    if same.getextrema()[0]:
+        return im  # nothing but that color
+    out = im.copy()
+    out.paste((0, 0, 0, 0), mask=same)
+    return out
+
+
 HOW = "cut is frames, drawings, or a frame size like 32x32, with the space between frames and around the sheet if it has any: 16x16 gap 1 margin 2. Or around and rough points, like around 10,20 90,140: the drawing inside that box, or inside a line with more points. Or parts, or parts around and points: every loose part by itself, to move them one by one."
 
 
@@ -232,8 +292,9 @@ def cut_up(im, cut, known=None):
     if line and not (apart and found):
         pass
     elif words == "drawings" or apart:
+        im = keyed(im)
         if im.getchannel("A").getextrema()[0] > 8:
-            raise AssetError("Nothing in this picture is see-through, so its drawings can't be told apart. Give the frame size, like 32x32.")
+            raise AssetError("Nothing in this picture is see-through and it has no plain background color, so its drawings can't be told apart. Give the frame size, like 32x32.")
         drawings, drawn, top = _drawings(im, apart)
         found = {n: box for n, (box, _) in enumerate(drawings, 1)}
         numbers = {drawing: n for n, (_, drawing) in enumerate(drawings, 1)}
