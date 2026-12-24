@@ -14,8 +14,14 @@ Version numbers follow [Semantic Versioning](https://semver.org): while it start
 - A sheet cut on a grid is shown as it is, with a number on every piece, in place of loose pieces in rows. Neighbors stay together, its own labels can be read, and far bigger sheets fit in one picture (#164).
 - The picture cards in chat say that no answer is needed: the agent picks, and a click is for choosing one yourself (#164).
 - The warning that no walk goes up is given for the hero, no longer for every enemy (#165).
+- "four directions", "4-way" and "4dir" are the same words now, and a result says when a character faces 4 or 8 ways (#166).
+- Museum prints and photos come behind the game art, unless you ask for a painting, a print or a background (#166).
+- `kind=font` and `kind=ui` show what is one first, and what only might be one after it (#166).
 
 ### Fixed
+- Searches no longer wait 4 seconds when one try to reach a site gets lost: a second try starts beside it. In a list of several things, one slow answer no longer holds up the rest. Test lists took 4 to 6 seconds in place of 10, with nothing missing, except when a site itself was slow (#166).
+- "mage animated" finds mages, not everything that is animated, and "marker font" finds fonts, not sea markers (#166).
+- A site that didn't answer is named once in a result, not twice (#166).
 - Fonts that every browser refuses because of one wrong entry in their character table, like all nine of Kenney's pixel fonts, are put right when they are placed. Every letter stays as it was (#164).
 - A pack with only one thing in it can be placed by the pack's id, as it could already be looked at (#164).
 - 878 credit-only packs with nothing in them that can be placed, like only a .7z or a Photoshop file, no longer show up in searches (#164).

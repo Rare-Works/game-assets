@@ -100,7 +100,7 @@ def _about(text):
 
 # Inputs several tools share, described once.
 Project = Annotated[str, _about("Full path of the game's folder. game-assets.json, the record of placed art, lives there.")]
-Look = Annotated[str, _about("pixel, lowpoly, realistic, painted or undecided. Empty: not given.")]
+Look = Annotated[str, _about("pixel, lowpoly, realistic, painted or undecided. Empty: not given. painted is all drawn 2D: say ink, doodle, flat or vector in the words to narrow it.")]
 View = Annotated[str, _about("3d, topdown, side, isometric, front or undecided. Empty: not given.")]
 TilePx = Annotated[int, _about("Tile size of pixel art in pixels, like 16. 0: not given.")]
 Kind = Annotated[str, _about("model, texture, hdri, tileset, sprite, background, ui, audio, font, effect, voice or animation. Empty: not given.")]
@@ -118,7 +118,7 @@ def _check_labels(look, view, kind=""):
 
 
 def _facts(a, unsaid=()):
-    facts = [f"{a.narrow} ({a.kind})" if a.narrow else a.kind, a.look, a.view, f"{a.tile_px}px tiles" if a.tile_px else "", f"{a.triangles:,} triangles" if a.triangles else "", a.detail, f"{a.made}-made" if a.made == "AI" else a.made, f"asks for credit ({a.credit})" if a.credit else "", f"license stated by {said}" if (said := sources.SAID_BY.get(a.source, "")) else "", "/".join(a.formats) if a.kind == "model" else "",
+    facts = [f"{a.narrow} ({a.kind})" if a.narrow else a.kind, a.look, a.view, f"{a.tile_px}px tiles" if a.tile_px else "", f"{a.triangles:,} triangles" if a.triangles else "", a.detail, f"faces {n} ways" if (n := sources.ways(a)) else "", f"{a.made}-made" if a.made == "AI" else a.made, f"asks for credit ({a.credit})" if a.credit else "", f"license stated by {said}" if (said := sources.SAID_BY.get(a.source, "")) else "", "/".join(a.formats) if a.kind == "model" else "",
              f"NOT SURE: {', '.join(unsaid)}" if unsaid else ""]
     return [f for f in facts if f]
 
@@ -348,7 +348,7 @@ def _searched(query, kind="", project="", source="", limit=24, option="", pack="
     several = len(things) > 1
     if several and (vague := [t for t in things if not sources.tokens(t)]):
         raise AssetError(f"Use plain English words; the names of the assets are in English. Not: {', '.join(vague)}")
-    kind = kind or ("" if several else sources.kind_named(query))
+    kind = kind or ("" if several else "font" if len(said := sources.tokens(query)) > 1 and said[-1] == "font" else sources.kind_named(query))  # "marker font" is no marker
     # Asked here, as the user said it: a sentence loses the word tileset below.
     silent = {t for t in things if sources.about_pictures(t)} if several and not kind else set()
     all_silent = not several and not kind and sources.about_pictures(query)
@@ -360,6 +360,9 @@ def _searched(query, kind="", project="", source="", limit=24, option="", pack="
     want = games.filters_of(style) | asked | {"kind": kind}
     if seen_from:  # only the order: want is already made
         asked["view"] = seen_from
+    if kind == "font" and not like:  # only fonts are shown, so the word itself says nothing more: "marker font" is about marker
+        bare = [re.sub(r"\s*\bfonts?\b\s*", " ", t, flags=re.I).strip() or t for t in things]
+        things, query = (bare, ", ".join(bare)) if several else (things, re.sub(r"\s*\bfonts?\b\s*", " ", query, flags=re.I).strip() or query)
     known = labels.load()
     if like and pack:
         raise AssetError("Give like or pack, not both.")
@@ -383,8 +386,9 @@ def _searched(query, kind="", project="", source="", limit=24, option="", pack="
             return patience[s.name].wait(find), ""
         except Exception as e:  # one site that changed its answers must not stop the others
             why = str(e) if isinstance(e, AssetError) else repr(e)
-            if busy := re.search(r"HTTP Error (429|5\d\d)", why):  # nothing the user can do about it but wait, so no address and no code of its answer
-                why = f"{'it was asked too often for now' if busy[1] == '429' else 'the site has trouble right now'}, so what it has is missing here. Search again later."
+            # Nothing the user can do about it but wait, so no address and no code of its answer. The museums need no key: a 403 there means too often too.
+            if busy := re.search(r"HTTP Error (429|5\d\d" + ("|403)" if getattr(s, "museum", False) else ")"), why):
+                why = f"{'it was asked too often for now' if busy[1][0] == '4' else 'the site has trouble right now'}, so what it has is missing here. Search again later."
             return nothing or [], f"{s.name} failed: {why}"
 
     best = {}  # {asset id: (how well it matches, which of the things it is)}
@@ -397,18 +401,25 @@ def _searched(query, kind="", project="", source="", limit=24, option="", pack="
         """Each of the things on its own; an asset counts for the one it matches best."""
         got, problems = {}, []
         asked_for = things[:2] if getattr(s, "few_searches", False) else things
-        with ThreadPoolExecutor(2) as two:  # no more at once: some are small sites
-            # The first on its own: it loads the source's catalog, which the others then share.
-            for pair in [asked_for[:1], *(asked_for[i:i + 2] for i in range(1, len(asked_for), 2))]:
-                for t, (more, problem) in zip(pair, two.map(lambda t: ask_with_labels(s, t), pair), strict=True):
+        refuses = threading.Event()
+
+        def ask_one(t):
+            if refuses.is_set():
+                return [], ""
+            more, problem = ask_with_labels(s, t)
+            if problem:
+                refuses.set()
+            return more, problem
+        with ThreadPoolExecutor(3) as three:  # no more at once: some are small sites
+            # The first on its own: it loads the source's catalog, which the others then share. A slow answer holds up only its own thing.
+            for part in (asked_for[:1], asked_for[1:]):
+                for t, (more, problem) in zip(part, three.map(ask_one, part), strict=True):
                     for a in more:
                         counts_for(a, t)
                         if a.id not in got or a.score > got[a.id].score:
                             got[a.id] = a
                     if problem:
                         problems.append(problem)
-                if problems:
-                    break  # it refuses for now
         return list(got.values()), "\n".join(problems)
 
     def one_of(find):
@@ -493,7 +504,7 @@ def _searched(query, kind="", project="", source="", limit=24, option="", pack="
     labeled = [replace(a, score=a.score + sources.is_about(about, a)) if about else a for a in labeled.values() if left_in(a)]
     if kind == "effect" and not pack:  # a pack called Particle Pack has flames and slashes that its name doesn't say
         labeled = [replace(a, score=a.score + (2.5 if "pack" in sources.tokens(a.title) else 1.5)) if "entry" in a.ref and "files" not in a.ref and {"particle", "vfx"} & set(sources.tokens(a.title)) else a for a in labeled]
-    problems = [problem for _, problem in answers if problem]
+    problems = list(dict.fromkeys(line for _, problem in answers for line in problem.splitlines()))
     found, unsaid, left_out = games.sift(labeled, want, order, spread=not like)
     filtered_out = len(labeled) - len(found)
     # The same model from two sources comes once: the copy that fits the filters, and of two that fit the one with labels.
@@ -503,6 +514,10 @@ def _searched(query, kind="", project="", source="", limit=24, option="", pack="
     if several:
         thing = {i: which for i, (_, which) in best.items()}
         found = _mixed(found, thing, things, choices.ELSE.get(things[0].lower().removesuffix("s"), "").split() if covers else ())
+    if not source and not pack and not like:
+        found = sources.museum_last(found, query, kind)
+    if kind in ("font", "ui"):  # enough say they are one: what only might be comes behind them
+        found = sorted(found, key=lambda a: "kind" in unsaid.get(a.id, ()))
     found, sizes = sources.one_size(found) if pack else (found, [])
     compared, page = 0, max(page, 1)
     if wanted or tint:

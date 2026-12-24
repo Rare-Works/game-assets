@@ -4,6 +4,7 @@ import http.client
 import json
 import math
 import os
+import selectors
 import socket
 import tempfile
 import threading
@@ -63,14 +64,49 @@ class _Redirects(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
+NEXT_TRY, GIVE_UP = 0.3, 20  # seconds until another try begins beside the ones that don't answer yet, and until all have had their time
+
+
 def _connect(address, timeout, source_address=None):
-    """A site can have several addresses and one of them can be dead: 4 seconds each, not the system's 21."""
-    try:
-        sock = socket.create_connection(address, 4, source_address)
-    except TimeoutError:
-        sock = socket.create_connection(address, timeout, source_address)
-    sock.settimeout(timeout)
-    return sock
+    """The first try that gets an answer, as browsers do it: an address can be dead, and in a burst of searches a single try can get lost.
+    Waiting for that one alone took 4 seconds each time, and made good sites look slow."""
+    found = socket.getaddrinfo(*address, type=socket.SOCK_STREAM)
+    first = [a for a in found if a[0] == found[0][0]]
+    other = [a for a in found if a[0] != found[0][0]]
+    in_turn = [a for n in range(max(len(first), len(other))) for a in (*first[n:n + 1], *other[n:n + 1])]
+    todo, why = iter((in_turn[:4] * 4)[:max(4, len(in_turn[:4]))]), None
+    end, more = time.monotonic() + GIVE_UP, True
+    with selectors.DefaultSelector() as waiting:
+        try:
+            while more or waiting.get_map():
+                if more and (one := next(todo, None)):
+                    sock = socket.socket(*one[:3])
+                    try:
+                        sock.setblocking(False)
+                        if source_address:
+                            sock.bind(source_address)
+                        sock.connect_ex(one[4])
+                        waiting.register(sock, selectors.EVENT_WRITE)
+                    except OSError as e:
+                        why = e
+                        sock.close()
+                        continue
+                else:
+                    more = False
+                left = end - time.monotonic()
+                if left <= 0:
+                    break
+                for key, _ in waiting.select(min(NEXT_TRY, left) if more else left):
+                    waiting.unregister(sock := key.fileobj)
+                    if not (code := sock.getsockopt(socket.SOL_SOCKET, socket.SO_ERROR)):
+                        sock.settimeout(timeout)
+                        return sock
+                    why = OSError(code, os.strerror(code))
+                    sock.close()
+        finally:
+            for key in list((waiting.get_map() or {}).values()):
+                key.fileobj.close()
+    raise why or TimeoutError(f"{address[0]} does not answer")
 
 
 class _Connection(http.client.HTTPSConnection):

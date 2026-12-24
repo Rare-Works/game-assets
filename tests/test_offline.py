@@ -9,6 +9,7 @@ import math
 import os
 import re
 import shutil
+import socket
 import struct
 import subprocess
 import sys
@@ -5360,3 +5361,52 @@ def test_the_audit_names_what_the_code_never_uses(library, game):
     (game / "src/main.js").write_text("draw('heart'); const theCoin = 1;")
     assert "never names" not in server.asset_audit(str(game))
     assert project._pieced("sfx-coin", "play('sfx-' + what)") and project._pieced("bat-weapon", "`${who}-weapon`") and not project._pieced("sfx-coin", "sfx coin")
+
+
+def _listening():
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    s.listen()
+    return s
+
+
+def test_a_lost_try_to_connect_does_not_hold_up_a_search(monkeypatch):
+    here, silent = _listening(), ("192.0.2.1", 443)  # an address kept for examples: nobody answers there
+    at = lambda *where: [(socket.AF_INET, socket.SOCK_STREAM, 6, "", a) for a in where]
+    monkeypatch.setattr(net.socket, "getaddrinfo", lambda *a, **k: at(silent, here.getsockname()))
+    start = time.monotonic()
+    sock = net._connect(("some.site", 443), 60)
+    assert time.monotonic() - start < 2 and sock.getpeername() == here.getsockname() and sock.gettimeout() == 60
+    sock.close()
+    monkeypatch.setattr(net, "GIVE_UP", 0.5)
+    monkeypatch.setattr(net.socket, "getaddrinfo", lambda *a, **k: at(silent))
+    start = time.monotonic()
+    with pytest.raises(OSError):
+        net._connect(("some.site", 443), 60)
+    assert time.monotonic() - start < 2
+    here.close()
+
+
+def test_four_directions_said_in_other_ways():
+    assert sources.tokens("hero_4dir") == ["hero", "fourway"] == sources.tokens("Hero four directions") == sources.tokens("hero 4-way")
+    assert sources.tokens("8-Directional knight")[:1] == ["eightway"] and sources.tokens("dirt highway 4 directors") == ["dirt", "highway", "4", "director"]
+    assert sources.match("hero walk four directions", "4 Direction Animated Warrior", "") > 0
+    assert not sources.match("four directions", "4.png", "")
+    assert not sources.match("mage animated", "Animated Bat", "") and sources.match("mage animated", "Mage", "") > 0
+    asset = sources.Asset("x:1", "x", "4 Direction Animated Warrior", "sprite", "A", "u")
+    assert sources.ways(asset) == 4 and "faces 4 ways" in server._facts(asset) and not sources.ways(replace(asset, title="Warrior 4"))
+
+
+def test_prints_of_a_museum_come_behind_game_art():
+    art = [sources.Asset("themet:1", "themet", "Knight", "sprite", "A", "u"), sources.Asset("kenney:2", "kenney", "Knight", "sprite", "A", "u")]
+    first = lambda query, kind="": sources.museum_last(art, query, kind)[0].source
+    assert first("knight") == "kenney" and first("knight engraving") == "themet" and first("knight", "background") == "themet"
+
+
+def test_a_font_is_asked_for_by_what_it_looks_like(library, monkeypatch):
+    monkeypatch.setattr(sources, "SOURCES", {"library": sources.SOURCES["library"]})
+    library("letters", {"LICENSE": "CC0", "Marker.ttf": b"1", "Big Font.ttf": b"2", "sea-marker.png": b"3", "marker-font-stamp.png": b"4"})
+    for query in ("marker font", "marker font, script font"):
+        shown = server._search(query, kind="font" if "," in query else "")[1]
+        assert shown[0].title == "Marker.ttf" and "sea-marker.png" not in {a.title for a in shown}
+        assert [a.kind for a in shown] == sorted(a.kind for a in shown)  # a picture that only might be one comes last
