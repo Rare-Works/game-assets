@@ -241,14 +241,16 @@ def home(art):
     return "/Game/" + (folder.relative_to(content).as_posix() if folder.is_relative_to(content) else f"GameAssets/{art['slot']}")
 
 
-def moves_whole(file):
-    """Whether a glb or gltf is animated without bones, like a door or a mill."""
+def nature(file):
+    """Whether a model has bones, and whether it is animated."""
     data = file.read_bytes()
+    if file.suffix.lower() not in (".glb", ".gltf"):
+        return b"Deformer" in data, b"AnimationCurve" in data  # what an fbx calls them
     try:
         scene = json.loads(data[20:20 + struct.unpack("<I", data[12:16])[0]] if data[:4] == b"glTF" else data)
-    except (ValueError, struct.error):
+        return bool(scene.get("skins")), bool(scene.get("animations"))
+    except (ValueError, AttributeError, struct.error):
         raise No(f"{file.name} is broken. asset_restore fetches it again. Nothing was added.") from None
-    return bool(scene.get("animations")) and not scene.get("skins")
 
 
 def assets(folder, *kinds):
@@ -325,6 +327,16 @@ def model(art, files):
     if not file:
         raise No(f"{art['slot']} is no model that Unreal reads. Place it again with format=glb and replace=true.")
 
+    bones, animated = nature(file)
+
+    base = art["slot"].rpartition("/")[2]
+
+    def inside(folder):
+        """New art for a still model takes the place of the old. One that moves gets a folder of its own: over another one, Unreal would keep the old bones, or make a statue of it."""
+        if not (bones or animated):
+            return folder
+        return next(f for f in (f"{folder}/moving-{i}" for i in range(1, 10_000)) if not packages(f))
+
     def get(folder):
         """As one thing: what a character holds is part of it."""
         scratch = Path(tempfile.mkdtemp(prefix="game-assets-"))
@@ -332,10 +344,10 @@ def model(art, files):
             if other != file:
                 (scratch / other.relative_to(file.parent)).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(other, scratch / other.relative_to(file.parent))
-        source = scratch / (art["slot"].rpartition("/")[2] + file.suffix.lower())  # Unreal names its asset after the file, and other art in this slot has to get the same name
+        source = scratch / (base + file.suffix.lower())  # Unreal names its asset after the file
         source.write_bytes(game_assets_held.held(file.read_bytes()))
         pipe = unreal.InterchangeGenericAssetsPipeline()
-        if file.suffix.lower() in (".glb", ".gltf") and moves_whole(file):  # not for one with bones: it would mix up its limbs
+        if file.suffix.lower() in (".glb", ".gltf") and animated and not bones:  # not for one with bones: it would mix up its limbs
             pipe.get_editor_property("common_meshes_properties").set_editor_property("force_all_mesh_as_type", unreal.InterchangeForceMeshType.IFMT_SKELETAL_MESH)
         mesh = pipe.get_editor_property("mesh_pipeline")
         if hasattr(unreal, "InterchangeCombineStaticMeshesBehavior"):
@@ -346,10 +358,15 @@ def model(art, files):
         for key, value in (("is_automated", True), ("replace_existing", True), ("override_pipelines", [unreal.SoftObjectPath(pipe.get_path_name())])):
             how.set_editor_property(key, value)
         try:
-            made = unreal.InterchangeManager.get_interchange_manager_scripted().import_asset(folder, unreal.InterchangeManager.create_source_data(str(source)), how) or []
+            made = unreal.InterchangeManager.get_interchange_manager_scripted().import_asset(inside(folder), unreal.InterchangeManager.create_source_data(str(source)), how) or []
         finally:
             shutil.rmtree(scratch, ignore_errors=True)
-        return next((a for kind in (unreal.SkeletalMesh, unreal.StaticMesh) for a in made if isinstance(a, kind)), None)
+        mesh = next((a for kind in (unreal.SkeletalMesh, unreal.StaticMesh) for a in made if isinstance(a, kind)), None)
+        if mesh and mesh.get_name() != base:  # a character is called after one of its parts, like Knight_ArmLeft
+            path = f"{mesh.get_path_name().rpartition('/')[0]}/{base}"
+            if not unreal.EditorAssetLibrary.does_asset_exist(path):
+                unreal.EditorAssetLibrary.rename_loaded_asset(mesh, path)
+        return mesh
     return bring_in(art, files, get)
 
 
@@ -503,11 +520,11 @@ def add(question):
             place(thing, spot)
             made.append(thing)
         actors().set_selected_level_actors(made)
-    says = "Added to the level, not saved yet"
+    says, folder = "Added to the level, not saved yet", what.get_path_name().rpartition("/")[0]
     if isinstance(what, unreal.SoundWave):
         says += ". The game has to start the sound (Play on its audio component)"
-    elif isinstance(what, unreal.SkeletalMesh) and (clips := [a.get_name() for a in assets(home(art), unreal.AnimSequence)]):
-        says += f". Its animations are in {home(art)}: {', '.join(clips[:30])}"
+    elif isinstance(what, unreal.SkeletalMesh) and (clips := [a.get_name() for a in assets(folder, unreal.AnimSequence)]):
+        says += f". Its animations are in {folder}: {', '.join(clips[:30])}"
     if followed:
         says += f". {followed} that were there show the new art too"
     return {"says": says + ":", "things": rows(made)}
@@ -530,22 +547,40 @@ def cover(art, files, on):
     return {"says": f"The surface {art['slot']} is on:", "things": rows(on)}
 
 
+def covers(thing):
+    """The surfaces somebody put on it, instead of its own."""
+    part = thing.get_component_by_class(unreal.MeshComponent)
+    return list(part.get_editor_property("override_materials"))
+
+
+def cover_again(thing, old):
+    part = thing.get_component_by_class(unreal.MeshComponent)
+    if old and old[0] and all(m == old[0] for m in old):  # one surface all over
+        old = [old[0]] * part.get_num_materials()
+    for n, material in enumerate(old[:part.get_num_materials()]):
+        if material:
+            part.set_material(n, material)
+
+
 def follow(art, mesh):
     """What shows this slot in the open level gets its new art, also when a still model became an animated one. -> how many"""
     count = 0
     for a in things():
         if not (ours(a) and a.actor_has_tag(SLOT + art["slot"])):
             continue
+        surfaces = covers(a) if isinstance(a, (unreal.StaticMeshActor, unreal.SkeletalMeshActor)) else []
         if isinstance(a, unreal.StaticMeshActor) and isinstance(mesh, unreal.StaticMesh):
             if a.static_mesh_component.get_editor_property("static_mesh") == mesh:
                 continue
             a.static_mesh_component.modify()
             a.static_mesh_component.set_static_mesh(mesh)
+            cover_again(a, surfaces)
         elif isinstance(a, unreal.SkeletalMeshActor) and isinstance(mesh, unreal.SkeletalMesh):
             if a.skeletal_mesh_component.get_skeletal_mesh_asset() == mesh:
                 continue
             a.skeletal_mesh_component.modify()
             a.skeletal_mesh_component.set_skinned_asset_and_update(mesh)
+            cover_again(a, surfaces)
         elif isinstance(a, (unreal.StaticMeshActor, unreal.SkeletalMeshActor)):
             new = actors().spawn_actor_from_object(mesh, a.get_actor_location(), a.get_actor_rotation())
             new.set_actor_scale3d(a.get_actor_scale3d())
@@ -558,6 +593,7 @@ def follow(art, mesh):
             name = a.get_actor_label()
             actors().destroy_actor(a)
             new.set_actor_label(name)
+            cover_again(new, surfaces)
         count += 1
     return count
 
