@@ -25,7 +25,7 @@ WRITTEN = {"material.tres", unity.MATERIAL, unity.PACKED}  # added to a surface 
 UNDECIDED = "undecided"
 LOOKS = ("pixel", "lowpoly", "realistic", "painted")
 VIEWS = ("3d", "topdown", "side", "isometric", "front")
-FILTERS = ("only_matching", "no_ai", "max_triangles", "credit")
+FILTERS = ("only_matching", "no_ai", "max_triangles", "credit", "no_tastes")
 ENGINES = {"web": "public/assets", "unity": "Assets/GameAssets", "godot": "assets", "unreal": "Content/GameAssets", "roblox": "assets", "other": "assets"}
 FOLDERS = {"model": "models", "texture": "textures", "hdri": "hdris", "tileset": "tilesets", "sprite": "sprites", "background": "backgrounds",
            "ui": "ui", "audio": "audio", "font": "fonts", "effect": "effects", "voice": "voice", "animation": "animations"}

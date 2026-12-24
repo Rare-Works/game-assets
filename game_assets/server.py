@@ -22,7 +22,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import CallToolResult, TextContent, ToolAnnotations
 from pydantic import BaseModel, Field
 
-from . import CACHE, LIBRARY, AssetError, alike, browse, choices, keys, labels, languages, licenses, net, preview, project as games, scene, smaller, sources, updates
+from . import CACHE, LIBRARY, AssetError, alike, browse, choices, keys, labels, languages, licenses, net, preview, project as games, scene, smaller, sources, tastes, updates
 from .play import for_code
 
 INSTRUCTIONS = """Free game art (CC0, and credit-only CC-BY when the user allows it), for any game project. Use it whenever a game needs tilesets, models, textures, skies, sprites, effects, UI, sounds, voices or animations,
@@ -47,6 +47,8 @@ Don't leave grey boxes or build stand-in art in code when something here fits.
 
 The user has the game open in Unity or Godot, or a scene in Blender, and wants the art in the scene, not only in the project ("put three barrels by the door")? scene_look shows what is there and where, scene_add puts a slot's art in it,
 scene_change moves, turns, scales or takes out what was added. Look again afterwards: does it stand on the floor, face the right way and fit in size?
+
+The user says what they like, are tired of or never want ("I love neon", "no more scribbles")? Offer to keep it with user_tastes for all of their games.
 
 The user wants several different games from the same art? That is no style_option, which compares looks of one game: give each game its own folder and project_style, find the pack once, and place from it in each with slots.
 
@@ -532,6 +534,13 @@ def _searched(query, kind="", project="", source="", limit=24, option="", pack="
         labeled = [replace(a, score=a.score + (2.5 if "pack" in sources.tokens(a.title) else 1.5)) if "entry" in a.ref and "files" not in a.ref and {"particle", "vfx"} & set(sources.tokens(a.title)) else a for a in labeled]
     problems = list(dict.fromkeys(line for _, problem in answers for line in problem.splitlines()))
     found, unsaid, left_out = games.sift(labeled, want, order, spread=not like)
+    never = 0
+    if not pack and not like and not style.get("no_tastes") and (move := tastes.sorter(f"{query} {' '.join(by)}", style | {k: v for k, v in {"look": look}.items() if v}, games.root_of(project) if project else None,
+                                                                                      new=bool(project) and not source and not by and (bool(option) or style.get("look") not in choices.LOOKS))):
+        moved = [(a, move(a)) for a in labeled]
+        never = sum(m is None for _, m in moved)
+        labeled = [replace(a, score=a.score + m) for a, m in moved if m is not None]
+        found, unsaid, left_out = games.sift(labeled, want, order)
     filtered_out, far_off, alone = len(labeled) - len(found), 0, []
     if not pack and not like and not covers and not about and kind != "effect":  # after the filters, so a page full is what is really shown
         if several:
@@ -568,6 +577,8 @@ def _searched(query, kind="", project="", source="", limit=24, option="", pack="
            + (f", ordered for: {order.get('look', 'any look')}, {order.get('view', 'any view')}" if order else "")]
     if later:
         out.append(f"{THINGS} things is the most in one search, so not looked for yet: {', '.join(later)}.")
+    if never:
+        out.append(f"{never} left out because the user said never to them (user_tastes). They asked for one now? Name it in the search.")
     if alone:
         out.append(f"Nothing is named {' or '.join(alone)}: what is shown for it meets one of its words.")
     if by and several:
@@ -748,6 +759,7 @@ def project_style(project: Project, look: Look = "", view: View = "",
                   only_matching: Annotated[bool | None, _about("Leave out art that states another look, view or tile size, in every search.")] = None,
                   no_ai: Annotated[bool | None, _about("No art its maker says is made by AI, or by code an AI wrote, in searches and placements.")] = None,
                   max_triangles: Annotated[int | None, _about("Leave out heavier models in every search. 0 turns it off.")] = None,
+                  no_tastes: Annotated[bool | None, _about("Leave the user's tastes, and which packs their earlier games used, out of this game.")] = None,
                   credit: Annotated[bool | None, _about("Also use CC-BY and OGA-BY art, which needs a credit line in the game. Only when the user agrees.")] = None,
                   why: Annotated[str, _about("One line on why this style: the pictures, docs or wish of the user it comes from. Kept for the next session.")] = "") -> str:
     """Read a game's style, or set it by passing look, view and engine (later calls can change one value). Call it first in every project.
@@ -755,7 +767,7 @@ def project_style(project: Project, look: Look = "", view: View = "",
     Still undecided? Set only the engine, then compare looks with style_option. The filters apply to every search in this project; false or 0 turns one off.
     With credit, asset_place writes each credit line in ASSET_CREDITS.md."""
     changes = {"look": look, "view": view, "engine": engine, "tile_px": tile_px, "asset_dir": asset_dir.strip("/"), "notes": notes, "references": None if references is None else references[:4],
-               "only_matching": only_matching, "no_ai": no_ai, "max_triangles": max_triangles, "credit": credit, "why": why}
+               "only_matching": only_matching, "no_ai": no_ai, "max_triangles": max_triangles, "credit": credit, "no_tastes": no_tastes, "why": why}
     setting = any(v not in ("", 0, None) for v in changes.values()) or any(changes[k] is not None for k in games.FILTERS)
     if setting and (new := Path(project)).is_absolute() and not new.exists() and new.parent.is_dir():
         new.mkdir()  # a new game: its style can come before its first file
@@ -764,11 +776,12 @@ def project_style(project: Project, look: Look = "", view: View = "",
         style = games.set_style(root, changes)
     else:
         style = games.load(root)["style"]
+    liked = "" if style and style.get("no_tastes") else tastes.told()
     if not style:
-        return ("No style set yet. Look at the game (docs, screenshots, its art), then call project_style with look, view and engine. "
+        return ((f"The user {liked}. " if liked else "") + "No style set yet. Look at the game (docs, screenshots, its art), then call project_style with look, view and engine. "
                "Look not decided yet? Set only the engine, then use style_option to build versions the user can pick from.")
     data = games.load(root)
-    return json.dumps(style | ({"options": data["options"]} if data.get("options") else {}), indent=2, ensure_ascii=False)
+    return json.dumps(style | ({"options": data["options"]} if data.get("options") else {}) | ({"user_tastes": f"The user {liked}."} if liked else {}), indent=2, ensure_ascii=False)
 
 
 @tool(destructive=True)
@@ -790,7 +803,9 @@ def style_option(project: Project, option: Annotated[str, _about("The look's nam
             return "\n".join([f"Took out {option}; game-assets.json still says what it was made of. Take it out of the game's switch. Deleted:", *(f"  {f}" for f in gone)])
         old, new = games.rename_option(root, option, rename)
         return f"{option} is now called {rename}. In the code, change {old} to {new}, and the name in the switch."
-    return json.dumps(games.set_option(root, option, changes | {"without": without}), indent=2, ensure_ascii=False)
+    said = json.dumps(games.set_option(root, option, changes | {"without": without}), indent=2, ensure_ascii=False)
+    more = [] if games.load(root)["style"].get("no_tastes") else [tastes.told() and f"The user {tastes.told()}.", tastes.fresh_line(root)]
+    return "\n".join([said, *filter(None, more)])
 
 
 @tool(destructive=True)
@@ -802,7 +817,25 @@ def style_pick(project: Project, option: Annotated[str, _about("The look the use
     base = style["asset_dir"]
     return "\n".join([f"{option} is now the style. Its files:", *(f"  {f}" for f in files),
                       f"In the code, change {base}/options/{option}/ to {base}/ and take out the switch and the other looks' data.",
-                      f"Passed over, listed in game-assets.json: {', '.join(passed) or 'none'}"])
+                      f"Passed over, listed in game-assets.json: {', '.join(passed) or 'none'}",
+                      "Did the user say what they like about it, or not about the others? Offer to remember that for their next games (user_tastes). Only save it when they say yes."])
+
+
+@tool(idempotent=True)
+def user_tastes(likes: Annotated[list[str] | None, _about("Words for what the user likes, like ['neon', 'low poly']: a style, a look, a theme, a maker or a pack.")] = None,
+                dislikes: Annotated[list[str] | None, _about("What they are tired of, like ['scribbles']: it comes later in a search.")] = None,
+                never: Annotated[list[str] | None, _about("Only what they said never to, like ['AI-made art']: left out of every search that doesn't ask for it.")] = None,
+                forget: Annotated[list[str] | None, _about("Tastes to take out. ['everything'] empties all, also which packs earlier games used.")] = None,
+                fresh: Annotated[bool | None, _about("Whether to offer looks from packs the user's earlier games didn't use, while a look is still open. On unless switched off.")] = None) -> str:
+    """See or change what the user likes across all of their games, so a short request like "make me a tower defense game" fits them. Kept on this computer only.
+    With nothing given it just reads. Save only what the user said or agreed to, never your own guess.
+    What they ask for now comes first, then the game's own style, then these. To leave them out of one game: project_style(no_tastes=true)."""
+    given = [likes, dislikes, never, forget, fresh]
+    data = tastes.change(likes or (), dislikes or (), never or (), forget or (), fresh) if any(v is not None for v in given) else tastes.load()
+    said = tastes.told()
+    return "\n".join([f"The user {said}." if said else "No tastes saved yet. The user can just say what they like or are tired of.",
+                      f"Looks from packs their earlier games didn't use: {'on' if data['fresh'] else 'off'}. Games remembered: {len(data['games'])}.",
+                      f"Kept in {tastes.TASTES}, on this computer only."])
 
 
 _PLAYS = {
@@ -888,6 +921,8 @@ def _placed(project, asset_id, slot, format, resolution, replace, option, why, m
     """Fills one slot. -> what to say about it, line by line"""
     files, gone, asset, proof = games.place(games.root_of(project), asset_id, f"{option}/{slot}" if option else slot, format.lower(), resolution, replace, why, moves, clips, cut, pieces, play, max_px)
     entry = games.load(games.root_of(project))["assets"][f"{option}/{slot}" if option else slot]
+    if not games.load(games.root_of(project))["style"].get("no_tastes"):
+        tastes.used(games.root_of(project), asset)
     out = [f"Placed {asset.title} by {asset.author} in slot {slot}:", *(f"  {f}" for f in files),
            f"License: {proof['license'] or proof['credit']}, checked at {proof['checked']}" + (f" (stated by {proof['stated_by']})" if proof["stated_by"] else "")]
     if m := entry.get("moves"):

@@ -1,6 +1,12 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## Unreleased
+### Added
+- The user's tastes: say "I love neon, I'm tired of scribbles, never AI-made art" and the agent keeps it with `user_tastes`, for all of their games. What they ask for comes first, then the game's own style, then their tastes. Likes and dislikes change the order; only "never" leaves art out, and the search says how much (#174).
+- Fresh looks: while a look is still open, packs that the user's other games used come later, and `style_option` asks for at least one look from other packs. A pack, a maker or a source asked for by name is not moved (#175).
+- Both stay in one file on the user's computer, `~/.game-assets/tastes.json`. `project_style(no_tastes=true)` leaves them out of one game, `user_tastes(fresh=false)` switches fresh looks off, and `forget=["everything"]` empties it.
+
 ## 0.60.0 - 2026-12-24
 ### Added
 - `asset_preview` says which way a character faces, and shows up to 4 models from above and from the side with their axes, so a gun or a car points the right way at once (#176).
