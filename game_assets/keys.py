@@ -32,7 +32,8 @@ def _clipboard():
     for way in ways.get(sys.platform, [["wl-paste", "-n"], ["xclip", "-selection", "clipboard", "-o"], ["xsel", "-b"]]):
         if shutil.which(way[0]):
             try:
-                return subprocess.run(way, capture_output=True, text=True, errors="replace", timeout=15).stdout.strip()
+                if copied := subprocess.run(way, capture_output=True, text=True, errors="replace", timeout=15).stdout.strip():
+                    return copied  # nothing: wl-paste can be installed on a desktop where only xclip works
             except (OSError, subprocess.TimeoutExpired):
                 pass
     return ""

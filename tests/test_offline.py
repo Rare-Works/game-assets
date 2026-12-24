@@ -974,6 +974,20 @@ def test_a_paste_that_does_not_arrive(monkeypatch, capsys):
     assert keys.get("ITCH_API") == ""
 
 
+def test_the_next_clipboard_program_is_tried(monkeypatch):
+    def run(way, **options):
+        if way[0] == "xsel":
+            raise subprocess.TimeoutExpired(way, 15)
+        return types.SimpleNamespace(stdout=says.get(way[0], ""))
+    monkeypatch.setattr(keys.sys, "platform", "linux")
+    monkeypatch.setattr(keys.shutil, "which", lambda name: name)
+    monkeypatch.setattr(keys.subprocess, "run", run)
+    says = {"xclip": "the-key\n"}
+    assert keys._clipboard() == "the-key"
+    says = {}
+    assert keys._clipboard() == ""
+
+
 def test_no_password_store(monkeypatch):
     def broken(*args):
         raise keys.keyring.errors.NoKeyringError("none here")
