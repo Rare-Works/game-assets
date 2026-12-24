@@ -948,6 +948,46 @@ def test_keys_environment_first_then_the_password_store(monkeypatch, capsys):
     assert not store and "Nothing was saved" in capsys.readouterr().out
 
 
+def test_a_paste_that_does_not_arrive(monkeypatch, capsys):
+    store, copied = {}, ["a1B2-" * 8]
+    monkeypatch.delenv("ITCH_API", raising=False)
+    monkeypatch.setattr(keys.keyring, "get_password", lambda service, name: store.get(name))
+    monkeypatch.setattr(keys.keyring, "set_password", lambda service, name, key: store.update({name: key}))
+    monkeypatch.setattr(keys, "_clipboard", lambda: copied[0])
+    monkeypatch.setattr(keys.getpass, "getpass", lambda prompt: "\x16")  # what Windows gives when the terminal passes Ctrl+V on
+    keys.ask_and_save("itch")
+    said = capsys.readouterr().out
+    assert store == {"ITCH_API": copied[0]} and "40 characters" in said and copied[0] not in said
+    store.clear()
+    for no_key in ("", "Here is your key: abc", "https://itch.io/user/settings/api-keys"):
+        copied[0] = no_key
+        for clipboard in (False, True):
+            with pytest.raises(SystemExit, match="Nothing was saved") as e:
+                keys.ask_and_save("itch", clipboard)
+            assert not no_key or no_key not in str(e.value)
+    assert not store
+    copied[0] = "b" * 40
+    monkeypatch.setattr(sys, "argv", ["game-assets", "key", "itch", "--clipboard"])
+    server.main()
+    assert keys.get("ITCH_API") == "b" * 40
+    store["ITCH_API"] = "\x16"  # saved by an older version
+    assert keys.get("ITCH_API") == ""
+
+
+def test_the_next_clipboard_program_is_tried(monkeypatch):
+    def run(way, **options):
+        if way[0] == "xsel":
+            raise subprocess.TimeoutExpired(way, 15)
+        return types.SimpleNamespace(stdout=says.get(way[0], ""))
+    monkeypatch.setattr(keys.sys, "platform", "linux")
+    monkeypatch.setattr(keys.shutil, "which", lambda name: name)
+    monkeypatch.setattr(keys.subprocess, "run", run)
+    says = {"xclip": "the-key\n"}
+    assert keys._clipboard() == "the-key"
+    says = {}
+    assert keys._clipboard() == ""
+
+
 def test_no_password_store(monkeypatch):
     def broken(*args):
         raise keys.keyring.errors.NoKeyringError("none here")

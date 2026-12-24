@@ -2113,7 +2113,7 @@ class Polyfork(Api):
 class Smithsonian(Source):
     live = museum = True
     name = "smithsonian"
-    few_searches = True  # about 30 an hour without a key, so it isn't asked again with related words
+    few_searches = True  # about 10 an hour without a key, so it isn't asked again with related words
     label = "Smithsonian Open Access (3d.si.edu), 3D scans of museum objects, CC0 ones only, live"
     API = "https://api.si.edu/openaccess/api/v1.0"
 

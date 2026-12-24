@@ -79,7 +79,7 @@ Every source works without a key except two:
 
 - **Poly Pizza needs your own free key.** Without it that source is off and everything else works. Get a key at [poly.pizza/settings/api](https://poly.pizza/settings/api).
 - **Sketchfab needs your own free API token**, because its terms ask that everyone downloads with their own account. You find it at the bottom of [your password settings](https://sketchfab.com/settings/password) there.
-- Smithsonian works without a key, for about 30 new searches an hour. A [free key](https://api.data.gov/signup/) raises that.
+- Smithsonian works without a key, for about 10 new searches an hour. A [free key](https://api.data.gov/signup/) raises that.
 - itch.io is no source, but with [your own key](https://itch.io/user/settings/api-keys) the agent can see which asset packs you own there and tell you when one fits. You download it, and the tool checks its license.
 
 **Save a key safely.** Don't paste it into the chat and don't put it in a project file.
@@ -92,6 +92,8 @@ uvx game-assets key smithsonian
 uvx game-assets key itch
 ```
 Run it again and press Enter to remove a key.
+
+Pasting does nothing in your terminal? Copy the key, then add `--clipboard`: `uvx game-assets key itch --clipboard`. It takes what you copied last and doesn't show it.
 
 With the Claude Code plugin you can also type `/plugin configure game-assets@rare-works` and fill in the hidden Poly Pizza field. Claude Code then keeps the key with its own sign-in: in the Keychain on a Mac, in `~/.claude/.credentials.json` on Windows and Linux.
 

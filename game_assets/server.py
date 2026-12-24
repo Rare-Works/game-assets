@@ -1048,7 +1048,9 @@ def main():
     folder = commands.add_parser("folder", help="also search the packs in a folder of yours; nothing in it is changed")
     folder.add_argument("path")
     commands.add_parser("sources", help="list the sources")
-    commands.add_parser("key", help="save or remove an API key in this computer's password store").add_argument("site", choices=keys.SITES)
+    key = commands.add_parser("key", help="save or remove an API key in this computer's password store")
+    key.add_argument("site", choices=keys.SITES)
+    key.add_argument("--clipboard", action="store_true", help="take the key you just copied, for a terminal where pasting does nothing")
     args = parser.parse_args()
     if not args.command:
         return mcp.run()
@@ -1094,7 +1096,7 @@ def _browse(args):
 
 def _command(args):
     if args.command == "key":
-        keys.ask_and_save(args.site)
+        keys.ask_and_save(args.site, args.clipboard)
     elif args.command == "search":
         updates.look()
         text, found, problems = _search(args.query, kind=args.kind, source=args.source, look=args.look, like=args.like, picture=args.picture, color=args.color, limit=args.limit, page=args.page, credit=args.credit, no_ai=args.no_ai, pack=args.pack,
