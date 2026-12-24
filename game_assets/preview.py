@@ -78,8 +78,12 @@ def _fit(im):
 def _font_sample(data):
     im = Image.new("RGBA", (CELL, CELL))
     draw = ImageDraw.Draw(im)
-    for y, size, text in ((8, 64, "Aa 12"), (92, 32, "Play Again?"), (140, 24, "ABCDEFGHIJKLM"), (172, 24, "nopqrstuvwxyz"), (204, 16, "Score: 04,795  Lives x3")):
-        draw.text((6, y), text, fill="white", font=ImageFont.truetype(io.BytesIO(data), size))
+    # Every letter and digit: in some fonts one of them is another sign.
+    for y, size, text in ((6, 56, "Aa Qq 12"), (78, 30, "Play Again?"), (120, 24, "ABCDEFGHIJKLM"), (148, 24, "NOPQRSTUVWXYZ"), (176, 24, "abcdefghijklm"), (204, 24, "nopqrstuvwxyz"), (232, 16, "Score: 0123456789 x3")):
+        font = ImageFont.truetype(io.BytesIO(data), size)
+        if (wide := font.getlength(text)) > CELL - 12:  # a wide font gets smaller letters instead of losing the last ones
+            font = ImageFont.truetype(io.BytesIO(data), max(int(size * (CELL - 12) / wide), 6))
+        draw.text((6, y), text, fill="white", font=font)
     return im, im.size
 
 

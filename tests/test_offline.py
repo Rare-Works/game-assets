@@ -4686,13 +4686,63 @@ def test_a_long_wav_becomes_an_mp3(library, game):
     assert "loopStart" in server.asset_place(str(game), "library:a:song.wav", "music", format="mp3", replace=True)
     with pytest.raises(AssetError, match="Only a sound"):
         project.place(game, "library:a:tree.png", "tree", "mp3")
-    with pytest.raises(AssetError, match="as small"):
-        smaller.as_mp3({"audio.mp3": made}, "Song")
+    assert smaller.as_mp3({"audio.mp3": made}, "Song") == {"audio.mp3": made}
+    library("b", {"LICENSE": "CC0", "small.mp3": made})
+    said = server.asset_place(str(game), "library:b:small.mp3", "small", format="mp3")
+    assert "Kept as it comes" in said and "loopStart" not in said and "picture_format" not in project.load(game)["assets"]["small"]
     with pytest.raises(AssetError, match="can't be read"):
         smaller.as_mp3({"audio.wav": b"RIFF"}, "Song")
     project.set_style(game, {"engine": "unity", "asset_dir": "public/assets"})
     with pytest.raises(AssetError, match="Unity packs its sounds itself"):
         project.place(game, "library:a:song.wav", "again", "mp3")
+
+
+def test_what_a_museum_finds_in_its_texts_comes_after_what_is_named_so():
+    castle, panel = (sources.Asset(f"cleveland:{n}", "cleveland", title, "sprite", "Ann", "") for n, title in enumerate(("Castle on a Hill", "Panel")))
+    named, other = sources._by_name("castle", castle, 1), sources._by_name("castle", panel, 0)
+    assert named.score > 2 > 0.4 > other.score > 0
+
+
+@pytest.mark.parametrize("query, words, view", [("hero walk top down", "hero walk", "topdown"), ("top-down hero", "hero", "topdown"), ("side scroller tree", "tree", "side"),
+                                                ("isometric view house", "house", "isometric"), ("top down", "top down", ""), ("laptop downloads", "laptop downloads", ""), ("topdown four directions", "topdown four directions", "")])
+def test_a_view_in_the_words_is_read_as_one(query, words, view):
+    assert sources.view_named(query) == (words, view)
+
+
+def test_a_view_in_the_words_only_orders(library):
+    library("a", {"LICENSE": "CC0", "hero-side.png": PNG, "top-down-dumpster.png": PNG})
+    out, shown, _ = server._search("hero top down", source="library")
+    assert "topdown" in out.splitlines()[0] and [a.title for a in shown] == ["hero-side.png"]
+
+
+def test_a_pack_that_is_called_so_is_named_first():
+    assert ("superpowers/ninja-adventure", "Ninja Adventure") in sources.packs_named("ninja adventure")
+    assert sources.packs_named("") == [] == sources.packs_named("the ninja")
+
+
+def test_a_pack_lists_each_drawing_in_one_size(library):
+    art = {f"kit/PNG/{size}/{name}.png": PNG for size in ("Default (64px)", "Double (128px)") for name in ("ant", "bee", "cow", "dog")}
+    library("a", {"LICENSE": "CC0", **art})
+    out, shown, _ = server._search("", pack="library:a", limit=10)
+    assert len(shown) == 4 and "4 found" in out and "also there in Double (128px)" in out
+    assert "Every id starts with library:a:kit/PNG/Default (64px)/" in out and "\nant.png" in out
+    library("b", {"LICENSE": "CC0", **art, "kit/PNG/Double (128px)/elk.png": PNG})
+    assert len(server._search("", pack="library:b", limit=20)[1]) == 9  # not the same drawings, so all of them are listed
+
+
+def test_deleted_files_never_stand_under_placed(library, game):
+    library("a", {"LICENSE": "CC0", **{f"{n}.png": PNG for n in ("a", "b", "c", "d")}})
+    server.asset_place(str(game), "library:a", slots={"one": "a.png", "two": "b.png"}, cut="", why="x")
+    for slot in ("one", "two"):  # as if the old ones had other files
+        data = project.load(game)
+        extra = game / Path(next(iter(data["assets"][slot]["files"]))).with_name(f"{slot}-old.png")
+        extra.write_bytes(PNG)
+        data["assets"][slot]["files"][extra.relative_to(game).as_posix()] = hashlib.sha256(PNG).hexdigest()
+        project.save(game, data)
+    said = server.asset_place(str(game), "library:a", slots={"one": "c.png", "two": "d.png"}, replace=True).splitlines()
+    for slot in ("one", "two"):
+        at = next(n for n, line in enumerate(said) if line.endswith(f"{slot}-old.png"))
+        assert said[at - 1].startswith("Removed")
 
 
 def test_without_the_mp3_maker_the_rest_works(monkeypatch):

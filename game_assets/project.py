@@ -565,7 +565,10 @@ def _fetch(source, asset, other, fmt, resolution, clips, cut, pieces, plays="", 
     if form == smaller.CLEAR:
         files = smaller.cleared(files, asset.title)
     elif form == smaller.MP3:
-        files = smaller.as_mp3(files, asset.title)
+        made = smaller.as_mp3(files, asset.title)
+        if made == files:
+            form = ""
+        files = made
     elif max_px or form:
         files = smaller.made(files, max_px, form)
     # The same pieces can be packed into other bytes on another computer, so those are known by what they were made from.
@@ -614,6 +617,8 @@ def place(root, asset_id, slot, fmt="", resolution="1k", replace=False, why="", 
     if (clips or max_px) and asset.kind == "model" and fmt != "glb":
         raise AssetError("clips and max_px work on a model as glb.")
     files, added, took, cut, made_from = _fetch(source, asset, other, fmt, resolution, clips, cut, pieces, plays, max_px, form)
+    if form == smaller.MP3 and not made_from:  # it was small enough
+        form = ""
     changed = [f"turned from {'fbx' if 'fbx' in asset.formats else 'obj'} into glb with Blender"] if asset.kind == "model" and fmt == "glb" and asset.formats and "glb" not in asset.formats else []
     if plays:
         changed.append("animations made of its frames")
