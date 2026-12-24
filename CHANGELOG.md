@@ -1,6 +1,14 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.57.1 - 2026-12-24
+### Fixed
+- `game-assets key` could say "Saved" without your key (#167). Some Windows terminals pass Ctrl+V on in place of pasting, and that one character was saved as the key. Now the key is taken from the clipboard then, and a wrong key saved this way is ignored, so the site asks for one again. If Poly Pizza, Sketchfab, Smithsonian or itch.io never worked for you, save your key once more.
+
+### Added
+- `game-assets key <site> --clipboard` saves the key you just copied, without showing it (#167).
+- Saving a key says how many characters arrived (#167).
+
 ## 0.57.0 - 2026-12-24
 The same small game built a fourth time, and what still got in the way.
 ### Added
