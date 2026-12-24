@@ -30,7 +30,7 @@ from pathlib import Path
 import pytest
 from PIL import Image, ImageDraw
 
-from game_assets import AssetError, alike, browse, choices, convert, glb, keys, labels, languages, licenses, motion, net, packs, preview, project, scene, server, sheets, sources, unity
+from game_assets import AssetError, alike, browse, choices, convert, glb, keys, labels, languages, licenses, motion, net, packs, preview, project, scene, server, sheets, smaller, sources, unity
 
 KENNEY = "Tiny Town (1.1)\nCreated/distributed by Kenney (www.kenney.nl)\nLicense: (Creative Commons Zero, CC0)\nhttp://creativecommons.org/publicdomain/zero/1.0/"
 
@@ -349,7 +349,7 @@ def test_a_labeled_tileset_has_the_tile_size_of_its_pack():
     asset = next(a for a in sources.in_pack("superpowers/ninja-adventure") if a.kind == "sprite")
     server.asset_label([asset.id], kind="tileset")
     found = server.asset_search("", pack="superpowers/ninja-adventure", kind="tileset", tile_px=16, limit=80)
-    line = found[found.index(f"{asset.id}\n"):].splitlines()[1]
+    line = next(row for row in found.splitlines() if row.partition(" | ")[0] == asset.id)
     assert "16px tiles" in line and "NOT SURE" not in line
 
 
@@ -4372,3 +4372,264 @@ def test_the_downloads_hold_every_file_of_the_panels(tmp_path):
         subprocess.run([sys.executable, str(root / f"scripts/{script}.py"), str(tmp_path)], check=True, capture_output=True)
         with zipfile.ZipFile(next(tmp_path.glob(f"*{script.split('_')[1]}*"))) as z:
             assert set(z.namelist()) >= {inside + p.name for p in (root / folder).iterdir() if p.suffix in (".py", ".gd", ".cfg", ".toml")}
+
+
+def test_loose_words_do_not_fill_a_search():
+    assert sources.match("0x72 dungeon tileset II", "Moulding 72 II", "") == 0 and sources.match("0x72 dungeon tileset II", "Dungeon II", "") > 0
+    assert sources.match("16x16", "Tiles 16x16", "") > 0  # nothing but numbers: then they count
+    assert sources.tokens("Hand-drawn hand") == ["handdrawn", "hand"] and sources.match("hand drawn chest", "Hands", "") == 0
+    assert sources.match("hand drawn chest", "Scribble Chest", "") > sources.match("hand drawn chest", "Chest", "")
+    assert sources.about_pictures("dungeon tileset") and not sources.about_pictures("dungeon") and not sources.about_pictures("sound for a dungeon tileset")
+    door = sources.Asset("x:door", "x", "Door", "audio", "x", "", look="pixel", view="topdown", guessed=frozenset({"look", "kind"}))
+    assert (door.look, door.view, door.guessed) == ("", "", {"kind"})
+
+
+def test_a_pack_of_particles_comes_up_for_an_effect(monkeypatch):
+    monkeypatch.setattr(sources, "SOURCES", {"opengameart": sources.SOURCES["opengameart"]})
+    found = server.asset_search("flame particle", kind="effect", limit=5)
+    assert "opengameart:particle-pack-80-sprites\n" in found
+
+
+def test_a_pixel_game_does_not_wait_for_museums(monkeypatch, game):
+    asked = []
+    for name in ("cleveland", "themet", "smithsonian", "polyhaven"):
+        monkeypatch.setattr(sources.SOURCES[name], "search", lambda q, k, name=name: asked.append(name) or [])
+        monkeypatch.setattr(sources.SOURCES[name], "ready", lambda kind: None)
+    monkeypatch.setattr(sources, "SOURCES", {n: s for n, s in sources.SOURCES.items() if n in ("cleveland", "themet", "smithsonian", "polyhaven")})
+    server.asset_search("vase", project=str(game))
+    assert set(asked) == {"polyhaven"}
+    server.asset_search("vase")
+    assert {"cleveland", "themet", "smithsonian"} <= set(asked)
+    asked.clear()
+    server.asset_search("vase", project=str(game), source="cleveland")
+    assert set(asked) == {"cleveland"}
+
+
+def test_a_pack_is_listed_in_short_and_says_what_is_the_most(monkeypatch):
+    found = server.asset_search("", pack="superpowers/ninja-adventure", limit=200).splitlines()
+    assert "80 is the most on one page: use page for the rest." in found
+    assert sum("Ninja Adventure" in row for row in found) == 1 and all(row.startswith("superpowers/") for row in found[-40:])
+    monkeypatch.setattr(sources, "SOURCES", {n: s for n, s in sources.SOURCES.items() if n in ("opengameart", "iconify", "polypizza")})
+    for asked in ("dungeon tileset", "a dungeon tileset for my pixel game", "dungeon tileset, dungeon sprite"):
+        assert " | audio" not in server.asset_search(asked, source="opengameart", limit=80)
+    assert " | audio" in server.asset_search("dungeon", source="opengameart", limit=80)
+    sets = server.asset_sources("iconify")
+    one = sets.partition(": ")[0]
+    assert one.startswith("iconify:") and one in server.asset_search("", pack=one, credit=True, limit=3)
+    with pytest.raises(AssetError, match="lists them all"):
+        server.asset_search("", pack="iconify:no-such-set")
+    with pytest.raises(AssetError, match="no packs to open"):
+        server.asset_search("", pack="polypizza:x")
+
+
+def painting(size, mode="RGB", form="PNG"):
+    im = Image.effect_noise(size, 60).convert(mode)
+    if mode == "RGBA":
+        im.putpixel((0, 0), (0, 0, 0, 0))
+    im.save(out := io.BytesIO(), form)
+    return out.getvalue()
+
+
+def test_every_look_loads_the_same_way(library, game):
+    library("a", {"LICENSE": "CC0", "t/ground.png": png_of(drawn_sheet((48, 16), (0, 0, 16, 16), (16, 0, 32, 16), (32, 0, 48, 16))), "t/wall.png": b"wall", "s/hit.ogg": b"ogg"})
+    for look in ("ink", "blocks"):
+        project.set_option(game, look, {"look": "painted"})
+    server.asset_place(str(game), "library:a:t/ground.png", option="ink", cut="16x16", slots={"floor": "3, 1", "wall": "2"})
+    server.asset_place(str(game), "library:a:t/wall.png", "wall", option="blocks")
+    server.asset_place(str(game), "library:a:s/hit.ogg", "sfx-hit")
+    base = game / "public/assets"
+
+    def paths(folder):
+        return json.loads((folder / project.PATHS).read_text())
+    ink = paths(base / "options/ink")
+    assert [f.rpartition("/")[2] for f in ink["floor"]] == ["003.png", "001.png"]  # in the order they were asked for
+    assert all((base / "options/ink" / f).is_file() for files in ink.values() for f in files) and (base / "options/blocks" / paths(base / "options/blocks")["wall"][0]).is_file()
+    assert paths(base) == {"sfx-hit": ["audio/sfx-hit.ogg"]}
+    assert [p for p in project.audit(game)[1]] == ["look blocks has nothing in: floor (other looks do; leave it if this look needs none)"]
+    project.pick(game, "ink")
+    now = paths(base)
+    assert set(now) == {"floor", "wall", "sfx-hit"} and all((base / f).is_file() for files in now.values() for f in files) and not (base / "options").exists()
+    project.remove(game, "wall")
+    assert "wall" not in paths(base)
+    with pytest.raises(AssetError, match="(?s)Placed.*Slot b was not filled.*Not tried after that: c"):
+        server.asset_place(str(game), "library:a:t/ground.png", cut="16x16", slots={"a": "1", "b": "999", "c": "2"})
+    for wrong in ({}, {"slot": "x", "slots": {"y": "1"}}, {"slots": {"y": "1"}}):
+        with pytest.raises(AssetError):
+            server.asset_place(str(game), "library:a:t/ground.png", **wrong)
+
+
+def test_a_list_of_paths_that_is_not_ours_is_left_alone(library, game):
+    library("a", {"LICENSE": "CC0", "wall.png": b"wall", "door.png": b"door"})
+    theirs = game / "public/assets" / project.PATHS
+    theirs.parent.mkdir(parents=True)
+    theirs.write_text('{"mine": 1}')
+    record = (game / project.MANIFEST).read_bytes()
+    with pytest.raises(AssetError, match="nothing was changed"):
+        project.place(game, "library:a:wall.png", "wall")
+    assert theirs.read_text() == '{"mine": 1}' and (game / project.MANIFEST).read_bytes() == record and not list(game.rglob("wall.png"))
+    theirs.unlink()
+    project.place(game, "library:a:wall.png", "wall")
+    theirs.write_bytes(theirs.read_bytes().replace(b"\n", b"\r\n"))  # git on Windows: still ours
+    project.place(game, "library:a:door.png", "door")
+    theirs.write_text(theirs.read_text().replace("wall.png", "other.png"))
+    for change in (lambda: project.remove(game, "door"), lambda: project.set_style(game, {"notes": "dark"})):
+        with pytest.raises(AssetError, match="not as this tool wrote it"):
+            change()
+    assert "other.png" in theirs.read_text() and list(game.rglob("door.png"))
+
+
+def test_a_changed_list_of_a_look_stops_the_pick(library, game):
+    library("a", {"LICENSE": "CC0", "wall.png": b"wall"})
+    for look in ("ink", "blocks"):
+        project.set_option(game, look, {"look": "painted"})
+        project.place(game, "library:a:wall.png", f"{look}/wall")
+    theirs = game / "public/assets/options/blocks" / project.PATHS
+    theirs.write_text("{}")
+    with pytest.raises(AssetError, match="not as this tool wrote it"):
+        project.pick(game, "ink")
+    assert theirs.read_text() == "{}" and (game / "public/assets/options/ink").is_dir() and "options" in project.load(game)
+
+
+def test_picking_a_look_leaves_a_list_that_was_never_ours(library, game):
+    library("a", {"LICENSE": "CC0", "wall.png": b"wall"})
+    for look in ("ink", "blocks"):
+        project.set_option(game, look, {"look": "painted"})
+    project.place(game, "library:a:wall.png", "ink/wall")
+    theirs = game / "public/assets/options/blocks" / project.PATHS
+    theirs.parent.mkdir(parents=True)
+    theirs.write_text('{"mine": 1}')
+    project.pick(game, "ink")
+    assert theirs.read_text() == '{"mine": 1}' and not (game / "public/assets/options/ink").exists()
+    ours = game / "public/assets" / project.PATHS
+    assert ours.exists()
+    project.set_style(game, {"engine": "godot", "asset_dir": "public/assets"})
+    assert not ours.exists() and "path_lists" not in project.load(game)
+
+
+def test_an_engine_change_that_fails_changes_nothing(library, game, monkeypatch):
+    library("a", {"LICENSE": "CC0", "wall.png": b"wall"})
+    project.place(game, "library:a:wall.png", "wall")
+    ours, record = game / "public/assets" / project.PATHS, (game / project.MANIFEST).read_bytes()
+    unlink = Path.unlink
+
+    def held(path, **kw):
+        if path.name == project.PATHS:
+            raise PermissionError(13, "in use", str(path))
+        unlink(path, **kw)
+    monkeypatch.setattr(Path, "unlink", held)
+    with pytest.raises(AssetError, match="Nothing was changed"):
+        project.set_style(game, {"engine": "godot", "asset_dir": "public/assets"})
+    assert ours.exists() and (game / project.MANIFEST).read_bytes() == record
+    monkeypatch.setattr(Path, "unlink", unlink)
+    project.set_style(game, {"engine": "godot", "asset_dir": "public/assets"})
+    assert not ours.exists()
+
+
+def test_what_a_smaller_picture_would_lose():
+    frames = [Image.new("RGB", (64, 64), c) for c in ("red", "blue")]
+    for form in ("PNG", "WEBP"):
+        frames[0].save(out := io.BytesIO(), form, save_all=True, append_images=frames[1:], duration=100, lossless=True)
+        moving = {f"a.{form.lower()}": out.getvalue()}
+        with pytest.raises(AssetError, match="moves: it has 2 frames"):
+            smaller.made(moving, 32)
+        assert smaller.made(moving, 64) == moving
+    for mode, clear in (("RGB", (0, 0, 0)), ("L", 0)):  # one color stands for see-through
+        Image.new(mode, (64, 64)).save(out := io.BytesIO(), "PNG", transparency=clear)
+        with pytest.raises(AssetError, match="Use webp"):
+            smaller.made({"a.png": out.getvalue()}, form="jpg")
+        small = Image.open(io.BytesIO(smaller.made({"a.png": out.getvalue()}, 32)["a.png"]))
+        assert small.mode == "RGBA" and small.getchannel("A").getextrema() == (0, 0)
+    Image.new("RGBA", (64, 64), (200, 100, 50, 0)).save(out := io.BytesIO(), "PNG")
+    assert Image.open(io.BytesIO(smaller._shrunk(out.getvalue(), 32, "png", "a", True))).getpixel((5, 5)) == (200, 100, 50, 0)  # on a model the color stays
+    turned = Image.Exif()
+    turned[0x0112] = 6
+    Image.new("RGB", (80, 40)).save(out := io.BytesIO(), "JPEG", exif=turned)
+    assert Image.open(io.BytesIO(smaller.made({"a.jpg": out.getvalue()}, 40)["a.jpg"])).size == (20, 40)
+
+
+def test_a_sheet_with_frame_data_is_not_made_smaller(library, game):
+    library("a", {"LICENSE": "CC0", "sprites/hero.png": painting((64, 64)), "sprites/hero.json": b'{"frames": {}}'})
+    for how in ({"max_px": 32}, {"fmt": "webp"}):
+        with pytest.raises(AssetError, match="where its frames are"):
+            project.place(game, "library:a:sprites/hero.png", "hero", **how)
+    with pytest.raises(AssetError, match="keeps its size"):
+        server.asset_place(str(game), "library:a:sprites/hero.png", cut="16x16", slots={"a": "1"}, max_px=32)
+
+
+def test_only_a_web_game_gets_the_list_of_paths(library, tmp_path):
+    root = tmp_path / "unity"
+    root.mkdir()
+    project.set_style(root, {"engine": "unity"})
+    library("a", {"LICENSE": "CC0", "wall.png": b"wall"})
+    project.place(root, "library:a:wall.png", "wall")
+    assert not list(root.rglob(project.PATHS))
+
+
+def test_one_credit_line_for_one_work():
+    line = '"Dungeon" by Ann (http://x), CC BY 4.0'
+    lines = project.credits({"assets": {
+        "a": {"credit": f"{line} (cut into 2 pieces)", "changed": "cut into 2 pieces"}, "b": {"credit": f"{line} (one piece cut out of the sheet)", "changed": "one piece cut out of the sheet"},
+        "c": {"credit": line}, "d": {"credit": f"{line} (animations made of its frames)", "changed": "animations made of its frames"}, "e": {"moves": {"credit": "Other"}}, "f": {}}})
+    assert lines == [f"{line} (cut into pieces, animations made of its frames)", "Other"]
+
+
+def test_pictures_are_made_smaller_and_come_back_the_same(library, game):
+    library("a", {"LICENSE": "CC0", "backgrounds/paper.png": painting((400, 200)), "backgrounds/glass.png": painting((64, 64), "RGBA"), "s/hit.ogg": b"ogg"})
+    files, *_ = project.place(game, "library:a:backgrounds/paper.png", "paper", "webp", max_px=100)
+    placed = game / files[0]
+    assert placed.suffix == ".webp" and Image.open(placed).size == (100, 50)
+    entry = project.load(game)["assets"]["paper"]
+    assert entry["changed"] == "pictures made smaller" and entry["max_px"] == 100
+    before = placed.read_bytes()
+    placed.unlink()
+    assert project.restore(game) == (files, {}) and placed.read_bytes() == before
+    with pytest.raises(AssetError, match="Use webp"):
+        project.place(game, "library:a:backgrounds/glass.png", "glass", "jpg")
+    with pytest.raises(AssetError, match="max_px goes from"):
+        project.place(game, "library:a:backgrounds/glass.png", "glass", max_px=2)
+    with pytest.raises(AssetError, match="keeps its size"):
+        project.place(game, "library:a:backgrounds/glass.png", "glass", cut="16x16", max_px=32)
+    with pytest.raises(AssetError, match="for pictures and models"):
+        project.place(game, "library:a:s/hit.ogg", "hit", max_px=100)
+    files, *_ = project.place(game, "library:a:backgrounds/glass.png", "glass", max_px=100)  # small enough already: not one byte is other
+    assert (game / files[0]).read_bytes() == painting((64, 64), "RGBA") or Image.open(game / files[0]).size == (64, 64)
+
+
+def test_a_model_keeps_only_the_clips_and_the_data_it_needs():
+    def put(data):
+        blob.extend(b"\0" * (-len(blob) % 4))
+        views.append({"buffer": 0, "byteOffset": len(blob), "byteLength": len(data)})
+        blob.extend(data)
+        return len(views) - 1
+    blob, views = bytearray(), []
+    skin, body = painting((256, 256)), struct.pack("<9f", *range(9))
+    pictures = [{"mimeType": "image/png", "bufferView": put(skin)}]
+    accessors = [{"bufferView": put(struct.pack("<2f", n, n + 1)), "componentType": 5126, "count": 2, "type": "SCALAR", "max": [n + 1]} for n in range(3)]
+    accessors.append({"bufferView": put(body), "componentType": 5126, "count": 3, "type": "VEC3"})
+    doc = {"asset": {"version": "2.0"}, "buffers": [{"byteLength": len(blob)}], "bufferViews": views, "accessors": accessors, "images": pictures,
+           "meshes": [{"primitives": [{"attributes": {"POSITION": 3}}]}], "nodes": [{"name": "body", "mesh": 0}, {"name": "lid", "mesh": 0}],
+           "animations": [{"name": name, "samplers": [{"input": n, "output": n}], "channels": []} for n, name in enumerate(("Idle", "Run", "Die"))]}
+    text = json.dumps(doc).encode()
+    text += b" " * (-len(text) % 4)
+    blob.extend(b"\0" * (-len(blob) % 4))
+    data = struct.pack("<4sII", b"glTF", 2, 28 + len(text) + len(blob)) + struct.pack("<I4s", len(text), b"JSON") + text + struct.pack("<I4s", len(blob), b"BIN\0") + bytes(blob)
+    assert glb.parts(data) == ["body", "lid"]
+
+    def read(data, view):
+        doc, blob = glb.split(data)
+        v = doc["bufferViews"][view]
+        return blob[v["byteOffset"]:v["byteOffset"] + v["byteLength"]]
+    files, kept = project._own_clips({"model.glb": data}, "Knight", "die, Idle")
+    made, _ = glb.split(files["model.glb"])
+    assert kept == ["Idle", "Die"] == [c[0] for c in glb.motion(files["model.glb"])["clips"]] and len(made["accessors"]) == 3 and len(made["bufferViews"]) == 4
+    die = made["accessors"][made["animations"][1]["samplers"][0]["input"]]
+    assert read(files["model.glb"], die["bufferView"]) == struct.pack("<2f", 2, 3)
+    assert read(files["model.glb"], made["accessors"][made["meshes"][0]["primitives"][0]["attributes"]["POSITION"]]["bufferView"]) == body
+    assert read(files["model.glb"], made["images"][0]["bufferView"]) == skin
+    assert struct.unpack_from("<I", files["model.glb"], 8)[0] == len(files["model.glb"])
+    small = smaller.made(files, 64)["model.glb"]
+    doc, _ = glb.split(small)
+    assert Image.open(io.BytesIO(read(small, doc["images"][0]["bufferView"]))).size == (64, 64) and len(small) < len(data) / 2
+    assert smaller.made(files, 256) == files
+    with pytest.raises(AssetError, match="no clip called Fly. It has: Idle, Run, Die"):
+        project._own_clips({"model.glb": data}, "Knight", "Fly")

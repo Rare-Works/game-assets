@@ -67,12 +67,17 @@ class Asset:
     score: float = 0
     ref: dict = field(default_factory=dict)
 
+    def __post_init__(self):
+        if self.kind == "audio":  # its pack can be pixel art seen from above; a sound is neither
+            self.look, self.view, self.tile_px, self.guessed = "", "", 0, self.guessed - {"look", "view", "tile_px"}
+
 
 def evidence(result, url, stated_by=""):
     return {"license": result["license"], "credit": result.get("credit"), "reason": result["reason"], "quote": result["quote"], "checked": url, "stated_by": stated_by}
 
 
 class Source:
+    museum = False  # photos and scans of real objects
     live = False  # a site that is asked for every search, not a catalog that is read once: a search waits only so long for it
 
     def ready(self, kind):
@@ -92,13 +97,16 @@ class Source:
 _SAME = [{"tree", "pine", "oak", "birch", "palm"}, {"house", "building", "home", "cottage", "hut"}, {"enemy", "monster", "creature"},
          {"rock", "stone", "boulder"}, {"person", "character", "human", "man", "woman", "npc", "villager"}, {"gun", "rifle", "pistol", "weapon"},
          {"sword", "blade", "weapon"}, {"ui", "hud", "interface", "button"}, {"sound", "sfx", "audio"}, {"ground", "terrain", "floor"},
-         {"medieval", "castle", "knight"}, {"scifi", "space"}]
+         {"medieval", "castle", "knight"}, {"scifi", "space"}, {"handdrawn", "doodle", "scribble", "sketch"}]
 _STOP = {"a", "an", "the", "of", "for", "and", "with", "some", "asset", "pack", "tileset", "texture", "model", "sprite", "effect", "voice", "animation"}
+
+_PARTS = {"ii", "iii", "iv", "vi", "vii", "viii"}
 
 
 @lru_cache(maxsize=200_000)
 def tokens(text):
     text = re.sub(r"([a-z])([A-Z])", r"\1 \2", text).lower().replace("sci-fi", "scifi").replace("sci_fi", "scifi")
+    text = re.sub(r"\bhand[-_ ]?drawn\b", "handdrawn", text)
     words = re.findall(r"[a-z]+|\d+", text)
     return [w[:-1] if len(w) > 3 and w.endswith("s") and not w.endswith("ss") else w for w in words]
 
@@ -109,6 +117,10 @@ def match(query, name, context):
     if not words:
         return 1.0 if tokens(query) or not query.strip() else 0
     name, context, score = set(tokens(name)), set(tokens(context)), 0.0
+    # "0x72 dungeon tileset II": a number, a letter or a part two says nothing by itself.
+    strong = [w for w in words if not (w.isdigit() or len(w) == 1 or w in _PARTS)]
+    if strong and len(strong) < len(words) and not any(w in name or w in context or any(w in g and g & (name | context) for g in _SAME) for w in strong):
+        return 0
     for w in words:
         near = set().union(*(g for g in _SAME if w in g)) - {w}
         score += 3 if w in name else 1.5 if w in context else 1 if near & name else 0.4 if near & context else 0
@@ -255,6 +267,12 @@ def is_kind(asset, kind):
 def base_kinds(kind):
     """The kinds the sources know, to ask them for this one."""
     return NARROW.get(kind, (kind,))
+
+
+def about_pictures(query):
+    """"dungeon tileset" asks for something to see, so no sounds."""
+    words = set(tokens(query))
+    return bool(words & {"tileset", "sprite", "spritesheet", "texture", "model"}) and not words & {"sound", "sfx", "audio", "music", "song", "voice", "ambience"}
 
 
 def can_have(source, kind, related=False):
@@ -965,7 +983,7 @@ class OpenGameArt(Source):
     RAW = "https://raw.githubusercontent.com/zuujis-cc0"
     KINDS = {"3d-art": "model", "texture": "texture", "music": "audio", "sound-effect": "audio"}
     GUESS = (("font", r"\bfonts?\b"), ("tileset", r"tile"), ("background", r"background|parallax|backdrop|sky ?box"), ("ui", r"\b(ui|gui|hud|icons?|buttons?|cursors?)\b"))
-    LOOK = (("pixel", r"pixel|\b\d{1,2} ?x ?\d{1,2}\b|\b(1|8|16)[ -]?bit|roguelike"), ("lowpoly", r"low[ -]?poly"))
+    LOOK = (("pixel", r"pixel|\b\d{1,2} ?x ?\d{1,2}\b|\b(1|8|16)[ -]?bit|roguelike"), ("lowpoly", r"low[ -]?poly"), ("painted", r"hand[ -]?(?:drawn|painted)|\b(?:scribble|doodles?|sketch(?:ed|y)?|watercolou?r)\b"))
     VIEW = (("isometric", r"isometric"), ("topdown", r"top[ -]?down|\brpg\b|roguelike|zelda"), ("side", r"platformer|side[ -]?scroll|parallax"))
 
     @property
@@ -1449,7 +1467,7 @@ class Fsd50k(HubCopy):
 class Cleveland(Source):
     """The Cleveland Museum of Art's open access: each object says in its own record whether it is CC0, and only those are searched.
     Paintings, prints and drawings come as backgrounds, textiles as textures, the rest as photos of objects (sprites); all guessed."""
-    live = True
+    live = museum = True
     name = "cleveland"
     label = "The Cleveland Museum of Art (clevelandart.org), its CC0 images: paintings, prints, drawings, textiles and photos of objects, live; the best 100 matches of a search"
     API = "https://openaccess-api.clevelandart.org/api/artworks/"
@@ -2020,7 +2038,7 @@ class Polyfork(Api):
 # ---------- Smithsonian: official API ----------
 
 class Smithsonian(Source):
-    live = True
+    live = museum = True
     name = "smithsonian"
     few_searches = True  # about 30 an hour without a key, so it isn't asked again with related words
     label = "Smithsonian Open Access (3d.si.edu), 3D scans of museum objects, CC0 ones only, live"
@@ -2482,7 +2500,7 @@ def _poly_ids():
 
 class TheMet(Source):
     """The Metropolitan Museum of Art's open access. Its search also returns objects that are not free, so each object's own record decides."""
-    live = True
+    live = museum = True
     name = "themet"
     few_searches = True  # each search reads up to 20 records, and it blocks who asks too often
     label = "The Metropolitan Museum of Art (metmuseum.org), its CC0 images: armor, weapons, paintings, prints, textiles and other objects, live; the best 20 matches of a search"
@@ -2572,6 +2590,20 @@ class Iconify(Source):
         title, maker, page, credit, words, note, _, _ = self._index()["sets"][key]
         return Asset(f"{self.name}:{key}:{icon}", self.name, icon, "ui", maker, page, look="", view="", pack=title, tags=f"icon {words}", formats=["svg"], credit=credit,
                      detail=note, score=score, ref={"set": key, "icon": icon})
+
+    @property
+    def packs(self):
+        return [{"id": f"{self.name}:{key}", "title": s[0], "author": s[1]} for key, s in self._index()["sets"].items()]
+
+    def index(self, p):
+        return self._index()["sets"][p["id"].partition(":")[2]][7]
+
+    def in_pack(self, rest):
+        key, sets = rest.partition(":")[0], self._index()["sets"]
+        if key not in sets:
+            near = [k for k in sets if set(re.split("[-:]", k)) & set(re.split("[-:]", key))][:12]
+            raise AssetError(f"Unknown icon set: {self.name}:{key}. " + (f"Close to it: {', '.join(f'{self.name}:{k}' for k in near)}. " if near else "") + f"asset_sources(source=\"{self.name}\") lists them all.")
+        return [self._asset(key, icon) for icon in sets[key][7]]
 
     def search(self, query, kind):
         if kind not in ("", "ui"):
@@ -2682,6 +2714,9 @@ def packs_with(picked, found):
 def goes_with(picked, a, packs=()):
     """How well an asset suits one the user already picked: the same pack, the same maker, then the same look and weight. packs: more packs that count as its own."""
     near = 4 if a.source == picked.source and a.pack and a.pack == picked.pack or a.id.rpartition(":")[0] in packs else 1.2 if a.author == picked.author else 0.3 if a.source == picked.source else 0
+    # Kenney's Scribble Platformer goes with his Scribble Dungeons: the maker gave them the same first name.
+    own, theirs = tokens(picked.pack or picked.title), tokens(a.pack or a.title)
+    near += 1 if a.author == picked.author and len(own) > 1 and len(theirs) > 1 and own != theirs and own[0] == theirs[0] and own[0] not in _STOP else 0
     near += 1 if a.look and a.look == picked.look else -0.8 if a.look and picked.look else 0
     near += 0.4 if a.view and a.view == picked.view else 0
     if a.triangles and picked.triangles:  # a 300-triangle tree beside a 300,000-triangle one looks wrong
@@ -2713,5 +2748,5 @@ def relabeled(known, kind, source_name):
 def in_pack(pack_id, query=""):
     source, inner = _split(pack_id)
     if not hasattr(source, "in_pack"):
-        raise AssetError(f"Not a pack: {pack_id}.")
+        raise AssetError(f"{source.name} has no packs to open, so not a pack: {pack_id}. Search there with source=\"{source.name}\".")
     return [replace(a, score=score) for a in source.in_pack(inner) if (score := match(query, a.title, a.id.partition(":")[2]))]
