@@ -31,7 +31,7 @@ from pathlib import Path
 import pytest
 from PIL import Image, ImageDraw
 
-from game_assets import AssetError, alike, browse, choices, convert, glb, keys, labels, languages, licenses, motion, net, packs, preview, project, scene, server, sheets, smaller, sources, updates, unity
+from game_assets import AssetError, alike, browse, choices, convert, glb, joins, keys, labels, languages, licenses, motion, net, packs, preview, project, scene, server, sheets, smaller, sources, updates, unity
 
 KENNEY = "Tiny Town (1.1)\nCreated/distributed by Kenney (www.kenney.nl)\nLicense: (Creative Commons Zero, CC0)\nhttp://creativecommons.org/publicdomain/zero/1.0/"
 
@@ -5099,3 +5099,75 @@ def test_a_model_keeps_only_the_clips_and_the_data_it_needs():
     assert smaller.made(files, 256) == files
     with pytest.raises(AssetError, match="no clip called Fly. It has: Idle, Run, Die"):
         project._own_clips({"model.glb": data}, "Knight", "Fly")
+
+
+def _joining(size, wall, ground, off=0, sides=joins.SIDES, corners=joins.CORNERS):
+    """A full set of pieces that join up, as {number: (picture, its open sides)}. off: how far the wall sits from the middle."""
+    out, thick, last = {}, size // 5, size - 1
+    for i in range(256):
+        ends = {k for bit, k in enumerate(sides + corners) if i >> bit & 1}
+        shape = joins.name(ends)
+        if shape in {s for _, s in out.values()}:
+            continue
+        im = Image.new("RGBA", (size, size), wall)
+        draw = ImageDraw.Draw(im)
+        low = thick + off
+        strips = {"n": (0, 0, last, thick - 1), "s": (0, size - low, last, last), "w": (0, 0, thick - 1, last), "e": (size - thick, 0, last, last),
+                  "nw": (0, 0, thick - 1, thick - 1), "ne": (size - thick, 0, last, thick - 1), "sw": (0, size - low, thick - 1, last), "se": (size - thick, size - low, last, last)}
+        for k in ends:
+            draw.rectangle(strips[k], fill=ground)
+        out[len(out) + 1] = im, shape
+    return out
+
+
+@pytest.mark.parametrize("size, wall, ground, off", [(8, "#202020", "#c0a070", 0), (16, "#d0c8d0", "#a09890", 5), (32, "#604050", (0, 0, 0, 0), 6), (48, "#305020", "#5080d0", 0)])
+def test_which_piece_of_a_set_goes_where(size, wall, ground, off):
+    made = _joining(size, wall, ground, off if size > 8 else 0)
+    assert len(made) == 47
+    shapes, color, other = joins.read({n: im for n, (im, _) in made.items()})
+    assert shapes == {shape: [n] for n, (_, shape) in made.items()}
+    assert joins.see_through(other) == (ground == (0, 0, 0, 0)) and not joins.see_through(color)
+    rooms, missing = joins.sample({n: im for n, (im, _) in made.items()}, shapes, color)
+    assert not missing and rooms.size == (16 * size, 12 * size)
+    assert joins.read({n: im for n, (im, _) in made.items()}, swap=True)[1:] == (other, color)
+
+
+def test_a_small_set_says_what_it_lacks():
+    made = {n: im for n, (im, shape) in _joining(16, "#202020", "#c0a070").items() if shape in ("n", "n+w", "n+e", "w", "e", "s", "s+w", "s+e", "se")}
+    shapes, wall, _ = joins.read(made)
+    rooms, missing = joins.sample(made, shapes, wall)
+    assert "" in missing and "w+e" in missing and "n" not in missing
+    assert rooms.getpixel((8, 8)) == (32, 32, 32)  # solid places are filled, not dotted with corners
+    assert joins.fitting(shapes, "") is None and joins.fitting(shapes, "sw") is None
+    assert joins.fitting(shapes, "n+se") == shapes["n"][0]
+
+
+def test_pieces_that_are_no_set():
+    plain = {n: Image.new("RGBA", (16, 16), "#406080") for n in range(1, 6)}
+    with pytest.raises(AssetError, match="don't read as one set"):
+        joins.read(plain)
+    with pytest.raises(AssetError, match="at least 4"):
+        joins.read({1: plain[1]})
+    with pytest.raises(AssetError, match="one size"):
+        joins.read(plain | {9: Image.new("RGBA", (16, 32))})
+    with pytest.raises(AssetError, match="240 at most"):
+        joins.read(dict.fromkeys(range(241), plain[1]))
+
+
+def test_preview_tells_which_piece_goes_where(monkeypatch):
+    made = _joining(16, "#202020", "#c0a070")
+    sheet = Image.new("RGBA", (16 * 8, 16 * 6))
+    for n, (im, _) in made.items():
+        sheet.paste(im, ((n - 1) % 8 * 16, (n - 1) // 8 * 16))
+    sheet.save(data := io.BytesIO(), "PNG")
+    asset = types.SimpleNamespace(kind="tileset", title="Walls", ref={}, pack_tile_px=0, tile_px=16)
+    source = types.SimpleNamespace(fetch=lambda *a: {"walls.png": data.getvalue()})
+    png, notes = preview.cut_up(source, asset, "16x16", "", "sides")
+    told = "\n".join(notes)
+    found = json.loads(next(line for line in notes if line.startswith("{")))
+    assert found["all"] == [n for n, (_, shape) in made.items() if not shape] and len(found) == 47
+    assert "#202020" in told and "#c0a070" in told and "outlined in red" not in told
+    assert Image.open(io.BytesIO(png)).height > Image.open(io.BytesIO(preview.cut_up(source, asset, "16x16")[0])).height + 500
+    for wrong, why in (({"joins": "sides"}, "goes with cut"), ({"joins": "x", "cut": "16x16"}, "swap")):
+        with pytest.raises(AssetError, match=why):
+            server._check_cut(["a"], wrong.get("cut", ""), "", wrong["joins"])

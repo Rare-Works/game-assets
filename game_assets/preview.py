@@ -2,6 +2,7 @@
 import base64
 import hashlib
 import io
+import json
 import math
 import re
 import struct
@@ -13,7 +14,7 @@ import miniaudio
 import resvg_py
 from PIL import Image, ImageDraw, ImageFont
 
-from . import CACHE, AssetError, convert, glb, labels, net, packs, sheets, sources
+from . import CACHE, AssetError, convert, glb, joins, labels, net, packs, sheets, sources
 from .project import inside
 
 CELL, LABEL, COLUMNS = 256, 34, 4
@@ -324,8 +325,29 @@ def sheet(items, references=(), drawn=0, made=None):
     return buffer.getvalue(), notes
 
 
-def cut_up(source, asset, cut, pieces=""):
-    """The pieces a sheet falls into, each with its number under it. -> (png bytes, notes)"""
+def _rooms(shown, take, swap):
+    """What goes where among pieces that join up. -> (sample rooms built from them, {number: its open sides}, notes)"""
+    pictures = {n: take(numbers) for n, numbers in shown}
+    shapes, wall, other = joins.read(pictures, swap)
+    width, height = pictures[shown[0][0]].size
+    rooms, missing = joins.sample(pictures, shapes, wall, max(1, min(960 // (16 * width), 720 // (12 * height))))
+    if rooms.width > 1280:
+        rooms.thumbnail((1280, 1280))
+    colors = ["see-through" if joins.see_through(c) else "#" + "".join(f"{round(v):02x}" for v in c) for c in (wall, other)]
+    notes = [f"What goes on into the next piece is {colors[0]}, and it ends in {colors[1]}. The wrong way round? joins='swap'.",
+             "Open sides and corners, and the pieces for them. n+w: it ends above and on the left. se: only the corner below right is open. all: it goes on everywhere.",
+             json.dumps({key or "all": numbers for key, numbers in sorted(shapes.items(), key=lambda s: (s[0].count("+"), s[0]))}),
+             "To choose a piece: a side is open when the neighbor there is no wall. A corner counts only when both sides beside it go on. No piece for that? Take one with the same open sides and no other corner open.",
+             "The rooms on top are built that way from these pieces: LOOK whether the lines go on from piece to piece. Read from the borders, so a stray piece gets a wrong place: leave it out of pieces."]
+    if "" in missing:
+        notes.append(f"No piece is wall on every side: fill those places with {colors[0]}.")
+    if others := [m for m in missing if m]:
+        notes.append("The rooms also needed, and these pieces don't have (outlined in red): " + ", ".join(others) + ".")
+    return rooms, {n: key or "all" for key, numbers in shapes.items() for n in numbers}, notes
+
+
+def cut_up(source, asset, cut, pieces="", join=""):
+    """The pieces a sheet falls into, each with its number under it. join: also which goes where, 'sides' or 'swap'. -> (png bytes, notes)"""
     if asset.kind not in ("sprite", "tileset", "ui", "background"):
         raise AssetError(f"Only a picture can be cut, and this is a {asset.kind}.")
     im = sheets.picture_in(source.fetch(asset, "", "1k"))
@@ -338,17 +360,24 @@ def cut_up(source, asset, cut, pieces=""):
         notes.append(f"{across} places in a row, and empty ones have a number too: the piece in row r, column c (both from 1) is number (r - 1) x {across} + c.")
     if len(shown) < len(wanted):
         notes.append(f"Shown: {len(shown)} of {len(wanted)}. For the next ones: pieces='{list(wanted)[PIECES]}-{max(wanted)}'.")
+    rooms, sides, more = _rooms(list(wanted.items()), take, join == "swap") if join else (None, {}, [])
+    notes += more
     columns = min(len(shown), max(8, math.ceil(math.sqrt(len(shown) * 1.5))))
-    cell = max(32, min(160, 1280 // columns))
-    out = Image.new("RGB", (columns * (cell + 6), math.ceil(len(shown) / columns) * (cell + 20)), "#3a3d42")
+    cell, line = max(32, min(160, 1280 // columns)), 34 if join else 20
+    top = rooms.height + 8 if rooms else 0
+    out = Image.new("RGB", (max(columns * (cell + 6), rooms.width if rooms else 0), top + math.ceil(len(shown) / columns) * (cell + line)), "#3a3d42")
+    if rooms:
+        out.paste(rooms, (0, 0))
     draw, font = ImageDraw.Draw(out), ImageFont.load_default(12)
     for i, (n, numbers) in enumerate(shown):
-        x, y, piece = i % columns * (cell + 6) + 3, i // columns * (cell + 20) + 3, take(numbers)
+        x, y, piece = i % columns * (cell + 6) + 3, top + i // columns * (cell + line) + 3, take(numbers)
         big = max(piece.size)
         size = [max(1, side * (cell // big) if big <= cell else round(side * cell / big)) for side in piece.size]
         piece = piece.resize(size, Image.NEAREST if big <= cell else Image.LANCZOS)
         draw.rectangle((x - 1, y - 1, x + cell, y + cell), outline="#565b63")
         out.paste(piece, (x + (cell - piece.width) // 2, y + (cell - piece.height) // 2), piece)
         draw.text((x, y + cell + 1), "+".join(map(str, numbers)), fill="white", font=font)
+        if join:
+            draw.text((x, y + cell + 15), sides[n], fill="#b8bec8", font=font)
     out.save(data := io.BytesIO(), "PNG")
     return data.getvalue(), notes

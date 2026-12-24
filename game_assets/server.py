@@ -589,7 +589,11 @@ def asset_choices() -> str:
     return choices.text()
 
 
-def _check_cut(ids, cut, pieces):
+def _check_cut(ids, cut, pieces, joins=""):
+    if joins and joins not in ("sides", "swap"):
+        raise AssetError("joins is 'sides', or 'swap' to take the other color as the wall.")
+    if joins and not cut:
+        raise AssetError("joins goes with cut: give the size of the pieces, like 16x16, and name the pieces of one set of walls.")
     if cut and len(ids) > 1:
         raise AssetError("Give one id with cut: one sheet at a time.")
     if pieces and not cut:
@@ -606,16 +610,18 @@ def asset_preview(ids: Annotated[list[str], _about("1 to 16 asset ids from asset
                   project: Annotated[str, _about("Full path of the game's folder, to show its own reference pictures first. Empty: none.")] = "",
                   drawn_px: Annotated[int, _about("How many pixels high the game shows this art on screen, like 48. Each sprite, icon and model is then also shown at that size. 0: not shown.")] = 0,
                   cut: Annotated[str, _about("Sprite sheets and tilesets: show one sheet cut into its pieces, numbered. frames (the size it seems to have), a size like 32x32 or 16x16 gap 1 margin 1, or drawings (each one by itself, whatever its size), or around 10,20 90,140 (the drawing roughly in that box; more points make a line around it), or parts, or parts around 10,20 90,140 (a character's loose parts each by itself, so the game can move them; parts.json says where each one goes).")] = "",
-                  pieces: Annotated[str, _about("With cut: show only these, like '1-40'.")] = "", ctx: Context = None):
+                  pieces: Annotated[str, _about("With cut: show only these, like '1-40'.")] = "",
+                  joins: Annotated[str, _about("With cut and pieces: these are one set of walls, floors, roads or water edges that join up. sides says which piece goes where and builds sample rooms from them. swap: the same with the other color as the wall.")] = "", ctx: Context = None):
     """A picture of up to 16 assets side by side, numbered in the order given. Pass project to see the game's own reference pictures first
     (marked YOUR GAME). 3D models are rendered with Blender, about a second or two each the first time. Always look before asset_place or asset_label.
     A sound shows as its waveform, with its length, how loud it is and how it sounds in a few measured words. Up to 4 models at a time also get their parts and clips listed. A sprite sheet with see-through gaps gets a note with the frame size it seems to have: check it against the picture.
     cut shows how one sheet falls into pieces, with their numbers: do that before asset_place with the same cut.
+    A tileset with corners, ends and crossings? joins='sides' tells which piece goes where, so don't work that out by eye.
     With drawn_px a note says which art turns blurry or uneven at that size. It downloads only what the picture needs and changes nothing in the game."""
     if not 1 <= len(ids) <= 16:
         raise AssetError("Give 1 to 16 ids.")
     _check_drawn(drawn_px)
-    _check_cut(ids, cut, pieces)
+    _check_cut(ids, cut, pieces, joins)
     references = []
     if project:
         root = games.root_of(project)
@@ -639,7 +645,7 @@ def asset_preview(ids: Annotated[list[str], _about("1 to 16 asset ids from asset
         ids = [a.id for _, a in items]
         wrong.append("The numbers follow the ones that are left: " + ", ".join(f"{n} {a.title}" for n, (_, a) in enumerate(items, 1)))
     made = None if cut else preview.pictures(items, whole=True)
-    png, notes = preview.cut_up(*items[0], cut, pieces) if cut else preview.sheet(items, references, drawn_px, made)
+    png, notes = preview.cut_up(*items[0], cut, pieces, joins) if cut else preview.sheet(items, references, drawn_px, made)
     path = CACHE / "last-preview.png"
     net.write_atomic(path, png)
     if about:
@@ -1023,6 +1029,7 @@ def main():
     look.add_argument("--each", default="", metavar="FOLDER", help="for programs: one picture per asset in this folder, and a JSON answer that says which is which")
     look.add_argument("--cut", default="", help='show one sheet cut into numbered pieces: frames, drawings, 32x32 or "16x16 gap 1"')
     look.add_argument("--pieces", default="", help='with --cut: only these, like "1-40"')
+    look.add_argument("--joins", default="", choices=["sides", "swap"], help="with --cut and --pieces: which piece of a set of walls goes where, with sample rooms; swap takes the other color as the wall")
     place = commands.add_parser("place", help="check the license, then put an asset in a game")
     place.add_argument("id")
     place.add_argument("slot", help="the name the game knows it by, like tree-oak")
@@ -1119,8 +1126,8 @@ def _command(args):
         if args.each:
             return print(json.dumps(preview.each([sources.find(i) for i in args.ids], args.each), ensure_ascii=False))
         _check_drawn(args.drawn)
-        _check_cut(args.ids, args.cut, args.pieces)
-        png, notes = preview.cut_up(*sources.find(args.ids[0]), args.cut, args.pieces) if args.cut else preview.sheet([sources.find(i) for i in args.ids], drawn=args.drawn)
+        _check_cut(args.ids, args.cut, args.pieces, args.joins)
+        png, notes = preview.cut_up(*sources.find(args.ids[0]), args.cut, args.pieces, args.joins) if args.cut else preview.sheet([sources.find(i) for i in args.ids], drawn=args.drawn)
         Path(args.out).write_bytes(png)
         print("\n".join([f"Saved {args.out}", *notes]))
     elif args.command == "place":

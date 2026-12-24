@@ -1,6 +1,10 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## Unreleased
+### Added
+- `asset_preview` with `joins="sides"` tells which piece of a tileset goes where: on which sides its wall, floor or road goes on and where it ends, for full sets of 47 pieces as well as small ones. It builds sample rooms from the pieces, so a wrong one shows, and lists the shapes the set lacks (#162).
+
 ## 0.57.1 - 2026-12-24
 ### Fixed
 - `game-assets key` could say "Saved" without your key (#167). Some Windows terminals pass Ctrl+V on in place of pasting, and that one character was saved as the key. Now the key is taken from the clipboard then, and a wrong key saved this way is ignored, so the site asks for one again. If Poly Pizza, Sketchfab, Smithsonian or itch.io never worked for you, save your key once more.
