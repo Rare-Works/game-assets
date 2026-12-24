@@ -1,6 +1,21 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.57.0 - 2026-12-24
+The same small game built a fourth time, and what still got in the way.
+### Added
+- `asset_preview` with one pack shows 16 of its files, from all its folders, in place of only its cover (#161).
+- Music is told apart (#161): calm, busy or in between, with how many notes or beats start in a second, and a dark, warm or bright sound.
+- A search for the name of a pack says so and how to open it (#160).
+
+### Changed
+- Museum objects that aren't named like the search come after the art that is (#160). "hero walk sword top down four directions" started with a panel and a tapestry, and now with a hero that walks.
+- "top down", "side view" and "isometric" in a search decide the order, and are no longer looked for in names (#160).
+- A pack lists each drawing once when it comes in several sizes, and says the folders they share once (#161): 140 lines instead of 276 for Scribble Dungeons.
+- `format=mp3` keeps a sound that is small enough already, and says so (#161). It used to refuse it.
+- The font sample shows every letter and digit, and wide fonts fit (#161).
+- With several slots at once, deleted files are always listed under "Removed" (#161).
+
 ## 0.56.0 - 2026-12-23
 ### Added
 - Your agent tells you when a newer version is out (#158), once per session and with how to update for the way you installed it. It looks on PyPI once a day, never updates itself, and `GAME_ASSETS_NO_UPDATE_CHECK=1` turns it off.

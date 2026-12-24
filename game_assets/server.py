@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import os
 import re
 import sys
 import threading
@@ -134,11 +135,17 @@ def _pack_lines(shown, unsaid):
     same = [f for f in facts[shown[0].id] if all(f in some for some in facts.values())]
     makers = {(a.pack, a.author) for a in shown}
     out = [f"All of these: {', '.join([f'{p} by {who}' if p else f'by {who}' for p, who in makers] if len(makers) == 1 else [])}" + (" | " if len(makers) == 1 and same else "") + ", ".join(same)]
+    # The folders they all are in take more room than the names.
+    start = shown[0].id[:len(os.path.commonprefix([a.id for a in shown]).rpartition("/")[0]) + 1] if len(shown) > 3 else ""
+    if len(start) < 20:
+        start = ""
+    if start:
+        out.append(f"Every id starts with {start} and then what is below. Give the whole id to the other tools.")
     for a in shown:
         own = [f for f in facts[a.id] if f not in same]
         named = [a.title] if a.title.rsplit(".", 1)[0].lower() not in a.id.lower() else []
         maker = [f"by {a.author}"] if len(makers) > 1 else []
-        out.append(a.id + (" | " + ", ".join([*named, *maker, *own]) if named or maker or own else ""))
+        out.append(a.id[len(start):] + (" | " + ", ".join([*named, *maker, *own]) if named or maker or own else ""))
     return out
 
 
@@ -327,6 +334,13 @@ def _searched(query, kind="", project="", source="", limit=24, option="", pack="
         raise AssetError("option needs the project too.")
     style = games.style_for(games.load(games.root_of(project)), option) if project else {}
     things = list(dict.fromkeys(t for t in (" ".join(t.split()) for t in query.split(",")) if t))
+    seen_from = ""
+    if not view and not pack and not like:  # "hero top down": how it is seen decides the order, and isn't looked for in the names
+        named = [sources.view_named(t) for t in things]
+        if len(views := {v for _, v in named if v}) == 1:
+            seen_from, = views
+            things = list(dict.fromkeys(t for t, _ in named))
+            query = ", ".join(things)
     meant = [t for t in things if t not in dict(read_as)]
     covers = choices.COVERS.get(" ".join(sources.tokens(meant[0])), "") if len(meant) == 1 and not like else ""
     if covers:  # what is named vehicle, and cars and trucks
@@ -344,6 +358,8 @@ def _searched(query, kind="", project="", source="", limit=24, option="", pack="
     asked = {k: v for k, v in {"look": look, "view": view, "tile_px": tile_px, "no_ai": no_ai, "max_triangles": max_triangles, "min_size_m": min_size_m,
                              "max_size_m": max_size_m, "credit": credit}.items() if v}
     want = games.filters_of(style) | asked | {"kind": kind}
+    if seen_from:  # only the order: want is already made
+        asked["view"] = seen_from
     known = labels.load()
     if like and pack:
         raise AssetError("Give like or pack, not both.")
@@ -487,6 +503,7 @@ def _searched(query, kind="", project="", source="", limit=24, option="", pack="
     if several:
         thing = {i: which for i, (_, which) in best.items()}
         found = _mixed(found, thing, things, choices.ELSE.get(things[0].lower().removesuffix("s"), "").split() if covers else ())
+    found, sizes = sources.one_size(found) if pack else (found, [])
     compared, page = 0, max(page, 1)
     if wanted or tint:
         found, compared = _by_picture(wanted, tint, found, query, page)
@@ -498,6 +515,8 @@ def _searched(query, kind="", project="", source="", limit=24, option="", pack="
            + (f", ordered for: {order.get('look', 'any look')}, {order.get('view', 'any view')}" if order else "")]
     if read_as or unread:
         out.append("; ".join([f"{said} read as {' or '.join(words.split()).replace('_', ' ')}" for said, words in read_as] + [f"{word} could not be read, so it was left out" for word in unread]) + ".")
+    if not pack and not several:
+        out += [f"There is a pack called {title}: open it with pack=\"{i}\"." for i, title in sources.packs_named(query, source)[:3]]
     if owed:
         out.append("This pack asks for a credit line. Placing something of it needs the user's yes, then project_style(credit=true).")
     if wished > MOST and len(found) > MOST:
@@ -524,6 +543,7 @@ def _searched(query, kind="", project="", source="", limit=24, option="", pack="
         out.append(f"{filtered_out} left out because they state something else: " + ", ".join(f"{why} {n}" for why, n in left_out.most_common())
                    + (". credit=true shows the ones that ask for credit." if "asks for credit" in left_out else ""))
     shown = found[start:start + limit]
+    out += sizes
     out += _pack_lines(shown, unsaid) if pack else [_line(a, unsaid.get(a.id, ())) for a in shown]
     out += problems
     if not found:
@@ -582,7 +602,7 @@ def _check_drawn(px):
 
 
 @tool(read_only=True, online=True, page=GALLERY)
-def asset_preview(ids: Annotated[list[str], _about("1 to 16 asset ids from asset_search, in the order to number them.")],
+def asset_preview(ids: Annotated[list[str], _about("1 to 16 asset ids from asset_search, in the order to number them. Or one pack: 16 of its files from all its folders.")],
                   project: Annotated[str, _about("Full path of the game's folder, to show its own reference pictures first. Empty: none.")] = "",
                   drawn_px: Annotated[int, _about("How many pixels high the game shows this art on screen, like 48. Each sprite, icon and model is then also shown at that size. 0: not shown.")] = 0,
                   cut: Annotated[str, _about("Sprite sheets and tilesets: show one sheet cut into its pieces, numbered. frames (the size it seems to have), a size like 32x32 or 16x16 gap 1 margin 1, or drawings (each one by itself, whatever its size), or around 10,20 90,140 (the drawing roughly in that box; more points make a line around it), or parts, or parts around 10,20 90,140 (a character's loose parts each by itself, so the game can move them; parts.json says where each one goes).")] = "",
@@ -600,7 +620,12 @@ def asset_preview(ids: Annotated[list[str], _about("1 to 16 asset ids from asset
     if project:
         root = games.root_of(project)
         references = [games.inside(root, r) for r in games.load(root)["style"].get("references", [])]
-    items, wrong = [], []
+    items, wrong, about = [], [], []
+    if len(ids) == 1 and not cut:
+        some, count = sources.some_of(ids[0], 16)
+        if some:
+            about = [f"{len(some)} of the {count} files in this pack, from each of its folders. asset_search with this pack lists all of them."] if count > 1 else []
+            ids = [a.id for a in some]
     for i in ids:
         try:
             items.append(sources.only_one(*sources.find(i)))
@@ -617,7 +642,9 @@ def asset_preview(ids: Annotated[list[str], _about("1 to 16 asset ids from asset
     png, notes = preview.cut_up(*items[0], cut, pieces) if cut else preview.sheet(items, references, drawn_px, made)
     path = CACHE / "last-preview.png"
     net.write_atomic(path, png)
-    said = ["\n".join([f"Also saved at {path}", *wrong, *notes]), Image(data=png, format="png")]
+    if about:
+        about += [f"{n}. {i}" for n, i in enumerate(ids, 1)]
+    said = ["\n".join([f"Also saved at {path}", *about, *wrong, *notes]), Image(data=png, format="png")]
     if cut or not ctx or not client_supports_apps(ctx):
         return said
     # A click is sent as the user's words, so it names no asset: names and ids can hold a stranger's words. The code tells sets of cards apart.
@@ -725,7 +752,7 @@ def asset_place(project: Project, asset_id: Annotated[str, _about("An id from as
         except AssetError as e:
             raise AssetError("\n".join([*out, f"Slot {one} was not filled: {e}", *([f"Not tried after that: {', '.join(list(slots)[n + 1:])}"] if n + 1 < len(slots) else [])])) from e
         # What holds for all of them, like the license, is said once.
-        out += [line for line in lines if line.startswith("  ") or line not in said]
+        out += [line for line in lines if line.startswith("  ") or line.endswith(":") or line not in said]  # a heading comes with its list
         said |= set(lines)
     return "\n".join(out)
 
@@ -744,6 +771,8 @@ def _placed(project, asset_id, slot, format, resolution, replace, option, why, m
     if proof["credit"] or entry.get("moves", {}).get("credit"):
         out.append("It asks for credit: the game must show the line in ASSET_CREDITS.md under 'Credits the game must show'. The user has to know that.")
     own = [] if clips or moves or entry["kind"] != "model" else entry.get("clips", [])
+    if format.lower() == smaller.MP3 and "picture_format" not in entry:
+        out.append("Kept as it comes: as an mp3 it would not be smaller.")
     if entry.get("picture_format") == smaller.MP3:
         out.append("An mp3 starts and ends with a moment of silence. For music that loops without a gap, let the code loop between the first and last sound (loopStart and loopEnd in Web Audio), or place it again without format.")
     if len(own) > 12:

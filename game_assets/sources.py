@@ -11,7 +11,7 @@ import time
 import urllib.parse
 import zipfile
 import zlib
-from collections import Counter
+from collections import Counter, deque
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
@@ -104,6 +104,25 @@ _FONT_FEEL = {"CrayonLibre": "handwritten crayon chalk", "Drybrush": "handwritte
 _STOP = {"a", "an", "the", "of", "for", "and", "with", "some", "asset", "pack", "tileset", "texture", "model", "sprite", "effect", "voice", "animation"}
 
 _PARTS = {"ii", "iii", "iv", "vi", "vii", "viii"}
+_WEAK = {"two", "four", "eight", "direction", "directional", "way", "frame"}  # how a sprite is drawn, not what it shows
+
+_VIEWS = (("topdown", r"top[ -]?down|from above|bird'?s[ -]eye|overhead"), ("side", r"side[ -]?(?:view|scroll(?:er|ing)?|on)"), ("isometric", r"isometric"))
+
+
+def view_named(query):
+    """-> (the query without the words for a view, that view), or the query as it is with "". Left in, "top down" finds a dumpster named so before a hero."""
+    for view, words in _VIEWS:
+        rest = re.sub(rf"(?<![\w-])(?:{words})(?:\s+view)?(?![\w-])", " ", query, flags=re.I)
+        if rest != query and any(w not in _STOP | _WEAK for w in tokens(rest)):
+            return " ".join(rest.split()), view
+    return query, ""
+
+
+def packs_named(query, source=""):
+    """[(id, title)] of the packs that are called just that."""
+    said = [w for w in tokens(query) if w not in _STOP]
+    return [(p["id"], p["title"]) for s in SOURCES.values() if source in ("", s.name) for p in getattr(s, "packs", ())
+            if said and isinstance(p, dict) and [w for w in tokens(p.get("title", "")) if w not in _STOP] == said]
 
 
 @lru_cache(maxsize=200_000)
@@ -134,7 +153,7 @@ def match(query, name, context):
         return 0
     name, context, score = set(tokens(name)), set(tokens(context)), 0.0
     # "0x72 dungeon tileset II": a number, a letter or a part two says nothing by itself.
-    strong = [w for w in words if not (w.isdigit() or len(w) == 1 or w in _PARTS)]
+    strong = [w for w in words if not (w.isdigit() or len(w) == 1 or w in _PARTS or w in _WEAK)]
     if strong and len(strong) < len(words) and not any(w in name or w in context or any(w in g and g & (name | context) for g in _SAME) for w in strong):
         return 0
     for w in words:
@@ -210,7 +229,7 @@ def other_words(query, found, enough):
     """The query again with related words, for each word that fewer than enough found assets are named with. -> [(word, related word, new query)]"""
     named = [{*tokens(a.title), *tokens(f"{a.pack} {a.tags} {a.id}")} for a in found]
     words = tokens(query)
-    rare = [w for w in dict.fromkeys(words) if w not in _STOP and w in _related() and sum(w in n for n in named) < enough][:2]
+    rare = [w for w in dict.fromkeys(words) if w not in _STOP | _WEAK and w in _related() and sum(w in n for n in named) < enough][:2]
     return [(w, r, " ".join(r if x == w else x for x in words)) for w in rare for r in [r for r in _related()[w].split() if r not in words][:3 if len(rare) == 1 else 2]]
 
 
@@ -315,6 +334,12 @@ def of_kind(found, kind):
     """What is or may be this kind; the ones that only may be rank lower."""
     # One picture that doesn't say it is a tileset seldom is one; a pack can well hold tiles.
     return [a if kind in ("", a.kind) else replace(a, score=a.score * (0.4 if kind == "tileset" and "entry" not in a.ref else 0.8)) for a in found if may_be(a, kind)]
+
+
+def _by_name(query, asset, place):
+    """A museum searches everything written about an object, so a panel can come first for "hero walk". One that is named so counts like any
+    other art, the others come behind what is, in the museum's own order."""
+    return replace(asset, score=max(0.8 * match(query, asset.title, asset.tags), 0.3) - place / 1000)
 
 
 def of_museum(found, kind):
@@ -1526,7 +1551,7 @@ class Cleveland(Source):
         if kind not in ("",) + tuple(labels.PICTURES) or not query.strip():
             return []
         found = net.get_json(f"{self.API}?q={urllib.parse.quote(query)}&cc0=1&has_image=1&limit=100", DAY)["data"]  # like ambientCG and the Smithsonian: one call, the best 100
-        out = [self._asset(d, 2.0 - i / 100) for i, d in enumerate(found) if d.get("share_license_status") == "CC0" and (d.get("images") or {}).get("web")]
+        out = [_by_name(query, self._asset(d), i) for i, d in enumerate(found) if d.get("share_license_status") == "CC0" and (d.get("images") or {}).get("web")]
         return of_museum(out, kind)
 
     def get(self, rest):
@@ -2588,7 +2613,7 @@ class TheMet(Source):
         found = net.side_by_side(read, ids[:20], 5)
         if refused:
             raise refused[0]
-        return of_museum([a for i, d in enumerate(found) if (a := self._asset(d, 2.0 - i / 40))], kind)
+        return of_museum([_by_name(query, a, i) for i, d in enumerate(found) if (a := self._asset(d))], kind)
 
     def get(self, rest):
         if not rest.isdigit() or not (asset := self._asset(self._record(rest))):
@@ -2812,6 +2837,55 @@ def only_one(source, asset):
         if len(inside) == 1:
             return source, inside[0]
     return source, asset
+
+
+_SIZE = re.compile(r"/([^/]*(?:\d+ ?px|\b(?:default|retina|double|half)\b|@\dx)[^/]*)/", re.I)  # a folder with every drawing in one size
+
+
+def one_size(found):
+    """A pack often has each drawing in two sizes, in folders like Default (64px) and Double (128px). -> (the assets with the first size only, what to say about it)
+    Only when both folders hold the same names."""
+    names = {}  # {(what is before the folder): {folder: names in it}}
+    for a in found:
+        if m := _SIZE.search(a.id):
+            names.setdefault(a.id[:m.start()], {}).setdefault(m[1], set()).add(a.id[m.end():])
+    out, said = found, []
+    for before, folders in names.items():
+        first, *more = folders
+        same = [f for f in more if folders[f] == folders[first]]
+        if same:
+            out = [a for a in out if not a.id.startswith(tuple(f"{before}/{f}/" for f in same))]
+            said.append(f"Every file in the folder {first} is also there in {' and '.join(same)}, not listed again: write that folder in the id to get it.")
+    return out, said
+
+
+def some_of(pack_id, most):
+    """-> (up to so many assets that show what is in a pack, from each of its folders in turn; how many it holds), or ([], 0) for what is no pack.
+    Sounds and fonts only when there is nothing to see."""
+    try:
+        inside = in_pack(pack_id)
+    except AssetError:
+        return [], 0
+    if not all(a.id.startswith((f"{pack_id}:", f"{pack_id}/")) for a in inside):  # the id of one file: some sources open its pack for that too
+        return [], 0
+    seen, _ = one_size([a for a in inside if a.kind not in ("audio", "font")] or inside)
+    folders = {}
+    for a in seen:
+        folders.setdefault(a.id.rpartition("/")[0], []).append(a)
+    turns = [a for row in itertools.zip_longest(*map(_spread, folders.values())) for a in row if a]
+    return sorted(turns[:most], key=lambda a: a.id), len(inside)
+
+
+def _spread(row):
+    """The first, the middle one, then those between: the first names of a folder are often one thing in every color."""
+    out, parts = [], deque([(0, len(row))])
+    while parts:
+        low, high = parts.popleft()
+        if low < high:
+            middle = (low + high) // 2 if out else low
+            out.append(row[middle])
+            parts += [(low, middle), (middle + 1, high)]
+    return out
 
 
 def in_pack(pack_id, query=""):

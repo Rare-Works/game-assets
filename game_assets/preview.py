@@ -78,8 +78,12 @@ def _fit(im):
 def _font_sample(data):
     im = Image.new("RGBA", (CELL, CELL))
     draw = ImageDraw.Draw(im)
-    for y, size, text in ((8, 64, "Aa 12"), (92, 32, "Play Again?"), (140, 24, "ABCDEFGHIJKLM"), (172, 24, "nopqrstuvwxyz"), (204, 16, "Score: 04,795  Lives x3")):
-        draw.text((6, y), text, fill="white", font=ImageFont.truetype(io.BytesIO(data), size))
+    # Every letter and digit: in some fonts one of them is another sign.
+    for y, size, text in ((6, 56, "Aa Qq 12"), (78, 30, "Play Again?"), (120, 24, "ABCDEFGHIJKLM"), (148, 24, "NOPQRSTUVWXYZ"), (176, 24, "abcdefghijklm"), (204, 24, "nopqrstuvwxyz"), (232, 16, "Score: 0123456789 x3")):
+        font = ImageFont.truetype(io.BytesIO(data), size)
+        if (wide := font.getlength(text)) > CELL - 12:  # a wide font gets smaller letters instead of losing the last ones
+            font = ImageFont.truetype(io.BytesIO(data), max(int(size * (CELL - 12) / wide), 6))
+        draw.text((6, y), text, fill="white", font=font)
     return im, im.size
 
 
@@ -107,6 +111,17 @@ def _waveform(data):
 HELD = re.compile(r"sword|shield|axe|bow|staff|wand|dagger|knife|spear|hammer|mace|gun|rifle|pistol|quiver|spellbook|mug|crossbow|arrow", re.I)
 
 
+def _pace(samples):
+    """How many notes or beats start in a second: a moment that is clearly louder than the ones just before it. 8000 samples a second."""
+    loud = [sum(map(abs, samples[i:i + 160])) for i in range(0, len(samples) - 159, 160)]
+    top, starts, last = max(loud, default=0), 0, -5
+    for i in range(3, len(loud)):
+        before = sum(loud[i - 3:i]) / 3
+        if i - last >= 5 and loud[i] > before * 1.35 and loud[i] - before > top * 0.06:
+            starts, last = starts + 1, i
+    return starts / max(len(samples) / 8000, 0.01)
+
+
 def _heard(samples):
     """How it sounds, in words that were measured: an agent can't listen."""
     peak = max(map(abs, samples), default=0) / 32768
@@ -119,8 +134,14 @@ def _heard(samples):
     if first > 1600:
         said.append(f"starts after {first / 8000:.1f} s of silence")
     body = samples[first:min(last + 1, first + 80000)]  # ten seconds tell enough
+    music = len(samples) > 64000  # over eight seconds
+    if music:
+        body = samples[first:min(last + 1, first + 160000)]
+        pace = _pace(body)
+        said.append(f"{'calm' if pace < 1.4 else 'busy' if pace > 2.8 else 'an even pace'} ({pace:.1f} notes or beats a second)")
     turns = sum((a < 0) != (b < 0) for a, b in zip(body, body[1:])) / max(len(body) / 8000, 0.01) / 2  # how often it swings: about its pitch
-    said.append("low pitch or dull" if turns < 300 else "high pitch or bright" if turns > 1500 else "medium pitch")
+    # Music is a mix of high and low, so it is never far from the middle.
+    said.append("dark sound" if music and turns < 340 else "bright sound" if music and turns > 560 else "warm sound" if music else "low pitch or dull" if turns < 300 else "high pitch or bright" if turns > 1500 else "medium pitch")
     return ", " + ", ".join(said)
 
 

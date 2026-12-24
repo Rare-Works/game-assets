@@ -15,7 +15,7 @@ CLEAR = "clear"  # and an svg icon: without the solid square behind it
 
 
 def as_mp3(files, title):
-    """The sounds as mp3, 128 kbit a second in stereo and 80 in mono. Raises when that would not make them smaller."""
+    """The sounds as mp3, 128 kbit a second in stereo and 80 in mono. One that would not get much smaller stays as it is."""
     try:
         import lameenc  # only here: everything else works without it
     except ImportError as e:
@@ -36,8 +36,9 @@ def as_mp3(files, title):
         coder.silence()  # it must not write to the output an MCP client reads
         made = bytes(coder.encode((left if mono else both).tobytes()) + coder.flush())
         if len(made) > len(data) * 0.7:  # an ogg loses quality each time, so not for a little
-            raise AssetError(f"{title} is as small as an mp3 already. Place it as it is.")
-        out[f"{name.rpartition('.')[0]}.mp3"] = made
+            out[name] = data
+        else:
+            out[f"{name.rpartition('.')[0]}.mp3"] = made
     return out
 
 
