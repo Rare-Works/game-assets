@@ -4508,6 +4508,24 @@ def test_an_icon_without_the_square_behind_it(library, game):
             project.place(game, f"library:a:{name}", "x", "clear")
 
 
+def test_only_the_square_behind_an_icon_goes(library, game):
+    drawn, square = '<path d="M1 1h9v9H1z"/>', '<rect width="9" height="9"/>'
+    clip = f'<defs><clipPath id="c">{square}</clipPath></defs>'
+    svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9">{}</svg>'
+
+    def cleared(inside):
+        return smaller.cleared({"i.svg": svg.format(inside).encode()}, "Icon")["i.svg"].decode()
+    assert cleared(clip + square + drawn) == svg.format(clip + drawn)  # the one in the clip path stays
+    for kept in (clip + drawn, drawn + square, '<rect width="9" height="9" fill="none" stroke="red"/>' + drawn, '<rect x="4" width="9" height="9"/>' + drawn, f'<mask id="m">{square}</mask>{drawn}'):
+        with pytest.raises(AssetError):
+            cleared(kept)
+
+
+def test_fonts_made_of_pictures_are_found():
+    found = {a.id for a in sources.SOURCES["opengameart"].search("font alphabet", "font")}
+    assert {"opengameart:bitmap-handwriting-font", "opengameart:good-neighbors-pixel-font", "opengameart:fixed-width-fonts", "opengameart:full-alphabet"} <= found
+
+
 def test_what_goes_with_a_pack_has_its_sisters():
     oga = sources.SOURCES["opengameart"]
     one = replace(oga._pack("scribble-dungeons"), id="opengameart:scribble-dungeons:a/chest.png", pack="Scribble Dungeons", title="chest.png")

@@ -13,15 +13,22 @@ CLEAR = "clear"  # and an svg icon: without the solid square behind it
 
 
 def cleared(files, title):
-    """An svg icon without the shape that fills its whole canvas, like the black square of game-icons.net."""
+    """An svg icon without the shape that fills its whole canvas, like the black square of game-icons.net. Only when that is the first thing it draws:
+    the same rectangle further on, or in a clip path, is part of the drawing."""
     out = {}
     for name, data in files.items():
         text = data.decode("utf-8", "replace") if name.endswith(".svg") else ""
         box = re.search(r'viewBox="0 0 ([\d.]+) ([\d.]+)"', text)
         w, h = map(re.escape, box.groups()) if box else ("", "")
         square = rf'<path\b[^>]*\bd="M0,? ?0h{w}v{h}H0z?"[^>]*?(?:/>|></path>)|<rect\b(?=[^>]*\bwidth="(?:{w}|100%)")(?=[^>]*\bheight="(?:{h}|100%)")[^>]*?(?:/>|></rect>)'
-        new, count = re.subn(square, "", text, count=1, flags=re.I) if box else (text, 0)
-        if not count or not re.search(r"<(?:path|circle|rect|polygon|ellipse|g|use)\b", new):
+        # What can stand before it draws nothing by itself. A second <svg> or a <g> could move the shape, so those are not looked into.
+        before = r"\A(?:\s|<\?.*?\?>|<!--.*?-->|<!DOCTYPE[^>]*>)*<svg\b[^>]*>(?:\s|<!--.*?-->|<title\b[^>]*>.*?</title>|<desc\b[^>]*>.*?</desc>|<metadata\b[^>]*>.*?</metadata>|<defs\b[^>]*/>|<defs\b[^>]*>.*?</defs>)*"
+        first = re.match(rf"({before})({square})", text, re.I | re.S) if box else None
+        # One that is moved, see-through or only an outline is not a square behind the drawing.
+        if first and re.search(r"""\b(?:transform|opacity|fill-opacity|style|class|mask|clip-path)=|\bfill=["'](?:none|transparent)|\s[xy]=["'](?!0["'])""", first[2], re.I):
+            first = None
+        new = first[1] + text[first.end():] if first else text
+        if not first or not re.search(r"<(?:path|circle|rect|polygon|ellipse|g|use)\b", new):
             raise AssetError(f"{title} has no solid square behind it that can be taken out. Nothing was placed.")
         out[name] = new.encode()
     return out

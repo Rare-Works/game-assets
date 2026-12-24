@@ -1037,7 +1037,9 @@ class OpenGameArt(Source):
                      detail=f"pack of {files} file{'s' * (files != 1)}: open it with asset_search(pack=...)", score=score, ref={"repo": f"opengameart-{repo}", "entry": entry})
 
     def search(self, query, kind):
-        found = [self._pack(e, score) for e, (_, title, author, _, fonts) in self._entries().items() if (fonts or kind != "font") and (score := match(query, title, f"{author} {e}"))]
+        # A font made of pictures has no font file to count, but its name says what it is.
+        found = [self._pack(e, score) for e, (_, title, author, _, fonts) in self._entries().items()
+                 if (kind != "font" or fonts or {"font", "typeface", "alphabet"} & set(tokens(f"{title} {e}"))) and (score := match(query, title, f"{author} {e}"))]
         # A 2D pack can hold tiles, ui, backgrounds and fonts without its title saying so.
         return of_kind(found, kind)
 
