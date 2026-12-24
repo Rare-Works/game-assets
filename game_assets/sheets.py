@@ -79,6 +79,40 @@ def on_tiles(im, guess, tile):
     return (tile, tile, across, down) if sum(held) >= len(held) * 0.6 else guess
 
 
+def stated(files):
+    """What the frame list beside a sheet says, a .json as many packers write it. -> ((frame width, frame height), [(x, y, name)]) when all frames are one size on one grid, else None"""
+    for name, data in files.items():
+        if not name.lower().endswith(".json"):
+            continue
+        try:
+            some = json.loads(data)["frames"]
+            some = [{"name": k} | v for k, v in some.items()] if isinstance(some, dict) else some
+            found = []
+            for f in some:
+                r = f.get("rectangle") or f["frame"]
+                found.append((int(r["x"]), int(r["y"]), int(r.get("width", r.get("w"))), int(r.get("height", r.get("h"))), str(f.get("name", f.get("filename", "")))))
+        except (ValueError, LookupError, TypeError, AttributeError):
+            continue
+        sizes = {f[2:4] for f in found}
+        if len(sizes) == 1 and min(size := sizes.pop()) > 0 and all(x % size[0] == 0 and y % size[1] == 0 for x, y, *_ in found):
+            return size, [(x, y, name) for x, y, _, _, name in found]
+    return None
+
+
+def strips(im):
+    """{side: how many pixels} of plain white along one side of a picture, left there by mistake. White on both sides is part of the drawing."""
+    if im.getchannel("A").getextrema()[0] < 255 or min(im.size) < 32:
+        return {}
+    grey, out = im.convert("RGB").convert("L"), {}
+    box = grey.point(lambda v: 0 if v > 250 else 255).getbbox()
+    if not box:
+        return {}
+    for (one, near), (other, far) in ((("left", box[0]), ("right", im.width - box[2])), (("top", box[1]), ("bottom", im.height - box[3]))):
+        if max(near, far) >= 4 and not min(near, far):
+            out[one if near else other] = max(near, far)
+    return out
+
+
 def hint(asset):
     """What is known about the frames of an asset's sheet: the size its source states, else how big the tiles of its pack are, else 0."""
     return asset.ref.get("frame") or asset.pack_tile_px or asset.tile_px

@@ -1,6 +1,31 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## Unreleased
+### Added
+- `asset_preview` says which way a character faces, and shows up to 4 models from above and from the side with their axes, so a gun or a car points the right way at once (#176).
+- `format="jpg"` works on a model: its pictures become jpg where nothing is see-through, for a much smaller download (#176).
+- A model placed in a web game says when three.js needs more code to load it, when its old kind of material would show without colors, and when it is heavy (#176).
+- `cut="drawings"` works on old sheets with a plain background color, like cyan or white, in place of see-through (#177).
+- A frame list (.json) that comes with a sheet is read: `cut="frames"` takes its frame size, and the preview says which numbers are which animation (#177).
+- `max_px` and `format` work on pieces cut out of a sheet (#177).
+- `slots` takes the end of a file name when only one file in the pack fits, and a numbered row: `{"walk": "walk_000-018"}` (#177, #179).
+- `asset_audit` with `short` shows only what needs doing (#179).
+- A sound's preview says where the sound itself ends, and when one file holds several sounds and where each starts (#179).
+- A plain white strip along one side of a picture is pointed out (#177).
+
+### Changed
+- A list of more than 8 things looks for the first 8 and names the rest, in place of an error (#178).
+- In a list, what meets only one word of a phrase is left out when at least 4 meet more (#178).
+- Numbered files of a pack are listed on one line, a font that comes in several formats is listed once, and a search in a pack that finds nothing says what the pack holds (#178).
+- The font preview shows the digits largest, and Q beside O (#179).
+- With `slots`, `max_px` and `format` go only to what they suit, so pictures and sounds can go in one call (#179).
+
+### Fixed
+- The size of a character counts how its bones scale it: one that is 1.8 m tall in the game was said to be 2 cm (#176).
+- A pack with one sound in several formats can be listened to and placed by its own id (#179).
+- `asset_audit` no longer says that numbered frames are never used when the code counts their numbers up (#179).
+
 ## 0.59.0 - 2026-12-24
 ### Added
 - `asset_preview` lays pieces of a tileset out as a room before any code is written: `pieces="1 2 3 / 4 0 5 / 6 7 8"`. It marks where neighbors don't line up (#170).

@@ -2955,8 +2955,8 @@ def test_several_things_in_one_search(library):
     pack = server._search("jug, bucket", pack="library:a", kind="sprite")[1]
     assert [a.id.rpartition("/")[2] for a in pack][:2] == ["jug.png", "bucket.png"]
     assert server._search("bucket,", kind="sprite", source="library")[0] == server._search("bucket", kind="sprite", source="library")[0]
-    with pytest.raises(AssetError, match="At most 8"):
-        server.asset_search("a, b, c, d, e, f, g, h, i")
+    said = server.asset_search("bucket, barrel, jug, lamp, chair, table, door, well, hat, -lid", source="library")
+    assert "not looked for yet: hat." in said and "well 0" in said and "lid" not in said.partition("Of each")[2]
     with pytest.raises(AssetError, match=r"Not: \?\?"):
         server.asset_search("bucket, ??")
 
@@ -4399,8 +4399,7 @@ def test_other_languages_phrases_and_leftovers(library, monkeypatch, capsys):
     assert [a.title.lower().removesuffix(".png") for a in found] == ["treasure map"]
     eight = "Schwert, Schild, mesa, madera, coche, gato, hacha, замок"  # the last one is a castle and a lock
     assert "замок read as castle or lock" in server._search(eight, source="library")[0]
-    with pytest.raises(AssetError, match="At most 8"):
-        server._search(eight + ", espada", source="library")
+    assert "not looked for yet: espada" in server._search(eight + ", espada", source="library")[0]
     monkeypatch.setattr(sys, "argv", ["game-assets", "search", "剣士", "--source", "library", "--json"])
     server.main()
     says = json.loads(capsys.readouterr().out)["says"]
@@ -4550,7 +4549,8 @@ def test_a_pixel_game_does_not_wait_for_museums(monkeypatch, game):
 def test_a_pack_is_listed_in_short_and_says_what_is_the_most(monkeypatch):
     found = server.asset_search("", pack="superpowers/ninja-adventure", limit=200).splitlines()
     assert "80 is the most on one page: use page for the rest." in found
-    assert sum("Ninja Adventure" in row for row in found) == 1 and all(row.startswith("superpowers/") for row in found[-40:])
+    assert sum("Ninja Adventure" in row for row in found) == 1 and len(found) < 30
+    assert "superpowers/ninja-adventure:characters/1.png to 25.png, 25 numbered files | sprite" in found
     monkeypatch.setattr(sources, "SOURCES", {n: s for n, s in sources.SOURCES.items() if n in ("opengameart", "iconify", "polypizza")})
     for asked in ("dungeon tileset", "a dungeon tileset for my pixel game", "dungeon tileset, dungeon sprite"):
         assert " | audio" not in server.asset_search(asked, source="opengameart", limit=80)
@@ -5020,7 +5020,7 @@ def test_a_sheet_with_frame_data_is_not_made_smaller(library, game):
         with pytest.raises(AssetError, match="where its frames are"):
             project.place(game, "library:a:sprites/hero.png", "hero", **how)
     with pytest.raises(AssetError, match="keeps its size"):
-        server.asset_place(str(game), "library:a:sprites/hero.png", cut="16x16", slots={"a": "1"}, max_px=32)
+        project.place(game, "library:a:sprites/hero.png", "hero", cut="16x16", plays="walk 1-2 at 4", max_px=32)
 
 
 def test_only_a_web_game_gets_the_list_of_paths(library, tmp_path):
@@ -5054,8 +5054,8 @@ def test_pictures_are_made_smaller_and_come_back_the_same(library, game):
         project.place(game, "library:a:backgrounds/glass.png", "glass", "jpg")
     with pytest.raises(AssetError, match="max_px goes from"):
         project.place(game, "library:a:backgrounds/glass.png", "glass", max_px=2)
-    with pytest.raises(AssetError, match="keeps its size"):
-        project.place(game, "library:a:backgrounds/glass.png", "glass", cut="16x16", max_px=32)
+    files = project.place(game, "library:a:backgrounds/glass.png", "piece", cut="around 0,0 60,60", max_px=32)[0]
+    assert max(Image.open(game / files[0]).size) == 32
     with pytest.raises(AssetError, match="for pictures and models"):
         project.place(game, "library:a:s/hit.ogg", "hit", max_px=100)
     files, *_ = project.place(game, "library:a:backgrounds/glass.png", "glass", max_px=100)  # small enough already: not one byte is other
@@ -5655,3 +5655,59 @@ def test_a_sheet_with_a_plain_background_is_cut_into_its_drawings():
         assert one.getpixel((0, 0))[3] == 255 and one.getpixel((9, 6))[3] == (0 if back != "white" else 255)  # a white eye stays, a hole in cyan is a hole
     photo = Image.effect_noise((40, 40), 90).convert("RGBA")
     assert sheets.keyed(photo) is photo
+
+
+def test_slots_take_short_names_and_numbered_rows(library, game):
+    library("a", {"LICENSE": "CC0", "Props/Small/coin.png": painting((8, 8)), "Props/Big/coin.png": painting((9, 9)), "Props/Big/chest.png": painting((64, 64)),
+                  "sounds/hit.wav": wav(0.1), **{f"hero/walk_{n:03}.png": painting((8 + n, 8)) for n in range(6)}})
+    said = server.asset_place(str(game), "library:a", slots={"chest": "chest.png", "walk": "walk_000-005", "hit": "hit", "coin": "coin.png"}, max_px=32)
+    slots = project.load(game)["assets"]
+    assert set(slots) == {"chest", "hit", *(f"walk-{n:03}" for n in range(6))} and "8 of 9 slots" in said and "2 files in the pack are called coin.png" in said
+    assert "max_px" not in slots["hit"] and slots["chest"]["max_px"] == 32
+    (game / "game.js").write_text("load('walk', 6); play('hit'); show('chest')")
+    assert "never names" not in server.asset_audit(str(game))
+    short = server.asset_audit(str(game), short=True)
+    assert "problems: 0" in short and "walk-000" not in short
+    listed = server.asset_search("", pack="library:a")
+    assert "walk_005.png, 6 numbered files" in listed and "walk_003" not in listed
+    assert "The pack holds" in server.asset_search("dragon", pack="library:a") and "chest" in server.asset_search("dragon", pack="library:a")
+
+
+def test_the_frame_list_of_a_sheet_is_used(library, game):
+    im = Image.new("RGBA", (120, 20))
+    for x in range(6):
+        ImageDraw.Draw(im).rectangle((x * 20 + 2, 4, x * 20 + 17, 19), fill="red")
+    im.save(out := io.BytesIO(), "PNG")
+    frames = [{"name": f"{'walk' if n < 2 else 'die'}_{n + 1}", "rectangle": {"x": n * 40, "y": 0, "width": 40, "height": 20}} for n in range(3)]
+    library("a", {"LICENSE": "CC0", "sprites/hero.png": out.getvalue(), "sprites/hero.json": json.dumps({"frames": frames}).encode()})
+    assert sheets.stated({"a.json": json.dumps({"frames": {"x.png": {"frame": {"x": 0, "y": 0, "w": 8, "h": 8}}}}).encode()}) == ((8, 8), [(0, 0, "x.png")])
+    assert sheets.stated({"a.json": b"[]"}) is sheets.stated({"a.json": b'{"frames": [1]}'}) is None
+    text = server.asset_preview(["library:a:sprites/hero.png"], cut="frames")[0]
+    assert "3 pieces of 40x20px" in text and "walk: 1, 2; die: 3" in text
+    project.place(game, "library:a:sprites/hero.png", "hero", cut="frames")
+    assert project.load(game)["assets"]["hero"]["cut"]["cut"] == "40x20"
+
+
+def test_a_white_strip_and_silence_are_told():
+    im = Image.new("RGBA", (64, 64), "#335577")
+    assert sheets.strips(im) == {}
+    im.paste("white", (52, 0, 64, 64))
+    assert sheets.strips(im) == {"right": 12}
+    im.paste("white", (0, 0, 12, 64))
+    assert sheets.strips(im) == {}
+    beep = [int(9000 * math.sin(i / 3)) for i in range(1600)]
+    said = preview._heard(beep + [0] * 8000 + beep + [0] * 8000)
+    assert "2 sounds with silence between, starting at 0.0, 1.2 s" in said and "itself ends at 1.4 s" in said
+    assert "silence" not in preview._heard(beep * 3)
+
+
+def test_one_sound_or_font_in_several_formats_is_one():
+    def some(kind, end):
+        return sources.Asset(id=f"x:{end}/song.{end}", title=f"song.{end}", kind=kind, source="x", author="A", page="", formats=(end,), pack="P")
+    assert [a.title for a in sources.one_font([some("font", "ttf"), some("font", "otf"), some("audio", "wav"), some("audio", "ogg")])] == ["song.ttf", "song.wav", "song.ogg"]
+
+    class Pack:
+        def in_pack(self, _):
+            return [some("audio", e) for e in ("wav", "mp3", "ogg")]
+    whole = replace(some("audio", "wav"), ref={"entry": "x"})
+    assert sources.only_one(Pack(), whole)[1].title == "song.ogg"

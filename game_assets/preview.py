@@ -124,6 +124,19 @@ def _pace(samples):
     return starts / max(len(samples) / 8000, 0.01)
 
 
+def _apart(samples, peak):
+    """Where each sound in a file starts, in seconds, when at least 0.3 s of silence lies between them. 8000 samples a second."""
+    starts, quiet = [], 15
+    for i in range(0, len(samples), 160):
+        if max(map(abs, samples[i:i + 160])) > peak * 0.03:
+            if quiet >= 15:
+                starts.append(i / 8000)
+            quiet = 0
+        else:
+            quiet += 1
+    return starts
+
+
 def _heard(samples):
     """How it sounds, in words that were measured: an agent can't listen."""
     peak = max(map(abs, samples), default=0) / 32768
@@ -132,7 +145,12 @@ def _heard(samples):
     tenth = peak * 3277  # of its loudest
     first = next(i for i, v in enumerate(samples) if abs(v) > tenth)
     last = len(samples) - 1 - next(i for i, v in enumerate(reversed(samples)) if abs(v) > tenth)
-    said = ["very quiet"] if peak < 0.1 else ["quiet"] if peak < 0.3 else []
+    said = []
+    if len(samples) - last > 2400 and last - first < 64000:
+        said.append(f"the sound itself ends at {last / 8000:.1f} s")
+    if 1 < len(starts := _apart(samples, peak * 32768)) <= 20 and len(samples) < 240000:
+        said.append(f"{len(starts)} sounds with silence between, starting at {', '.join(f'{s:.1f}' for s in starts)} s: play a part of it, or they all play")
+    said += ["very quiet"] if peak < 0.1 else ["quiet"] if peak < 0.3 else []
     if first > 1600:
         said.append(f"starts after {first / 8000:.1f} s of silence")
     body = samples[first:min(last + 1, first + 80000)]  # ten seconds tell enough
@@ -344,6 +362,9 @@ def sheet(items, references=(), drawn=0, made=None):
             notes.append(f"{n}. {asset.title}: {size[0]}x{size[1]}px, so its details are lost here. asset_preview with only this id and cut='zoom 0,0 {min(size[0], 1000)},{min(size[1], 1000)}' shows a part of it")
         if im and "svg" in asset.formats and im.mode == "RGBA" and all(im.getpixel((x, y))[3] == 255 for x in (0, im.width - 1) for y in (0, im.height - 1)):
             notes.append(f"{n}. {asset.title}: has a solid background, so it covers what is behind it; asset_place with format=clear takes out a plain square")
+        if im and size == im.size and asset.kind in ("sprite", "ui", "background", "tileset"):
+            for side, many in sheets.strips(im).items():
+                notes.append(f"{n}. {asset.title}: a plain white strip of {many}px along its {side} side, probably a mistake in the file: cut='around ...' leaves it out")
         if asset.kind == "model" and len(items) <= 4:
             for line in _inside(source, asset):
                 if (first := clips.setdefault(line, n)) != n and " clips: " in line:
@@ -509,10 +530,12 @@ def cut_up(source, asset, cut, pieces="", join=""):
     """The pieces a sheet falls into, each with its number under it. join: also which goes where, 'sides' or 'swap'. -> (png bytes, notes)"""
     if asset.kind not in ("sprite", "tileset", "ui", "background"):
         raise AssetError(f"Only a picture can be cut, and this is a {asset.kind}.")
-    im = sheets.picture_in(source.fetch(asset, "", "1k"))
+    files = source.fetch(asset, "", "1k")
+    im, own = sheets.picture_in(files), sheets.stated(files)
+    known = own[0] if own else sheets.hint(asset)
     if cut.strip().lower().startswith("zoom"):
         return _zoomed(im, asset.title, cut)
-    found, take = sheets.cut_up(im, cut, sheets.hint(asset))
+    found, take = sheets.cut_up(im, cut, known)
     if "/" in pieces:
         if join:
             raise AssetError("Rows of pieces show your own layout, joins builds one: give one of the two.")
@@ -522,7 +545,13 @@ def cut_up(source, asset, cut, pieces="", join=""):
     shown = list(wanted.items())[:PIECES]
     sizes = sorted({(b[2] - b[0], b[3] - b[1]) for b in found.values()})
     notes = [f"{asset.title}: {im.width}x{im.height}px, {len(found)} pieces" + (f" of {sizes[0][0]}x{sizes[0][1]}px" if len(sizes) == 1 else f", {sizes[0][0]}x{sizes[0][1]} to {sizes[-1][0]}x{sizes[-1][1]}px")]
-    if across := sheets.columns_of(im, cut, sheets.hint(asset)):
+    across = sheets.columns_of(im, cut, known)
+    if across and own and next(iter(sizes)) == tuple(own[0]) and len(sizes) == 1:
+        rows = {}
+        for x, y, name in own[1]:
+            rows.setdefault(re.sub(r"[ _.-]?\d+(?:\.\w+)?$", "", name) or "all", []).append(y // own[0][1] * across + x // own[0][0] + 1)
+        notes.append("The frame list that comes with it names them: " + "; ".join(f"{name}: {', '.join(map(str, numbers)) if len(numbers) < 3 or numbers != list(range(numbers[0], numbers[0] + len(numbers))) else f'{numbers[0]}-{numbers[-1]}'}" for name, numbers in list(rows.items())[:20]))
+    if across:
         notes.append(f"{across} places in a row, and empty ones have a number too: the piece in row r, column c (both from 1) is number (r - 1) x {across} + c.")
         if across <= ACROSS and not join and re.fullmatch(r"|\d+\s*-\s*\d+", pieces.strip()):
             return _in_place(found, take, across, list(wanted), notes)

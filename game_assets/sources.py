@@ -327,13 +327,13 @@ def words_met(query, asset):
 ENOUGH = 24
 
 
-def only_near(found, query):
+def only_near(found, query, enough=ENOUGH):
     """Without what meets a single word of a phrase, when a page full meets more. -> (what is left, how many are gone)
     "dungeon characters four directions" is no search for every character there is."""
     if len({w for w in tokens(query) if w not in _STOP}) < 2:
         return found, 0
     near = [a for a in found if words_met(query, a) > 1]
-    return (near, len(found) - len(near)) if len(near) >= ENOUGH else (found, 0)
+    return (near, len(found) - len(near)) if len(near) >= enough else (found, 0)
 
 
 def asks_sound(query):
@@ -2893,7 +2893,38 @@ def only_one(source, asset):
             inside = []
         if len(inside) == 1:
             return source, inside[0]
+        if inside and all(a.kind == "audio" for a in inside) and len({a.title.rpartition(".")[0].lower() for a in inside}) == 1:  # one sound in several formats
+            return source, min(inside, key=lambda a: [e in a.formats for e in ("ogg", "mp3", "wav")][::-1])
     return source, asset
+
+
+def one_font(found):
+    """A pack often has each font as ttf, otf and more: the first of them only."""
+    seen, out = set(), []
+    for a in found:
+        key = (a.source, a.pack, a.author, a.title.rpartition(".")[0].lower() or a.title.lower())
+        if a.kind != "font" or key not in seen:
+            out.append(a)
+        seen.add(key)
+    return out
+
+
+def named_in(pack_id, name, inside):
+    """The ids of the files of a pack that are meant by a name: a whole path, only the end of one when just one file fits, or a numbered row like walk_000-018.
+    inside: what in_pack gave."""
+    ids = {a.id.lower(): a.id for a in inside}
+    whole = f"{pack_id}:{name}"
+    if not inside or whole.lower() in ids:
+        return [ids.get(whole.lower(), whole)]
+    fit = [a for a in inside if (low := a.id.lower()).endswith((f"/{name.lower()}", f":{name.lower()}")) or re.sub(r"\.\w{2,4}$", "", low).endswith((f"/{name.lower()}", f":{name.lower()}"))]
+    fit, _ = one_size(fit)
+    if len(fit) == 1:
+        return [fit[0].id]
+    if fit:
+        raise AssetError(f"{len(fit)} files in the pack are called {name}. Say which: {', '.join(a.id.partition(':')[2] for a in fit[:6])}.")
+    if (row := re.fullmatch(r"(.*?)(\d+)-(\d+)(\.\w+)?", name)) and 0 < int(row[3]) - int(row[2]) < 200:
+        return [named_in(pack_id, f"{row[1]}{n:0{len(row[2])}}{row[4] or ''}", inside)[0] for n in range(int(row[2]), int(row[3]) + 1)]
+    return [whole]
 
 
 _SIZE = re.compile(r"/([^/]*(?:\d+ ?px|\b(?:default|retina|double|half)\b|@\dx)[^/]*)/", re.I)  # a folder with every drawing in one size

@@ -618,7 +618,8 @@ def _fetch(source, asset, other, fmt, resolution, clips, cut, pieces, plays="", 
     """The files of an asset the way the game gets them. tiles: whether cut=frames may go by the tiles of its pack. -> (files, names of the clips put on it, their names at the source, the cut with its frame size, the fingerprint of what was downloaded when the tool made something else of it)"""
     files, added, took = source.fetch(asset, fmt, resolution), [], []
     if " ".join(cut.lower().split()) == "frames":  # the size and not "frames" is kept: final art in its place, and the same sheet fetched again, are cut the same way
-        cut = play.size_of(files, cut, sheets.hint(asset) if tiles else asset.ref.get("frame"))
+        own = sheets.stated(files)
+        cut = play.size_of(files, cut, own[0] if own else sheets.hint(asset) if tiles else asset.ref.get("frame"))
     came, came_as = [c for _, c in sorted(files.items())], files
     if plays:
         play.sheet_of(files, cut, plays)  # says what is wrong before anything is written
@@ -667,8 +668,8 @@ def place(root, asset_id, slot, fmt="", resolution="1k", replace=False, why="", 
         raise AssetError(f"Only a picture can become {form}, and this is a {asset.kind}.")
     if form in smaller.FORMATS and data["style"].get("engine") not in (None, "web", "godot", "other"):
         raise AssetError(f"jpg and webp make a download smaller. {data['style']['engine'].capitalize()} packs its pictures itself when the game is built, so keep the file as it comes; max_px still helps.")
-    if (max_px or form) and cut:
-        raise AssetError("A sheet that is cut keeps its size and format: every piece stays pixel for pixel.")
+    if (max_px or form) and plays:
+        raise AssetError("A sheet with animations keeps its size and format: play goes by its pixels.")
     if max_px and asset.kind not in (*labels.PICTURES, "model"):
         raise AssetError(f"max_px is for pictures and models, and this is a {asset.kind}.")
     if form:
@@ -915,7 +916,8 @@ def unused(root, data):
                         return []  # too much to read for a hint
                     raw = p.read_text(encoding="utf-8", errors="replace").lower()
                     text = re.sub(r"[-_]", "", raw)
-                    left = {n for n in left if n not in text and not any(_pieced(k.rpartition("/")[2], raw) for k in names[n])}
+                    # walk-000 and the others of a row: the code counts the number up, so 'walk' is enough.
+                    left = {n for n in left if n not in text and not (len(row := re.sub(r"\d+$", "", n)) > 2 and row != n and re.search(rf"""['"`/]{re.escape(row)}['"`$]""", text)) and not any(_pieced(k.rpartition("/")[2], raw) for k in names[n])}
     except OSError:  # a folder it may not read, or a file a build just took away: no hint, and the rest of the audit goes on
         return []
     return sorted(k for n in left for k in names[n]) if seen else []
