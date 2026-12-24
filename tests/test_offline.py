@@ -4454,6 +4454,47 @@ def test_every_look_loads_the_same_way(library, game):
             server.asset_place(str(game), "library:a:t/ground.png", **wrong)
 
 
+def test_a_list_of_paths_that_is_not_ours_is_left_alone(library, game):
+    library("a", {"LICENSE": "CC0", "wall.png": b"wall", "door.png": b"door"})
+    theirs = game / "public/assets" / project.PATHS
+    theirs.parent.mkdir(parents=True)
+    theirs.write_text('{"mine": 1}')
+    record = (game / project.MANIFEST).read_bytes()
+    with pytest.raises(AssetError, match="nothing was changed"):
+        project.place(game, "library:a:wall.png", "wall")
+    assert theirs.read_text() == '{"mine": 1}' and (game / project.MANIFEST).read_bytes() == record and not list(game.rglob("wall.png"))
+    theirs.unlink()
+    project.place(game, "library:a:wall.png", "wall")
+    theirs.write_bytes(theirs.read_bytes().replace(b"\n", b"\r\n"))  # git on Windows: still ours
+    project.place(game, "library:a:door.png", "door")
+    theirs.write_text(theirs.read_text().replace("wall.png", "other.png"))
+    for change in (lambda: project.remove(game, "door"), lambda: project.set_style(game, {"notes": "dark"})):
+        with pytest.raises(AssetError, match="not as this tool wrote it"):
+            change()
+    assert "other.png" in theirs.read_text() and list(game.rglob("door.png"))
+
+
+def test_a_changed_list_of_a_look_stops_the_pick(library, game):
+    library("a", {"LICENSE": "CC0", "wall.png": b"wall"})
+    for look in ("ink", "blocks"):
+        project.set_option(game, look, {"look": "painted"})
+        project.place(game, "library:a:wall.png", f"{look}/wall")
+    theirs = game / "public/assets/options/blocks" / project.PATHS
+    theirs.write_text("{}")
+    with pytest.raises(AssetError, match="not as this tool wrote it"):
+        project.pick(game, "ink")
+    assert theirs.read_text() == "{}" and (game / "public/assets/options/ink").is_dir() and "options" in project.load(game)
+
+
+def test_a_sheet_with_frame_data_is_not_made_smaller(library, game):
+    library("a", {"LICENSE": "CC0", "sprites/hero.png": painting((64, 64)), "sprites/hero.json": b'{"frames": {}}'})
+    for how in ({"max_px": 32}, {"fmt": "webp"}):
+        with pytest.raises(AssetError, match="where its frames are"):
+            project.place(game, "library:a:sprites/hero.png", "hero", **how)
+    with pytest.raises(AssetError, match="keeps its size"):
+        server.asset_place(str(game), "library:a:sprites/hero.png", cut="16x16", slots={"a": "1"}, max_px=32)
+
+
 def test_only_a_web_game_gets_the_list_of_paths(library, tmp_path):
     root = tmp_path / "unity"
     root.mkdir()

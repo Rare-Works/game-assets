@@ -667,6 +667,8 @@ def asset_place(project: Project, asset_id: Annotated[str, _about("An id from as
     if slots:
         if not cut or pieces or play:
             raise AssetError("slots goes with cut, and names the pieces itself, so leave pieces and play out.")
+        if max_px or format or moves or clips:
+            raise AssetError("A sheet that is cut keeps its size and format, so max_px, format, moves and clips don't go with slots. Nothing was placed.")
         out = []
         for n, (one, its) in enumerate(slots.items()):
             try:

@@ -49,6 +49,12 @@ def load(root):
 
 
 def save(root, data):
+    lists = {rel: (json.dumps(slots, indent=1, ensure_ascii=False) + "\n").encode() for rel, slots in _paths(data).items() if slots or rel in data.get("path_lists", {})}
+    _own_lists(root, data, lists)  # before anything is written
+    if lists:
+        data["path_lists"] = {rel: _text_hash(content) for rel, content in lists.items()}
+    else:
+        data.pop("path_lists", None)
     data["assets"] = dict(sorted(data["assets"].items()))
     net.write_atomic(root / MANIFEST, (json.dumps(data, indent=2, ensure_ascii=False) + "\n").encode())
     lines = ["# Asset credits", "", f"Written by the game-assets tool from `{MANIFEST}`. Change it there, not here.", "",
@@ -63,9 +69,16 @@ def save(root, data):
         lines += ["", "## Credits the game must show", "", "Their licenses ask for these lines in the game, for example on its credits screen.", "",
                   *(f"- {line}" for line in owed)]
     net.write_atomic(root / CREDITS, ("\n".join(lines) + "\n").encode())
-    for rel, slots in _paths(data).items():
-        if slots or inside(root, rel).exists():
-            net.write_atomic(inside(root, rel), (json.dumps(slots, indent=1, ensure_ascii=False) + "\n").encode())
+    for rel, content in lists.items():
+        net.write_atomic(inside(root, rel), content)
+
+
+def _own_lists(root, data, lists):
+    """Stops when a list of paths is one the user made or changed: it is not ours to replace."""
+    for rel in {*lists, *data.get("path_lists", {})}:
+        path = inside(root, rel)
+        if path.exists() and (now := _text_hash(path.read_bytes())) != data.get("path_lists", {}).get(rel) and now != _text_hash(lists.get(rel, b"")):
+            raise AssetError(f"{rel} is not as this tool wrote it, and it keeps the paths of all art there. Move it or give it another name first; nothing was changed.")
 
 
 def _paths(data):

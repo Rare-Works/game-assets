@@ -4,6 +4,7 @@ import io
 from PIL import Image
 
 from . import AssetError, glb
+from .sources import DATA_EXT
 
 KINDS = {"jpg": ("JPEG", "image/jpeg"), "jpeg": ("JPEG", "image/jpeg"), "png": ("PNG", "image/png"), "webp": ("WEBP", "image/webp")}
 FORMATS = ("jpg", "webp")  # what a picture can be turned into
@@ -56,6 +57,8 @@ def made(files, longest=0, form=""):
     """files as {name: bytes}, with its pictures no longer than longest and turned into form."""
     if longest and not 16 <= longest <= 8192:
         raise AssetError("max_px goes from 16 to 8192.")
+    if beside := [f for f in files if f.lower().endswith(tuple(f".{e}" for e in DATA_EXT))]:
+        raise AssetError(f"This picture comes with {', '.join(beside)}, which says where its frames are, so another size or format would break them. Place it as it is.")
     out = {}
     for name, data in files.items():
         stem, _, end = name.rpartition(".")
