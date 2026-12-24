@@ -4,6 +4,8 @@ An MCP server that lets an AI agent (Claude, Codex, Cursor and others) find free
 
 No art to download first and no account needed: it searches online sources and fetches only the files you place.
 
+It covers 3D models, sprites, tilesets, backgrounds, textures, skies, UI, icons, fonts, effects, animations, sounds, music and voices, from Poly Haven, ambientCG, Quaternius, KayKit, Smithsonian, Sketchfab, public copies of Kenney and OpenGameArt, and [many more](#sources). Some of the art is AI-made: it is marked when the maker says so, and you can tell the agent to leave marked art out.
+
 ![A chat with an agent, beside a game. The user has a town of grey boxes and asks for low-poly vehicles, no tanks, nothing realistic. The agent shows six numbered options. The user turns down three and wants more like the tractor. The agent finds six from the same kit, then houses, shops, roads and trees that match. The town is drawn with all 31 models. The user then asks for a Ferris wheel and a hot air balloon. The agent finds two that need credit, asks first, adds them and writes a credits file with the lines the game must show.](https://raw.githubusercontent.com/Rare-Works/game-assets/main/docs/demo.gif)
 
 <!-- mcp-name: io.github.Rare-Works/game-assets -->
