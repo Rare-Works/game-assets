@@ -6,6 +6,7 @@ extends Node
 
 const BEAT := 1.5  # seconds between signs of life
 const MOST := 200  # things in one answer
+const PICTURE := Vector2i(1024, 768)
 const MODELS := ["glb", "gltf", "fbx", "obj", "dae", "blend"]
 
 var dock: Control
@@ -262,16 +263,16 @@ func _shoot_flat(all: Array[Node], around: Node, path: String) -> bool:
 		if node is CanvasItem:
 			view.world_2d = node.get_world_2d()
 			break
-	view.size = Vector2i(1024, 768)
-	var zoom := minf(view.size.x / box.size.x, view.size.y / box.size.y)
-	view.canvas_transform = Transform2D(0, Vector2.ONE * zoom, 0, Vector2(view.size) / 2 - box.get_center() * zoom)
-	return await _save(view, path)
+	var zoom := minf(PICTURE.x / box.size.x, PICTURE.y / box.size.y)
+	return await _save(view, path, Transform2D(0, Vector2.ONE * zoom, 0, Vector2(PICTURE) / 2 - box.get_center() * zoom))
 
 
-func _save(view: SubViewport, path: String) -> bool:
-	view.size = Vector2i(1024, 768)
+func _save(view: SubViewport, path: String, canvas := Transform2D()) -> bool:
+	view.size = PICTURE
+	view.canvas_item_default_texture_filter = ProjectSettings.get_setting("rendering/textures/canvas_textures/default_texture_filter", 1)  # pixel art stays sharp where the game keeps it so
 	view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	add_child(view)
+	view.canvas_transform = canvas  # Godot only takes it from a viewport that is in the tree
 	for frame in 3:
 		await get_tree().process_frame
 	RenderingServer.force_draw(false)  # Godot does not draw by itself while its window is minimized
@@ -306,10 +307,12 @@ func _add(question: Dictionary, root: Node) -> Dictionary:
 		if not dock.surface(a.slot, art, meshes, root):
 			return {"error": "Godot can't read %s as a surface." % main}
 		return _said("The surface %s is on:" % a.slot, meshes, root)
+	var deep := _deep(root)
 	if a.kind == "hdri" and art is Texture2D:
+		if not deep:
+			return {"error": "A sky doesn't show in a 2D scene. Nothing was added."}
 		dock.sky(a, a.slot, art, root)
 		return {"says": "%s is the sky of the scene." % a.slot, "things": []}
-	var deep := _deep(root)
 	if spots.is_empty() and not art is AudioStream:
 		return {"error": "Say in spots where it goes."}
 	var nodes: Array[Node] = []

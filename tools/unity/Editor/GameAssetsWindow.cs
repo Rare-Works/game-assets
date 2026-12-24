@@ -79,8 +79,13 @@ namespace RareWorks.GameAssets
                 using (new EditorGUI.DisabledScope(Busy))
                     if (GUILayout.Button("More"))
                         _ = Look(page + 1);
-            if (chosen < 0 || chosen >= rows.Count) return;
-            var a = rows[chosen];
+            if (chosen >= 0 && chosen < rows.Count) Chosen(rows[chosen]);
+            var allow = EditorGUILayout.ToggleLeft(new GUIContent("Let my AI agent work in this scene", "Your agent can then see what is in the open scene, add art from your game to it, and move or take out that art.\nUndo takes back each step. Off again when Unity starts anew."), Agent.Allowed);
+            if (allow != Agent.Allowed) Agent.Allowed = allow;
+        }
+
+        void Chosen(Found a)
+        {
             EditorGUILayout.LabelField($"{a.title} by {a.Maker}, {a.license}{(a.aiMade ? ", made with AI" : "")}{(a.isPack ? "\nA whole pack: open it to pick from it." : "")}", EditorStyles.wordWrappedLabel);
             if (!a.isPack)
             {
