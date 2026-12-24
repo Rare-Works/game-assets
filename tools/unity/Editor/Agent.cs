@@ -83,6 +83,7 @@ namespace RareWorks.GameAssets
             }
             File.Delete(taken);
             Write(Path.GetFileNameWithoutExtension(asked) + ".answer", answer);
+            if (answer["says"] != null) TellUser(answer);
         }
 
         /// <summary>In one go, so nobody reads half a file.</summary>
@@ -104,6 +105,18 @@ namespace RareWorks.GameAssets
                 case "change": return Change(question);
                 default: throw new ToolError("The panel in Unity doesn't know how to do that. Is it up to date?");
             }
+        }
+
+        /// <summary>Says what happened over the scene and over the window the user is in, which may be another one.</summary>
+        static void TellUser(JObject answer)
+        {
+            string Numbers(JToken v, string between) => string.Join(between, v.Select(n => ((float)n).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)));
+            var things = (JArray)answer["things"];
+            var said = new List<string> { "Your agent: " + ((string)answer["says"]).TrimEnd(':').Replace(", not saved yet", "").Split(new[] { ". " }, StringSplitOptions.None)[0] };
+            foreach (var row in things.Take(3)) said.Add($"{row["name"]} at {Numbers(row["at"], ", ")}" + (row["size"] != null ? $", size {Numbers(row["size"], " x ")}" : ""));
+            if (things.Count > 3) said.Add($"and {things.Count - 3} more");
+            foreach (var window in new[] { SceneView.lastActiveSceneView, EditorWindow.focusedWindow }.Where(w => w != null).Distinct())
+                window.ShowNotification(new GUIContent(string.Join("\n", said)), 6);
         }
 
         // Looking
@@ -292,6 +305,7 @@ namespace RareWorks.GameAssets
                     throw new ToolError($"{NameOf(bare.transform)} is not a mesh in this scene, so it can't get a surface. Nothing was changed.");
                 Undo.IncrementCurrentGroup();
                 if (main == null || InScene.Surface(AssetDatabase.LoadAssetAtPath<Material>(main), meshes) == "") throw new ToolError($"Unity can't read {slot} as a surface.");
+                ShowUser(meshes.Select(m => m.transform).ToList());
                 return Said($"The surface {slot} is on:", meshes.Select(m => m.transform));
             }
             if (a.kind == "hdri")
@@ -323,6 +337,7 @@ namespace RareWorks.GameAssets
             Undo.SetCurrentGroupName("Game Assets: add " + slot);
             Undo.CollapseUndoOperations(step);
             Selection.objects = made.Select(t => (Object)t.gameObject).ToArray();
+            ShowUser(made);
             return Said("Added to the scene, not saved yet:", made);
         }
 
@@ -367,7 +382,22 @@ namespace RareWorks.GameAssets
             Place(thing, question);
             if (PrefabUtility.IsPartOfPrefabInstance(thing)) PrefabUtility.RecordPrefabInstancePropertyModifications(thing); // or it is lost when the scene is opened again
             Undo.FlushUndoRecordObjects();
+            ShowUser(new List<Transform> { thing });
             return Said("Changed, not saved yet:", new[] { thing });
+        }
+
+        /// <summary>Turns the user's view to these things, unless they are well in it already.</summary>
+        static void ShowUser(List<Transform> things)
+        {
+            var view = SceneView.lastActiveSceneView;
+            if (view == null || view.camera == null || things.Count == 0) return;
+            var boxes = things.Select(t => Whole(t) ?? new Bounds(t.position, Vector3.one)).ToList();
+            var box = boxes[0];
+            foreach (var more in boxes) box.Encapsulate(more);
+            var corners = from x in new[] { box.min.x, box.max.x } from y in new[] { box.min.y, box.max.y } from z in new[] { box.min.z, box.max.z } select view.camera.WorldToViewportPoint(new Vector3(x, y, z));
+            var spot = view.camera.WorldToViewportPoint(box.center);
+            if (view.size < Mathf.Max(box.extents.magnitude, 0.1f) * 40 && Mathf.Abs(spot.x - 0.5f) < 0.3f && Mathf.Abs(spot.y - 0.5f) < 0.3f && corners.All(s => s.z > 0 && s.x > 0 && s.x < 1 && s.y > 0 && s.y < 1)) return;
+            view.Frame(box, false);
         }
 
         static JObject Said(string says, IEnumerable<Transform> things) => new JObject { ["says"] = says, ["things"] = Rows(things) };

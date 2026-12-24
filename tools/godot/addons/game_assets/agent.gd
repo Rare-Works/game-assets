@@ -81,6 +81,22 @@ func _take(number: String) -> void:
 	if turn == _turn:
 		_busy = false
 		_write(number + ".answer", answer)
+		if "says" in answer:
+			_tell_user(answer)
+
+
+## Says what happened in the corner of Godot, whatever the user has open there.
+func _tell_user(answer: Dictionary) -> void:
+	var said := PackedStringArray([answer.says.trim_suffix(":").replace(", not saved yet", "").get_slice(". ", 0)])
+	for row: Dictionary in answer.things.slice(0, 3):
+		said.append("%s at %s" % [row.name, _numbers(row.at, ", ")] + (", size %s" % _numbers(row.size, " x ") if "size" in row else ""))
+	if answer.things.size() > 3:
+		said.append("and %d more" % (answer.things.size() - 3))
+	EditorInterface.get_editor_toaster().push_toast("Your agent: " + "; ".join(said))
+
+
+static func _numbers(all: Array, between: String) -> String:
+	return between.join(all.map(func(n: float) -> String: return str(snappedf(n, 0.01)).trim_suffix(".0")))
 
 
 ## In one go, so nobody reads half a file.
@@ -314,6 +330,7 @@ func _add(question: Dictionary, root: Node) -> Dictionary:
 			return {"error": "Say in on which things get this surface."}
 		if not dock.surface(a.slot, art, meshes, root):
 			return {"error": "Godot can't read %s as a surface." % main}
+		_show_user(meshes)
 		return _said("The surface %s is on:" % a.slot, meshes, root)
 	var deep := _deep(root)
 	if a.kind == "hdri" and art is Texture2D:
@@ -343,6 +360,7 @@ func _add(question: Dictionary, root: Node) -> Dictionary:
 			for property: String in there:
 				node.set(property, there[property])
 	dock.add(nodes, a, a.slot, root)
+	_show_user(nodes)
 	return _said("Added to the scene, not saved yet:", nodes, root)
 
 
@@ -385,6 +403,49 @@ static func _stands(node: Node, at: Transform3D) -> Vector3:
 	return at.origin if box == null else box.get_center() if node is Sprite3D else _foot(box)
 
 
+## Turns the user's view to these things, unless they are well in it already. Godot has no call for it, so this picks the command in its View menu.
+func _show_user(nodes: Array[Node]) -> void:
+	var deep := nodes[0] is Node3D
+	if not (deep or nodes[0] is CanvasItem):
+		return  # a sound or a sky
+	var seen := true
+	var fits := true  # a coin is not blown up until it fills the 2D view
+	for node in nodes:
+		var whole: Variant = _whole(node)
+		if deep:
+			var eye := EditorInterface.get_editor_viewport_3d(0).get_camera_3d()
+			var box: AABB = whole if whole is AABB else AABB(node.global_position, Vector3.ZERO)
+			var size := maxf(box.size.length(), 0.1)
+			var away := eye.global_position.distance_to(box.get_center())
+			var spot := eye.unproject_position(box.get_center()) / Vector2(EditorInterface.get_editor_viewport_3d(0).size)
+			seen = seen and away < size * 40 and Rect2(0.2, 0.2, 0.6, 0.6).has_point(spot) and range(8).all(func(n: int) -> bool: return eye.is_position_in_frustum(box.get_endpoint(n)))
+		else:
+			var view := EditorInterface.get_editor_viewport_2d()
+			var box: Rect2 = view.global_canvas_transform * (whole if whole is Rect2 else Rect2(node.global_position, Vector2.ZERO))
+			seen = seen and Rect2(Vector2.ZERO, view.size).encloses(box) and Rect2(0.2, 0.2, 0.6, 0.6).has_point(box.get_center() / Vector2(view.size))
+			fits = fits and box.size.x < view.size.x and box.size.y < view.size.y
+	if seen:
+		return
+	var picked := EditorInterface.get_selection()
+	picked.clear()
+	for node in nodes:
+		picked.add_node(node)
+	await get_tree().process_frame  # the view hears of the selection a frame later
+	var shortcut := EditorInterface.get_editor_settings().get_shortcut("spatial_editor/focus_aabb" if deep else "canvas_item_editor/center_selection" if fits and nodes.size() == 1 else "canvas_item_editor/frame_selection")
+	if shortcut:
+		_pick(EditorInterface.get_editor_viewport_3d(0).get_parent().get_parent() if deep else EditorInterface.get_base_control(), shortcut)
+
+
+## Picks the command with this shortcut in a menu somewhere under the node.
+static func _pick(node: Node, shortcut: Shortcut) -> bool:
+	if node is PopupMenu:
+		for item: int in node.item_count:
+			if node.get_item_shortcut(item) == shortcut:
+				node.id_pressed.emit(node.get_item_id(item))
+				return true
+	return node.get_children(true).any(func(child: Node) -> bool: return _pick(child, shortcut))
+
+
 func _change(question: Dictionary, root: Node) -> Dictionary:
 	var node := root.get_node_or_null(NodePath(question.thing))
 	if not node:
@@ -415,6 +476,7 @@ func _change(question: Dictionary, root: Node) -> Dictionary:
 		dock.undo.add_do_property(node, property, there[property])
 		dock.undo.add_undo_property(node, property, node.get(property))
 	dock.undo.commit_action()
+	_show_user([node])
 	return _said("Changed, not saved yet:", [node], root)
 
 

@@ -10,13 +10,14 @@ from pathlib import Path
 
 import bpy
 import gpu
+from bpy_extras.view3d_utils import location_3d_to_region_2d
 from mathutils import Euler, Matrix, Quaternion, Vector
 
 BEAT = 1.5  # seconds between signs of life
 MOST = 200  # things in one answer
 WIDTH, HEIGHT = 1024, 768
 SWITCH = "Let my AI agent work in this scene"
-_state = {"box": None, "beat": 0.0, "bring_in": None}
+_state = {"box": None, "beat": 0.0, "bring_in": None, "until": 0.0}
 
 
 class No(Exception):
@@ -51,6 +52,29 @@ def write(name, what):
     new.replace(path)
 
 
+def in_short(answer):
+    """What happened, for the user: they may be looking at something else in the editor."""
+    said = [answer["says"].rstrip(":").replace(", not saved yet", "").partition(". ")[0]]
+    for row in answer["things"][:3]:
+        said.append(f"{row['name']} at {', '.join(f'{v:.4g}' for v in row['at'])}" + (f", size {' x '.join(f'{v:.3g}' for v in row['size'])} m" if "size" in row else ""))
+    if len(answer["things"]) > 3:
+        said.append(f"and {len(answer['things']) - 3} more")
+    return "Your agent: " + "; ".join(said)
+
+
+def tell_user(text=None):
+    """In the bar at the bottom of the window, whatever tab the user is in or goes to."""
+    for workspace in bpy.data.workspaces:
+        workspace.status_text_set(text)
+
+
+def untell():
+    if _state["until"] > time.monotonic():  # something newer came
+        return _state["until"] - time.monotonic()
+    tell_user()
+    return None
+
+
 def tick():
     if not allowed():
         return None
@@ -73,6 +97,11 @@ def tick():
                 except Exception as e:
                     answer = {"error": f"The panel in Blender stopped at this: {e}"}
             write(asked.with_suffix(".answer").name, answer)
+            if question.get("do") != "look" and "says" in answer:
+                tell_user(in_short(answer))
+                _state["until"] = time.monotonic() + 15
+                if not bpy.app.timers.is_registered(untell):
+                    bpy.app.timers.register(untell, first_interval=15)
     except OSError:  # the server had the file open just now; the next round gets it
         pass
     return 0.2
@@ -231,6 +260,27 @@ def copy(scene, top):
     return new[top]
 
 
+def show_user(scene, shown):
+    """Turns the user's views of this scene to these things, unless they are well in them already."""
+    boxes = [whole(o) or (o.matrix_world.translation,) * 2 for o in shown]
+    low, high = (Vector([pick(b[n][a] for b in boxes) for a in range(3)]) for n, pick in enumerate((min, max)))
+    middle, far = (low + high) / 2, max((high - low).length / 2, 0.1)
+    open_ = {window.screen: window.scene for window in bpy.context.window_manager.windows}
+    for screen in {screen for workspace in bpy.data.workspaces for screen in workspace.screens}:  # also the tabs the user isn't in now
+        for area in screen.areas if open_.get(screen, scene) == scene else ():
+            if area.type != "VIEW_3D":
+                continue
+            view = area.spaces.active.region_3d
+            region = next(r for r in area.regions if r.type == "WINDOW")
+            if view.view_perspective == "CAMERA":  # the user looks through the scene's camera
+                continue
+            spots = [location_3d_to_region_2d(region, view, Vector((x, y, z))) for x in (low.x, high.x) for y in (low.y, high.y) for z in (low.z, high.z)]
+            spot = location_3d_to_region_2d(region, view, middle)
+            if screen in open_ and view.view_distance < far * 40 and spot and 0.2 < spot.x / region.width < 0.8 and 0.2 < spot.y / region.height < 0.8 and all(s and 0 < s.x < region.width and 0 < s.y < region.height for s in spots):
+                continue
+            view.view_location, view.view_distance = middle, far * 4
+
+
 def add(scene, question):
     if bpy.context.mode != "OBJECT":
         raise No("The user is editing something in Blender. Ask them to go back to Object Mode first.")
@@ -257,6 +307,7 @@ def add(scene, question):
     made = _state["bring_in"]({"scene": scene.name, "at": Vector(), "objects": question["on"]}, art | {"title": art["slot"].rpartition("/")[2]}, files)
     if art["kind"] == "texture":
         step(f"{art['slot']} on {len(meshes)}")
+        show_user(scene, meshes)
         return {"says": f"The surface {art['slot']} is on:", "things": rows(meshes)}
     if art["kind"] == "hdri":
         step(art["slot"])
@@ -277,6 +328,7 @@ def add(scene, question):
     for thing, spot in zip(all_, spots):
         place(thing, spot)
     step(f"add {art['slot']}")
+    show_user(scene, all_)
     return {"says": "Added to the scene, not saved yet:", "things": rows(all_)}
 
 
@@ -298,4 +350,5 @@ def change(scene, question):
     check(question)
     place(thing, question)
     step(f"move {thing.name}")
+    show_user(scene, [thing])
     return {"says": "Changed, not saved yet:", "things": rows([thing])}

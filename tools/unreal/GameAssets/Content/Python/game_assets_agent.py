@@ -93,6 +93,33 @@ def write(name, what):
     new.replace(path)
 
 
+def in_short(answer):
+    """What happened, for the user: they may be looking at something else in the editor."""
+    said = [answer["says"].rstrip(":").replace(", not saved yet", "").partition(". ")[0]]
+    for row in answer["things"][:3]:
+        said.append(f"{row['name']} at {', '.join(f'{v:.4g}' for v in row['at'])}" + (f", size {' x '.join(f'{v:.3g}' for v in row['size'])} cm" if "size" in row else ""))
+    if len(answer["things"]) > 3:
+        said.append(f"and {len(answer['things']) - 3} more")
+    return "Your agent: " + "; ".join(said)
+
+
+@unreal.uclass()
+class GameAssetsNotice(unreal.EditorUtilityTask):
+    """A message in the corner of Unreal, over whatever is open there. Python has no other way to one than a task that is done at once."""
+    @unreal.ufunction(override=True)
+    def get_task_title_override(self):
+        return _state["notice"]
+
+    @unreal.ufunction(override=True)
+    def receive_begin_execution(self):
+        self.finish_executing_task(True)
+
+
+def tell_user(text):
+    _state["notice"] = text
+    unreal.get_editor_subsystem(unreal.EditorUtilitySubsystem).register_and_execute_task(unreal.new_object(GameAssetsNotice))
+
+
 def tick(_):
     if _state["busy"] or not allowed() or time.monotonic() < _state["next"]:
         return
@@ -117,6 +144,8 @@ def tick(_):
                 unreal.log_error(f"Game Assets: {e!r}")
                 answer = {"error": f"The panel in Unreal stopped at this: {e}"}
             write(asked.with_suffix(".answer").name, answer)
+            if question.get("do") != "look" and "says" in answer:
+                tell_user(in_short(answer))
     except OSError:  # the server had the file open just now; the next round gets it
         pass
     finally:
@@ -520,6 +549,7 @@ def add(question):
             place(thing, spot)
             made.append(thing)
         actors().set_selected_level_actors(made)
+    show_user(made)
     says, folder = "Added to the level, not saved yet", what.get_path_name().rpartition("/")[0]
     if isinstance(what, unreal.SoundWave):
         says += ". The game has to start the sound (Play on its audio component)"
@@ -528,6 +558,24 @@ def add(question):
     if followed:
         says += f". {followed} that were there show the new art too"
     return {"says": says + ":", "things": rows(made)}
+
+
+def show_user(shown):
+    """Turns the user's view to these things, unless they are well in it already. It isn't a step to undo."""
+    boxes = [whole(a) or (a.get_actor_location(),) * 2 for a in shown]
+    low, high = (unreal.Vector(*(pick(getattr(b[n], a) for b in boxes) for a in "xyz")) for n, pick in enumerate((min, max)))
+    middle, far = (low + high) * 0.5, max((high - low).length() / 2, 50)
+    views = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem)
+    if not (view := views.get_level_viewport_camera_info()):
+        return
+    eye, turn = view
+    axes = turn.get_forward_vector(), turn.get_right_vector(), turn.get_up_vector()
+    corners = [[(unreal.Vector(x, y, z) - eye).dot(v) for v in axes] for x in (low.x, high.x) for y in (low.y, high.y) for z in (low.z, high.z)]
+    ahead, aside, up = ((middle - eye).dot(v) for v in axes)
+    if ahead < far * 40 and abs(aside) < ahead * 0.6 and abs(up) < ahead * 0.35 and all(ahead > 0 and abs(aside) < ahead * 0.9 and abs(up) < ahead * 0.5 for ahead, aside, up in corners):  # Unreal looks 90 degrees wide
+        return
+    turn = unreal.Rotator(roll=0, pitch=max(-60, min(-15, turn.pitch)), yaw=turn.yaw)  # from above: below the ground there is nothing to see
+    views.set_level_viewport_camera_info(middle - turn.get_forward_vector() * (far * 3), turn)
 
 
 def cover(art, files, on):
@@ -544,6 +592,7 @@ def cover(art, files, on):
                 mesh.modify()
                 for n in range(mesh.get_num_materials()):
                     mesh.set_material(n, material)
+    show_user(on)
     return {"says": f"The surface {art['slot']} is on:", "things": rows(on)}
 
 
@@ -676,4 +725,5 @@ def change(question):
     with step(f"move {name}"):
         thing.modify()
         place(thing, question)
+    show_user([thing])
     return {"says": "Changed, not saved yet:", "things": rows([thing])}
