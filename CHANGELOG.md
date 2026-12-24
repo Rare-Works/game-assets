@@ -1,6 +1,10 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.62.0 - 2026-12-24
+- **Put art in the open level in Unreal.** `scene_look`, `scene_add` and `scene_change` now work in Unreal 5.9 as they do in Unity, Godot and Blender: the agent sees the level, with a picture, and puts models, surfaces, skies and sounds in it. Each time it is one step that undo takes back. The user switches it on in the Tools menu. The plugin is a download in every release and needs nothing compiled.
+- Characters come into Unreal as one thing, with what they hold and wear, and their animations.
+
 ## 0.61.0 - 2026-12-24
 ### Added
 - The user's tastes: say "I love neon, I'm tired of scribbles, never AI-made art" and the agent keeps it with `user_tastes`, for all of their games. What they ask for comes first, then the game's own style, then their tastes. Likes and dislikes change the order; only "never" leaves art out, and the search says how much (#174).

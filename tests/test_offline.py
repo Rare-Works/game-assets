@@ -3,6 +3,7 @@ import asyncio
 import base64
 import email.message
 import hashlib
+import importlib
 import io
 import json
 import math
@@ -1014,6 +1015,7 @@ def test_plugin_and_package_agree():
     assert f'version="{package["project"]["version"]}"' in (root / "tools/godot/addons/game_assets/plugin.cfg").read_text(encoding="utf-8")
     for tool in ("vscode", "unity"):
         assert json.loads((root / "tools" / tool / "package.json").read_text(encoding="utf-8"))["version"] == package["project"]["version"]
+    assert json.loads((root / "tools/unreal/GameAssets/GameAssets.uplugin").read_text(encoding="utf-8"))["VersionName"] == package["project"]["version"]
     unity_files = [p for p in (root / "tools/unity").rglob("*") if p.suffix != ".meta"]
     assert all(p.with_name(p.name + ".meta").exists() for p in unity_files)  # Unity leaves out a package's files that have none
     assert registry["packages"][0]["identifier"] == package["project"]["name"] and len(registry["description"]) <= 100
@@ -4504,16 +4506,58 @@ def test_an_editor_that_is_closed_silent_or_says_no(game, editor, tmp_path):
 
 def test_every_panel_names_the_switch_as_the_answer_does():
     tools = Path(__file__).parent.parent / "tools"
-    for panel in ("godot/addons/game_assets/agent.gd", "unity/Editor/GameAssetsWindow.cs", "blender/agent.py"):
+    for panel in ("godot/addons/game_assets/agent.gd", "unity/Editor/GameAssetsWindow.cs", "blender/agent.py", "unreal/GameAssets/Content/Python/game_assets_agent.py"):
         assert scene.SWITCH in (tools / panel).read_text(encoding="utf-8")
 
 
 def test_the_downloads_hold_every_file_of_the_panels(tmp_path):
     root = Path(__file__).parent.parent
-    for script, folder, inside in (("make_blender_zip", "tools/blender", ""), ("make_godot_zip", "tools/godot/addons/game_assets", "addons/game_assets/")):
+    for script, folder, inside in (("make_blender_zip", "tools/blender", ""), ("make_godot_zip", "tools/godot/addons/game_assets", "addons/game_assets/"),
+                                   ("make_unreal_zip", "tools/unreal/GameAssets/Content/Python", "GameAssets/Content/Python/"), ("make_unreal_zip", "tools/unreal/GameAssets", "GameAssets/")):
         subprocess.run([sys.executable, str(root / f"scripts/{script}.py"), str(tmp_path)], check=True, capture_output=True)
         with zipfile.ZipFile(next(tmp_path.glob(f"*{script.split('_')[1]}*"))) as z:
-            assert set(z.namelist()) >= {inside + p.name for p in (root / folder).iterdir() if p.suffix in (".py", ".gd", ".cfg", ".toml")}
+            assert set(z.namelist()) >= {inside + p.name for p in (root / folder).iterdir() if p.suffix in (".py", ".gd", ".cfg", ".toml", ".uplugin")}
+
+
+def test_what_a_character_holds_becomes_part_of_it(monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(__file__).parent.parent / "tools/unreal/GameAssets/Content/Python"))
+    held = importlib.import_module("game_assets_held")
+    turned = [0, 0, math.sin(0.4), math.cos(0.4)]
+    nodes = [{"name": "rig", "children": [1, 3]}, {"name": "hip", "translation": [0, 1, 0], "children": [2]},
+             {"name": "hand", "translation": [1, 0, 0], "rotation": turned, "children": [4]}, {"name": "body", "mesh": 0, "skin": 0},
+             {"name": "grip", "translation": [0, 0.5, 0], "scale": [2, 2, 2], "children": [5]}, {"name": "sword", "mesh": 0, "rotation": turned}]
+    hip, hand = held.local(nodes[1]), held.times(held.local(nodes[1]), held.local(nodes[2]))
+    floats = [0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1, 0, 0, 1, *held.back(hip), *held.back(hand)]
+    body = bytearray(struct.pack(f"<{len(floats)}f", *floats))
+    scene_ = {"asset": {"version": "2.0"}, "scene": 0, "scenes": [{"nodes": [0]}], "nodes": nodes, "meshes": [{"primitives": [{"attributes": {"POSITION": 0, "NORMAL": 1}}]}],
+              "skins": [{"joints": [1, 2], "inverseBindMatrices": 2}], "buffers": [{"byteLength": len(body)}],
+              "bufferViews": [{"buffer": 0, "byteOffset": 0, "byteLength": 36}, {"buffer": 0, "byteOffset": 36, "byteLength": 36}, {"buffer": 0, "byteOffset": 72, "byteLength": 128}],
+              "accessors": [{"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3"}, {"bufferView": 1, "componentType": 5126, "count": 3, "type": "VEC3"},
+                            {"bufferView": 2, "componentType": 5126, "count": 2, "type": "MAT4"}]}
+    plain = held._join(scene_, body)
+    data = held.held(plain)
+    size = struct.unpack_from("<I", data, 12)[0]
+    got, raw = json.loads(data[20:20 + size]), data[28 + size:]
+    assert struct.unpack_from("<I", data, 8)[0] == len(data) and "mesh" not in got["nodes"][5] and got["nodes"][0]["children"] == [1, 3, 6]
+    sword = got["nodes"][6]
+    has = got["meshes"][sword["mesh"]]["primitives"][0]["attributes"]
+
+    def read(name, code):
+        return struct.unpack_from(code, raw, got["bufferViews"][got["accessors"][has[name]]["bufferView"]]["byteOffset"])
+    assert sword["skin"] == 0 and read("JOINTS_0", "<4H") == (1, 0, 0, 0) and read("WEIGHTS_0", "<4f") == (1, 0, 0, 0)
+    pose = held.times(hip, held.local({"translation": [3, 2, 1], "rotation": [0, math.sin(1), 0, math.cos(1)]}))  # the hand is somewhere else now
+    before = held.times(pose, held.times(held.local(nodes[4]), held.local(nodes[5])))
+    after = held.times(pose, held.back(hand))
+    spots, facing = read("POSITION", "<9f"), read("NORMAL", "<3f")
+    for i in range(3):
+        old, new = (0, 0, 0, 1, 0, 0, 0, 1, 0)[i * 3:i * 3 + 3], spots[i * 3:i * 3 + 3]
+        for row in range(3):
+            assert math.isclose(*(sum(m[c * 4 + row] * p[c] for c in range(3)) + m[12 + row] for m, p in ((before, old), (after, new))), abs_tol=1e-5)
+    assert math.isclose(math.hypot(*facing), 1, abs_tol=1e-5)
+    assert held.held(data) == data and held.held(b"FBX") == b"FBX"  # nothing left to do, or no glb
+    scene_["accessors"][0]["componentType"] = 5122
+    packed = held._join(scene_, body)
+    assert held.held(packed) == packed
 
 
 def test_loose_words_do_not_fill_a_search():

@@ -1,0 +1,19 @@
+{
+	"FileVersion": 3,
+	"Version": 1,
+	"VersionName": "0.62.0",
+	"FriendlyName": "Game Assets",
+	"Description": "Lets your AI agent put the free art it placed in your game in the open level, while you allow it.",
+	"Category": "Editor",
+	"CreatedBy": "Rare-Works",
+	"CreatedByURL": "https://github.com/Rare-Works/game-assets",
+	"DocsURL": "https://github.com/Rare-Works/game-assets#in-the-scene-you-have-open",
+	"EnabledByDefault": true,
+	"CanContainContent": true,
+	"Plugins": [
+		{
+			"Name": "PythonScriptPlugin",
+			"Enabled": true
+		}
+	]
+}

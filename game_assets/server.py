@@ -45,7 +45,7 @@ Don't leave grey boxes or build stand-in art in code when something here fits.
    The set stops looking like one? asset_audit lists those reasons: find the piece picked for another one.
 5. asset_finalize swaps in the final art at the same path, so no code changes. It says when a sprite would float or sink: ask the user, then feet=true. asset_audit lists the placeholders still left; asset_remove takes out one the game no longer needs.
 
-The user has the game open in Unity or Godot, or a scene in Blender, and wants the art in the scene, not only in the project ("put three barrels by the door")? scene_look shows what is there and where, scene_add puts a slot's art in it,
+The user has the game open in Unity, Godot or Unreal, or a scene in Blender, and wants the art in the scene, not only in the project ("put three barrels by the door")? scene_look shows what is there and where, scene_add puts a slot's art in it,
 scene_change moves, turns, scales or takes out what was added. Look again afterwards: does it stand on the floor, face the right way and fit in size?
 
 The user says what they like, are tired of or never want ("I love neon", "no more scribbles")? Offer to keep it with user_tastes for all of their games.
@@ -113,7 +113,7 @@ Kind = Annotated[str, _about("model, texture, hdri, tileset, sprite, background,
 Option = Annotated[str, _about("Name of one of the looks being compared while the style is undecided, like 'medieval' (see style_option). Empty: the normal style.")]
 Slot = Annotated[str, _about("The name the game knows the art by, like 'tree-oak'. Its file path comes from it and stays the same when the art is swapped.")]
 Ids = Annotated[list[str], _about("Asset ids exactly as asset_search shows them, like 'polyhaven:rock_01'.")]
-Editor = Annotated[str, _about("unity, godot or blender. Empty: the one that has this game open.")]
+Editor = Annotated[str, _about("unity, godot, unreal or blender. Empty: the one that has this game open.")]
 Tags = Annotated[str, _about("Words that help the search find it, comma separated, like 'dungeon, stone'.")]
 
 
@@ -1037,7 +1037,7 @@ def scene_look(project: Project,
                find: Annotated[str, _about("Only things with one of these words in their name, comma separated, like 'door, wall'. Empty: everything.")] = "",
                around: Annotated[str, _about("The name of a thing from an earlier answer: the picture shows it and what is near it. Empty: the whole scene.")] = "",
                picture: Annotated[bool, _about("Also give a picture of the scene.")] = True, editor: Editor = "") -> list[str | Image]:
-    """See the scene that is open in the user's Unity, Godot or Blender: every thing in it with its place and size, and a picture. Read only.
+    """See the scene that is open in the user's Unity, Godot, Unreal or Blender: every thing in it with its place and size, and a picture. Read only.
     Use it before scene_add to find where something goes, and after it to check how it looks. It works when the user has switched it on in the editor's Game Assets panel."""
     said = scene.ask(games.root_of(project), {"do": "look", "find": [w.strip().lower() for w in find.split(",") if w.strip()], "around": around, "picture": picture}, editor)
     rows = said["things"]

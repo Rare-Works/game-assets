@@ -47,6 +47,8 @@ tool_timeout_sec = 300
 
 **Unity 2022.3 or newer:** install [uv](https://docs.astral.sh/uv/) and download [game-assets-unity.tgz](https://github.com/Rare-Works/game-assets/releases/latest/download/game-assets-unity.tgz). In **Window > Package Manager**, press **+** and pick **Install package from tarball**. With Git on your computer, **Install package from git URL** works too: `https://github.com/Rare-Works/game-assets.git?path=tools/unity`. Then open **Window > Game Assets**. No AI agent needed.
 
+**Unreal 5.9:** download [game-assets-unreal.zip](https://github.com/Rare-Works/game-assets/releases/latest/download/game-assets-unreal.zip), unpack it in the `Plugins` folder of your game (make one beside `Content` if there is none), so you get `Plugins/GameAssets`, and start Unreal again. It is a switch in the **Tools** menu that lets your agent work in the open level ([how](#in-the-scene-you-have-open)). Nothing to compile. It may work in older versions of Unreal 5, but only 5.9 is tested.
+
 **Roblox:** nothing extra to install. Set the engine to `roblox`: art goes into your project folder, you bring it in with **File > Import** in Studio, and the tool warns about models over Roblox's 20,000 triangles per mesh.
 
 **Gemini CLI, Copilot CLI, Windsurf, Cline, OpenCode, Zed, Antigravity, Kilo Code, Continue, JetBrains, LM Studio and Warp:** see [docs/install.md](https://github.com/Rare-Works/game-assets/blob/main/docs/install.md).
@@ -161,9 +163,9 @@ uvx game-assets restore --project path/to/game
 A file is written only when it is the same as the one that was placed. Files that are there are left alone, and your own final art has to come from you. In Unity, keep the `.meta` files in the repo.
 
 ## In the scene you have open
-"Put three barrels by the door." With the game open in Unity or Godot, or a scene in Blender, your agent can do that too:
+"Put three barrels by the door." With the game open in Unity, Godot or Unreal, or a scene in Blender, your agent can do that too:
 
-1. Install the panel for your editor ([Set up](#set-up)) and switch on **Let my AI agent work in this scene** in it. It is off each time the editor starts.
+1. Install the panel for your editor ([Set up](#set-up)) and switch on **Let my AI agent work in this scene** in it (in Unreal: in the **Tools** menu). It is off each time the editor starts.
 2. Ask. `scene_look` shows the agent what is in the open scene, where and how big, with a picture. `scene_add` puts placed art at the spots it picks, as many copies as you want, a surface on the things it names, or a sky around it all. `scene_change` moves, turns, scales or takes out what it added.
 
 Everything it does is a step that undo takes back, and it never saves your scene. It adds only art that is in your game already and never moves or removes what you made yourself. Only a surface or a sky you ask for replaces the one that was there. It can't run code in your editor. The panel and the agent pass each other small files in `~/.game-assets/editors`, so nothing listens on the network. While the switch is on, your agent, and so the AI service behind it, can see the names of the things in the open scene and a picture of it.
