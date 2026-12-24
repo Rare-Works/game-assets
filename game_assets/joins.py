@@ -123,12 +123,15 @@ def fitting(shapes, wanted):
     return min(near)[1] if near else None
 
 
-def sample(pieces, shapes, wall, scale=1):
-    """A few small rooms built from the pieces, to see whether they fit. wall: the color for a solid place no piece is there for.
+def sample(pieces, shapes, wall, most=(960, 720)):
+    """A few small rooms built from the pieces, to see whether they fit. most: how big the picture may get; small pieces are made whole times larger. wall: the color for a solid place no piece is there for.
     -> (picture, shapes it needed that no piece has: '' for the solid one)"""
     def there(x, y):
         return not (0 <= y < len(SAMPLE) and 0 <= x < len(SAMPLE[0])) or SAMPLE[y][x] == "#"
-    w, h = (side * scale for side in next(iter(pieces.values())).size)
+    w, h = next(iter(pieces.values())).size
+    scale = min(most[0] / (len(SAMPLE[0]) * w), most[1] / (len(SAMPLE) * h))
+    scale = int(scale) if scale >= 1 else scale  # big pieces shrink before anything is drawn: at full size the rooms can take gigabytes
+    w, h = max(1, int(w * scale)), max(1, int(h * scale))
     out, missing = Image.new("RGB", (len(SAMPLE[0]) * w, len(SAMPLE) * h), "#3a3d42"), []
     draw = ImageDraw.Draw(out)
     for y, row in enumerate(SAMPLE):
@@ -146,6 +149,6 @@ def sample(pieces, shapes, wall, scale=1):
                 draw.rectangle((x * w, y * h, (x + 1) * w - 1, (y + 1) * h - 1), outline="#ff4d5e")
                 draw.text((x * w + 2, y * h + 1), wanted, fill="#ff9aa4", font=ImageFont.load_default(max(8, w // 5)))
             else:
-                piece = pieces[n].resize((w, h), Image.NEAREST)
+                piece = pieces[n].resize((w, h), Image.NEAREST if scale >= 1 else Image.BOX)
                 out.paste(piece, (x * w, y * h), piece)
     return out, list(dict.fromkeys(missing))

@@ -331,10 +331,7 @@ def _rooms(shown, take, swap):
     """What goes where among pieces that join up. -> (sample rooms built from them, {number: its open sides}, notes)"""
     pictures = {n: take(numbers) for n, numbers in shown}
     shapes, wall, other = joins.read(pictures, swap)
-    width, height = pictures[shown[0][0]].size
-    rooms, missing = joins.sample(pictures, shapes, wall, max(1, min(960 // (16 * width), 720 // (12 * height))))
-    if rooms.width > 1280:
-        rooms.thumbnail((1280, 1280))
+    rooms, missing = joins.sample(pictures, shapes, wall)
     colors = ["see-through" if joins.see_through(c) else "#" + "".join(f"{round(v):02x}" for v in c) for c in (wall, other)]
     notes = [f"What goes on into the next piece is {colors[0]}, and it ends in {colors[1]}. The wrong way round? joins='swap'.",
              "Open sides and corners, and the pieces for them. n+w: it ends above and on the left. se: only the corner below right is open. all: it goes on everywhere.",

@@ -5128,7 +5128,7 @@ def test_which_piece_of_a_set_goes_where(size, wall, ground, off):
     shapes, color, other = joins.read({n: im for n, (im, _) in made.items()})
     assert shapes == {shape: [n] for n, (_, shape) in made.items()}
     assert joins.see_through(other) == (ground == (0, 0, 0, 0)) and not joins.see_through(color)
-    rooms, missing = joins.sample({n: im for n, (im, _) in made.items()}, shapes, color)
+    rooms, missing = joins.sample({n: im for n, (im, _) in made.items()}, shapes, color, (16 * size, 12 * size))
     assert not missing and rooms.size == (16 * size, 12 * size)
     assert joins.read({n: im for n, (im, _) in made.items()}, swap=True)[1:] == (other, color)
 
@@ -5410,3 +5410,35 @@ def test_a_font_is_asked_for_by_what_it_looks_like(library, monkeypatch):
         shown = server._search(query, kind="font" if "," in query else "")[1]
         assert shown[0].title == "Marker.ttf" and "sea-marker.png" not in {a.title for a in shown}
         assert [a.kind for a in shown] == sorted(a.kind for a in shown)  # a picture that only might be one comes last
+
+
+def test_rooms_of_big_pieces_are_drawn_small():
+    for size in (2048, 100, 16, 60):
+        pieces = {n: Image.new("RGBA", (size, size), "#445566") for n in (1, 2)}
+        made = joins.sample(pieces, {"": [1], "n": [2]}, (0, 0, 0))[0]
+        assert made.width <= 960 and made.height <= 720 and made.width > 600, (size, made.size)
+
+
+def test_every_address_of_a_site_is_tried(monkeypatch):
+    here, gone = _listening(), _listening()
+    closed = gone.getsockname()
+    gone.close()  # nobody listens there any more
+    monkeypatch.setattr(net, "NEXT_TRY", 0.01)
+    monkeypatch.setattr(net.socket, "getaddrinfo", lambda *a, **k: [(socket.AF_INET, socket.SOCK_STREAM, 6, "", a) for a in [closed] * 6 + [here.getsockname()]])
+    net._connect(("some.site", 443), 60).close()
+    here.close()
+
+
+def test_a_file_that_cannot_be_read_does_not_stop_the_audit(library, game, monkeypatch):
+    _two_looks(library, game)
+    (game / "main.js").write_text("draw('heart');")
+    assert "never names" in server.asset_audit(str(game))
+    real = Path.read_text
+
+    def refuse(self, *args, **kwargs):
+        if self.name == "main.js":
+            raise PermissionError("no")
+        return real(self, *args, **kwargs)
+    monkeypatch.setattr(Path, "read_text", refuse)
+    said = server.asset_audit(str(game))
+    assert "never names" not in said and "ink: coin" in said and "problems: 0" in said

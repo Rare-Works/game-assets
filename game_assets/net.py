@@ -74,7 +74,7 @@ def _connect(address, timeout, source_address=None):
     first = [a for a in found if a[0] == found[0][0]]
     other = [a for a in found if a[0] != found[0][0]]
     in_turn = [a for n in range(max(len(first), len(other))) for a in (*first[n:n + 1], *other[n:n + 1])]
-    todo, why = iter((in_turn[:4] * 4)[:max(4, len(in_turn[:4]))]), None
+    todo, why = iter((in_turn * 4)[:max(4, len(in_turn))]), None  # every address, and at least four tries
     end, more = time.monotonic() + GIVE_UP, True
     with selectors.DefaultSelector() as waiting:
         try:

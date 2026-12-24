@@ -882,20 +882,23 @@ def unused(root, data):
     for k in data["assets"]:
         names[re.sub(r"[-_]", "", k.rpartition("/")[2])].append(k)
     left, seen, todo, art = set(names), 0, [root], inside(root, data["style"]["asset_dir"])
-    while todo and left:
-        folder = todo.pop()
-        for p in sorted(folder.iterdir()):
-            if p.name.startswith(".") or p.name in NOT_CODE or p == art or p.is_symlink():
-                continue
-            if p.is_dir():
-                todo.append(p)
-            elif p.suffix.lower() in CODE and p.stat().st_size < 2**20:
-                seen += 1
-                if seen > 3000:
-                    return []  # too much to read for a hint
-                raw = p.read_text(encoding="utf-8", errors="replace").lower()
-                text = re.sub(r"[-_]", "", raw)
-                left = {n for n in left if n not in text and not any(_pieced(k.rpartition("/")[2], raw) for k in names[n])}
+    try:
+        while todo and left:
+            folder = todo.pop()
+            for p in sorted(folder.iterdir()):
+                if p.name.startswith(".") or p.name in NOT_CODE or p == art or p.is_symlink():
+                    continue
+                if p.is_dir():
+                    todo.append(p)
+                elif p.suffix.lower() in CODE and p.stat().st_size < 2**20:
+                    seen += 1
+                    if seen > 3000:
+                        return []  # too much to read for a hint
+                    raw = p.read_text(encoding="utf-8", errors="replace").lower()
+                    text = re.sub(r"[-_]", "", raw)
+                    left = {n for n in left if n not in text and not any(_pieced(k.rpartition("/")[2], raw) for k in names[n])}
+    except OSError:  # a folder it may not read, or a file a build just took away: no hint, and the rest of the audit goes on
+        return []
     return sorted(k for n in left for k in names[n]) if seen else []
 
 
