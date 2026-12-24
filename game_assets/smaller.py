@@ -1,5 +1,6 @@
 """Smaller pictures for a game that has to load over the web: no longer than so many pixels, as jpg or webp, also the pictures inside a .glb."""
 import io
+import re
 
 from PIL import Image, ImageOps
 
@@ -8,6 +9,22 @@ from .sources import DATA_EXT
 
 KINDS = {"jpg": ("JPEG", "image/jpeg"), "jpeg": ("JPEG", "image/jpeg"), "png": ("PNG", "image/png"), "webp": ("WEBP", "image/webp")}
 FORMATS = ("jpg", "webp")  # what a picture can be turned into
+CLEAR = "clear"  # and an svg icon: without the solid square behind it
+
+
+def cleared(files, title):
+    """An svg icon without the shape that fills its whole canvas, like the black square of game-icons.net."""
+    out = {}
+    for name, data in files.items():
+        text = data.decode("utf-8", "replace") if name.endswith(".svg") else ""
+        box = re.search(r'viewBox="0 0 ([\d.]+) ([\d.]+)"', text)
+        w, h = map(re.escape, box.groups()) if box else ("", "")
+        square = rf'<path\b[^>]*\bd="M0,? ?0h{w}v{h}H0z?"[^>]*?(?:/>|></path>)|<rect\b(?=[^>]*\bwidth="(?:{w}|100%)")(?=[^>]*\bheight="(?:{h}|100%)")[^>]*?(?:/>|></rect>)'
+        new, count = re.subn(square, "", text, count=1, flags=re.I) if box else (text, 0)
+        if not count or not re.search(r"<(?:path|circle|rect|polygon|ellipse|g|use)\b", new):
+            raise AssetError(f"{title} has no solid square behind it that can be taken out. Nothing was placed.")
+        out[name] = new.encode()
+    return out
 
 
 def _shrunk(data, longest, kind, name, on_model=False):

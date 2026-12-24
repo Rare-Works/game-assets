@@ -114,11 +114,24 @@ def tokens(text):
     return [w[:-1] if len(w) > 3 and w.endswith("s") and not w.endswith("ss") else w for w in words]
 
 
+@lru_cache(maxsize=256)
+def _asked(query):
+    """-> (the words of a search, the spellings of which a text that matches has at least one). A search goes past every name there is,
+    and most have none of the words: this tells without taking each name apart."""
+    words = [w for w in tokens(query) if w not in _STOP]
+    any_of = set(words).union(*(g for g in _SAME if g & set(words)))
+    any_of |= {spelled for joined, spelled in (("scifi", "sci"), ("handdrawn", "hand")) if joined in any_of}  # tokens() joins these
+    return words, tuple(any_of)
+
+
 def match(query, name, context):
     """0 when nothing matches. A hit in the asset's own name counts most, a related word counts least."""
-    words = [w for w in tokens(query) if w not in _STOP]
+    words, possible = _asked(query)
     if not words:
         return 1.0 if tokens(query) or not query.strip() else 0
+    text = f"{name} {context}".lower()
+    if not any(spelled in text for spelled in possible):
+        return 0
     name, context, score = set(tokens(name)), set(tokens(context)), 0.0
     # "0x72 dungeon tileset II": a number, a letter or a part two says nothing by itself.
     strong = [w for w in words if not (w.isdigit() or len(w) == 1 or w in _PARTS)]
@@ -199,6 +212,11 @@ def other_words(query, found, enough):
     words = tokens(query)
     rare = [w for w in dict.fromkeys(words) if w not in _STOP and w in _related() and sum(w in n for n in named) < enough][:2]
     return [(w, r, " ".join(r if x == w else x for x in words)) for w in rare for r in [r for r in _related()[w].split() if r not in words][:3 if len(rare) == 1 else 2]]
+
+
+def has_all(query, asset):
+    """Whether it is named with every word, not only one of them."""
+    return {w for w in tokens(query) if w not in _STOP} <= set(tokens(f"{asset.title} {asset.pack} {asset.tags} {asset.id}"))
 
 
 def words_of(asset):
@@ -295,7 +313,8 @@ def may_be(asset, kind):
 
 def of_kind(found, kind):
     """What is or may be this kind; the ones that only may be rank lower."""
-    return [a if kind in ("", a.kind) else replace(a, score=a.score * 0.8) for a in found if may_be(a, kind)]
+    # One picture that doesn't say it is a tileset seldom is one; a pack can well hold tiles.
+    return [a if kind in ("", a.kind) else replace(a, score=a.score * (0.4 if kind == "tileset" and "entry" not in a.ref else 0.8)) for a in found if may_be(a, kind)]
 
 
 def of_museum(found, kind):
@@ -656,9 +675,10 @@ class PolyPizza(Source):
             return []
         out = []
         # License=1 is CC0, 0 is CC-BY. The names are case-sensitive; a wrong one is ignored without an error.
-        for site, license in itertools.product(("", "psx"), (1, 0)):
-            url = f"{self.API}/search/{urllib.parse.quote(query.strip(), safe='')}?License={license}&Limit=32" + (f"&site={site}" if site else "")
-            for d in net.get_json(url, DAY)["results"]:
+        asks = list(itertools.product(("", "psx"), (1, 0)))
+        urls = [f"{self.API}/search/{urllib.parse.quote(query.strip(), safe='')}?License={license}&Limit=32" + (f"&site={site}" if site else "") for site, license in asks]
+        for (site, _), got_back in zip(asks, net.side_by_side(lambda url: net.get_json(url, DAY), urls, 4), strict=True):
+            for d in got_back["results"]:
                 if (got := licenses.classify(d["Licence"]))["license"] or got["credit"]:
                     out.append(self._asset(d, max(match(query, d["Title"], " ".join(d.get("Tags") or [])), 0.5), site))
         return out
@@ -2718,6 +2738,15 @@ def packs_with(picked, found):
         return []
     twins = [a for a in found if a.pack and a.author == picked.author and tokens(a.title) == tokens(picked.title)]
     return list(dict.fromkeys(a.id.rpartition(":")[0] for a in sorted(twins, key=lambda a: goes_with(picked, a), reverse=True)))[:3]
+
+
+def sisters(picked):
+    """The ids of up to three other packs by the same maker with the same first name: Scribble Platformer for Scribble Dungeons."""
+    own, source = tokens(picked.pack or picked.title), SOURCES[picked.source]
+    if len(own) < 2 or own[0] in _STOP or not picked.author or not hasattr(source, "in_pack") or getattr(source, "live", False):
+        return []
+    names = [(p["id"], p["title"], p["author"]) for p in source.packs] if hasattr(source, "packs") else [(a.id, a.title, a.author) for a in source.search(own[0], "") if "entry" in a.ref]
+    return [i for i, title, author in names if author == picked.author and tokens(title)[:1] == own[:1] and tokens(title) != own][:3]
 
 
 def goes_with(picked, a, packs=()):

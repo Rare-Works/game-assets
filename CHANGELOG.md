@@ -1,6 +1,22 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.54.0 - 2026-12-23
+The same small game built a second time, and what got in the way this time.
+### Added
+- Several files in one call (#147): `slots` in `asset_place` also takes separate files, with the pack as `asset_id`. What holds for all of them, like the license, is said once.
+- Fonts by how they look (#148): "handwritten", "cursive", "marker" and "comic" find fonts whose name doesn't say it.
+- `format=clear` places an svg icon without the solid square behind it (#150).
+- A game seen from above is told when its hero has no frames that walk up (#150).
+
+### Changed
+- Searches are up to eight times faster on your computer, with the same results, and two run at a time (#149). Four at once made quick sites look too slow, so up to eight sources were missing from an answer; now it is two to four, mostly museums with limits of their own.
+- 829 packs from the OpenGameArt mirror that hold no file a game can use are gone from the search, and the others say how many files they have (#149).
+- `like` with a query also looks in the maker's sister packs: the coin and key of Scribble Platformer come first for Scribble Dungeons (#149).
+- A search for several words says how many results are named with all of them, "potion" finds flasks, and kind=font leaves out pictures that are no font (#148, #149).
+- `asset_preview` draws the rest when one id is wrong, and shows a Spritefetch sheet whole instead of its first frame (#150).
+- `asset_audit` lists what one look has and another doesn't by itself, no longer as a problem (#150).
+
 ## 0.53.0 - 2026-12-23
 All of this comes from building a small game with the tool and writing down what got in the way.
 ### Added

@@ -53,7 +53,7 @@ REPOS = {
                                      "tags": "building house town city village summer winter 8 angles"},
     "vaarn/vaarn-tilesets": {"title": "Vaarn Tilesets", "look": "pixel", "view": "topdown", "tile_px": 8, "kind": "tileset", "only": r"^tilesets/", "tags": "hexagon map desert scifi world"},
     "yoku7hana/pixel-scrapbook": {"title": "Pixel Scrapbook", "look": "pixel", "tags": "scrapbook props 32px"},
-    "PHI-LABS-INC/phi-objects": {"title": "Phi Objects", "author": "Phi Labs", "look": "pixel", "view": "isometric", "only": r"^assets/[^/]+/1x/", "tags": "land object building"},
+    "PHI-LABS-INC/phi-objects": {"title": "Phi Objects", "author": "Phi Labs", "look": "pixel", "view": "isometric", "kind": "sprite", "only": r"^assets/[^/]+/1x/", "tags": "land object building"},
     "tstamborski/pixelart-icons": {"title": "Pixel-Art Icons", "author": "Tomasz Stamborski", "look": "pixel", "kind": "ui", "only": r"^png/", "tags": "icon item cursor"},
     "Nieobie/game-icon-pack": {"title": "Game Icon Pack", "author": "Nieobie", "kind": "ui", "only": r"^svg/no-padding/", "tags": "icon rounded white vector"},
     "gusvex/256ICONS": {"title": "256 Icons", "kind": "ui", "only": r"\.svg$", "tags": "icon vector interface"},

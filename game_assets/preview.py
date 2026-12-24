@@ -107,9 +107,10 @@ PIECES = 240  # of one cut sheet in one picture
 TO_DRAW = "still to be drawn by Blender"
 
 
-def pictures(items, draw=True, seconds=None):
+def pictures(items, draw=True, seconds=None, whole=False):
     """items: [(source, asset)]. -> [(picture or None, its real size or None, length of a sound, why there is no picture)]
-    Without draw, a model that Blender has to draw first gets TO_DRAW as the reason. seconds: how long to wait for all the downloads together."""
+    Without draw, a model that Blender has to draw first gets TO_DRAW as the reason. seconds: how long to wait for all the downloads together.
+    whole: a sheet of which the site shows one frame, enlarged, comes as the whole file."""
     items = list(items)
 
     def thumb(item):
@@ -117,6 +118,11 @@ def pictures(items, draw=True, seconds=None):
         try:
             if asset.kind == "audio":
                 return next(iter(source.fetch(asset, "", "1k").values())), ""
+            if whole and asset.ref.get("frame") and asset.ref.get("zoomed"):
+                try:
+                    return next(data for name, data in source.fetch(asset, "", "1k").items() if name.endswith(".png")), ""
+                except (AssetError, StopIteration):
+                    pass  # then its one frame
             return source.thumb(asset), ""
         except AssetError as e:
             return None, str(e)
@@ -215,7 +221,7 @@ def sheet(items, references=(), drawn=0, made=None):
         real_size = f" {size[0]}x{size[1]}px" if size and asset.kind in ("tileset", "sprite", "background", "ui") else ""
         cut = sheets.frames(im) if im and size == im.size and asset.kind in ("sprite", "tileset") else None
         if im and "svg" in asset.formats and im.mode == "RGBA" and all(im.getpixel((x, y))[3] == 255 for x in (0, im.width - 1) for y in (0, im.height - 1)):
-            notes.append(f"{n}. {asset.title}: has a solid background, so it covers what is behind it")
+            notes.append(f"{n}. {asset.title}: has a solid background, so it covers what is behind it; asset_place with format=clear takes out a plain square")
         if asset.kind == "model" and len(items) <= 4:
             notes += [f"{n}. {asset.title}: {line}" for line in _inside(source, asset)]
         if cut:

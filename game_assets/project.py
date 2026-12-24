@@ -560,7 +560,9 @@ def _fetch(source, asset, other, fmt, resolution, clips, cut, pieces, plays="", 
         came.append(theirs)
     elif clips:
         files, took = _own_clips(files, asset.title, clips)
-    if max_px or form:
+    if form == smaller.CLEAR:
+        files = smaller.cleared(files, asset.title)
+    elif max_px or form:
         files = smaller.made(files, max_px, form)
     # The same pieces can be packed into other bytes on another computer, so those are known by what they were made from.
     return files, added, took, hashlib.sha256("".join(hashlib.sha256(c).hexdigest() for c in came).encode()).hexdigest() if cut or other or clips or max_px or form else ""
@@ -574,10 +576,13 @@ def place(root, asset_id, slot, fmt="", resolution="1k", replace=False, why="", 
     other = _found(data, moves) if moves else None
     if clips and not moves and asset.kind != "model":
         raise AssetError(f"clips names animations of a 3D model, and this is a {asset.kind}.")
-    form = fmt if fmt in smaller.FORMATS else ""
-    if form and (asset.kind not in labels.PICTURES or any(f in ("svg", *labels.FONT_EXT) for f in asset.formats)):
+    form = fmt if fmt in (*smaller.FORMATS, smaller.CLEAR) else ""
+    if form == smaller.CLEAR:
+        if "svg" not in asset.formats or cut or max_px:
+            raise AssetError("format=clear takes the solid square out from behind an svg icon, by itself: not with cut or max_px.")
+    elif form and (asset.kind not in labels.PICTURES or any(f in ("svg", *labels.FONT_EXT) for f in asset.formats)):
         raise AssetError(f"Only a picture can become {form}, and this is a {asset.kind}.")
-    if form and data["style"].get("engine") not in (None, "web", "godot", "other"):
+    if form in smaller.FORMATS and data["style"].get("engine") not in (None, "web", "godot", "other"):
         raise AssetError(f"jpg and webp make a download smaller. {data['style']['engine'].capitalize()} packs its pictures itself when the game is built, so keep the file as it comes; max_px still helps.")
     if (max_px or form) and cut:
         raise AssetError("A sheet that is cut keeps its size and format: every piece stays pixel for pixel.")
@@ -613,7 +618,7 @@ def place(root, asset_id, slot, fmt="", resolution="1k", replace=False, why="", 
     elif clips:
         changed.append("some of its animations left out")
     if max_px or form:
-        changed.append("pictures made smaller" if max_px else f"turned into {form}")
+        changed.append("pictures made smaller" if max_px else "the square behind it taken out" if form == smaller.CLEAR else f"turned into {form}")
     entry = {"status": "placeholder"} | _record(source, asset, proof, ", ".join(changed))
     if other:
         entry["moves"] = _record(*other, f"fitted to {asset.title}") | {"clips": added, "asked": took}
@@ -901,6 +906,15 @@ def restore(root):
             data["assets"][slot] = now["assets"][slot]
         back += files
     return back, failed
+
+
+def one_way_only(data, slot):
+    """What to say about a hero of a game seen from above whose sheet never shows it from behind, [] when there is nothing to say."""
+    names = re.findall(r"(?:^|,)\s*([\w-]+)", data["assets"][slot].get("play", "").lower())
+    if style_for(data, slot.rpartition("/")[0]).get("view") != "topdown" or not any(re.search(r"walk|run|move", n) for n in names) or any(re.search(r"up|back|north|away|rear", n) for n in names):
+        return []
+    return ["No walk here goes up. In a game seen from above that feels wrong for the hero: walking up, it should show its back. Look at the sheet for rows that face up and down, and name them walk-up, walk-down and walk-side. "
+            "None there? Choose a hero that has them; for a small enemy one side can do."]
 
 
 def lacking(data):

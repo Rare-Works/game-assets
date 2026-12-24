@@ -4156,7 +4156,7 @@ def test_a_chat_that_can_gets_cards_to_pick_from(library, monkeypatch):
     Image.new("RGB", (32, 32), "red").save(red := io.BytesIO(), "PNG")
     library("Kit", {"License.txt": KENNEY, "PNG/torch.png": red.getvalue(), "PNG/lamp.png": b"broken"})
     ids, drawn = ["library:Kit:PNG/torch.png", "library:Kit:PNG/lamp.png"], []
-    monkeypatch.setattr(preview, "pictures", lambda items, *more, make=preview.pictures: drawn.append(1) or make(items, *more))
+    monkeypatch.setattr(preview, "pictures", lambda items, *more, make=preview.pictures, **how: drawn.append(1) or make(items, *more, **how))
 
     async def ask(extensions, **more):
         async with Client(server.mcp, extensions=extensions) as c:
@@ -4480,6 +4480,57 @@ def test_one_wrong_id_does_not_cost_the_sheet(library):
     assert "Not on the sheet: library:a:none.png" in said and "1 red.png, 2 blue.png" in said
     with pytest.raises(AssetError):
         server.asset_preview(["library:a:none.png", "library:a:no.png"])
+
+
+def test_a_hero_seen_from_above_needs_a_back(library, game):
+    library("a", {"LICENSE": "CC0", "hero.png": png_of(Image.effect_noise((64, 32), 90).convert("RGB"))})
+    project.set_option(game, "crypt", {"look": "pixel", "view": "topdown"})
+    project.set_option(game, "hill", {"look": "pixel", "view": "side"})
+
+    def said(plays, look):
+        return server.asset_place(str(game), "library:a:hero.png", "hero", option=look, cut="16x16", play=plays, replace=True)
+    assert "No walk here goes up" in said("idle 1-2, walk 3-4", "crypt")
+    assert "No walk here" not in said("walk-up 1-2, walk-down 3-4, walk-side 5-6", "crypt") + said("idle 1-2", "crypt") + said("walk 1-2", "hill")
+
+
+def test_an_icon_without_the_square_behind_it(library, game):
+    drawn = '<path fill="#fff" d="M1 1h9v9H1z"/>'
+    svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">{}</svg>'
+    library("a", {"LICENSE": "CC0", "black.svg": svg.format('<path d="M0 0h512v512H0z"/>' + drawn).encode(), "rect.svg": svg.format('<rect width="512" height="512" fill="red"/>' + drawn).encode(),
+                  "bare.svg": svg.format(drawn).encode(), "only.svg": svg.format('<path d="M0 0h512v512H0z"/>').encode(), "p.png": b"png"})
+    for name in ("black", "rect"):
+        files = project.place(game, f"library:a:{name}.svg", name, "clear")[0]
+        assert (game / files[0]).read_text() == svg.format(drawn)
+        (game / files[0]).unlink()
+    assert len(project.restore(game)[0]) == 2 and (game / files[0]).read_text() == svg.format(drawn)
+    for name in ("bare.svg", "only.svg", "p.png"):
+        with pytest.raises(AssetError):
+            project.place(game, f"library:a:{name}", "x", "clear")
+
+
+def test_what_goes_with_a_pack_has_its_sisters():
+    oga = sources.SOURCES["opengameart"]
+    one = replace(oga._pack("scribble-dungeons"), id="opengameart:scribble-dungeons:a/chest.png", pack="Scribble Dungeons", title="chest.png")
+    assert "opengameart:scribble-platformer" in sources.sisters(one) and "opengameart:scribble-dungeons" not in sources.sisters(one)
+    assert sources.sisters(replace(one, pack="Dungeons")) == []
+
+
+def test_two_searches_at_a_time(library, monkeypatch):
+    library("a", {"LICENSE": "CC0", "tree.png": b"1"})
+    running, most, lock = [0], [0], threading.Lock()
+
+    def slow(*_, **__):
+        with lock:
+            running[0] += 1
+            most[0] = max(most[0], running[0])
+        time.sleep(0.05)
+        with lock:
+            running[0] -= 1
+        return "", [], []
+    monkeypatch.setattr(server, "_searched", slow)
+    with ThreadPoolExecutor(6) as pool:
+        list(pool.map(server.asset_search, ["tree"] * 6))
+    assert most[0] == 2
 
 
 def test_a_new_game_is_told_to_make_its_folder(tmp_path):
