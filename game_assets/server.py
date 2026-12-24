@@ -108,10 +108,30 @@ def _check_labels(look, view, kind=""):
             raise AssetError(f"{name} must be one of: {', '.join(allowed)}")
 
 
-def _line(a, unsaid=()):
+def _facts(a, unsaid=()):
     facts = [f"{a.narrow} ({a.kind})" if a.narrow else a.kind, a.look, a.view, f"{a.tile_px}px tiles" if a.tile_px else "", f"{a.triangles:,} triangles" if a.triangles else "", a.detail, f"{a.made}-made" if a.made == "AI" else a.made, f"asks for credit ({a.credit})" if a.credit else "", f"license stated by {said}" if (said := sources.SAID_BY.get(a.source, "")) else "", "/".join(a.formats) if a.kind == "model" else "",
              f"NOT SURE: {', '.join(unsaid)}" if unsaid else ""]
-    return f"{a.id}\n    {a.title}" + (f" ({a.pack})" if a.pack else "") + f" by {a.author} | " + ", ".join(f for f in facts if f)
+    return [f for f in facts if f]
+
+
+def _line(a, unsaid=()):
+    return f"{a.id}\n    {a.title}" + (f" ({a.pack})" if a.pack else "") + f" by {a.author} | " + ", ".join(_facts(a, unsaid))
+
+
+def _pack_lines(shown, unsaid):
+    """A pack's files are alike: what counts for all is said once, and each has one line."""
+    if not shown:
+        return []
+    facts = {a.id: _facts(a, unsaid.get(a.id, ())) for a in shown}
+    same = [f for f in facts[shown[0].id] if all(f in some for some in facts.values())]
+    makers = {(a.pack, a.author) for a in shown}
+    out = [f"All of these: {', '.join([f'{p} by {who}' if p else f'by {who}' for p, who in makers] if len(makers) == 1 else [])}" + (" | " if len(makers) == 1 and same else "") + ", ".join(same)]
+    for a in shown:
+        own = [f for f in facts[a.id] if f not in same]
+        named = [a.title] if a.title.rsplit(".", 1)[0].lower() not in a.id.lower() else []
+        maker = [f"by {a.author}"] if len(makers) > 1 else []
+        out.append(a.id + (" | " + ", ".join([*named, *maker, *own]) if named or maker or own else ""))
+    return out
 
 
 def _site(page):
@@ -133,7 +153,7 @@ def _row(a):
 def asset_search(query: Annotated[str, _about("Short plain words, like 'barrel' or 'grass', best in English. Several things at once with commas: 'bucket, barrel, jug'. A minus leaves out what is named so: 'tank -water'. Empty lists everything of that kind.")],
                  kind: Kind = "", project: Annotated[str, _about("Full path of the game's folder; its style decides the order. Empty: no order by style.")] = "",
                  source: Annotated[str, _about("One source only, by the name asset_sources shows. Empty: all.")] = "",
-                 limit: Annotated[int, _about("Results per page.")] = 24, option: Option = "",
+                 limit: Annotated[int, _about("Results per page, 80 at most.")] = 24, option: Option = "",
                  pack: Annotated[str, _about("Look inside one pack: its id from a result or from asset_sources.")] = "", look: Look = "", view: View = "", tile_px: TilePx = 0,
                  no_ai: Annotated[bool, _about("Leave out art its maker says is made by AI, or by code an AI wrote.")] = False,
                  max_triangles: Annotated[int, _about("Leave out models with more triangles than this. 0: no limit.")] = 0,
@@ -159,6 +179,7 @@ def asset_search(query: Annotated[str, _about("Short plain words, like 'barrel' 
     return _search(**locals())[0]
 
 
+MOST = 80  # results on one page
 THINGS = 8  # how many a search can list with commas
 
 
@@ -312,7 +333,8 @@ def _search(query, kind="", project="", source="", limit=24, option="", pack="",
         want["kind"] = kind = kind or picked.narrow or picked.kind
         asked |= {k: v for k, v in {"look": picked.look, "view": picked.view}.items() if v and k not in asked}  # only the order: want is already made
     words = picked.title if like and not query.strip() else query
-    limit = max(1, min(limit, 80))
+    silent = {t for t in things or [query] if not kind and sources.about_pictures(t)}
+    wished, limit = limit, max(1, min(limit, MOST))
     if query.strip() and not sources.tokens(query):
         raise AssetError("Use plain English words; the names of the assets are in English.")
 
@@ -368,6 +390,8 @@ def _search(query, kind="", project="", source="", limit=24, option="", pack="",
     def ask_with_labels(s, words=words):
         # An effect is a sprite or a texture, a voice a sound: ask for those, and a pack that is two of them comes once.
         got, problem = ask(s, lambda: list({a.id: a for k in sources.base_kinds(kind) for a in s.search(words, k)}.values())) if sources.can_have(s.name, kind) else ([], "")
+        if words in silent:
+            got = [a for a in got if a.kind != "audio"]
         if kind:
             (more, failed), other_problem = ask(s, lambda: sources.relabeled(known, kind, s.name), ([], {}))
             have = {a.id for a in got}
@@ -397,7 +421,8 @@ def _search(query, kind="", project="", source="", limit=24, option="", pack="",
         answers = [(one_of(lambda t: sources.in_pack(pack, t)), "")]
     else:
         with ThreadPoolExecutor(12) as pool:
-            asked_sources = [sources.SOURCES[source]] if source else list(sources.SOURCES.values())
+            # A museum has photos and scans of real objects: nothing for a pixel art or low-poly game, and slow to ask.
+            asked_sources = [sources.SOURCES[source]] if source else [s for s in sources.SOURCES.values() if not getattr(s, "museum", False) or order.get("look") not in ("pixel", "lowpoly")]
             answers = list(pool.map(ask_each if several else ask_with_labels, asked_sources))
             # Few things are called a jail, but there are prisons too. Less than a page of them: look for those as well.
             got = {a.id for found, _ in answers for a in found}
@@ -426,6 +451,8 @@ def _search(query, kind="", project="", source="", limit=24, option="", pack="",
                     labeled.setdefault(a.id, replace(a, score=a.score - n / 1000))  # so the packs take turns
         labeled = {i: replace(a, score=sources.goes_with(picked, a, packs)) for i, a in labeled.items() if i != picked.id}
     labeled = [replace(a, score=a.score + sources.is_about(about, a)) if about else a for a in labeled.values() if left_in(a)]
+    if kind == "effect" and not pack:  # a pack called Particle Pack has flames and slashes that its name doesn't say
+        labeled = [replace(a, score=a.score + 1.5) if "entry" in a.ref and "files" not in a.ref and {"particle", "vfx"} & set(sources.tokens(a.title)) else a for a in labeled]
     problems = [problem for _, problem in answers if problem]
     found, unsaid, left_out = games.sift(labeled, want, order, spread=not like)
     filtered_out = len(labeled) - len(found)
@@ -446,6 +473,8 @@ def _search(query, kind="", project="", source="", limit=24, option="", pack="",
            + (f", ordered for: {order.get('look', 'any look')}, {order.get('view', 'any view')}" if order else "")]
     if read_as or unread:
         out.append("; ".join([f"{said} read as {' or '.join(words.split()).replace('_', ' ')}" for said, words in read_as] + [f"{word} could not be read, so it was left out" for word in unread]) + ".")
+    if wished > MOST:
+        out.append(f"{MOST} is the most on one page: use page for the rest.")
     if several:
         count = [sum(thing[a.id] == n for a in found) for n in range(len(things))]
         few = [s.name for s in sources.SOURCES.values() if getattr(s, "few_searches", False) and source in ("", s.name)] if len(things) > 2 and not pack else []
@@ -468,7 +497,7 @@ def _search(query, kind="", project="", source="", limit=24, option="", pack="",
         out.append(f"{filtered_out} left out because they state something else: " + ", ".join(f"{why} {n}" for why, n in left_out.most_common())
                    + (". credit=true shows the ones that ask for credit." if "asks for credit" in left_out else ""))
     shown = found[start:start + limit]
-    out += [_line(a, unsaid.get(a.id, ())) for a in shown]
+    out += _pack_lines(shown, unsaid) if pack else [_line(a, unsaid.get(a.id, ())) for a in shown]
     out += problems
     if not found:
         out.append("Try one plain word (tree, wall, sword), another kind, or no kind. source_find looks for more repos on GitHub.")
@@ -749,7 +778,7 @@ def scene_change(project: Project, thing: Annotated[str, _about("Its name, as sc
 
 
 @tool(read_only=True, online=True)
-def asset_sources(source: Annotated[str, _about("quaternius, kaykit, superpowers, github or kenney3d, to list its packs. Empty: every source and the library.")] = "") -> str:
+def asset_sources(source: Annotated[str, _about("quaternius, kaykit, superpowers, github, kenney3d or iconify, to list its packs. Empty: every source and the library.")] = "") -> str:
     """List the sources asset_search reads, and the zips in the library folder with the license found in each. Read only.
     Use it to pick a source or pack for asset_search(source=..., pack=...), or to check what the user put in the library folder."""
     if source:

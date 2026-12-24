@@ -1,0 +1,69 @@
+"""Smaller pictures for a game that has to load over the web: no longer than so many pixels, as jpg or webp, also the pictures inside a .glb."""
+import io
+
+from PIL import Image
+
+from . import AssetError, glb
+
+KINDS = {"jpg": ("JPEG", "image/jpeg"), "jpeg": ("JPEG", "image/jpeg"), "png": ("PNG", "image/png"), "webp": ("WEBP", "image/webp")}
+FORMATS = ("jpg", "webp")  # what a picture can be turned into
+
+
+def _shrunk(data, longest, kind, name):
+    """-> the picture's bytes, the same ones when nothing had to change"""
+    try:
+        im = Image.open(io.BytesIO(data))
+        im.load()
+    except (OSError, ValueError) as e:
+        raise AssetError(f"Can't read {name}: {e}") from e
+    same = KINDS[kind][0] == im.format
+    if same and (not longest or max(im.size) <= longest):
+        return data
+    if im.mode.startswith("I") or im.mode == "F":
+        raise AssetError(f"{name} has 16 bits for each color, which would be lost. Place it as it is.")
+    if im.mode == "P":
+        im = im.convert("RGBA" if "transparency" in im.info else "RGB")
+    see_through = "A" in im.mode and im.getchannel("A").getextrema()[0] < 255
+    if kind in ("jpg", "jpeg"):
+        if see_through:
+            raise AssetError(f"{name} is see-through in places, and a jpg can't be. Use webp.")
+        im = im.convert("RGB")
+    if longest and max(im.size) > longest:
+        scale = longest / max(im.size)
+        size = [max(1, round(side * scale)) for side in im.size]
+        # Colors under see-through places must not bleed into the edges.
+        im = im.convert("RGBa").resize(size, Image.LANCZOS).convert("RGBA") if im.mode == "RGBA" else im.resize(size, Image.LANCZOS)
+    im.save(out := io.BytesIO(), KINDS[kind][0], **({} if kind == "png" else {"quality": 88}))
+    return out.getvalue()
+
+
+def _model(data, longest, name):
+    doc, blob = glb.split(data)
+    new = {}
+    for n, image in enumerate(doc.get("images", [])):
+        kind = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}.get(image.get("mimeType"))
+        if not kind or "bufferView" not in image:
+            continue
+        view = doc["bufferViews"][image["bufferView"]]
+        start = view.get("byteOffset", 0)
+        old = bytes(blob[start:start + view["byteLength"]])
+        if (small := _shrunk(old, longest, kind, f"a picture in {name}")) is not old:
+            new[n] = (small, image["mimeType"])
+    return glb.rebuilt(doc, blob, new) if new else data
+
+
+def made(files, longest=0, form=""):
+    """files as {name: bytes}, with its pictures no longer than longest and turned into form."""
+    if longest and not 16 <= longest <= 8192:
+        raise AssetError("max_px goes from 16 to 8192.")
+    out = {}
+    for name, data in files.items():
+        stem, _, end = name.rpartition(".")
+        if end.lower() == "glb":
+            out[name] = _model(data, longest, name) if longest else data
+        elif end.lower() in KINDS:
+            to = form or end.lower()
+            out[f"{stem}.{to}" if form else name] = _shrunk(data, longest, to, name)
+        else:
+            out[name] = data
+    return out

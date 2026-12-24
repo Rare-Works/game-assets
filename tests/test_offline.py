@@ -349,7 +349,7 @@ def test_a_labeled_tileset_has_the_tile_size_of_its_pack():
     asset = next(a for a in sources.in_pack("superpowers/ninja-adventure") if a.kind == "sprite")
     server.asset_label([asset.id], kind="tileset")
     found = server.asset_search("", pack="superpowers/ninja-adventure", kind="tileset", tile_px=16, limit=80)
-    line = found[found.index(f"{asset.id}\n"):].splitlines()[1]
+    line = next(row for row in found.splitlines() if row.partition(" | ")[0] == asset.id)
     assert "16px tiles" in line and "NOT SURE" not in line
 
 

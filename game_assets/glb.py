@@ -54,6 +54,101 @@ def pack(gltf_bytes, load):
             + struct.pack("<I4s", len(blob), b"BIN\0") + bytes(blob))
 
 
+def split(data):
+    """-> (the JSON part of a .glb, its binary part)"""
+    doc = document(data)
+    at = 20 + struct.unpack_from("<I", data, 12)[0]
+    if len(data) < at + 8:
+        return doc, b""
+    return doc, data[at + 8:at + 8 + struct.unpack_from("<I", data, at)[0]]
+
+
+def _numbered(doc):
+    """Every place that names an accessor, as (dict or list, key)."""
+    for mesh in doc.get("meshes", []):
+        for part in mesh["primitives"]:
+            for named in (part["attributes"], *part.get("targets", [])):
+                yield from ((named, k) for k in named)
+            if "indices" in part:
+                yield part, "indices"
+    for skin in doc.get("skins", []):
+        if "inverseBindMatrices" in skin:
+            yield skin, "inverseBindMatrices"
+    for anim in doc.get("animations", []):
+        for s in anim["samplers"]:
+            yield from ((s, k) for k in ("input", "output"))
+    for node in doc.get("nodes", []):
+        if copies := node.get("extensions", {}).get("EXT_mesh_gpu_instancing"):
+            yield from ((copies["attributes"], k) for k in copies["attributes"])
+
+
+def _views(some):
+    """Every dict that names a bufferView, however deep: accessors, pictures and what extensions add."""
+    if isinstance(some, dict):
+        if isinstance(some.get("bufferView"), int):
+            yield some
+        for k, v in some.items():
+            if k != "extras":
+                yield from _views(v)
+    elif isinstance(some, list):
+        for v in some:
+            yield from _views(v)
+
+
+def rebuilt(doc, blob, pictures=None):
+    """The .glb again with only the data its JSON part still uses. pictures: {number of a picture: (new bytes, its type)}"""
+    if any("extensions" in v for v in doc.get("bufferViews", [])) or len(doc.get("buffers", [])) > 1:
+        raise AssetError("This model's data is packed in a way the tool can't change. Place it as it is.")
+    places = list(_numbered(doc))
+    used = sorted({where[k] for where, k in places})
+    new = {old: n for n, old in enumerate(used)}
+    for where, k in places:
+        where[k] = new[where[k]]
+    if "accessors" in doc:
+        doc["accessors"] = [doc["accessors"][n] for n in used]
+        if not used:
+            del doc["accessors"]
+    own, views, out, moved = {}, doc.pop("bufferViews", []), bytearray(), {}
+    for n, (data, kind) in (pictures or {}).items():
+        own[id(doc["images"][n])] = data
+        doc["images"][n]["mimeType"] = kind
+    kept = []
+    for user in _views(doc):
+        old = user["bufferView"]
+        if id(user) not in own and old in moved:
+            user["bufferView"] = moved[old]
+            continue
+        start, size = views[old].get("byteOffset", 0), views[old]["byteLength"]
+        data = own.get(id(user)) or blob[start:start + size]
+        out.extend(b"\0" * (-len(out) % 4))
+        kept.append({k: v for k, v in views[old].items() if k != "byteOffset"} | {"buffer": 0, "byteOffset": len(out), "byteLength": len(data)})
+        out.extend(data)
+        user["bufferView"] = len(kept) - 1
+        if id(user) not in own:
+            moved[old] = len(kept) - 1
+    out.extend(b"\0" * (-len(out) % 4))
+    doc.pop("buffers", None)
+    if kept:
+        doc["bufferViews"], doc["buffers"] = kept, [{"byteLength": len(out)}]
+    text = json.dumps(doc, separators=(",", ":")).encode()
+    text += b" " * (-len(text) % 4)
+    return (struct.pack("<4sII", b"glTF", 2, 12 + 8 + len(text) + (8 + len(out) if out else 0)) + struct.pack("<I4s", len(text), b"JSON") + text
+            + (struct.pack("<I4s", len(out), b"BIN\0") + bytes(out) if out else b""))
+
+
+def with_clips(data, wanted):
+    """The .glb with only these of its own clips, by their numbers."""
+    doc, blob = split(data)
+    doc["animations"] = [doc["animations"][n] for n in wanted]
+    return rebuilt(doc, blob)
+
+
+def parts(data):
+    """The names of the parts with a body, in their order: what a game can show, hide or turn by itself, like a lid."""
+    doc = document(data)
+    return list(dict.fromkeys(n["name"] for n in doc.get("nodes", []) if "mesh" in n and n.get("name")))
+
+
 def document(data):
     """The JSON part of a .glb."""
     magic, version, _ = struct.unpack_from("<4sII", data)
