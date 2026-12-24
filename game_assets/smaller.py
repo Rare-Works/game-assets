@@ -37,8 +37,8 @@ def _shrunk(data, longest, kind, name, on_model=False):
     if longest and max(im.size) > longest:
         scale = longest / max(im.size)
         size = [max(1, round(side * scale)) for side in im.size]
-        # Colors under see-through places must not bleed into the edges.
-        im = im.convert("RGBa").resize(size, Image.LANCZOS).convert("RGBA") if im.mode == "RGBA" and not on_model else im.resize(size, Image.LANCZOS)
+        # Pillow leaves the colors under see-through places out, which is right for a drawing: they must not bleed into its edges.
+        im = Image.merge("RGBA", [c.resize(size, Image.LANCZOS) for c in im.split()]) if im.mode == "RGBA" and on_model else im.resize(size, Image.LANCZOS)
     im.save(out := io.BytesIO(), KINDS[kind][0], **keep, **({} if kind == "png" else {"quality": 88}))
     return out.getvalue()
 
