@@ -883,8 +883,6 @@ def test_compare_looks_and_pick_one(library, tmp_path):
     assert files == ["public/assets/options/town/tilesets/ground.png"]
     with pytest.raises(AssetError, match="No option"):
         project.place(root, f"library:a:{SHEET}", "ocean/ground")
-    with pytest.raises(AssetError, match="inside and outside"):
-        project.place(root, f"library:a:{SHEET}", "ground")
     with pytest.raises(AssetError, match="no assets"):
         project.pick(root, "sky")
     assert project.audit(root)[1] == []
@@ -2903,8 +2901,8 @@ def test_a_sheet_is_cut_when_it_is_placed(library, game):
             project.place(game, sheet, "other", **args)
     with pytest.raises(AssetError, match="Only a picture"):
         project.place(game, "library:hero:sfx/hit.wav", "hit", cut="frames")
-    with pytest.raises(AssetError, match="one sheet at a time"):
-        server.asset_preview([sheet, sheet], cut="frames")
+    with pytest.raises(AssetError, match="only one with pieces"):
+        server.asset_preview([sheet, sheet], cut="frames", pieces="1")
 
 
 def test_preview_shows_art_at_the_size_the_game_draws_it(monkeypatch):
@@ -2918,7 +2916,7 @@ def test_preview_shows_art_at_the_size_the_game_draws_it(monkeypatch):
         return Image.open(io.BytesIO(png)).convert("RGB"), notes
     plain, _ = look_at(Image.new("RGBA", (16, 16), "red"), drawn=0, look="pixel")
     im, notes = look_at(Image.new("RGBA", (16, 16), "red"), look="pixel")
-    x, y = 4, 4 + preview.CELL + preview.LABEL + 4
+    x, y = 4, 4 + preview.CELL * 2 + preview.LABEL + 4
     assert im.height == plain.height + 56 and notes == []
     assert im.crop((x, y, x + 48, y + 48)).getcolors() == [(48 * 48, (255, 0, 0))] and im.getpixel((x + 48, y)) != (255, 0, 0)
     assert "16px high, so its pixels come out uneven at 40px; 32 or 48px look clean" in look_at(Image.new("RGBA", (16, 16), "red"), 40, look="pixel")[1][0]
@@ -2928,7 +2926,7 @@ def test_preview_shows_art_at_the_size_the_game_draws_it(monkeypatch):
     room = Image.new("RGBA", (100, 100))
     room.paste("blue", (40, 40, 60, 60))
     im, _ = look_at(room, kind="model")
-    assert im.getpixel((x + 24, y + 1)) == im.getpixel((x + 24, y + 46)) == (0, 0, 255)  # without the empty edge of the render
+    assert im.getpixel((x + 24, y - preview.CELL + 1)) == im.getpixel((x + 24, y - preview.CELL + 46)) == (0, 0, 255)  # without the empty edge of the render
     monkeypatch.setattr(labels, "load", lambda: {base.id: {"look": "pixel"}})  # what the user saw counts
     assert "96px high, so its pixels come out uneven at 40px" in look_at(Image.new("RGBA", (96, 96), "red"), 40, look="")[1][0]
     monkeypatch.undo()
@@ -4599,8 +4597,8 @@ def test_every_look_loads_the_same_way(library, game):
     assert set(now) == {"floor", "wall", "sfx-hit"} and all((base / f).is_file() for files in now.values() for f in files) and not (base / "options").exists()
     project.remove(game, "wall")
     assert "wall" not in paths(base)
-    with pytest.raises(AssetError, match="(?s)Placed.*Slot b was not filled.*Not tried after that: c"):
-        server.asset_place(str(game), "library:a:t/ground.png", cut="16x16", slots={"a": "1", "b": "999", "c": "2"})
+    said = server.asset_place(str(game), "library:a:t/ground.png", cut="16x16", slots={"a": "1", "b": "999", "c": "2"})
+    assert said.startswith("2 of 3 slots are filled") and "Slot b was NOT filled" in said and {"a", "c"} <= set(paths(base))
     for wrong in ({}, {"slot": "x", "slots": {"y": "1"}}, {"slots": {"y": "1"}}):
         with pytest.raises(AssetError):
             server.asset_place(str(game), "library:a:t/ground.png", **wrong)
@@ -4611,8 +4609,10 @@ def test_several_files_of_a_pack_in_one_call(library, game):
     said = server.asset_place(str(game), "library:a", slots={"floor": "t/ground.png", "wall": "t/wall.png", "sfx-hit": "library:a:s/hit.ogg"}, why="one pack")
     assert said.count("License: ") == 1 and said.count("Placed ") == 3 and set(project.load(game)["assets"]) == {"floor", "wall", "sfx-hit"}
     server.asset_place(str(game), slots={"b": "library:a:t/wall.png"})
-    with pytest.raises(AssetError, match="(?s)Placed.*Slot d was not filled.*Not tried after that: e"):
-        server.asset_place(str(game), "library:a", slots={"c": "t/wall.png", "d": "t/none.png", "e": "t/wall.png"})
+    said = server.asset_place(str(game), "library:a", slots={"c": "t/wall.png", "d": "t/none.png", "e": "t/wall.png"})
+    assert said.startswith("2 of 3 slots are filled") and "Slot d was NOT filled" in said and "e" in project.load(game)["assets"]
+    with pytest.raises(AssetError, match="Slot f was NOT filled"):
+        server.asset_place(str(game), "library:a", slots={"f": "t/none.png"})
     for wrong, why in (({}, "Give slot"), ({"slot": "x"}, "Give asset_id"), ({"slots": {"y": "t/wall.png"}}, "full asset ids"), ({"slots": {"y": "1"}, "cut": "16x16"}, "Give the sheet")):
         with pytest.raises(AssetError, match=why):
             server.asset_place(str(game), **wrong)
@@ -5442,3 +5442,122 @@ def test_a_file_that_cannot_be_read_does_not_stop_the_audit(library, game, monke
     monkeypatch.setattr(Path, "read_text", refuse)
     said = server.asset_audit(str(game))
     assert "never names" not in said and "ink: coin" in said and "problems: 0" in said
+
+
+def _sheet_of(pieces, across=8):
+    size = next(iter(pieces.values())).width
+    sheet = Image.new("RGBA", (size * across, size * -(-len(pieces) // across)))
+    for i, im in enumerate(pieces.values()):
+        sheet.paste(im, (i % across * size, i // across * size))
+    sheet.save(data := io.BytesIO(), "PNG")
+    return data.getvalue()
+
+
+def test_two_sets_named_as_one_are_told_apart():
+    floor = {n: im for n, (im, _) in _joining(16, "#d8b080", "#604050").items()}
+    walls = {n + 100: im for n, (im, _) in _joining(16, "#101010", "#3060e0").items()}
+    _, wall, other = joins.read(floor | walls)
+    assert joins.mixed(floor | walls, wall, other) and joins.split(floor | walls) == [list(floor), list(walls)]
+    apart = {n: im for n, (im, _) in _joining(16, "#d8b080", "#d0a060").items()}
+    with pytest.raises(AssetError, match="two sets named together"):
+        joins.read(apart | {n + 100: im for n, (im, _) in _joining(16, "#101010", "#5030a0").items()})
+    for alone in (floor, walls):
+        _, wall, other = joins.read(alone)
+        assert not joins.mixed(alone, wall, other)
+
+
+def test_pieces_laid_out_as_a_room_show_what_does_not_line_up(library):
+    made = _joining(16, "#202020", "#c0a070")
+    by = {shape: n for n, (_, shape) in made.items()}
+    library("walls", {"LICENSE": "CC0", "walls-tileset.png": _sheet_of({n: im for n, (im, _) in made.items()})})
+    look = lambda text, **more: server.asset_preview(["library:walls:walls-tileset.png"], cut="16x16", pieces=text, **more)
+    text, picture = look(f"{by['n+w']} {by['n']} {by['n+e']} / {by['w']} 0 {by['e']} / {by['s+w']} {by['s']} {by['s+e']}")
+    assert "Nowhere do the colors jump" in text and Image.open(io.BytesIO(picture.data)).width > 600
+    assert f"{by['n']} below it {by['n']}" not in text
+    text, _ = look(f"{by['w']} {by['w']} /")
+    assert f"{by['w']} right of it {by['w']}" in text
+    for wrong, why in (("1 x /", "rows of piece numbers"), ("1 999 /", "rows of piece numbers"), ("0 0 /", "1 to 40"), ("/", "rows of piece numbers")):
+        with pytest.raises(AssetError, match=why):
+            look(wrong)
+    with pytest.raises(AssetError, match="one of the two"):
+        look("1 2 / 3 4", joins="sides")
+
+
+def test_several_sheets_are_cut_in_one_call(library):
+    library("two", {"LICENSE": "CC0", **{f"{n}-tileset.png": _sheet_of({i: im for i, (im, _) in _joining(16, "#202020", "#c0a070").items()}) for n in "abcde"}})
+    ids = [f"library:two:{n}-tileset.png" for n in "abcde"]
+    got = server.asset_preview(ids[:2], cut="16x16")
+    assert [isinstance(c, str) for c in got] == [True, False, True, False] and got[2].startswith("2. library:two:b")
+    for more in ({"ids": ids}, {"ids": ids[:2], "pieces": "1-4"}):
+        with pytest.raises(AssetError, match="up to 4 sheets"):
+            server.asset_preview(cut="16x16", **more)
+
+
+def test_one_look_can_have_its_own_in_a_shared_slot(library, game):
+    library("a", {"LICENSE": "CC0", "s/hit.ogg": b"hit", "s/bell.ogg": b"bell", "t/wall.png": b"wall"})
+    project.set_style(game, {"engine": "web"})
+    for look in ("ink", "neon"):
+        project.set_option(game, look, {"look": "pixel"})
+        server.asset_place(str(game), "library:a:t/wall.png", "wall", option=look)
+    server.asset_place(str(game), "library:a:s/hit.ogg", "sfx-hit")
+    server.asset_place(str(game), "library:a:s/bell.ogg", "sfx-hit", option="neon")
+    assert project.lacking(project.load(game)) == []  # ink has the shared one
+    base = game / "public/assets"
+    (base / "audio/sfx-hit.ogg").write_bytes(b"mine")
+    with pytest.raises(AssetError, match="changed by hand"):
+        project.pick(game, "neon")
+    assert (base / "options/neon/audio/sfx-hit.ogg").read_bytes() == b"bell"
+    (base / "audio/sfx-hit.ogg").write_bytes(b"hit")
+    project.pick(game, "neon")
+    assert (base / "audio/sfx-hit.ogg").read_bytes() == b"bell" and set(project.load(game)["assets"]) == {"wall", "sfx-hit"} and project.audit(game)[1] == []
+
+
+def test_final_art_all_looks_share_is_kept(library, game, tmp_path):
+    library("a", {"LICENSE": "CC0", "s/hit.ogg": b"hit", "s/bell.ogg": b"bell"})
+    project.set_style(game, {"engine": "web"})
+    project.set_option(game, "neon", {"look": "pixel"})
+    server.asset_place(str(game), "library:a:s/hit.ogg", "sfx-hit")
+    server.asset_place(str(game), "library:a:s/bell.ogg", "sfx-hit", option="neon")
+    (tmp_path / "own.ogg").write_bytes(b"own")
+    project.finalize(game, "sfx-hit", str(tmp_path / "own.ogg"), "Me", "proprietary", "made for this game")
+    with pytest.raises(AssetError, match="Final art is never deleted"):
+        project.pick(game, "neon")
+    assert (game / "public/assets/audio/sfx-hit.ogg").read_bytes() == b"own"
+
+
+def test_one_word_of_a_phrase_is_not_enough_when_more_fits(library):
+    pictures = {f"dungeon character {n}.png": b"p" for n in range(30)} | {f"office character {n}.png": b"p" for n in range(40)}
+    library("a", {"LICENSE": "CC0", **pictures})
+    text, found, _ = server._search("dungeon character", source="library", limit=80)
+    assert len(found) == 30 and "40 more are named with only one of the words" in text
+    assert len(server._search("office dungeon", source="library", limit=80)[1]) == 70  # nothing has both, so nothing is left out
+    assert len(server._search("character", source="library", limit=80)[1]) == 70
+
+
+def test_kinds_and_sources_can_be_left_out(library):
+    library("a", {"LICENSE": "CC0", "sword.png": b"p", "sword.ogg": b"o"})
+    assert {a.kind for a in server._search("sword", source="library")[1]} >= {"audio"}
+    assert "audio" not in {a.kind for a in server._search("sword", source="library", without="audio, iconify")[1]}
+    with pytest.raises(AssetError, match="Not: nonsense"):
+        server.asset_search("sword", without="nonsense")
+
+
+def test_long_lists_of_clips_are_grouped():
+    few = ["Idle", "Walk"]
+    assert preview.grouped(few) == "Idle, Walk"
+    many = ["Idle_A", "Walking_B", "Running_A", "Jump_Start", "1H_Melee_Attack_Chop", "Hit_A", "Block", "Death_A", "Cheer"] + [f"Extra{n}" for n in range(10)]
+    said = preview.grouped(many)
+    assert said.startswith("IDLE Idle_A; WALK AND RUN Walking_B, Running_A; JUMP AND DODGE Jump_Start; ATTACK 1H_Melee_Attack_Chop; BLOCK AND HIT Hit_A, Block; DEATH Death_A; OTHER Cheer")
+    assert all(clip in said for clip in many)
+
+
+def test_a_few_small_sheets_get_more_room(library):
+    library("a", {"LICENSE": "CC0", **{f"{n}.png": png_of(Image.new("RGB", (96, 96), "red")) for n in "abcde"}})
+    wide = lambda ids: Image.open(io.BytesIO(server.asset_preview([f"library:a:{n}.png" for n in ids])[1].data)).width
+    assert wide("a") > 500 and wide("abcd") > 1000 and wide("abcde") < 1100
+
+
+def test_a_long_wav_says_so(library, game):
+    library("a", {"LICENSE": "CC0", "music.wav": b"RIFF" + bytes(2 * 2**20), "hit.wav": b"RIFF" + bytes(2000)})
+    assert "wav of 2.0 MB" in server.asset_place(str(game), "library:a:music.wav", "music")
+    assert "wav of" not in server.asset_place(str(game), "library:a:hit.wav", "hit")

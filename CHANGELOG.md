@@ -1,6 +1,28 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.59.0 - 2026-12-24
+### Added
+- `asset_preview` lays pieces of a tileset out as a room before any code is written: `pieces="1 2 3 / 4 0 5 / 6 7 8"`. It marks where neighbors don't line up (#170).
+- `cut` shows up to 4 sheets in one call (#170).
+- `asset_search` takes `without`, kinds and sources to leave out: `without="audio, iconify"`. On the command line: `--without` (#171).
+- Opening a pack names other packs by the same maker in the same style (#171).
+- Fonts are found by feel: gothic, medieval, uncial, fantasy, runic (#171).
+- One look can have its own art in a slot that all looks share. `style_pick` puts it in place of the shared one, and never deletes final art (#172).
+- A wav over 1 MB placed in a web or Godot game says how big it is and how to make it small (#172).
+
+### Changed
+- A search for a phrase leaves out what meets only one of its words, when a page full meets more, and says how many (#171).
+- A search with a look or a view leaves out sounds, and one for a list of things or a painted game no longer waits for museums (#171).
+- `slots` goes on after one that can't be filled, and says first how many are filled and which are not (#172).
+- Long lists of a model's clips are grouped: idle, walk and run, attack, death (#172).
+- Up to 4 sprites or sheets are shown twice as large (#172).
+
+### Fixed
+- `joins` no longer draws a wrong room from a floor and a wall named together: it says they look like two sets, and which pieces belong together when their colors tell (#170).
+- With `slots`, every model gets its size line, also when two are the same size (#172).
+- An id of a pack given as an asset lists what is in it (#172).
+
 ## 0.58.0 - 2026-12-24
 ### Added
 - `asset_preview` with `joins="sides"` tells which piece of a tileset goes where: on which sides its wall, floor or road goes on and where it ends, for full sets of 47 pieces as well as small ones. It builds sample rooms from the pieces, so a wrong one shows, and lists the shapes the set lacks (#162).

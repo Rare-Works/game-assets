@@ -1,6 +1,6 @@
 schema_version = "1.0.0"
 id = "game_assets"
-version = "0.58.0"
+version = "0.59.0"
 name = "Game Assets"
 tagline = "Search free game art and bring it into your scene"
 maintainer = "Rare-Works"
