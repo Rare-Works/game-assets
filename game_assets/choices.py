@@ -1,6 +1,6 @@
 """What a user can ask for, in words that find something. The README shows the same list; the tests keep the two the same."""
 
-LOOKS = {"pixel": "pixel art", "lowpoly": "simple 3D shapes with flat colors", "realistic": "photo-like models and textures", "painted": "hand-painted 2D"}
+LOOKS = {"pixel": "pixel art", "lowpoly": "simple 3D shapes with flat colors", "realistic": "photo-like models and textures", "painted": "hand-painted or hand-drawn 2D"}
 VIEWS = {"3d": "3D games", "topdown": "seen from above", "side": "platformers and side scrollers", "isometric": "from above at an angle", "front": "facing the player"}
 KINDS = {"model": "3D models", "texture": "surfaces like wood, stone and grass", "hdri": "skies", "tileset": "tiles for building 2D maps", "sprite": "2D characters, items and props",
          "background": "2D backdrops", "ui": "buttons, icons and panels", "audio": "music and sounds", "font": "fonts",

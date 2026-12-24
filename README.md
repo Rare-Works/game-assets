@@ -94,7 +94,7 @@ Tell your AI what the game needs in plain words. These are the choices it unders
 
 | | |
 |---|---|
-| Look | **pixel** (pixel art), **lowpoly** (simple 3D shapes with flat colors), **realistic** (photo-like models and textures), **painted** (hand-painted 2D) |
+| Look | **pixel** (pixel art), **lowpoly** (simple 3D shapes with flat colors), **realistic** (photo-like models and textures), **painted** (hand-painted or hand-drawn 2D) |
 | View | **3d** (3D games), **topdown** (seen from above), **side** (platformers and side scrollers), **isometric** (from above at an angle), **front** (facing the player) |
 | Kind | **model** (3D models), **texture** (surfaces like wood, stone and grass), **hdri** (skies), **tileset** (tiles for building 2D maps), **sprite** (2D characters, items and props), **background** (2D backdrops), **ui** (buttons, icons and panels), **audio** (music and sounds), **font** (fonts), **effect** (fire, smoke, sparks and explosions: animated sheets and particles), **voice** (spoken lines, grunts, shouts, taunts and announcers), **animation** (clips for 3D characters, like walk, run, jump and attack) |
 | Color | a name like **red** or **dark green**, or a code like #a0522d: what shows the most of it comes first |
@@ -129,12 +129,13 @@ Not sure? Ask your AI "what can I ask for?" and it shows you this list. Found to
 4. `asset_place`: checks the license, then writes the files into a *slot*, a fixed name and path the game code uses. The agent can add a line on why it picked the piece. A sprite sheet or tileset can be cut into pieces on the way, all of them or only the ones you want, or the one drawing inside a rough line around it, whole or in its loose parts with a file that says where each goes.
    Or it stays whole and moves: `play="walk 1-6 at 12, die 7-10 once"` makes SpriteFrames for Godot, clips and an animator controller for Unity, or a JSON file that Phaser and PixiJS read.
    A character without the moves you need can take them from another asset: `moves` and `clips` put a walk or a sword attack from an animation library on it, fitted to its body, with both makers credited. For characters with two arms and two legs.
+   And it keeps downloads small: `clips` alone keeps only the animations your game plays, `max_px` and `format="webp"` shrink big pictures. A knight with 4 of its 76 clips takes 0.55 MB instead of 3.7.
 5. `asset_finalize`: puts the final art in the same slot. It says when a sprite's feet are not where the old ones were, so it would float or sink, and with your yes it moves the drawing inside its picture until they are. Your own file stays as it is. A shadow painted in solid color counts as the feet.
    `asset_audit` lists the placeholders left, why each was picked, and any file with no recorded source. `asset_remove` takes out a placeholder the game no longer needs, with its record and credit line. `asset_restore` fetches the ones whose files are gone again.
 
-**Style not decided yet?** The agent adds 2 to 4 looks with `style_option` and fills the same slots in each, so you can switch between them in the running game. When you pick one, `style_pick` moves it to the normal paths and removes the other placeholders. Final art and files changed by hand are never deleted.
+**Style not decided yet?** The agent adds 2 to 4 looks with `style_option` and fills the same slots in each, so you can switch between them in the running game. When you pick one, `style_pick` moves it to the normal paths and removes the other placeholders. A web game reads `asset-paths.json` in each look's folder, so its code is the same for a look made of pictures and one made of models. Final art and files changed by hand are never deleted.
 
-In the game's folder it writes `game-assets.json` (style, slots, file hashes, license proof) and `ASSET_CREDITS.md`. Commit both. It never overwrites a file it did not place, or one changed by hand since.
+In the game's folder it writes `game-assets.json` (style, slots, file hashes, license proof) and `ASSET_CREDITS.md`, and for a web game `asset-paths.json` beside the art. Commit them. It never overwrites a file it did not place, or one changed by hand since.
 
 **The art too big for your repo, or a file deleted by mistake?** `game-assets.json` is enough to get the same files again, for a teammate or on another computer:
 ```

@@ -3,6 +3,7 @@ import base64
 import hashlib
 import io
 import math
+import struct
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -11,7 +12,7 @@ import miniaudio
 import resvg_py
 from PIL import Image, ImageDraw, ImageFont
 
-from . import CACHE, AssetError, convert, labels, net, packs, sheets, sources
+from . import CACHE, AssetError, convert, glb, labels, net, packs, sheets, sources
 from .project import inside
 
 CELL, LABEL, COLUMNS = 256, 34, 4
@@ -184,6 +185,19 @@ def _as_drawn(asset, im, size, frame, height):
     return im.resize((max(round(im.width * height / own), 1), height), Image.NEAREST if pixels else Image.LANCZOS), wrong
 
 
+def _inside(source, asset):
+    """Lines on the parts and clips of a model, which its picture doesn't show."""
+    if not {"glb", "gltf"} & set(asset.formats):
+        return []
+    try:
+        data = next(c for f, c in source.fetch(asset, "glb", "1k").items() if f.endswith(".glb"))
+        parts, clips = glb.parts(data), [f"{name} ({seconds:g} s)" for name, seconds in glb.motion(data)["clips"]]
+    except (AssetError, OSError, StopIteration, ValueError, LookupError, TypeError, struct.error):
+        return []  # only extra: the picture is there
+    said = [f"{len(parts)} parts: {', '.join(parts[:30])}{', ...' if len(parts) > 30 else ''}"] if len(parts) > 1 else []
+    return said + ([f"{len(clips)} clips: {', '.join(clips)}"] if clips else [])
+
+
 def sheet(items, references=(), drawn=0, made=None):
     """items: [(source, asset)]; references: image paths from the game; drawn: also show each one this many pixels high, 0: don't.
     made: what pictures(items) gave, when that is there already. -> (png bytes, notes)"""
@@ -200,6 +214,10 @@ def sheet(items, references=(), drawn=0, made=None):
             notes.append(f"{n}. {asset.id}: no preview ({why})")
         real_size = f" {size[0]}x{size[1]}px" if size and asset.kind in ("tileset", "sprite", "background", "ui") else ""
         cut = sheets.frames(im) if im and size == im.size and asset.kind in ("sprite", "tileset") else None
+        if im and "svg" in asset.formats and im.mode == "RGBA" and all(im.getpixel((x, y))[3] == 255 for x in (0, im.width - 1) for y in (0, im.height - 1)):
+            notes.append(f"{n}. {asset.title}: has a solid background, so it covers what is behind it")
+        if asset.kind == "model" and len(items) <= 4:
+            notes += [f"{n}. {asset.title}: {line}" for line in _inside(source, asset)]
         if cut:
             notes.append(f"{n}. {asset.title}: looks like {cut[2]} x {cut[3]} frames of {cut[0]}x{cut[1]}px (a guess: check it)")
         if length:

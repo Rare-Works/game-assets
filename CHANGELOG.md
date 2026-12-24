@@ -1,6 +1,21 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.53.0 - 2026-12-23
+All of this comes from building a small game with the tool and writing down what got in the way.
+### Added
+- Smaller files (#143): `clips` without `moves` keeps only the animations your game plays, `max_px` makes big pictures smaller, also those on a model, and `format` can be webp or jpg. A KayKit knight with 4 of its 76 clips goes from 3.7 to 0.55 MB, a paper background from 11.9 to 0.09 MB. A model with many clips says so when it is placed.
+- Every look loads the same way (#142): a web game gets `asset-paths.json` in the art folder and in each look's own, with the files of every slot in the order they were asked for. `asset_audit` says which slots a look still lacks.
+- Several slots from one sheet in one call (#145): `slots` in `asset_place`.
+- `asset_preview` lists the parts and clips of a model, for up to 4 at a time, and says when an icon has a solid background (#144).
+- Icon sets open as packs, and `asset_sources` lists them (#145).
+
+### Changed
+- Searches (#141): "dungeon tileset" brings no sounds, "hand drawn" is one word that also finds sketches and doodles, a number or a "II" alone is no match, and sounds have no look or view. Museums are not asked for a pixel art or low-poly game, unless you name one. `like` finds the maker's sister packs, and packs of particles come up for effects.
+- A pack is listed in short, with what counts for all of it said once, and a limit above 80 says that 80 is the most (#145).
+- One credit line for each work, however many slots it is in (#145).
+- A sound in a slot called `sfx-...` goes with the other sounds, also when it is a grunt (#142).
+
 ## 0.52.0 - 2026-12-23
 ### Added
 - Your agent can put art in the scene you have open in Unity, Godot or Blender (#139): "put three barrels by the door". `scene_look` shows it what is there, where and how big, with a picture; `scene_add` adds placed art, a surface or a sky; `scene_change` moves, turns, scales or takes out what it added. Undo takes back each step. Only while **Let my AI agent work in this scene** is on in the editor's Game Assets panel, and that is off each time the editor starts. The panels need this version too.
