@@ -4738,6 +4738,12 @@ def test_a_pack_is_looked_at_by_what_is_in_it(library):
     assert sum("/tiles/" in a.id for a in some) == 8 and any(a.id.endswith(("/24.png", "/25.png", "/26.png", "/27.png")) for a in some) and any("/00" in a.id for a in some)
     said, picture = server.asset_preview(["library:a"])
     assert "16 of the 121 files" in said and "\n16. library:a:kit/tiles/" in said and picture.data
+    for one in ("library:a:kit/tiles/Default (64px)/03.png", "kenney3d:pirate-kit:barrel", "superpowers/ninja-adventure:characters/1.png"):
+        assert sources.some_of(one, 16) == ([], 0)  # one file of a pack is no pack
+    said, _ = server.asset_preview(["library:a:kit/tiles/Default (64px)/03.png"])
+    assert "files in this pack" not in said
+    library("b", {"LICENSE": "CC0", "ant.png": PNG, "hit.wav": wav(1), "hop.wav": wav(1)})  # one picture among sounds
+    assert "1 of the 3 files" in server.asset_preview(["library:b"])[0]
     assert sources.some_of("polyhaven:rock_01", 16) == sources.some_of("nothing", 16) == ([], 0)
 
 

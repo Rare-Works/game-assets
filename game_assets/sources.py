@@ -2866,6 +2866,8 @@ def some_of(pack_id, most):
         inside = in_pack(pack_id)
     except AssetError:
         return [], 0
+    if not all(a.id.startswith((f"{pack_id}:", f"{pack_id}/")) for a in inside):  # the id of one file: some sources open its pack for that too
+        return [], 0
     seen, _ = one_size([a for a in inside if a.kind not in ("audio", "font")] or inside)
     folders = {}
     for a in seen:
