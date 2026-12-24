@@ -2899,10 +2899,11 @@ def only_one(source, asset):
 
 
 def one_font(found):
-    """A pack often has each font as ttf, otf and more: the first of them only."""
+    """A pack often has each font as ttf, otf and more: the first of them only. The same name in another folder is another font, unless the folder is named after the format."""
     seen, out = set(), []
     for a in found:
-        key = (a.source, a.pack, a.author, a.title.rpartition(".")[0].lower() or a.title.lower())
+        path = re.sub(r"\.(?:ttf|otf|woff2?)$", "", a.id.lower()).replace(":", "/").split("/")
+        key = tuple(part for part in path if not re.fullmatch(r"\W*(?:(?:open|true) ?type|otf|ttf|woff2?|web ?fonts?|fonts?)(?:\W*(?:otf|ttf|woff2?|fonts?|files?))*\W*", part))
         if a.kind != "font" or key not in seen:
             out.append(a)
         seen.add(key)

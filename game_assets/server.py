@@ -854,7 +854,10 @@ def asset_place(project: Project, asset_id: Annotated[str, _about("An id from as
         except AssetError as e:
             wrong.append(f"Slot {one} was NOT filled: {e}")
             continue
-        each |= {one: ids[0]} if len(ids) == 1 else {f"{one}-{int(re.findall(r'[0-9]+', i.rpartition('/')[2].partition('.')[0])[-1]):03}": i for i in ids}  # the pack's own numbers
+        row = {one: ids[0]} if len(ids) == 1 else {f"{one}-{int(re.findall(r'[0-9]+', i.rpartition('/')[2].partition('.')[0])[-1]):03}": i for i in ids}  # the pack's own numbers
+        if both := [name for name in row if name in each or name != one and name in slots]:
+            raise AssetError(f"Two of these fill the same slot: {', '.join(both)}. Give the row {one} another name. Nothing was placed.")
+        each |= row
     asked = len(each) + len(wrong)
     for one, its in each.items():
         which = {"asset_id": asset_id, "pieces": its} if cut else {"asset_id": its, "pieces": ""}

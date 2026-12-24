@@ -5711,3 +5711,33 @@ def test_one_sound_or_font_in_several_formats_is_one():
             return [some("audio", e) for e in ("wav", "mp3", "ogg")]
     whole = replace(some("audio", "wav"), ref={"entry": "x"})
     assert sources.only_one(Pack(), whole)[1].title == "song.ogg"
+
+
+def test_a_model_gets_jpg_only_for_its_colors():
+    pictures = [painting((64, 64)) for _ in range(3)]
+    doc = {"asset": {"version": "2.0"}, "images": [], "textures": [{"source": n} for n in range(3)], "bufferViews": [], "buffers": [{"byteLength": 0}],
+           "materials": [{"pbrMetallicRoughness": {"baseColorTexture": {"index": 0}, "metallicRoughnessTexture": {"index": 2}}, "normalTexture": {"index": 1}, "emissiveTexture": {"index": 2}}]}
+    blob = b""
+    for n, data in enumerate(pictures):
+        doc["images"].append({"mimeType": "image/png", "bufferView": n})
+        doc["bufferViews"].append({"buffer": 0, "byteOffset": len(blob), "byteLength": len(data)})
+        blob += data + b"\0" * (-len(data) % 4)
+    whole = glb.rebuilt(doc, blob)
+    kinds = [i["mimeType"] for i in glb.document(smaller.made({"a.glb": whole}, 0, "jpg")["a.glb"])["images"]]
+    assert kinds == ["image/jpeg", "image/png", "image/png"]  # the last one is a color in one place and a surface in another
+
+
+def test_a_row_does_not_take_the_slot_of_another(library, game):
+    library("a", {"LICENSE": "CC0", "idle.png": painting((9, 9)), **{f"walk_{n:03}.png": painting((8, 8 + n)) for n in range(3)}})
+    row, one = ("walk", "walk_000-002"), ("walk-001", "idle.png")
+    for slots in (dict([row, one]), dict([one, row])):
+        with pytest.raises(AssetError, match="same slot: walk-001"):
+            server.asset_place(str(game), "library:a", slots=slots)
+    assert not project.load(game)["assets"]
+
+
+def test_fonts_of_one_name_in_two_folders_are_two(library):
+    def font(i):
+        return sources.Asset(id=f"x:{i}", title=i.rpartition("/")[2], kind="font", source="x", author="A", page="", pack="P")
+    ids = ["regular/font.ttf", "bold/font.ttf", "V/OpenType (.otf)/V.otf", "V/TrueType (.ttf)/V.ttf", "V/Web Fonts/V.woff2"]
+    assert [a.id for a in sources.one_font([font(i) for i in ids])] == ["x:regular/font.ttf", "x:bold/font.ttf", "x:V/OpenType (.otf)/V.otf"]
