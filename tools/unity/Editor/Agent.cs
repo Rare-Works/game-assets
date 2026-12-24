@@ -188,7 +188,7 @@ namespace RareWorks.GameAssets
             var slots = Slots();
             return new JArray(things.Select(t =>
             {
-                var part = t.GetComponents<Component>().FirstOrDefault(c => c != null && !(c is Transform) && !(c is MeshFilter));
+                var part = t.GetComponents<Component>().Where(c => c != null && !(c is Transform) && !(c is MeshFilter)).OrderBy(c => c is Renderer ? 0 : 1).FirstOrDefault(); // a mesh is a mesh, also with a collider on it
                 var own = Own(t);
                 var row = new JObject
                 {
@@ -326,8 +326,8 @@ namespace RareWorks.GameAssets
         {
             var at = spot["at"].Count();
             var turn = spot["turn"].Count();
-            if (at == 2 && deep) throw new ToolError("This scene is 3D: give at as [x, y, z]. Nothing was changed.");
-            if (turn == 1 && deep) throw new ToolError("This scene is 3D: give turn as [x, y, z] degrees. Nothing was changed.");
+            if (at == 2 && deep) throw new ToolError("Give at as [x, y, z]: that is a 3D place. Nothing was changed.");
+            if (turn == 1 && deep) throw new ToolError("Give turn as [x, y, z] degrees: that is a 3D turn. Nothing was changed.");
         }
 
         /// <summary>Makes it stand at the spot. What the spot leaves out stays as it is.</summary>

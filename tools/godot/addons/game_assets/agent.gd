@@ -40,6 +40,7 @@ func _allowed(yes: bool) -> void:
 		dock.says.text = "%s can't be written to." % home
 		return
 	_beat = 0
+	_busy = false  # a question that got lost, as when the panel is updated in the middle of one
 
 
 func _leave() -> void:
