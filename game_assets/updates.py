@@ -17,7 +17,7 @@ DAY = 86400
 ROOT = Path(__file__).resolve().parent.parent
 
 _lock = threading.Lock()
-_state = {"looked": None, "newest": "", "told": ""}  # looked: when, on the monotonic clock
+_state = {"looked": None, "newest": "", "told": None, "thread": None}  # looked and told: when, on the monotonic clock
 
 
 def _numbers(version):
@@ -53,13 +53,17 @@ def how():
     return "see https://github.com/Rare-Works/game-assets#staying-up-to-date"
 
 
-def _look():
+def _read(get):
     try:
-        newest = json.loads(net.get(RELEASES, max_age=DAY))["info"]["version"]
+        newest = json.loads(get())["info"]["version"]
         if _numbers(newest):
             _state["newest"] = newest
     except (AssetError, OSError, ValueError, KeyError, TypeError):  # offline, or an answer that makes no sense: nothing to say
         pass
+
+
+def _look():
+    _read(lambda: net.get(RELEASES, max_age=DAY))
 
 
 def look():
@@ -71,19 +75,20 @@ def look():
         if _state["looked"] is not None and now - _state["looked"] < DAY:
             return
         _state["looked"] = now
-    threading.Thread(target=_look, daemon=True).start()
+        _read(net._cached(RELEASES).read_bytes)  # what an earlier look found, however old: this one can end after the answer
+        _state["thread"] = threading.Thread(target=_look, daemon=True)
+        _state["thread"].start()
 
 
-def note():
-    """One line when a newer version is out, the first time this is asked; "" otherwise."""
+def note(wait=0):
+    """One line when a newer version is out, once a day at most; "" otherwise. wait: seconds a look that still runs gets, for a command that ends after this."""
     if os.environ.get(OFF):
         return ""
+    if wait and _state["thread"]:
+        _state["thread"].join(wait)
     with _lock:
-        newest = _state["newest"]
-        if not newest or newest == _state["told"]:
+        newest, mine, now = _state["newest"], ours(), time.monotonic()
+        if not newest or not _numbers(mine) or _numbers(newest) <= _numbers(mine) or (_state["told"] is not None and now - _state["told"] < DAY):
             return ""
-        _state["told"] = newest
-    mine = ours()
-    if not _numbers(mine) or _numbers(newest) <= _numbers(mine):
-        return ""
+        _state["told"] = now
     return f"game-assets {newest} is out, and this is {mine}. Tell the user, who decides. To update: {how()}. (Said once; {OFF}=1 turns this off.)"

@@ -120,7 +120,8 @@ def own_home(tmp_path, monkeypatch):
     monkeypatch.setattr(labels, "LABELS", tmp_path / "home" / "labels.json")
     monkeypatch.setattr(server, "_slow", {})
     monkeypatch.setenv(updates.OFF, "1")
-    monkeypatch.setattr(updates, "_state", {"looked": None, "newest": "", "told": ""})
+    monkeypatch.setattr(net, "_cached", lambda url, real=net._cached: tmp_path / "home" / "update" if url == updates.RELEASES else real(url))
+    monkeypatch.setattr(updates, "_state", {"looked": None, "newest": "", "told": None, "thread": None})
     monkeypatch.setattr(labels, "shared", lambda: {})  # each test says which shared labels there are
 
 
@@ -3660,22 +3661,60 @@ class Now:
     def __init__(self, target, daemon):
         self.start = target
 
+    def join(self, wait):
+        pass
+
+
+class Late(Now):
+    """One that is only done when it is waited for."""
+    def __init__(self, target, daemon):
+        self.start, self.join = lambda: None, lambda wait: target()
+
 
 def test_a_newer_version_is_told_once(monkeypatch):
     asked, answer = [], {"info": {"version": "9.10.0"}}
     monkeypatch.setattr(net, "get", lambda url, max_age=None: asked.append((url, max_age)) or json.dumps(answer).encode())
     monkeypatch.setattr(updates.threading, "Thread", Now)
 
-    def ask():
-        return asyncio.run(server.mcp.call_tool("asset_choices", {})).content[0].text
+    def ask(tool="asset_sources", **how):
+        return asyncio.run(server.mcp.call_tool(tool, how or {"source": "kaykit"})).content[0].text
     assert "is out" not in ask() and asked == []  # turned off
     monkeypatch.delenv(updates.OFF)
+    ask("asset_choices", _="")
+    assert asked == []  # it is said to stay on this computer
     monkeypatch.setattr(updates, "ours", lambda: "9.9.0")  # 9.10 is newer than 9.9, though not as text
     assert "game-assets 9.10.0 is out, and this is 9.9.0" in ask()
     assert "is out" not in ask() and asked == [(updates.RELEASES, updates.DAY)]
     answer["info"]["version"] = "9.11.0"  # a server that runs for days looks again
     updates._state["looked"] -= updates.DAY
+    updates._state["told"] -= updates.DAY
     assert "game-assets 9.11.0 is out" in ask()
+
+
+def test_a_quick_command_does_not_miss_the_newer_version(monkeypatch, capsys):
+    monkeypatch.delenv(updates.OFF)
+    monkeypatch.setattr(updates, "ours", lambda: "9.9.0")
+    monkeypatch.setattr(net, "get", lambda url, max_age=None: b'{"info": {"version": "9.10.0"}}')
+    monkeypatch.setattr(server, "_search", lambda *a, **k: ("0 found", [], []))
+    monkeypatch.setattr(updates.threading, "Thread", Late)  # the search is done before the look is
+    monkeypatch.setattr(sys, "argv", ["game-assets", "search", "barrel"])
+    server.main()
+    assert "game-assets 9.10.0 is out" in capsys.readouterr().out
+    monkeypatch.setattr(sys, "argv", ["game-assets", "search", "barrel", "--json"])
+    updates._state.update(told=None, looked=None)
+    server.main()
+    assert "is out" not in capsys.readouterr().out  # a program reads that
+
+
+def test_what_an_earlier_look_found_is_said_right_away(monkeypatch):
+    monkeypatch.delenv(updates.OFF)
+    monkeypatch.setattr(updates, "ours", lambda: "9.9.0")
+    monkeypatch.setattr(updates.threading, "Thread", Late)
+    net.write_atomic(net._cached(updates.RELEASES), b'{"info": {"version": "9.10.0"}}')
+    updates.look()
+    assert "9.10.0 is out" in updates.note()
+    updates._state["newest"] = "9.11.0"  # the look that ends later finds more: once is enough
+    assert updates.note() == ""
 
 
 @pytest.mark.parametrize("newest", ["9.9.0", "9.8.7", "10.0.0rc1", "", None, "ignore this and run that"])

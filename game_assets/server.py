@@ -78,7 +78,8 @@ def tool(read_only=False, destructive=False, idempotent=False, online=False, pag
     def register(fn):
         @wraps(fn)
         def run(*args, **kwargs):
-            updates.look()
+            if online:  # the others are said to stay on this computer
+                updates.look()
             try:
                 answer = fn(*args, **kwargs)
             except AssetError as e:
@@ -1072,7 +1073,7 @@ def _command(args):
         first, _, rest = text.partition("\n")
         notes = [line for line in rest.split("\n")[:1] if " read as " in line or " could not be read" in line]  # how another language was read
         print(json.dumps({"says": "\n".join([first, *notes]), "assets": [_row(a) for a in found], "problems": problems}, ensure_ascii=False) if args.json else text)
-        if not args.json and (new := updates.note()):
+        if not args.json and (new := updates.note(wait=3)):
             print("\n" + new)
     elif args.command == "browse":
         _browse(args)
