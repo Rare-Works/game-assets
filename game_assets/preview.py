@@ -2,6 +2,7 @@
 import base64
 import hashlib
 import io
+import json
 import math
 import re
 import struct
@@ -13,7 +14,7 @@ import miniaudio
 import resvg_py
 from PIL import Image, ImageDraw, ImageFont
 
-from . import CACHE, AssetError, convert, glb, labels, net, packs, sheets, sources
+from . import CACHE, AssetError, convert, glb, joins, labels, net, packs, sheets, sources
 from .project import inside
 
 CELL, LABEL, COLUMNS = 256, 34, 4
@@ -278,6 +279,8 @@ def sheet(items, references=(), drawn=0, made=None):
             notes.append(f"{n}. {asset.title}: only {ONE_FRAME}: the sheet could not be fetched, so look at it again before cutting it")
         if cut and cut[2] * cut[3] < 2:
             cut = None
+        if size and max(size) >= 1500 and asset.kind in ("tileset", "sprite", "ui"):
+            notes.append(f"{n}. {asset.title}: {size[0]}x{size[1]}px, so its details are lost here. asset_preview with only this id and cut='zoom 0,0 {min(size[0], 1000)},{min(size[1], 1000)}' shows a part of it")
         if im and "svg" in asset.formats and im.mode == "RGBA" and all(im.getpixel((x, y))[3] == 255 for x in (0, im.width - 1) for y in (0, im.height - 1)):
             notes.append(f"{n}. {asset.title}: has a solid background, so it covers what is behind it; asset_place with format=clear takes out a plain square")
         if asset.kind == "model" and len(items) <= 4:
@@ -324,11 +327,79 @@ def sheet(items, references=(), drawn=0, made=None):
     return buffer.getvalue(), notes
 
 
-def cut_up(source, asset, cut, pieces=""):
-    """The pieces a sheet falls into, each with its number under it. -> (png bytes, notes)"""
+def _rooms(shown, take, swap):
+    """What goes where among pieces that join up. -> (sample rooms built from them, {number: its open sides}, notes)"""
+    pictures = {n: take(numbers) for n, numbers in shown}
+    shapes, wall, other = joins.read(pictures, swap)
+    rooms, missing = joins.sample(pictures, shapes, wall)
+    colors = ["see-through" if joins.see_through(c) else "#" + "".join(f"{round(v):02x}" for v in c) for c in (wall, other)]
+    notes = [f"What goes on into the next piece is {colors[0]}, and it ends in {colors[1]}. The wrong way round? joins='swap'.",
+             "Open sides and corners, and the pieces for them. n+w: it ends above and on the left. se: only the corner below right is open. all: it goes on everywhere.",
+             json.dumps({key or "all": numbers for key, numbers in sorted(shapes.items(), key=lambda s: (s[0].count("+"), s[0]))}),
+             "To choose a piece: a side is open when the neighbor there is no wall. A corner counts only when both sides beside it go on. No piece for that? Take one with the same open sides and no other corner open.",
+             "The rooms on top are built that way from these pieces: LOOK whether the lines go on from piece to piece. Read from the borders, so a stray piece gets a wrong place: leave it out of pieces."]
+    if "" in missing:
+        notes.append(f"No piece is wall on every side: fill those places with {colors[0]}.")
+    if others := [m for m in missing if m]:
+        notes.append("The rooms also needed, and these pieces don't have (outlined in red): " + ", ".join(others) + ".")
+    return rooms, {n: key or "all" for key, numbers in shapes.items() for n in numbers}, notes
+
+
+def _png(im):
+    im.save(data := io.BytesIO(), "PNG")
+    return data.getvalue()
+
+
+def _zoomed(im, title, cut):
+    """A part of a big picture, as large as it can be read. -> (png bytes, notes)"""
+    m = re.fullmatch(r"zoom (\d{1,5}),(\d{1,5}) (\d{1,5}),(\d{1,5})", " ".join(cut.lower().split()))
+    left, top, right, bottom = map(int, m.groups()) if m else (0, 0, 0, 0)
+    right, bottom = min(right, im.width), min(bottom, im.height)
+    if right - left < 1 or bottom - top < 1:
+        raise AssetError(f"zoom takes two corners inside the picture of {im.width}x{im.height}px, like zoom 0,0 {im.width // 2},{im.height // 2}.")
+    im = im.crop((left, top, right, bottom))
+    big, most = max(im.size), 1500
+    im = im.resize((im.width * (most // big), im.height * (most // big)), Image.NEAREST) if big * 2 <= most else im
+    im.thumbnail((most, most))
+    out = Image.new("RGB", im.size, "#3a3d42")
+    out.paste(im, (0, 0), im)
+    return _png(out), [f"{title}: from {left},{top} to {right},{bottom}, {im.width / (right - left):.2g} times its size. A point here divided by that, plus {left},{top}, is its place in the picture."]
+
+
+ACROSS, HIGH = 40, 1600  # how many places fit side by side with a number that can be read, and how high the picture gets
+
+
+def _in_place(found, take, across, wanted, notes):
+    """The sheet as it is, with a number on each piece: neighbors stay together and its own labels can be read."""
+    left, top, right, bottom = found[wanted[0]]
+    cell = max(36, min(160, 1280 // across))
+    high = max(1, round(cell * (bottom - top) / (right - left)))
+    first, last = (wanted[0] - 1) // across, (wanted[-1] - 1) // across
+    rows = min(last - first + 1, max(1, HIGH // high))
+    shown = [n for n in wanted if (n - 1) // across < first + rows]
+    notes.append("The sheet as it is, with the numbers on it. Words in it are its own labels, no pieces.")
+    if len(shown) < len(wanted):
+        notes.append(f"Shown: up to number {shown[-1]}. For the next rows: pieces='{wanted[len(shown)]}-{wanted[-1]}'.")
+    out = Image.new("RGB", (across * cell, rows * high), "#3a3d42")
+    draw, font = ImageDraw.Draw(out), ImageFont.load_default(max(10, min(14, cell // 5)))
+    for n in shown:
+        x, y, piece = (n - 1) % across * cell, ((n - 1) // across - first) * high, take([n])
+        piece = piece.resize((cell, high), Image.NEAREST if piece.width <= cell else Image.LANCZOS)
+        out.paste(piece, (x, y), piece)
+    for n in shown:
+        x, y = (n - 1) % across * cell, ((n - 1) // across - first) * high
+        draw.rectangle((x, y, x + cell - 1, y + high - 1), outline="#8a5fc0")
+        draw.text((x + 2, y), str(n), fill="#ffe45e", stroke_width=1, stroke_fill="black", font=font)
+    return _png(out), notes
+
+
+def cut_up(source, asset, cut, pieces="", join=""):
+    """The pieces a sheet falls into, each with its number under it. join: also which goes where, 'sides' or 'swap'. -> (png bytes, notes)"""
     if asset.kind not in ("sprite", "tileset", "ui", "background"):
         raise AssetError(f"Only a picture can be cut, and this is a {asset.kind}.")
     im = sheets.picture_in(source.fetch(asset, "", "1k"))
+    if cut.strip().lower().startswith("zoom"):
+        return _zoomed(im, asset.title, cut)
     found, take = sheets.cut_up(im, cut, sheets.hint(asset))
     wanted = sheets.chosen(found, pieces)
     shown = list(wanted.items())[:PIECES]
@@ -336,19 +407,27 @@ def cut_up(source, asset, cut, pieces=""):
     notes = [f"{asset.title}: {im.width}x{im.height}px, {len(found)} pieces" + (f" of {sizes[0][0]}x{sizes[0][1]}px" if len(sizes) == 1 else f", {sizes[0][0]}x{sizes[0][1]} to {sizes[-1][0]}x{sizes[-1][1]}px")]
     if across := sheets.columns_of(im, cut, sheets.hint(asset)):
         notes.append(f"{across} places in a row, and empty ones have a number too: the piece in row r, column c (both from 1) is number (r - 1) x {across} + c.")
+        if across <= ACROSS and not join and re.fullmatch(r"|\d+\s*-\s*\d+", pieces.strip()):
+            return _in_place(found, take, across, list(wanted), notes)
     if len(shown) < len(wanted):
         notes.append(f"Shown: {len(shown)} of {len(wanted)}. For the next ones: pieces='{list(wanted)[PIECES]}-{max(wanted)}'.")
+    rooms, sides, more = _rooms(list(wanted.items()), take, join == "swap") if join else (None, {}, [])
+    notes += more
     columns = min(len(shown), max(8, math.ceil(math.sqrt(len(shown) * 1.5))))
-    cell = max(32, min(160, 1280 // columns))
-    out = Image.new("RGB", (columns * (cell + 6), math.ceil(len(shown) / columns) * (cell + 20)), "#3a3d42")
+    cell, line = max(32, min(160, 1280 // columns)), 34 if join else 20
+    top = rooms.height + 8 if rooms else 0
+    out = Image.new("RGB", (max(columns * (cell + 6), rooms.width if rooms else 0), top + math.ceil(len(shown) / columns) * (cell + line)), "#3a3d42")
+    if rooms:
+        out.paste(rooms, (0, 0))
     draw, font = ImageDraw.Draw(out), ImageFont.load_default(12)
     for i, (n, numbers) in enumerate(shown):
-        x, y, piece = i % columns * (cell + 6) + 3, i // columns * (cell + 20) + 3, take(numbers)
+        x, y, piece = i % columns * (cell + 6) + 3, top + i // columns * (cell + line) + 3, take(numbers)
         big = max(piece.size)
         size = [max(1, side * (cell // big) if big <= cell else round(side * cell / big)) for side in piece.size]
         piece = piece.resize(size, Image.NEAREST if big <= cell else Image.LANCZOS)
         draw.rectangle((x - 1, y - 1, x + cell, y + cell), outline="#565b63")
         out.paste(piece, (x + (cell - piece.width) // 2, y + (cell - piece.height) // 2), piece)
         draw.text((x, y + cell + 1), "+".join(map(str, numbers)), fill="white", font=font)
-    out.save(data := io.BytesIO(), "PNG")
-    return data.getvalue(), notes
+        if join:
+            draw.text((x, y + cell + 15), sides[n], fill="#b8bec8", font=font)
+    return _png(out), notes

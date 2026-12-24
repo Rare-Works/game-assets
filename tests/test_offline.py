@@ -9,6 +9,7 @@ import math
 import os
 import re
 import shutil
+import socket
 import struct
 import subprocess
 import sys
@@ -29,9 +30,9 @@ from functools import partial
 from pathlib import Path
 
 import pytest
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFont
 
-from game_assets import AssetError, alike, browse, choices, convert, glb, keys, labels, languages, licenses, motion, net, packs, preview, project, scene, server, sheets, smaller, sources, updates, unity
+from game_assets import AssetError, alike, browse, choices, convert, fonts, glb, joins, keys, labels, languages, licenses, motion, net, packs, preview, project, scene, server, sheets, smaller, sources, updates, unity
 
 KENNEY = "Tiny Town (1.1)\nCreated/distributed by Kenney (www.kenney.nl)\nLicense: (Creative Commons Zero, CC0)\nhttp://creativecommons.org/publicdomain/zero/1.0/"
 
@@ -5099,3 +5100,345 @@ def test_a_model_keeps_only_the_clips_and_the_data_it_needs():
     assert smaller.made(files, 256) == files
     with pytest.raises(AssetError, match="no clip called Fly. It has: Idle, Run, Die"):
         project._own_clips({"model.glb": data}, "Knight", "Fly")
+
+
+def _joining(size, wall, ground, off=0, sides=joins.SIDES, corners=joins.CORNERS):
+    """A full set of pieces that join up, as {number: (picture, its open sides)}. off: how far the wall sits from the middle."""
+    out, thick, last = {}, size // 5, size - 1
+    for i in range(256):
+        ends = {k for bit, k in enumerate(sides + corners) if i >> bit & 1}
+        shape = joins.name(ends)
+        if shape in {s for _, s in out.values()}:
+            continue
+        im = Image.new("RGBA", (size, size), wall)
+        draw = ImageDraw.Draw(im)
+        low = thick + off
+        strips = {"n": (0, 0, last, thick - 1), "s": (0, size - low, last, last), "w": (0, 0, thick - 1, last), "e": (size - thick, 0, last, last),
+                  "nw": (0, 0, thick - 1, thick - 1), "ne": (size - thick, 0, last, thick - 1), "sw": (0, size - low, thick - 1, last), "se": (size - thick, size - low, last, last)}
+        for k in ends:
+            draw.rectangle(strips[k], fill=ground)
+        out[len(out) + 1] = im, shape
+    return out
+
+
+@pytest.mark.parametrize("size, wall, ground, off", [(8, "#202020", "#c0a070", 0), (16, "#d0c8d0", "#a09890", 5), (32, "#604050", (0, 0, 0, 0), 6), (48, "#305020", "#5080d0", 0)])
+def test_which_piece_of_a_set_goes_where(size, wall, ground, off):
+    made = _joining(size, wall, ground, off if size > 8 else 0)
+    assert len(made) == 47
+    shapes, color, other = joins.read({n: im for n, (im, _) in made.items()})
+    assert shapes == {shape: [n] for n, (_, shape) in made.items()}
+    assert joins.see_through(other) == (ground == (0, 0, 0, 0)) and not joins.see_through(color)
+    rooms, missing = joins.sample({n: im for n, (im, _) in made.items()}, shapes, color, (16 * size, 12 * size))
+    assert not missing and rooms.size == (16 * size, 12 * size)
+    assert joins.read({n: im for n, (im, _) in made.items()}, swap=True)[1:] == (other, color)
+
+
+def test_a_small_set_says_what_it_lacks():
+    made = {n: im for n, (im, shape) in _joining(16, "#202020", "#c0a070").items() if shape in ("n", "n+w", "n+e", "w", "e", "s", "s+w", "s+e", "se")}
+    shapes, wall, _ = joins.read(made)
+    rooms, missing = joins.sample(made, shapes, wall)
+    assert "" in missing and "w+e" in missing and "n" not in missing
+    assert rooms.getpixel((8, 8)) == (32, 32, 32)  # solid places are filled, not dotted with corners
+    assert joins.fitting(shapes, "") is None and joins.fitting(shapes, "sw") is None
+    assert joins.fitting(shapes, "n+se") == shapes["n"][0]
+
+
+def test_pieces_that_are_no_set():
+    plain = {n: Image.new("RGBA", (16, 16), "#406080") for n in range(1, 6)}
+    with pytest.raises(AssetError, match="don't read as one set"):
+        joins.read(plain)
+    with pytest.raises(AssetError, match="at least 4"):
+        joins.read({1: plain[1]})
+    with pytest.raises(AssetError, match="one size"):
+        joins.read(plain | {9: Image.new("RGBA", (16, 32))})
+    with pytest.raises(AssetError, match="240 at most"):
+        joins.read(dict.fromkeys(range(241), plain[1]))
+
+
+def test_preview_tells_which_piece_goes_where(monkeypatch):
+    made = _joining(16, "#202020", "#c0a070")
+    sheet = Image.new("RGBA", (16 * 8, 16 * 6))
+    for n, (im, _) in made.items():
+        sheet.paste(im, ((n - 1) % 8 * 16, (n - 1) // 8 * 16))
+    sheet.save(data := io.BytesIO(), "PNG")
+    asset = types.SimpleNamespace(kind="tileset", title="Walls", ref={}, pack_tile_px=0, tile_px=16)
+    source = types.SimpleNamespace(fetch=lambda *a: {"walls.png": data.getvalue()})
+    png, notes = preview.cut_up(source, asset, "16x16", "", "sides")
+    told = "\n".join(notes)
+    found = json.loads(next(line for line in notes if line.startswith("{")))
+    assert found["all"] == [n for n, (_, shape) in made.items() if not shape] and len(found) == 47
+    assert "#202020" in told and "#c0a070" in told and "outlined in red" not in told
+    assert Image.open(io.BytesIO(png)).height > Image.open(io.BytesIO(preview.cut_up(source, asset, "16x16")[0])).height + 500
+    for wrong, why in (({"joins": "sides"}, "goes with cut"), ({"joins": "x", "cut": "16x16"}, "swap")):
+        with pytest.raises(AssetError, match=why):
+            server._check_cut(["a"], wrong.get("cut", ""), "", wrong["joins"])
+
+
+def _font(broken):
+    """A real font, with the entry that ends its character table as it should be, or naming a drawing that doesn't exist."""
+    data = bytearray(ImageFont.load_default(20).font_bytes)
+    rows = {bytes(data[at:at + 4]): struct.unpack_from(">I", data, at + 8)[0] for at in range(12, 12 + 16 * struct.unpack_from(">H", data, 4)[0], 16)}
+    drawings, at = struct.unpack_from(">H", data, rows[b"maxp"] + 4)[0], rows[b"cmap"]
+    subs = {at + struct.unpack_from(">I", data, at + 8 + 8 * i)[0] for i in range(struct.unpack_from(">H", data, at + 2)[0])}
+    ends = [sub + 14 + 3 * double - 2 + 2 for sub in subs if struct.unpack_from(">H", data, sub)[0] == 4 for double in struct.unpack_from(">H", data, sub + 6)]
+    assert ends
+    for end in ends:
+        struct.pack_into(">H", data, end, drawings + 1 if broken else 1)
+    return bytes(data), ends
+
+
+def test_a_font_browsers_refuse_is_put_right():
+    broken, ends = _font(True)
+    good, _ = _font(False)
+    mended = fonts.mended(broken)
+    assert mended != broken and all(mended[e:e + 2] == b"\0\1" for e in ends) and fonts.mended(mended) == mended
+    assert sum(a != b for a, b in zip(mended, broken, strict=True)) <= 2 * len(ends) + 8  # those entries and two checksums
+    assert fonts._sum(mended) == fonts.SUM
+    assert [ImageFont.truetype(io.BytesIO(f), 30).getbbox("Play 123") for f in (mended,)] == [ImageFont.truetype(io.BytesIO(good), 30).getbbox("Play 123")]
+    for other in (good, b"wOF2" + bytes(60), broken[:200], b"\0\1\0\0", b""):
+        assert fonts.mended(other) == other
+
+
+def test_a_mended_font_is_placed_and_comes_back(library, game):
+    broken, _ = _font(True)
+    library("type", {"LICENSE": "CC0", "Title.ttf": broken})
+    server.asset_place(str(game), "library:type:Title.ttf", "title")
+    path, entry = game / "public/assets/fonts/title.ttf", project.load(game)["assets"]["title"]
+    assert path.read_bytes() == fonts.mended(broken) and "browsers open it" in entry["changed"]
+    path.unlink()
+    assert "title.ttf" in server.asset_restore(str(game)) and path.read_bytes() == fonts.mended(broken)
+    # Placed by an older version: the file as it came, and nothing noted.
+    data = project.load(game)
+    old = data["assets"]["title"]
+    old["files"] = {rel: hashlib.sha256(broken).hexdigest() for rel in old["files"]}
+    del old["made_from"], old["changed"]
+    project.save(game, data)
+    path.unlink()
+    assert "title.ttf" in server.asset_restore(str(game)) and path.read_bytes() == fonts.mended(broken)
+
+
+def test_packs_with_nothing_to_place_are_not_offered():
+    source = sources.SOURCES["opengameart_by"]
+    assert not {"knight-3", "dungeon-tileset-2", "top-down-boss-characters"} & set(source._entries()) and len(source._entries()) > 9000
+    assert "heart-1616" in source._entries()
+
+
+def test_a_pack_with_one_thing_is_placed_by_its_id(game, monkeypatch):
+    one = types.SimpleNamespace(id="s:pack:heart.png")
+    pack = types.SimpleNamespace(id="s:pack", ref={"entry": "pack"})
+    source = types.SimpleNamespace(in_pack=lambda rest: [one], check_license=lambda asset: pytest.fail("the pack") if asset is pack else {"credit": None})
+    monkeypatch.setattr(project.sources, "find", lambda i, now=False: (source, pack))
+    monkeypatch.setattr(project, "_check_allowed", lambda *a: None)
+    assert project._found({}, "s:pack")[1] is one
+
+
+def test_a_sheet_on_a_grid_is_shown_as_it_is(monkeypatch):
+    im = Image.new("RGBA", (64, 32), "#336699")
+    im.paste((0, 0, 0, 0), (16, 0, 32, 16))  # place 2 is empty
+    im.save(data := io.BytesIO(), "PNG")
+    asset = types.SimpleNamespace(kind="tileset", title="Tiles", ref={}, pack_tile_px=0, tile_px=16)
+    source = types.SimpleNamespace(fetch=lambda *a: {"t.png": data.getvalue()})
+    shown = lambda cut, pieces="": (lambda png, notes: (Image.open(io.BytesIO(png)), "\n".join(notes)))(*preview.cut_up(source, asset, cut, pieces))
+    picture, told = shown("16x16")
+    assert picture.size == (640, 320) and "as it is" in told and "7 pieces" in told
+    assert picture.getpixel((240, 80)) == (0x3a, 0x3d, 0x42) and picture.getpixel((80, 80)) == picture.getpixel((560, 240)) == (0x33, 0x66, 0x99)
+    assert shown("16x16", "5-8")[0].size == (640, 160)
+    assert "as it is" not in shown("16x16", "1, 5")[1]  # chosen ones stand side by side
+    monkeypatch.setattr(preview, "HIGH", 160)
+    assert "pieces='5-8'" in shown("16x16")[1]
+    picture, told = shown("zoom 16,0 64,32")
+    assert picture.size == (48 * 31, 32 * 31) and picture.getpixel((20, 20)) == (0x3a, 0x3d, 0x42) and "from 16,0 to 64,32, 31 times" in told
+    for wrong in ("zoom", "zoom 70,0 90,9", "zoom 5,5 5,9"):
+        with pytest.raises(AssetError, match="64x32px, like zoom"):
+            shown(wrong)
+
+
+def _box(low, high, scale=1, turn=(0, 0, 0, 1), skin=False):
+    """A .glb whose one part reaches from low to high, under a node with this scale and turn. skin: hung on a bone with that scale, as many characters are."""
+    doc = {"asset": {"version": "2.0"}, "scene": 0, "scenes": [{"nodes": [0]}], "accessors": [{"componentType": 5126, "count": 3, "type": "VEC3", "min": low, "max": high}],
+           "meshes": [{"primitives": [{"attributes": {"POSITION": 0}}]}], "nodes": [{"scale": [scale] * 3, "rotation": turn, "children": [1]}, {"mesh": 0}]}
+    blob = b""
+    if skin:
+        blob = struct.pack("<16f", *(float(i % 5 == 0) for i in range(16)))
+        doc["accessors"].append({"componentType": 5126, "count": 1, "type": "MAT4", "bufferView": 0})
+        doc |= {"bufferViews": [{"buffer": 0, "byteLength": 64}], "buffers": [{"byteLength": 64}], "skins": [{"joints": [1], "inverseBindMatrices": 1}],
+                "nodes": [{"scale": [scale] * 3, "children": [1]}, {"name": "hips"}, {"mesh": 0, "skin": 0, "scale": [7, 7, 7]}], "scenes": [{"nodes": [0, 2]}]}
+    text = json.dumps(doc).encode()
+    text += b" " * (-len(text) % 4)
+    return struct.pack("<4sII", b"glTF", 2, 20 + len(text) + (8 + len(blob) if blob else 0)) + struct.pack("<I4s", len(text), b"JSON") + text + (struct.pack("<I4s", len(blob), b"BIN\0") + blob if blob else b"")
+
+
+def test_how_big_a_model_is():
+    near = lambda got, low, high: all(abs(a - b) < 1e-6 for a, b in zip((*got[0], *got[1]), (*low, *high), strict=True))
+    assert near(glb.bounds(_box([-1, 0, -1], [1, 2, 1], 2)), (-2, 0, -2), (2, 4, 2))
+    assert near(glb.bounds(_box([-1, 0, 0], [1, 2, 5], turn=(-(0.5 ** 0.5), 0, 0, 0.5 ** 0.5))), (-1, 0, -2), (1, 5, 0))  # lying on its back in the file
+    assert near(glb.bounds(_box([-0.01, 0, -0.01], [0.01, 0.02, 0.01], 100, skin=True)), (-1, 0, -1), (1, 2, 1))  # its bones make it 100 times bigger
+    doc = glb.document(_box([0, 0, 0], [1, 1, 1]))
+    doc["nodes"] = [{"name": "nothing"}]
+    assert glb.bounds(glb.rebuilt(doc, b"")) is None
+
+
+def test_a_placed_model_tells_its_size(library, game):
+    library("things", {"LICENSE": "CC0", **{f"{n}.glb": _box([-1, 0, -1], [1, 2, 1]) for n in ("crate", "barrel", "table")}, "bug.glb": _box([0, 0.01, 0], [0.02, 0.03, 0.02])})
+    for n in ("crate", "barrel", "table"):
+        said = server.asset_place(str(game), f"library:things:{n}", n)
+        assert "2 wide, 2 high, 2 deep" in said and "on the floor, in the middle" in said and "times smaller" not in said
+    said = server.asset_place(str(game), "library:things:bug", "bug")
+    assert "about 100 times smaller" in said and "0.01 under its lowest point, not in the middle" in said
+
+
+def _walker(frames=6):
+    sheet = Image.new("RGBA", (32 * frames, 32))
+    for i in range(frames):
+        ImageDraw.Draw(sheet).rectangle((32 * i + 10, 6, 32 * i + 19, 27), fill="#a04020")
+    sheet.save(data := io.BytesIO(), "PNG")
+    return data.getvalue()
+
+
+def test_a_walking_sheet_tells_where_the_feet_are_and_only_the_hero_must_walk_up(library, game):
+    server.project_style(str(game), view="topdown", look="pixel")
+    library("people", {"LICENSE": "CC0", **{f"sprites/{n}.png": _walker() for n in ("hero", "bat", "rat", "coin")}})
+    place = lambda n, slot, play="walk 1-6": server.asset_place(str(game), f"library:people:sprites/{n}.png", slot, cut="32x32", play=play)
+    said = place("bat", "bat")
+    assert "its feet are at 15,28 from the top left." in said and "No walk here goes up" in said  # nobody else yet: it may be the hero
+    assert "No walk here goes up" in place("hero", "hero")
+    assert "No walk here goes up" not in place("rat", "rat")
+    assert "feet are at" not in place("coin", "coin", "spin 1-6")
+
+
+def _two_looks(library, game):
+    library("hud", {"LICENSE": "CC0", "ui/heart.png": b"heart", "ui/coin.png": b"coin"})
+    server.project_style(str(game), engine="web")
+    for look in ("ink", "neon"):
+        server.style_option(str(game), look, notes=look)
+        server.asset_place(str(game), "library:hud:ui/heart.png", "heart", option=look)
+    server.asset_place(str(game), "library:hud:ui/coin.png", "coin", option="neon")
+
+
+def test_a_look_can_be_renamed_and_taken_out(library, game):
+    _two_looks(library, game)
+    base = game / "public/assets/options"
+    said = server.style_option(str(game), "ink", rename="doodle")
+    data = project.load(game)
+    assert "options/ink/" in said and "options/doodle/" in said and list(data["options"]) == ["doodle", "neon"]
+    assert not (base / "ink").exists() and (base / "doodle/ui/heart.png").read_bytes() == b"heart"
+    assert json.loads((base / "doodle/asset-paths.json").read_text()) == {"heart": ["ui/heart.png"]} and project.audit(game)[1] == []
+    for wrong, why in (({"rename": "neon"}, "already"), ({"rename": "No Good"}, "short name"), ({"rename": "x", "remove": True}, "go alone"), ({"remove": True, "notes": "x"}, "go alone")):
+        with pytest.raises(AssetError, match=why):
+            server.style_option(str(game), "doodle", **wrong)
+    (base / "neon/ui/coin.png").write_bytes(b"drawn over")
+    with pytest.raises(AssetError):
+        server.style_option(str(game), "neon", remove=True)
+    assert (base / "neon/ui/heart.png").exists()  # all or nothing
+    (base / "neon/ui/coin.png").write_bytes(b"coin")
+    assert "neon/ui/coin.png" in server.style_option(str(game), "neon", remove=True)
+    data = project.load(game)
+    assert not (base / "neon").exists() and list(data["options"]) == ["doodle"] and list(data["assets"]) == ["doodle/heart"]
+    assert set(data["passed_over"]["neon"]["assets"]) == {"heart", "coin"} and project.audit(game)[1] == []
+    server.style_option(str(game), "doodle", remove=True)
+    assert not base.exists() and "options" not in project.load(game)
+
+
+def test_final_art_in_a_look_is_never_taken_out(library, game, tmp_path):
+    _two_looks(library, game)
+    (tmp_path / "final.png").write_bytes(b"final")
+    server.asset_finalize(str(game), "ink/heart", str(tmp_path / "final.png"), "Alex", "proprietary", "made for this game")
+    with pytest.raises(AssetError, match="final art"):
+        server.style_option(str(game), "ink", remove=True)
+
+
+def test_the_audit_names_what_the_code_never_uses(library, game):
+    _two_looks(library, game)
+    assert "never names" not in server.asset_audit(str(game))  # no code yet, nothing to say
+    (game / "src").mkdir()
+    (game / "src/main.js").write_text("draw('heart');")
+    (game / "node_modules").mkdir()
+    (game / "node_modules/x.js").write_text("coin")
+    assert "the game's code never names: neon/coin." in server.asset_audit(str(game))
+    assert "ink: coin" in server.asset_audit(str(game))
+    server.style_option(str(game), "ink", without=["coin"])
+    assert "ink: coin" not in server.asset_audit(str(game))
+    (game / "src/main.js").write_text("draw('heart'); const theCoin = 1;")
+    assert "never names" not in server.asset_audit(str(game))
+    assert project._pieced("sfx-coin", "play('sfx-' + what)") and project._pieced("bat-weapon", "`${who}-weapon`") and not project._pieced("sfx-coin", "sfx coin")
+
+
+def _listening():
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    s.listen()
+    return s
+
+
+def test_a_lost_try_to_connect_does_not_hold_up_a_search(monkeypatch):
+    here, silent = _listening(), ("192.0.2.1", 443)  # an address kept for examples: nobody answers there
+    at = lambda *where: [(socket.AF_INET, socket.SOCK_STREAM, 6, "", a) for a in where]
+    monkeypatch.setattr(net.socket, "getaddrinfo", lambda *a, **k: at(silent, here.getsockname()))
+    start = time.monotonic()
+    sock = net._connect(("some.site", 443), 60)
+    assert time.monotonic() - start < 2 and sock.getpeername() == here.getsockname() and sock.gettimeout() == 60
+    sock.close()
+    monkeypatch.setattr(net, "GIVE_UP", 0.5)
+    monkeypatch.setattr(net.socket, "getaddrinfo", lambda *a, **k: at(silent))
+    start = time.monotonic()
+    with pytest.raises(OSError):
+        net._connect(("some.site", 443), 60)
+    assert time.monotonic() - start < 2
+    here.close()
+
+
+def test_four_directions_said_in_other_ways():
+    assert sources.tokens("hero_4dir") == ["hero", "fourway"] == sources.tokens("Hero four directions") == sources.tokens("hero 4-way")
+    assert sources.tokens("8-Directional knight")[:1] == ["eightway"] and sources.tokens("dirt highway 4 directors") == ["dirt", "highway", "4", "director"]
+    assert sources.match("hero walk four directions", "4 Direction Animated Warrior", "") > 0
+    assert not sources.match("four directions", "4.png", "")
+    assert not sources.match("mage animated", "Animated Bat", "") and sources.match("mage animated", "Mage", "") > 0
+    asset = sources.Asset("x:1", "x", "4 Direction Animated Warrior", "sprite", "A", "u")
+    assert sources.ways(asset) == 4 and "faces 4 ways" in server._facts(asset) and not sources.ways(replace(asset, title="Warrior 4"))
+
+
+def test_prints_of_a_museum_come_behind_game_art():
+    art = [sources.Asset("themet:1", "themet", "Knight", "sprite", "A", "u"), sources.Asset("kenney:2", "kenney", "Knight", "sprite", "A", "u")]
+    first = lambda query, kind="": sources.museum_last(art, query, kind)[0].source
+    assert first("knight") == "kenney" and first("knight engraving") == "themet" and first("knight", "background") == "themet"
+
+
+def test_a_font_is_asked_for_by_what_it_looks_like(library, monkeypatch):
+    monkeypatch.setattr(sources, "SOURCES", {"library": sources.SOURCES["library"]})
+    library("letters", {"LICENSE": "CC0", "Marker.ttf": b"1", "Big Font.ttf": b"2", "sea-marker.png": b"3", "marker-font-stamp.png": b"4"})
+    for query in ("marker font", "marker font, script font"):
+        shown = server._search(query, kind="font" if "," in query else "")[1]
+        assert shown[0].title == "Marker.ttf" and "sea-marker.png" not in {a.title for a in shown}
+        assert [a.kind for a in shown] == sorted(a.kind for a in shown)  # a picture that only might be one comes last
+
+
+def test_rooms_of_big_pieces_are_drawn_small():
+    for size in (2048, 100, 16, 60):
+        pieces = {n: Image.new("RGBA", (size, size), "#445566") for n in (1, 2)}
+        made = joins.sample(pieces, {"": [1], "n": [2]}, (0, 0, 0))[0]
+        assert made.width <= 960 and made.height <= 720 and made.width > 600, (size, made.size)
+
+
+def test_every_address_of_a_site_is_tried(monkeypatch):
+    here, gone = _listening(), _listening()
+    closed = gone.getsockname()
+    gone.close()  # nobody listens there any more
+    monkeypatch.setattr(net, "NEXT_TRY", 0.01)
+    monkeypatch.setattr(net.socket, "getaddrinfo", lambda *a, **k: [(socket.AF_INET, socket.SOCK_STREAM, 6, "", a) for a in [closed] * 6 + [here.getsockname()]])
+    net._connect(("some.site", 443), 60).close()
+    here.close()
+
+
+def test_a_file_that_cannot_be_read_does_not_stop_the_audit(library, game, monkeypatch):
+    _two_looks(library, game)
+    (game / "main.js").write_text("draw('heart');")
+    assert "never names" in server.asset_audit(str(game))
+    real = Path.read_text
+
+    def refuse(self, *args, **kwargs):
+        if self.name == "main.js":
+            raise PermissionError("no")
+        return real(self, *args, **kwargs)
+    monkeypatch.setattr(Path, "read_text", refuse)
+    said = server.asset_audit(str(game))
+    assert "never names" not in said and "ink: coin" in said and "problems: 0" in said

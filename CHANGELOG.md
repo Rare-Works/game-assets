@@ -1,6 +1,31 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.58.0 - 2026-12-24
+### Added
+- `asset_preview` with `joins="sides"` tells which piece of a tileset goes where: on which sides its wall, floor or road goes on and where it ends, for full sets of 47 pieces as well as small ones. It builds sample rooms from the pieces, so a wrong one shows, and lists the shapes the set lacks (#162).
+- `asset_preview` with `cut="zoom 0,0 1000,800"` shows a part of a big sheet large enough to read (#164).
+- Placing a model says how big it is and where its pivot sits, says so when it is 20 times bigger or smaller than the others, and lists its clips, also for models that show only a picture at their source (#165).
+- Placing a walking character says where its feet are in a frame, for its shadow and for who is drawn in front (#165).
+- `style_option` can rename a look, take one out, and note which slots a look does without (#165).
+- `asset_audit` names slots the game's code never uses (#165).
+
+### Changed
+- A sheet cut on a grid is shown as it is, with a number on every piece, in place of loose pieces in rows. Neighbors stay together, its own labels can be read, and far bigger sheets fit in one picture (#164).
+- The picture cards in chat say that no answer is needed: the agent picks, and a click is for choosing one yourself (#164).
+- The warning that no walk goes up is given for the hero, no longer for every enemy (#165).
+- "four directions", "4-way" and "4dir" are the same words now, and a result says when a character faces 4 or 8 ways (#166).
+- Museum prints and photos come behind the game art, unless you ask for a painting, a print or a background (#166).
+- `kind=font` and `kind=ui` show what is one first, and what only might be one after it (#166).
+
+### Fixed
+- Searches no longer wait 4 seconds when one try to reach a site gets lost: a second try starts beside it. In a list of several things, one slow answer no longer holds up the rest. Test lists took 4 to 6 seconds in place of 10, with nothing missing, except when a site itself was slow (#166).
+- "mage animated" finds mages, not everything that is animated, and "marker font" finds fonts, not sea markers (#166).
+- A site that didn't answer is named once in a result, not twice (#166).
+- Fonts that every browser refuses because of one wrong entry in their character table, like all nine of Kenney's pixel fonts, are put right when they are placed. Every letter stays as it was (#164).
+- A pack with only one thing in it can be placed by the pack's id, as it could already be looked at (#164).
+- 878 credit-only packs with nothing in them that can be placed, like only a .7z or a Photoshop file, no longer show up in searches (#164).
+
 ## 0.57.1 - 2026-12-24
 ### Fixed
 - `game-assets key` could say "Saved" without your key (#167). Some Windows terminals pass Ctrl+V on in place of pasting, and that one character was saved as the key. Now the key is taken from the clipboard then, and a wrong key saved this way is ignored, so the site asks for one again. If Poly Pizza, Sketchfab, Smithsonian or itch.io never worked for you, save your key once more.

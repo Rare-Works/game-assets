@@ -97,14 +97,15 @@ class Source:
 _SAME = [{"tree", "pine", "oak", "birch", "palm"}, {"house", "building", "home", "cottage", "hut"}, {"enemy", "monster", "creature"},
          {"rock", "stone", "boulder"}, {"person", "character", "human", "man", "woman", "npc", "villager"}, {"gun", "rifle", "pistol", "weapon"},
          {"sword", "blade", "weapon"}, {"ui", "hud", "interface", "button"}, {"sound", "sfx", "audio"}, {"ground", "terrain", "floor"},
-         {"medieval", "castle", "knight"}, {"scifi", "space"}, {"handdrawn", "doodle", "scribble", "sketch"}, {"potion", "flask", "elixir", "vial"}, {"handwritten", "handwriting"}]
+         {"medieval", "castle", "knight"}, {"scifi", "space"}, {"handdrawn", "doodle", "scribble", "sketch"}, {"potion", "flask", "elixir", "vial"}, {"handwritten", "handwriting"},
+         {"hero", "warrior", "adventurer"}]
 # What fonts look like whose name doesn't say it, seen on a preview: {start of the file's name: words}
 _FONT_FEEL = {"CrayonLibre": "handwritten crayon chalk", "Drybrush": "handwritten brush marker comic", "FirstTimeWriting": "handwritten thin pen", "ErraticCursive": "handwritten script cursive pen",
               "MagneticDrawing": "handwritten sketch thin", "Scabber": "handwritten marker comic cartoon", "Stampcraft": "handwritten marker comic", "FreeCheese": "comic cartoon bubble", "Skyte": "bubble round cartoon"}
 _STOP = {"a", "an", "the", "of", "for", "and", "with", "some", "asset", "pack", "tileset", "texture", "model", "sprite", "effect", "voice", "animation"}
 
 _PARTS = {"ii", "iii", "iv", "vi", "vii", "viii"}
-_WEAK = {"two", "four", "eight", "direction", "directional", "way", "frame"}  # how a sprite is drawn, not what it shows
+_WEAK = {"two", "four", "eight", "direction", "directional", "way", "twoway", "fourway", "eightway", "frame", "animated"}  # how a sprite is drawn, not what it shows
 
 _VIEWS = (("topdown", r"top[ -]?down|from above|bird'?s[ -]eye|overhead"), ("side", r"side[ -]?(?:view|scroll(?:er|ing)?|on)"), ("isometric", r"isometric"))
 
@@ -125,10 +126,16 @@ def packs_named(query, source=""):
             if said and isinstance(p, dict) and [w for w in tokens(p.get("title", "")) if w not in _STOP] == said]
 
 
+_NUMBER = {"2": "two", "4": "four", "8": "eight"}
+_WAYS = re.compile(r"(?<![a-z0-9])(two|four|eight|[248])[-_ ]?(?:way|dir|direction|directional)s?(?![a-z])")
+
+
 @lru_cache(maxsize=200_000)
 def tokens(text):
     text = re.sub(r"([a-z])([A-Z])", r"\1 \2", text).lower().replace("sci-fi", "scifi").replace("sci_fi", "scifi")
     text = re.sub(r"\bhand[-_ ]?drawn\b", "handdrawn", text)
+    if "dir" in text or "way" in text:  # "hero_4dir", "four directions" and "4-way" say the same thing. One word: a file can be called just 4
+        text = _WAYS.sub(lambda m: f" {_NUMBER.get(m[1], m[1])}way ", text)
     words = re.findall(r"[a-z]+|\d+", text)
     return [w[:-1] if len(w) > 3 and w.endswith("s") and not w.endswith("ss") else w for w in words]
 
@@ -139,7 +146,7 @@ def _asked(query):
     and most have none of the words: this tells without taking each name apart."""
     words = [w for w in tokens(query) if w not in _STOP]
     any_of = set(words).union(*(g for g in _SAME if g & set(words)))
-    any_of |= {spelled for joined, spelled in (("scifi", "sci"), ("handdrawn", "hand")) if joined in any_of}  # tokens() joins these
+    any_of |= {spelled for joined, spelled in (("scifi", "sci"), ("handdrawn", "hand"), *((f"{n}way", part) for n in ("two", "four", "eight") for part in ("dir", "way"))) if joined in any_of}  # tokens() joins these
     return words, tuple(any_of)
 
 
@@ -298,6 +305,22 @@ def clip_hits(query, source="", pack=""):
             except AssetError:  # gone from its source since the index was made
                 pass
     return out
+
+
+def ways(asset):
+    """In how many directions its source says a character is drawn, or 0."""
+    said = tokens(f"{asset.title} {asset.pack} {asset.tags} {asset.detail}") if asset.kind == "sprite" else ()
+    return 8 if "eightway" in said else 4 if "fourway" in said else 0
+
+
+_PRINTS = {"painting", "engraving", "print", "etching", "portrait", "museum", "drawing", "art", "artwork", "photo"}
+
+
+def museum_last(found, query, kind):
+    """A print of a knight or a photo of an old coin is no sprite: behind the game art, unless pictures like that are asked for."""
+    if kind in ("background", "texture") or _PRINTS & set(tokens(query)):
+        return found
+    return sorted(found, key=lambda a: a.kind != "model" and getattr(SOURCES.get(a.source), "museum", False))
 
 
 def is_kind(asset, kind):
@@ -1166,8 +1189,10 @@ class OpenGameArtBy(OpenGameArt):
     @staticmethod
     @lru_cache(maxsize=1)
     def _index():
-        """{"datasets": ["name@commit"], "entries": {entry: [dataset, license, title, author, kind group, tags, [[file, zip, offset, packed, size, method, crc]]]}}"""
-        return json.loads((Path(__file__).parent / "opengameart-by-index.json").read_text(encoding="utf-8"))
+        """{"datasets": ["name@commit"], "entries": {entry: [dataset, license, title, author, kind group, tags, [[file, zip, offset, packed, size, method, crc]]]}}
+        Without the entries that hold nothing to place, like only a .7z or a Photoshop file."""
+        index = json.loads((Path(__file__).parent / "opengameart-by-index.json").read_text(encoding="utf-8"))
+        return index | {"entries": {e: row for e, row in index["entries"].items() if any(f[0].lower().endswith(".zip") for f in row[6]) or index_files([f[0] for f in row[6]])}}
 
     def _entries(self):
         return self._index()["entries"]
