@@ -432,14 +432,17 @@ func _swap(a: Dictionary, name: String, main: String, root: Node) -> bool:
 		var node: Node = change[0]
 		undo.add_do_property(node, change[1], change[2])
 		undo.add_undo_property(node, change[1], node.get(change[1]))
-		undo.add_do_method(node, "set_meta", "game_assets", _about(a, name).merged({"added": true} if node.get_meta("game_assets", {}).get("added", false) else {}))
+		undo.add_do_method(node, "set_meta", "game_assets", _about(a, name, node.get_meta("game_assets", {}).get("added", false)))
 		undo.add_undo_method(node, "set_meta", "game_assets", node.get_meta("game_assets", {}))
 	undo.commit_action()
 	return true
 
 
-static func _about(a: Dictionary, name: String) -> Dictionary:
-	return {"slot": name, "id": a.id, "author": a.author, "license": a.license, "page": a.page}
+static func _about(a: Dictionary, name: String, added: bool) -> Dictionary:
+	var about := {"slot": name, "id": a.id, "author": a.author, "license": a.license, "page": a.page}
+	if added:
+		about["added"] = true
+	return about
 
 
 ## Godot goes on drawing while it imports, so this dock runs in the middle of it. Loading something then can crash the editor.
@@ -520,7 +523,7 @@ func add(nodes: Array[Node], a: Dictionary, name: String, root: Node) -> void:
 	undo.create_action("Game Assets: add %s" % name, UndoRedo.MERGE_DISABLE, root)
 	for node in nodes:
 		node.name = name.get_file().to_pascal_case()
-		node.set_meta("game_assets", _about(a, name).merged({"added": true}))  # so the agent knows it from what the user made
+		node.set_meta("game_assets", _about(a, name, true))  # so the agent knows it from what the user made
 		undo.add_do_method(root, "add_child", node, true)
 		undo.add_do_property(node, "owner", root)
 		undo.add_do_reference(node)
