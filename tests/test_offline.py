@@ -4572,6 +4572,32 @@ def test_a_sound_in_measured_words():
     assert preview._heard(tone(700, 0.9)) == ", medium pitch"
 
 
+def test_a_long_wav_becomes_an_mp3(library, game):
+    library("a", {"LICENSE": "CC0", "song.wav": wav(20), "tree.png": b"1"})
+    (rel, *_), *_ = project.place(game, "library:a:song.wav", "music", "mp3")
+    made = (game / rel).read_bytes()
+    assert rel.endswith("music.mp3") and len(made) < len(wav(20)) * 0.7
+    assert abs(len(preview.miniaudio.decode(made).samples) / 88200 - 20) < 0.1
+    (game / rel).unlink()
+    assert project.restore(game)[0] == [rel] and (game / rel).read_bytes() == made
+    assert "loopStart" in server.asset_place(str(game), "library:a:song.wav", "music", format="mp3", replace=True)
+    with pytest.raises(AssetError, match="Only a sound"):
+        project.place(game, "library:a:tree.png", "tree", "mp3")
+    with pytest.raises(AssetError, match="as small"):
+        smaller.as_mp3({"audio.mp3": made}, "Song")
+    with pytest.raises(AssetError, match="can't be read"):
+        smaller.as_mp3({"audio.wav": b"RIFF"}, "Song")
+    project.set_style(game, {"engine": "unity", "asset_dir": "public/assets"})
+    with pytest.raises(AssetError, match="Unity packs its sounds itself"):
+        project.place(game, "library:a:song.wav", "again", "mp3")
+
+
+def test_without_the_mp3_maker_the_rest_works(monkeypatch):
+    monkeypatch.setitem(sys.modules, "lameenc", None)
+    with pytest.raises(AssetError, match="needs lameenc"):
+        smaller.as_mp3({"audio.wav": wav(1)}, "Song")
+
+
 def test_frames_as_big_as_the_tiles_of_the_pack():
     im = drawn_sheet((64, 64), *[(x * 16 + 4, y * 16 + (0 if y % 2 else 4), x * 16 + 12, y * 16 + 16) for x in range(4) for y in range(4)])
     assert sheets.on_tiles(im, (32, 16, 2, 4), 16) == sheets.on_tiles(im, None, 16) == (16, 16, 4, 4)

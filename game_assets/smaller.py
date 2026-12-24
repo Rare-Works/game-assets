@@ -1,7 +1,8 @@
-"""Smaller pictures for a game that has to load over the web: no longer than so many pixels, as jpg or webp, also the pictures inside a .glb."""
+"""Smaller files for a game that has to load over the web: pictures no longer than so many pixels, as jpg or webp, also the pictures inside a .glb, and sounds as mp3."""
 import io
 import re
 
+import miniaudio
 from PIL import Image, ImageOps
 
 from . import AssetError, glb
@@ -9,7 +10,35 @@ from .sources import DATA_EXT
 
 KINDS = {"jpg": ("JPEG", "image/jpeg"), "jpeg": ("JPEG", "image/jpeg"), "png": ("PNG", "image/png"), "webp": ("WEBP", "image/webp")}
 FORMATS = ("jpg", "webp")  # what a picture can be turned into
+MP3 = "mp3"  # what a sound can be turned into
 CLEAR = "clear"  # and an svg icon: without the solid square behind it
+
+
+def as_mp3(files, title):
+    """The sounds as mp3, 128 kbit a second in stereo and 80 in mono. Raises when that would not make them smaller."""
+    try:
+        import lameenc  # only here: everything else works without it
+    except ImportError as e:
+        raise AssetError("format=mp3 needs lameenc, which is not installed. On Linux the user adds it to the command that starts this tool: uvx --with lameenc game-assets@latest. Until then, place the sound as it is.") from e
+    out = {}
+    for name, data in files.items():
+        try:
+            both = miniaudio.decode(data).samples  # left and right by turns, 44100 a second
+        except miniaudio.MiniaudioError as e:
+            raise AssetError(f"{title} can't be read here, so it can't become mp3. Place it as it is.") from e
+        left = both[::2]
+        mono = left == both[1::2]
+        coder = lameenc.Encoder()
+        coder.set_channels(1 if mono else 2)
+        coder.set_in_sample_rate(44100)
+        coder.set_bit_rate(80 if mono else 128)
+        coder.set_quality(2)
+        coder.silence()  # it must not write to the output an MCP client reads
+        made = bytes(coder.encode((left if mono else both).tobytes()) + coder.flush())
+        if len(made) > len(data) * 0.7:  # an ogg loses quality each time, so not for a little
+            raise AssetError(f"{title} is as small as an mp3 already. Place it as it is.")
+        out[f"{name.rpartition('.')[0]}.mp3"] = made
+    return out
 
 
 def cleared(files, title):

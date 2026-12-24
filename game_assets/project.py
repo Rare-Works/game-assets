@@ -562,6 +562,8 @@ def _fetch(source, asset, other, fmt, resolution, clips, cut, pieces, plays="", 
         files, took = _own_clips(files, asset.title, clips)
     if form == smaller.CLEAR:
         files = smaller.cleared(files, asset.title)
+    elif form == smaller.MP3:
+        files = smaller.as_mp3(files, asset.title)
     elif max_px or form:
         files = smaller.made(files, max_px, form)
     # The same pieces can be packed into other bytes on another computer, so those are known by what they were made from.
@@ -576,10 +578,15 @@ def place(root, asset_id, slot, fmt="", resolution="1k", replace=False, why="", 
     other = _found(data, moves) if moves else None
     if clips and not moves and asset.kind != "model":
         raise AssetError(f"clips names animations of a 3D model, and this is a {asset.kind}.")
-    form = fmt if fmt in (*smaller.FORMATS, smaller.CLEAR) else ""
+    form = fmt if fmt in (*smaller.FORMATS, smaller.CLEAR, smaller.MP3) else ""
     if form == smaller.CLEAR:
         if "svg" not in asset.formats or cut or max_px:
             raise AssetError("format=clear takes the solid square out from behind an svg icon, by itself: not with cut or max_px.")
+    elif form == smaller.MP3:
+        if asset.kind != "audio":
+            raise AssetError(f"Only a sound can become mp3, and this is a {asset.kind}.")
+        if data["style"].get("engine") not in (None, "web", "godot", "roblox", "other"):
+            raise AssetError(f"mp3 makes a download smaller. {data['style']['engine'].capitalize()} packs its sounds itself when the game is built, so keep the file as it comes.")
     elif form and (asset.kind not in labels.PICTURES or any(f in ("svg", *labels.FONT_EXT) for f in asset.formats)):
         raise AssetError(f"Only a picture can become {form}, and this is a {asset.kind}.")
     if form in smaller.FORMATS and data["style"].get("engine") not in (None, "web", "godot", "other"):

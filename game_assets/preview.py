@@ -161,6 +161,8 @@ def pictures(items, draw=True, seconds=None, whole=False):
             if data is not None:
                 if asset.kind == "audio":
                     im, length = _waveform(data)
+                    if data[:4] == b"RIFF" and len(data) > 2**20:
+                        length += f", {len(data) / 2**20:.1f} MB: format=mp3 makes it much smaller for a web game"
                 else:
                     im, size = _font_sample(data) if {"ttf", "otf"} & set(asset.formats) else _open(data)
             elif asset.kind == "model" and asset.id not in failed:
