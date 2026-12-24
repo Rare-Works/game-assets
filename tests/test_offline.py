@@ -5771,6 +5771,7 @@ def test_a_game_goes_before_the_tastes(library, game):
     server.user_tastes(likes=["low poly"], never=["scribbles", "AI-made art"])
     made = sources.Asset(id="x:1", title="barrel", kind="model", source="x", author="A", page="", look="lowpoly", made="AI")
     assert tastes.sorter("barrel", {})(made) is None and tastes.sorter("ai barrel", {})(made) == 0.5
+    assert tastes.sorter("pixel art barrel", {})(made) is None and tastes.sorter("barrel", {})(replace(made, made="AI-written code")) is None
     assert tastes.sorter("barrel", {})(replace(made, made="")) == 0.5 and tastes.sorter("barrel", {"look": "pixel"})(replace(made, made="")) == 0
     assert "never wants scribbles" in json.loads(server.project_style(str(game)))["user_tastes"]
     assert len(names_of("barrel", project=str(game))) == 1
@@ -5794,6 +5795,12 @@ def test_a_new_game_is_offered_other_packs(library, tmp_path):
     assert list(tastes.earlier()) == [pack] and roots[0] not in tastes.TASTES.read_text(encoding="utf-8")
     mover = tastes.sorter("barrel", {}, Path(roots[1]).resolve(), new=True)
     assert mover(sources.find(first)[1]) == -0.6
+    kit = sources.Asset(id="kenney3d:castle-kit/wall", title="wall", kind="model", source="kenney3d", author="Kenney", page="", pack="Castle Kit")
+    tastes.used(Path(roots[0]).resolve(), kit)
+    assert tastes.sorter("castle wall", {}, Path(roots[1]).resolve(), new=True)(kit) == -0.6
+    assert tastes.sorter("castle kit wall", {}, Path(roots[1]).resolve(), new=True)(kit) == 0  # asked for by name
+    server.user_tastes(forget=["everything"])
+    server.asset_place(roots[0], first, "barrel", replace=True)
     assert tastes.sorter("barrel", {}, Path(roots[0]).resolve(), new=True) is None  # its own pack goes with it
     assert "Make at least one of the looks from other packs" in server.style_option(roots[1], "neon", look="pixel")
     server.user_tastes(fresh=False)
@@ -5807,7 +5814,11 @@ def test_a_new_game_is_offered_other_packs(library, tmp_path):
 
 def test_broken_tastes_are_told_and_never_stop_a_placement(game):
     tastes.TASTES.parent.mkdir(parents=True, exist_ok=True)
-    tastes.TASTES.write_text("{", encoding="utf-8")
+    for broken in ('{"likes": [null]}', '{"games": null}', '{"games": {"a": ["b"]}}', "[]", "{"):
+        tastes.TASTES.write_text(broken, encoding="utf-8")
+        assert tastes.sorter("barrel", {}, game, new=True) is None and tastes.earlier() == {}
+        tastes.used(game, sources.Asset(id="x:1", title="barrel", kind="model", source="x", author="A", page=""))
+        assert tastes.TASTES.read_text(encoding="utf-8") == broken
     with pytest.raises(AssetError, match="can't be read"):
         server.user_tastes()
     assert tastes.told() == "" and tastes.sorter("barrel", {}) is None and tastes.fresh_line(game) == ""  # a search goes on

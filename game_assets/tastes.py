@@ -22,9 +22,12 @@ def load():
         data = {}
     except (OSError, ValueError) as e:
         raise AssetError(f"The user's tastes can't be read: {TASTES}. Fix or delete that file. ({e})") from e
-    if not isinstance(data, dict):
-        raise AssetError(f"The user's tastes can't be read: {TASTES}. Fix or delete that file.")
-    return {"likes": [], "dislikes": [], "never": [], "games": {}, "fresh": True} | data
+    if isinstance(data, dict):
+        data = {"likes": [], "dislikes": [], "never": [], "games": {}, "fresh": True} | data
+        if all(isinstance(data[k], list) and all(isinstance(w, str) for w in data[k]) for k in LISTS) and isinstance(data["fresh"], bool) and isinstance(data["games"], dict) \
+                and all(isinstance(packs, dict) and all(isinstance(name, str) for name in packs.values()) for packs in data["games"].values()):
+            return data
+    raise AssetError(f"The user's tastes can't be read: {TASTES}. Fix or delete that file.")
 
 
 def _save(data):
@@ -105,7 +108,7 @@ def _meets(taste, asset):
     """Whether an asset is what a taste is about: made by AI, a look, or named so, also its maker or pack."""
     low = taste.lower().strip()
     if re.fullmatch(_AI, low):
-        return asset.made == "AI"
+        return bool(asset.made)  # also a model that code written by an AI makes, as with no_ai
     if look := _look_of(taste):
         return asset.look == look
     has = set(sources.tokens(f"{asset.title} {asset.pack} {asset.tags} {asset.author}"))
@@ -117,15 +120,18 @@ def sorter(query, style, root=None, new=False):
     """-> a function that gives an asset (how much it moves up or down, or None for what the user never wants).
     query: what is asked for now, which wins over any taste. style: the game's own, which wins too. new: the look is still open, so packs of earlier games come later."""
     data = _known()
-    asked = set(sources.tokens(query)) | ({w for w in query.lower().split() if w == "ai"})
+    asked, asks_ai = set(sources.tokens(query)), bool(re.search(r"\b(?:ai|a\.i\.)(?!\w)", query.lower()))
+
+    def named(words):
+        """Whether the search says all of it: "pixel art" doesn't ask for AI-made art."""
+        return bool(words := set(sources.tokens(words))) and words <= asked
 
     def counts(taste):
-        low = taste.lower()
         if _look_of(taste) and style.get("look") in choices.LOOKS:
             return False  # the game has its look
-        return not asked & (set(sources.tokens(taste)) | ({"ai"} if re.fullmatch(_AI, low) else set()))
+        return not (asks_ai if re.fullmatch(_AI, taste.lower().strip()) else named(taste))
     likes, dislikes, never = ([t for t in data[k] if counts(t)] for k in LISTS)
-    before = earlier(root) if new else {}
+    before = {p for p, name in earlier(root).items() if not named(name)} if new else ()  # a pack asked for by name stays where it is
 
     def move(asset):
         if any(_meets(t, asset) for t in never):
