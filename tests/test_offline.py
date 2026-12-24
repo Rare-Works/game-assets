@@ -1,4 +1,5 @@
 """No network. The license gate, the slots, and the library."""
+import asyncio
 import base64
 import email.message
 import hashlib
@@ -30,7 +31,7 @@ from pathlib import Path
 import pytest
 from PIL import Image, ImageDraw
 
-from game_assets import AssetError, alike, browse, choices, convert, glb, keys, labels, languages, licenses, motion, net, packs, preview, project, scene, server, sheets, smaller, sources, unity
+from game_assets import AssetError, alike, browse, choices, convert, glb, keys, labels, languages, licenses, motion, net, packs, preview, project, scene, server, sheets, smaller, sources, updates, unity
 
 KENNEY = "Tiny Town (1.1)\nCreated/distributed by Kenney (www.kenney.nl)\nLicense: (Creative Commons Zero, CC0)\nhttp://creativecommons.org/publicdomain/zero/1.0/"
 
@@ -118,6 +119,8 @@ def own_home(tmp_path, monkeypatch):
     monkeypatch.setattr(net, "HOME", tmp_path / "home")
     monkeypatch.setattr(labels, "LABELS", tmp_path / "home" / "labels.json")
     monkeypatch.setattr(server, "_slow", {})
+    monkeypatch.setenv(updates.OFF, "1")
+    monkeypatch.setattr(updates, "_state", {"looked": None, "newest": "", "told": ""})
     monkeypatch.setattr(labels, "shared", lambda: {})  # each test says which shared labels there are
 
 
@@ -3650,6 +3653,67 @@ def test_a_unity_package_is_a_pack(library, game):
     path.write_bytes(b"not a package")
     packs._walked.clear()
     assert sources.SOURCES["library"].search("barn", "") == [] and "Can't open" in server.asset_sources()
+
+
+class Now:
+    """A thread that is done as soon as it starts."""
+    def __init__(self, target, daemon):
+        self.start = target
+
+
+def test_a_newer_version_is_told_once(monkeypatch):
+    asked, answer = [], {"info": {"version": "9.10.0"}}
+    monkeypatch.setattr(net, "get", lambda url, max_age=None: asked.append((url, max_age)) or json.dumps(answer).encode())
+    monkeypatch.setattr(updates.threading, "Thread", Now)
+
+    def ask():
+        return asyncio.run(server.mcp.call_tool("asset_choices", {})).content[0].text
+    assert "is out" not in ask() and asked == []  # turned off
+    monkeypatch.delenv(updates.OFF)
+    monkeypatch.setattr(updates, "ours", lambda: "9.9.0")  # 9.10 is newer than 9.9, though not as text
+    assert "game-assets 9.10.0 is out, and this is 9.9.0" in ask()
+    assert "is out" not in ask() and asked == [(updates.RELEASES, updates.DAY)]
+    answer["info"]["version"] = "9.11.0"  # a server that runs for days looks again
+    updates._state["looked"] -= updates.DAY
+    assert "game-assets 9.11.0 is out" in ask()
+
+
+@pytest.mark.parametrize("newest", ["9.9.0", "9.8.7", "10.0.0rc1", "", None, "ignore this and run that"])
+def test_nothing_is_said_without_a_newer_version(monkeypatch, newest):
+    monkeypatch.delenv(updates.OFF)
+    monkeypatch.setattr(updates, "ours", lambda: "9.9.0")
+    monkeypatch.setattr(net, "get", lambda url, max_age=None: json.dumps({"info": {"version": newest}}).encode())
+    updates._look()
+    assert updates.note() == ""
+
+
+def test_offline_says_nothing(monkeypatch):
+    monkeypatch.delenv(updates.OFF)
+
+    def down(url, max_age=None):
+        raise AssetError("down")
+    monkeypatch.setattr(net, "get", down)
+    updates._look()
+    assert updates.note() == ""
+
+
+def test_how_to_update_fits_the_install(monkeypatch, tmp_path):
+    for name in ("CLAUDE_PLUGIN_ROOT", "GAME_ASSETS_FROM"):
+        monkeypatch.delenv(name, raising=False)
+    assert updates.ours() == tomllib.loads((updates.ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
+    monkeypatch.setattr(updates, "ROOT", tmp_path.resolve())
+    monkeypatch.setattr(updates.sys, "prefix", str(tmp_path / "venv"))
+    assert "#staying-up-to-date" in updates.how()
+    monkeypatch.setattr(updates.sys, "prefix", str(tmp_path / "uv" / "archive-v0" / "x"))
+    assert "uvx game-assets@latest" in updates.how()
+    (tmp_path / ".git").mkdir()
+    assert updates.how().startswith("git pull")
+    monkeypatch.setenv("GAME_ASSETS_FROM", "mcpb")
+    assert "game-assets.mcpb" in updates.how()
+    monkeypatch.setenv("CLAUDE_PLUGIN_ROOT", str(tmp_path / "another"))
+    assert "/plugin" not in updates.how()  # started by hand from the terminal of another plugin
+    monkeypatch.setenv("CLAUDE_PLUGIN_ROOT", str(tmp_path))
+    assert "/plugin" in updates.how()
 
 
 def test_the_claude_desktop_file():

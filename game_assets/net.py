@@ -34,6 +34,7 @@ ALLOWED = {
     "store.godotengine.org", "fra1.digitaloceanspaces.com",  # Godot's store and where it keeps its files
     "lazytextures.net", "www.lazytextures.com", "www.texturecan.com",
     "api.itch.io", "api.sketchfab.com", "media.sketchfab.com", "sketchfab-prod-media.s3.amazonaws.com",
+    "pypi.org",  # only to see whether a newer version of this tool is out
     "collectionapi.metmuseum.org", "images.metmuseum.org", "images2.metmuseum.org",
 }
 # These send every file from a subdomain named after its content; Hugging Face sends its files from its own CDN.

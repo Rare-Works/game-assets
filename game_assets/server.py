@@ -20,7 +20,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import CallToolResult, TextContent, ToolAnnotations
 from pydantic import BaseModel, Field
 
-from . import CACHE, LIBRARY, AssetError, alike, browse, choices, keys, labels, languages, licenses, net, preview, project as games, scene, smaller, sources
+from . import CACHE, LIBRARY, AssetError, alike, browse, choices, keys, labels, languages, licenses, net, preview, project as games, scene, smaller, sources, updates
 from .play import for_code
 
 INSTRUCTIONS = """Free game art (CC0, and credit-only CC-BY when the user allows it), for any game project. Use it whenever a game needs tilesets, models, textures, skies, sprites, effects, UI, sounds, voices or animations,
@@ -78,10 +78,14 @@ def tool(read_only=False, destructive=False, idempotent=False, online=False, pag
     def register(fn):
         @wraps(fn)
         def run(*args, **kwargs):
+            updates.look()
             try:
-                return fn(*args, **kwargs)
+                answer = fn(*args, **kwargs)
             except AssetError as e:
                 raise ToolError(str(e)) from e
+            if isinstance(answer, str) and (new := updates.note()):  # one with pictures leaves it for the next
+                answer += "\n\n" + new
+            return answer
         mcp.tool(annotations=ToolAnnotations(read_only_hint=read_only, destructive_hint=destructive, idempotent_hint=idempotent or read_only,
                                              open_world_hint=online), meta={"ui": {"resourceUri": page}} if page else None)(run)
         return fn
@@ -1062,11 +1066,14 @@ def _command(args):
     if args.command == "key":
         keys.ask_and_save(args.site)
     elif args.command == "search":
+        updates.look()
         text, found, problems = _search(args.query, kind=args.kind, source=args.source, look=args.look, like=args.like, picture=args.picture, color=args.color, limit=args.limit, page=args.page, credit=args.credit, no_ai=args.no_ai, pack=args.pack,
                               project=str(Path(args.project).resolve()) if args.project else "")
         first, _, rest = text.partition("\n")
         notes = [line for line in rest.split("\n")[:1] if " read as " in line or " could not be read" in line]  # how another language was read
         print(json.dumps({"says": "\n".join([first, *notes]), "assets": [_row(a) for a in found], "problems": problems}, ensure_ascii=False) if args.json else text)
+        if not args.json and (new := updates.note()):
+            print("\n" + new)
     elif args.command == "browse":
         _browse(args)
     elif args.command == "restore":
