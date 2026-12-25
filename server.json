@@ -2,14 +2,14 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.Rare-Works/game-assets",
   "title": "Game Assets",
-  "description": "Find free CC0 and CC-BY game art that fits your game, preview it, and place it with its license",
+  "description": "Find free CC0 and CC-BY game art and place it in your open Unity, Godot, Unreal or Blender scene",
   "repository": {"url": "https://github.com/Rare-Works/game-assets", "source": "github"},
-  "version": "0.64.0",
+  "version": "0.65.0",
   "packages": [
     {
       "registryType": "pypi",
       "identifier": "game-assets",
-      "version": "0.64.0",
+      "version": "0.65.0",
       "transport": {"type": "stdio"}
     }
   ]

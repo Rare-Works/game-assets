@@ -2,7 +2,7 @@
   "name": "game-assets",
   "displayName": "Game Assets",
   "description": "Free game art for you and your AI agent: search it, see it, and put it in your game with its license checked.",
-  "version": "0.64.0",
+  "version": "0.65.0",
   "publisher": "rare-works",
   "license": "MIT",
   "repository": {"type": "git", "url": "https://github.com/Rare-Works/game-assets"},

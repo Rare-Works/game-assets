@@ -103,7 +103,7 @@ def test_poly_pizza_cc_by_only_with_credit(game):
 
 def test_poly_pizza_finds_cc_by_too():
     found = sources.SOURCES["polypizza"].search("tree", "")
-    assert {a.credit for a in found} == {"", "CC-BY-3.0"} and len(found) > 64
+    assert {a.credit for a in found} == {"", "CC-BY-3.0"} and len(found) > 32  # the second request, for the CC0 ones alone
 
 
 @pytest.mark.parametrize("name", ["quaternius", "kaykit", "superpowers", "github"])

@@ -41,6 +41,8 @@ def _render_models(todo):
             return asset, source.fetch(asset, fmt, "1k"), ""
         except AssetError as e:
             return asset, None, str(e)
+        except Exception as e:  # as in pictures(): one odd record must not take the others with it
+            return asset, None, f"it can't be read: {e!r}"
 
     with tempfile.TemporaryDirectory() as tmp, ThreadPoolExecutor(6) as pool:
         jobs = []
@@ -224,6 +226,8 @@ def pictures(items, draw=True, seconds=None, whole=False):
             return source.thumb(asset), ONE_FRAME if asset.ref.get("zoomed") else ""
         except AssetError as e:
             return None, str(e)
+        except Exception as e:  # one record that is not as expected must not take the others with it
+            return None, f"it can't be read: {e!r}"
 
     thumbs = [got or (None, "its site did not answer in time") for got in net.side_by_side(thumb, items, 6, seconds)]
     models = [item for item, (data, _) in zip(items, thumbs, strict=True) if item[1].kind == "model" and data is None and not _model_key(item[1]).exists()]
@@ -389,6 +393,8 @@ def sheet(items, references=(), drawn=0, made=None):
                          f"asset_preview with ids=['{asset.id}'] and cut='zoom 0,0 {min(size[0], 1000)},{min(size[1], 1000)}' shows a part of it"))
         if im and "svg" in asset.formats and im.mode == "RGBA" and all(im.getpixel((x, y))[3] == 255 for x in (0, im.width - 1) for y in (0, im.height - 1)):
             notes.append(f"{n}. {asset.title}: has a solid background, so it covers what is behind it; asset_place with format=clear takes out a plain square")
+        if im and size == im.size and asset.kind in ("sprite", "ui", "tileset") and (times := sheets.enlarged(im)) > 1:
+            notes.append(f"{n}. {asset.title}: saved {times} times bigger than it was drawn, so its real size is {size[0] // times}x{size[1] // times}px. Beside art that isn't, draw it at 1/{times}, or its pixels look bigger")
         if im and size == im.size and asset.kind in ("sprite", "ui", "background", "tileset"):
             for side, many in sheets.strips(im).items():
                 notes.append(f"{n}. {asset.title}: a plain white strip of {many}px along its {side} side, probably a mistake in the file: cut='around ...' leaves it out")
@@ -425,6 +431,8 @@ def sheet(items, references=(), drawn=0, made=None):
             if wrong:
                 notes.append(f"{n}. {asset.title}: {wrong}")
 
+    if len(items) > 4 and any(a.kind == "model" for _, a in items):
+        notes.append("Which of these models have a skeleton, clips or parts is only said for up to 4 at a time: look at the ones you like again.")
     if len(items) <= 4:
         for n, (source, asset) in enumerate(items, 1):
             if asset.kind == "model" and {"glb", "gltf"} & set(asset.formats):

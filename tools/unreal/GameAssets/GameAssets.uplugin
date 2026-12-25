@@ -1,7 +1,7 @@
 {
 	"FileVersion": 3,
 	"Version": 1,
-	"VersionName": "0.64.0",
+	"VersionName": "0.65.0",
 	"FriendlyName": "Game Assets",
 	"Description": "Lets your AI agent put the free art it placed in your game in the open level, while you allow it.",
 	"Category": "Editor",

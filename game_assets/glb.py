@@ -1,6 +1,7 @@
 """Packs a .gltf and the files it points at into one .glb, so a model is always one file at one path."""
 import base64
 import json
+import math
 import re
 import struct
 import urllib.parse
@@ -231,6 +232,25 @@ def _places(doc, own):
     return places
 
 
+def _apart(node):
+    """Where a node rests as {translation, rotation, scale}, so a clip can change one of them. Some files give the bones they move a matrix instead."""
+    if "matrix" not in node:
+        return {k: v for k, v in node.items() if k in ("translation", "rotation", "scale")}
+    m = node["matrix"]
+    scale = [math.hypot(*m[c * 4:c * 4 + 3]) or 1 for c in range(3)]
+    if m[0] * (m[5] * m[10] - m[6] * m[9]) - m[4] * (m[1] * m[10] - m[2] * m[9]) + m[8] * (m[1] * m[6] - m[2] * m[5]) < 0:  # mirrored
+        scale[0] = -scale[0]
+    r = [[m[c * 4 + row] / scale[c] for c in range(3)] for row in range(3)]
+    # The largest of the four is worked out first, so nothing is divided by almost zero.
+    four = [1 + r[0][0] - r[1][1] - r[2][2], 1 - r[0][0] + r[1][1] - r[2][2], 1 - r[0][0] - r[1][1] + r[2][2], 1 + r[0][0] + r[1][1] + r[2][2]]
+    most = four.index(max(four))
+    x, y, z = r[2][1] - r[1][2], r[0][2] - r[2][0], r[1][0] - r[0][1]
+    xy, xz, yz = r[0][1] + r[1][0], r[0][2] + r[2][0], r[1][2] + r[2][1]
+    turn = [(four[0], xy, xz, x), (xy, four[1], yz, y), (xz, yz, four[2], z), (x, y, z, four[3])][most]
+    long = math.hypot(*turn)
+    return {"translation": m[12:15], "rotation": [v / long for v in turn], "scale": scale}
+
+
 def _first_frame(doc, blob, wanted=r"idle|stand"):
     """{node: its matrix at the start of a clip}: the one that stands, or else the first."""
     clips = doc.get("animations", [])
@@ -243,7 +263,7 @@ def _first_frame(doc, blob, wanted=r"idle|stand"):
             continue
         first = _values(doc, blob, sampler["output"], most=2)
         if first:  # a cubic one starts with a slope
-            nodes.setdefault(n, {k: v for k, v in doc["nodes"][n].items() if k in ("translation", "rotation", "scale")})[path] = first[-1 if sampler.get("interpolation") == "CUBICSPLINE" else 0]
+            nodes.setdefault(n, _apart(doc["nodes"][n]))[path] = first[-1 if sampler.get("interpolation") == "CUBICSPLINE" else 0]
     return {n: _own(moved) for n, moved in nodes.items()}
 
 

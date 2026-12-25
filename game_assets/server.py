@@ -545,6 +545,8 @@ def _searched(query, kind="", project="", source="", limit=24, option="", pack="
                     labeled.setdefault(a.id, replace(a, score=a.score - n / 1000))  # so the packs take turns
         labeled = {i: replace(a, score=sources.goes_with(picked, a, packs)) for i, a in labeled.items() if i != picked.id}
     labeled = [replace(a, score=a.score + sources.is_about(about, a)) if about else a for a in labeled.values() if left_in(a) and a.source not in left_sources and not {a.kind, a.narrow} & left_kinds]
+    if kind in ("model", "") and {"animated", "rigged"} & set(sources.tokens(query)):  # asked for: the ones whose source says so come first
+        labeled = [replace(a, score=a.score + (1.5 if re.search(r"\b(?:animated|rigged|clips)\b", a.detail) else -1 if "no skeleton" in a.detail else 0)) if a.kind == "model" else a for a in labeled]
     if kind == "effect" and not pack:  # a pack called Particle Pack has flames and slashes that its name doesn't say
         labeled = [replace(a, score=a.score + (2.5 if "pack" in sources.tokens(a.title) else 1.5)) if "entry" in a.ref and "files" not in a.ref and {"particle", "vfx"} & set(sources.tokens(a.title)) else a for a in labeled]
     problems = list(dict.fromkeys(line for _, problem in answers for line in problem.splitlines()))
@@ -557,6 +559,8 @@ def _searched(query, kind="", project="", source="", limit=24, option="", pack="
         labeled = [replace(a, score=a.score + m) for a, m in moved if m is not None]
         found, unsaid, left_out = games.sift(labeled, want, order)
     filtered_out, far_off, alone = len(labeled) - len(found), 0, []
+    if pack and not several:  # "neutral golem" in a folder called neutral: not everything in it
+        found, far_off = sources.only_near(found, query, 4)
     if not pack and not like and not covers and not about and kind != "effect":  # after the filters, so a page full is what is really shown
         if several:
             kept = []
@@ -702,15 +706,21 @@ def _check_cut(ids, cut, pieces, joins=""):
         raise AssetError("pieces goes with cut.")
 
 
-def _letters(source, asset):
-    """A pack of fonts is seen by its first font, not by the banner its maker drew for it."""
-    if asset.kind != "font" or "entry" not in asset.ref or "files" in asset.ref:
+def _first(source, asset):
+    """A pack of fonts or sounds is seen by its first one: not by the banner its maker drew for it, and a sound has no other picture."""
+    if asset.kind not in ("font", "audio") or "entry" not in asset.ref or "files" in asset.ref:
         return source, asset
     try:
-        fonts = [a for a in source.in_pack(asset.id.partition(":")[2]) if a.kind == "font"]
+        same = [a for a in source.in_pack(asset.id.partition(":")[2]) if a.kind == asset.kind]
     except AssetError:
-        fonts = []
-    return source, fonts[0] if fonts else asset
+        same = []
+    return source, same[0] if same else asset
+
+
+def _seen(asset_id, cut=""):
+    """-> (source, asset) as a preview shows it"""
+    found = sources.find(asset_id)
+    return sources.one_sheet(*found) if cut else _first(*sources.only_one(*found))
 
 
 def _check_drawn(px):
@@ -748,7 +758,9 @@ def asset_preview(ids: Annotated[list[str], _about("1 to 16 asset ids from asset
             ids = [a.id for a in some]
     for i in ids:
         try:
-            items.append(sources.one_sheet(*sources.find(i)) if cut else _letters(*sources.only_one(*sources.find(i))))
+            items.append(one := _seen(i, cut))
+            if one[1].kind == "audio" and one[1].id != i:
+                about.append(f"{i} is a pack: this is its first sound, {one[1].id}. asset_search with this pack lists all of them.")
         except AssetError as e:
             if len(ids) == 1:
                 raise
@@ -1087,7 +1099,8 @@ def asset_audit(project: Project, short: Annotated[bool, _about("Only what needs
     if idle := games.unused(games.root_of(project), data):
         out += [f"slots the game's code never names: {', '.join(idle)}. Not used after all? asset_remove takes them out. First make sure the code doesn't put such a name together from parts."]
     lost = any(p.startswith("missing: ") for p in problems)
-    return "\n".join(out + [f"problems: {len(problems)}", *(f"  {p}" for p in problems), *(["asset_restore fetches missing placeholders again."] if lost else [])])
+    return "\n".join(out + [f"problems: {len(problems)}", *(f"  {p}" for p in problems), *(["asset_restore fetches missing placeholders again."] if lost else []),
+                            *([f'Made one of those from placed art? Say so in {games.MANIFEST}, next to assets: "made_from": {{"its path": "the slot it was made from"}}. Its credit then counts for both.'] if any(p.startswith("no record of") for p in problems) else [])])
 
 
 class Spot(BaseModel):
@@ -1363,7 +1376,7 @@ def _command(args):
         _check_cut(args.ids, args.cut, args.pieces, args.joins)
         if args.cut and len(args.ids) > 1:
             raise AssetError("Here cut shows one sheet at a time: give one id.")
-        png, notes = preview.cut_up(*sources.find(args.ids[0]), args.cut, args.pieces, args.joins) if args.cut else preview.sheet([sources.find(i) for i in args.ids], drawn=args.drawn)
+        png, notes = preview.cut_up(*_seen(args.ids[0], args.cut), args.cut, args.pieces, args.joins) if args.cut else preview.sheet([_seen(i) for i in args.ids], drawn=args.drawn)
         Path(args.out).write_bytes(png)
         print("\n".join([f"Saved {args.out}", *notes]))
     elif args.command == "place":

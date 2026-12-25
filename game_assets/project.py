@@ -48,7 +48,13 @@ def root_of(project):
 
 def load(root):
     path = root / MANIFEST
-    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {"version": 1, "style": {}, "assets": {}}
+    data = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {"version": 1, "style": {}, "assets": {}}
+    for rel, slot in data.get("made_from", {}).items():
+        # Written by hand as the name of a slot. What fills that slot can be swapped later, and this file still holds the first one: keep whose work it is.
+        if isinstance(slot, str) and (a := data["assets"].get(slot)):
+            theirs = {k: a[k] for k in ("title", "author", "license", "source", "credit", "changed") if a.get(k)}
+            data["made_from"][rel] = {"slot": slot} | theirs | ({"moves": a["moves"]} if a.get("moves") else {})
+    return data
 
 
 def save(root, data):
@@ -105,7 +111,7 @@ def _paths(data):
 def credits(data):
     """The lines the game must show: one for each work, however many slots it is in, with all that was changed."""
     works = {}
-    for a in data["assets"].values():
+    for a in (*data["assets"].values(), *(m for m in data.get("made_from", {}).values() if isinstance(m, dict))):
         for e in (a, a.get("moves", {})):
             if e.get("credit"):
                 changed = e.get("changed", "")
@@ -379,6 +385,11 @@ def _unlike(asset, want):
     return wrong, unsaid
 
 
+def _smooth(a):
+    """Of a kind that is hardly ever pixel art when it doesn't say so: a 3D model, a photo of a surface, an icon made of lines."""
+    return a.kind in ("model", "texture", "hdri") or a.formats == ["svg"]
+
+
 def sift(assets, want, style, spread=True):
     """-> (assets to show, in the order of rank, {id: what it does not state}, {why: how many were left out}); one asset can be left out for several reasons.
     Only art that states something else is left out. While there are both, at least every fourth one is unlabeled and never two in a row,
@@ -394,8 +405,8 @@ def sift(assets, want, style, spread=True):
         if missing:
             unsaid[a.id] = missing
     for place, a in enumerate(rank(kept, style, spread)):
-        if want.get("look") in ("pixel", "painted") and a.kind == "model" and "look" in unsaid.get(a.id, ()):
-            solid.append((place, a))  # drawn art is asked for: a 3D model that doesn't say it is like that hardly ever is
+        if want.get("look") in ("pixel", "painted") and "look" in unsaid.get(a.id, ()) and (a.kind == "model" or want["look"] == "pixel" and _smooth(a)):
+            solid.append((place, a))  # drawn art is asked for: what doesn't say it is like that hardly ever is
         else:
             (unlabeled if a.id in unsaid else fits).append((place, a))
     shown, in_a_row = [], 0
@@ -420,6 +431,8 @@ def rank(assets, style, spread=True):
         score = a.score
         if style.get("look", UNDECIDED) != UNDECIDED and a.look:
             score += 1 if a.look == style["look"] else -0.8
+        elif style.get("look") == "pixel" and _smooth(a):
+            score -= 0.8
         if style.get("view", UNDECIDED) != UNDECIDED and a.view:
             score += 0.6 if a.view == style["view"] else -0.8
         if style.get("tile_px") and a.tile_px:
@@ -914,6 +927,14 @@ def measures(root, slot):
     out += glb.costs(model)
     if web:
         out += glb.needs(model)
+        if 2**20 < len(model) <= 5 * 2**20 and (few := sum(glb.triangles(model))) < 6000:  # a cow of 3,000 triangles was 2.6 MB
+            much, why = f"It is {len(model) / 2**20:.1f} MB for only {few:,} triangles", ""
+            if glb.weighs(model) * 2 > len(model):
+                smaller_by = ([] if entry.get("max_px", 9999) <= 512 else ["max_px=512"]) + ([] if entry.get("picture_format") else ["format=jpg"])
+                why = ". Its pictures are most of that" + (f", and {' or '.join(smaller_by)} makes them smaller" if smaller_by else "")
+            elif len(entry.get("clips", [])) > 1:
+                why = ". Its animations are most of that" + (", and clips with only the ones the game plays makes it lighter" if not entry.get("kept_clips") else "")
+            out.append(f"{much}{why}.")
         if len(model) > 5 * 2**20:
             pictures, better = glb.weighs(model), [] if entry.get("max_px", 9999) <= 1024 else ["max_px=1024"]
             better += [] if entry.get("picture_format") else ["format=jpg"]
@@ -1214,6 +1235,6 @@ def audit(root):
         base = inside(root, data["style"]["asset_dir"])
         for p in sorted(base.rglob("*")) if base.is_dir() else []:
             rel = p.relative_to(root).as_posix()
-            if p.is_file() and p.suffix[1:].lower() in TRACKED and rel not in known:
+            if p.is_file() and p.suffix[1:].lower() in TRACKED and rel not in known and not isinstance(data.get("made_from", {}).get(rel), dict):
                 problems.append(f"no record of where this came from: {rel}")
     return data, problems

@@ -22,7 +22,7 @@ from PIL import Image
 
 from . import FOLDERS, LIBRARY, MY_REPOS, AssetError, convert, glb, keys, labels, licenses, net, packs
 
-DAY = 86400
+DAY, WEEK = 86400, 7 * 86400
 KINDS = ("model", "texture", "hdri", "tileset", "sprite", "background", "ui", "audio", "font", "effect", "voice", "animation")
 # A narrower kind: one of the kinds above that its words single out. An effect is still a sprite or a texture, a voice still a sound, an animation still a model.
 NARROW = labels.NARROW
@@ -152,6 +152,14 @@ def _asked(query):
     return words, tuple(any_of)
 
 
+_JOINED = 0.9  # less than a word of its own, or one that means the same: a grasshopper is no grass
+
+
+def joined(word, names):
+    """Whether one of the names begins or ends with this word: golem in golemstone. Short ones say too little: the rock in rocket."""
+    return len(word) > 4 and any(n.startswith(word) or n.endswith(word) for n in names)
+
+
 def match(query, name, context):
     """0 when nothing matches. A hit in the asset's own name counts most, a related word counts least."""
     words, possible = _asked(query)
@@ -163,11 +171,11 @@ def match(query, name, context):
     called, name, context, score = name, set(tokens(name)), set(tokens(context)), 0.0
     # "0x72 dungeon tileset II": a number, a letter or a part two says nothing by itself.
     strong = [w for w in words if not (w.isdigit() or len(w) == 1 or w in _PARTS or w in _WEAK)]
-    if strong and len(strong) < len(words) and not any(w in name or w in context or any(w in g and g & (name | context) for g in _SAME) for w in strong):
+    if strong and len(strong) < len(words) and not any(w in name or w in context or joined(w, name) or any(w in g and g & (name | context) for g in _SAME) for w in strong):
         return 0
     for w in words:
         near = set().union(*(g for g in _SAME if w in g)) - {w}
-        score += 3 if w in name else 1.5 if w in context else 1 if near & name else 0.4 if near & context else 0
+        score += 3 if w in name else 1.5 if w in context else 1 if near & name else _JOINED if joined(w, name) else 0.4 if near & context else 0
     # "Lenovo ThinkPad" for "lily pad": half of a joined name is all it has. A file called OakTree does mean tree, and is found by more, or has no spaces.
     if len(strong) > 1 and " " in called.strip() and len(met := [w for w in strong if w in name or w in context]) == 1 and met[0] not in tokens(text):
         score *= 0.3
@@ -324,7 +332,7 @@ _PRINTS = {"painting", "engraving", "print", "etching", "portrait", "museum", "d
 def words_met(query, asset):
     """How many of the words it is named with, or with a word that means the same."""
     has = set(tokens(f"{asset.title} {asset.pack} {asset.tags} {asset.id}"))
-    return sum(w in has or any(w in g and g & has for g in _SAME) for w in dict.fromkeys(tokens(query)) if w not in _STOP)
+    return sum(w in has or joined(w, has) or any(w in g and g & has for g in _SAME) for w in dict.fromkeys(tokens(query)) if w not in _STOP)
 
 
 ENOUGH = 24
@@ -739,7 +747,7 @@ class PolyPizza(Source):
 
     @property
     def label(self):
-        return "Poly Pizza and PSX Pizza (poly.pizza), CC0 and CC-BY models on the whole site, live" + ("" if keys.get(self.KEY) else f", OFF: {self.NO_KEY}")
+        return "Poly Pizza (poly.pizza), CC0 and CC-BY models on the whole site, live; its PSX Pizza when the words say psx, ps1 or retro" + ("" if keys.get(self.KEY) else f", OFF: {self.NO_KEY}")
 
     def _asset(self, d, score=0.0, site=""):
         site = (d.get("Site") or site or "").lower()
@@ -752,25 +760,46 @@ class PolyPizza(Source):
     def search(self, query, kind):
         if kind not in ("", "model") or not query.strip() or not keys.get(self.KEY):
             return []
-        out = []
-        # License=1 is CC0, 0 is CC-BY. The names are case-sensitive; a wrong one is ignored without an error.
-        asks = list(itertools.product(("", "psx"), (1, 0)))
-        urls = [f"{self.API}/search/{urllib.parse.quote(query.strip(), safe='')}?License={license}&Limit=32" + (f"&site={site}" if site else "") for site, license in asks]
-        for (site, _), got_back in zip(asks, net.side_by_side(lambda url: net.get_json(url, DAY), urls, 4), strict=True):
-            for d in got_back["results"]:
+        out = {}
+        # A free key has 3,000 requests a month, so as few as will do: PSX Pizza only when its look is asked for, and the CC0 ones by themselves (License=1) only when the
+        # first 32 are not all there is. The names are case-sensitive; a wrong one is ignored without an error.
+        for site in ("", "psx") if {"psx", "ps1", "retro"} & set(tokens(query)) else ("",):
+            url = f"{self.API}/search/{urllib.parse.quote(query.strip(), safe='')}?Limit=32" + (f"&site={site}" if site else "")
+            got_back = self._ask(url, WEEK)
+            rows = got_back["results"] + (self._ask(f"{url}&License=1", WEEK)["results"] if got_back.get("total", 0) > len(got_back["results"]) else [])
+            for d in rows:
                 if (got := licenses.classify(d["Licence"]))["license"] or got["credit"]:
-                    out.append(self._asset(d, max(match(query, d["Title"], " ".join(d.get("Tags") or [])), 0.5), site))
-        return out
+                    out.setdefault(d["ID"], self._asset(d, max(match(query, d["Title"], " ".join(d.get("Tags") or [])), 0.5), site))
+        return list(out.values())
+
+    _refused = {}  # {key: until when it isn't asked again}
+
+    def _ask(self, url, max_age):
+        key = keys.get(self.KEY)
+        why = ("Poly Pizza refuses the key. Either its free requests for this month are used up (3,000), or the key is wrong: poly.pizza/settings/api shows the user which. "
+               "What it has is missing here until then")
+        try:
+            # What is kept from before still counts.
+            return net.get_json(url, max_age) if self._refused.get(key, 0) < time.monotonic() or net.kept(url, max_age) else self._no(why)
+        except AssetError as e:
+            if not re.search(r"HTTP Error 40[13]", str(e)):
+                raise
+            self._refused[key] = time.monotonic() + 1800
+            raise AssetError(why) from e
+
+    @staticmethod
+    def _no(why):
+        raise AssetError(why)
 
     def _model(self, rest, max_age):
         if not re.fullmatch(r"[A-Za-z0-9_-]+", rest):
             raise AssetError(f"Not a Poly Pizza id: {rest}")
         if not keys.get(self.KEY):
             raise AssetError(f"Poly Pizza {self.NO_KEY}")
-        return net.get_json(f"{self.API}/model/{rest}", max_age)
+        return self._ask(f"{self.API}/model/{rest}", max_age)
 
     def get(self, rest):
-        return self._asset(self._model(rest, DAY))
+        return self._asset(self._model(rest, WEEK))
 
     def check_license(self, asset):
         d = self._model(asset.ref["data"]["ID"], 3600)
@@ -1713,9 +1742,11 @@ class Mint(Catalog):
     REPO = "https://raw.githubusercontent.com/mintdotgg/free-3d-models/main"
     LICENSE = f"{REPO}/LICENSE"
     LOOKS = {"low-poly": "lowpoly", "realistic": "realistic"}
+    # Its catalog doesn't say so, but none of the 37 looked at has one (2026-12-24).
+    ALIVE = {"Generic characters, robots and creatures", "Wild animals", "Dinosaurs and prehistoric animals", "Sea life", "Pets", "Farm animals", "Birds", "Insects and bugs"}
 
     def load(self):
-        return [Asset(f"mint:{d['slug']}", self.name, d["name"], "model", "Mint", d["url"], look=self.LOOKS.get(d["style"], ""), view="3d",
+        return [Asset(f"mint:{d['slug']}", self.name, d["name"], "model", "Mint", d["url"], look=self.LOOKS.get(d["style"], ""), view="3d", detail="no skeleton" if d["categoryName"] in self.ALIVE else "",
                       tags=f"{d['categoryName']} {d['style']} {d.get('description') or ''}", formats=["glb"], triangles=d["triangles"], made="AI",
                       ref={"url": d["glbUrl"], "ext": "glb", "thumb": d["imageUrl"]}) for d in net.get_json(f"{self.REPO}/catalog.json", DAY)]
 
@@ -2150,6 +2181,13 @@ class Polyfork(Api):
             return []
         return net.get_json(f"{self.API}?{urllib.parse.urlencode({'q': query, 'free': 1, 'per_page': 100})}", DAY)["assets"]
 
+    def in_pack(self, kit):
+        """One of its kits, like cozy-farm-cc979f, which its results name."""
+        rows = net.get_json(f"{self.API}?{urllib.parse.urlencode({'kit': kit, 'free': 1, 'per_page': 100})}", DAY)["assets"] if self.NAMES.fullmatch(kit) else []
+        if not (inside := [a for d in rows if d.get("kit") == kit and (a := self._asset(d))]):
+            raise AssetError(f"Unknown pack: {self.name}:{kit}. Use the kit that a result of asset_search names.")
+        return inside
+
     def record_url(self, rest):
         return f"{self.API}/{rest}"
 
@@ -2164,7 +2202,7 @@ class Polyfork(Api):
         size = d.get("size_m") or {}
         return Asset(f"{self.name}:{d['id']}", self.name, d["title"], "model", self.site, d["page"], look="lowpoly", view="3d", tags=f"{d['class']} {d.get('kit') or ''}",
                      formats=["glb"], triangles=d.get("triangles") or 0, made="AI", credit="CC-BY-4.0",
-                     metres=tuple(size[a] for a in "xyz") if size else (), detail=", ".join(x for x in (_metres([size[a] for a in "xyz"]) if size else "", "rigged" if d.get("has_skeleton") else "", f"kit {d['kit']}" if d.get("kit") else "") if x),
+                     metres=tuple(size[a] for a in "xyz") if size else (), detail=", ".join(x for x in (_metres([size[a] for a in "xyz"]) if size else "", "rigged" if d.get("has_skeleton") else "has moving parts, maybe clips" if d.get("has_rig") else "", f"kit {self.name}:{d['kit']}" if d.get("kit") else "") if x),
                      ref={"url": d["download"]["glb"], "thumb": d["thumbnail"]})
 
 
@@ -2907,7 +2945,7 @@ def has_list(source, asset):
         return False
     ref = asset.ref
     paths = ref.get("all") or (source.scan(Path(ref["zip"]))[0] if "zip" in ref else pack_paths(ref["pack"]) if isinstance(ref.get("pack"), dict) else ())
-    return any(f"{path.rpartition('.')[0]}.json" in paths for path in asset.ref["files"].values())
+    return bool(paths) and any(f"{path.rpartition('.')[0]}.json" in paths for path in asset.ref["files"].values())
 
 
 SHEETS = ("sprite", "tileset", "ui", "background")  # the kinds that can be cut

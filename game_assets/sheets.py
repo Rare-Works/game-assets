@@ -129,6 +129,18 @@ def _grid(words):
     return int(w), int(h), int(across or 0), int(down or across or 0), int(left or 0), int(top or left or 0)
 
 
+def enlarged(im):
+    """How many times bigger pixel art was saved than it was drawn: 3 when every pixel is a block of 3x3. 1 for anything else."""
+    if im.width * im.height > 4_000_000 or len(im.getcolors(300) or range(300)) >= 300:  # not pixel art
+        return 1
+    for k in (8, 6, 5, 4, 3, 2):
+        if im.width % k == 0 and im.height % k == 0 and min(im.size) // k >= 8:
+            small = im.resize((im.width // k, im.height // k), Image.NEAREST)
+            if small.getcolors(3) is None and small.resize(im.size, Image.NEAREST).tobytes() == im.tobytes():
+                return k
+    return 1
+
+
 def strips(im):
     """{side: how many pixels} of plain white along one side of a picture, left there by mistake. White on both sides is part of the drawing."""
     if im.getchannel("A").getextrema()[0] < 255 or min(im.size) < 32:
