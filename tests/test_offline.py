@@ -5796,6 +5796,46 @@ def test_slots_take_short_names_and_numbered_rows(library, game):
     assert "The pack holds" in server.asset_search("dragon", pack="library:a") and "chest" in server.asset_search("dragon", pack="library:a")
 
 
+def test_a_box_and_two_margins(library, game):
+    im = drawn_sheet((60, 40), (4, 2, 12, 10), (14, 2, 22, 10), (4, 11, 12, 19), (14, 11, 22, 19))
+    grid = sheets.boxes(im.crop((0, 0, 26, 21)), "8x8 gap 2x1 margin 4x2")
+    assert grid == {1: (4, 2, 12, 10), 2: (14, 2, 22, 10), 3: (4, 11, 12, 19), 4: (14, 11, 22, 19)} and sheets.columns_of(im.crop((0, 0, 26, 21)), "8x8 gap 2x1 margin 4x2") == 2
+    assert sheets.boxes(im, "box 4,2,8,8 30,30,5,5 14,11,8,8") == {1: (4, 2, 12, 10), 3: (14, 11, 22, 19)}  # nothing is drawn in the second
+    for wrong in ("box 4,2,8", "box 50,2,20,8", "box 1,1,0,4"):
+        with pytest.raises(AssetError, match="box"):
+            sheets.boxes(im, wrong)
+    library("a", {"LICENSE": "CC0", "sheet.png": png_of(im)})
+    said = server.asset_place(str(game), "library:a:sheet.png", "two", cut="box 0,0,12,10 14,11,8,8")
+    assert "001 8,10" in said and "003" not in said and "002 4,8" in said
+    rel = next(iter(project.load(game)["assets"]["two"]["files"]))
+    (game / rel).unlink()
+    assert project.restore(game)[0] == [rel]
+    with pytest.raises(AssetError, match="one size"):
+        project.place(game, "library:a:sheet.png", "x", cut="box 0,0,12,10 14,11,8,8", plays="walk 1-2")
+
+
+def test_frames_of_different_sizes_come_from_the_list(library, game):
+    im = drawn_sheet((60, 20), (0, 0, 10, 20), (12, 4, 30, 20), (32, 0, 40, 9))
+    def beside(*more):
+        rows = [("walk_1", 0, 0, 10, 20), ("walk_2", 12, 4, 18, 16), ("star", 32, 0, 8, 9), *more]
+        return json.dumps({"frames": {name: {"frame": dict(zip("xywh", at, strict=True))} for name, *at in rows}}).encode()
+    library("a", {"LICENSE": "CC0", "ant.png": png_of(im), "ant.json": beside(), "bee.png": png_of(im), "bee.json": beside(("far", 50, 0, 20, 9))})
+    assert "a list of its frames comes with it" in server.asset_preview(["library:a:ant.png"])[0]
+    said = server.asset_preview(["library:a:ant.png"], cut="frames")[0]
+    assert "3 frames, 1 walk_1, 2 walk_2, 3 star" in said and "WATCH OUT" not in said
+    assert "1 frames in the list lie outside" in server.asset_preview(["library:a:bee.png"], cut="frames")[0]
+    files, *_ = project.place(game, "library:a:ant.png", "ant", cut="frames")
+    assert [Image.open(game / f).size for f in files] == [(10, 20), (18, 16), (8, 9)] and project.load(game)["assets"]["ant"]["cut"]["cut"].startswith("box 0,0,10,20 ")
+
+
+def test_loose_bits_are_named(library):
+    im = drawn_sheet((200, 60), (0, 0, 40, 50), (44, 10, 46, 12), (60, 0, 100, 50), (110, 0, 150, 50), (190, 50, 192, 52))
+    found = sheets.boxes(im, "drawings")
+    assert sheets.specks(found) == {2: 1}  # the last one is too far from the others
+    library("a", {"LICENSE": "CC0", "sheet.png": png_of(im)})
+    assert "2 (of 1). Leave them out, or join them: pieces='1+2'" in server.asset_preview(["library:a:sheet.png"], cut="drawings")[0]
+
+
 def test_the_frame_list_of_a_sheet_is_used(library, game):
     im = Image.new("RGBA", (120, 20))
     for x in range(6):

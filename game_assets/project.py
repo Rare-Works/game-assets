@@ -637,6 +637,10 @@ def _own_clips(files, title, clips):
 def _fetch(source, asset, other, fmt, resolution, clips, cut, pieces, plays="", max_px=0, form="", tiles=True, sound=""):
     """The files of an asset the way the game gets them. tiles: whether cut=frames may go by the tiles of its pack. -> (files, names of the clips put on it, their names at the source, the cut with its frame size, the fingerprint of what was downloaded when the tool made something else of it, what was done to a sound)"""
     files, added, took, heard = source.fetch(asset, fmt, resolution), [], [], []
+    if " ".join(cut.lower().split()) == "frames" and (own := sheets.by_list(files, sheets.picture_in(files).size)) and own[0]:
+        if plays:
+            raise AssetError("The frames of this sheet have different sizes, so play can't go by them. Place it without cut: the list of its frames comes along, and most engines read it.")
+        cut = own[0]
     if " ".join(cut.lower().split()) == "frames":  # the size and not "frames" is kept: final art in its place, and the same sheet fetched again, are cut the same way
         own = sheets.stated(files)
         cut = play.size_of(files, cut, own[0] if own else sheets.hint(asset) if tiles else asset.ref.get("frame"))

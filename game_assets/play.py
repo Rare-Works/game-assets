@@ -43,6 +43,8 @@ def sheet_of(files, cut, said, known=None):
         raise AssetError("An animation needs frames of one size, or it jumps around. Give the frame size as cut, like 32x32, or frames.")
     im = sheets.picture_in(files)
     found = sheets.boxes(im, cut, known)
+    if len({(b[2] - b[0], b[3] - b[1]) for b in found.values()}) > 1:
+        raise AssetError("An animation needs frames of one size, or it jumps around. Give boxes that are all as big.")
     name = next(f for f in files if f.lower().endswith(".png")) if any(f.lower().endswith(".png") for f in files) else ""
     if name:
         data = files[name]

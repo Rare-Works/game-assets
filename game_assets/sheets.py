@@ -79,8 +79,8 @@ def on_tiles(im, guess, tile):
     return (tile, tile, across, down) if sum(held) >= len(held) * 0.6 else guess
 
 
-def stated(files):
-    """What the frame list beside a sheet says, a .json as many packers write it. -> ((frame width, frame height), [(x, y, name)]) when all frames are one size on one grid, else None"""
+def listed(files):
+    """The frames in the list beside a sheet, a .json as many packers write it: [(x, y, width, height, name)], [] when there is none that can be read."""
     for name, data in files.items():
         if not name.lower().endswith(".json"):
             continue
@@ -90,13 +90,41 @@ def stated(files):
             found = []
             for f in some:
                 r = f.get("rectangle") or f["frame"]
-                found.append((int(r["x"]), int(r["y"]), int(r.get("width", r.get("w"))), int(r.get("height", r.get("h"))), str(f.get("name", f.get("filename", "")))))
+                w, h = int(r.get("width", r.get("w"))), int(r.get("height", r.get("h")))
+                found.append((int(r["x"]), int(r["y"]), *((h, w) if f.get("rotated") is True else (w, h)), str(f.get("name", f.get("filename", "")))))
         except (ValueError, LookupError, TypeError, AttributeError):
             continue
-        sizes = {f[2:4] for f in found}
-        if len(sizes) == 1 and min(size := sizes.pop()) > 0 and all(x % size[0] == 0 and y % size[1] == 0 for x, y, *_ in found):
-            return size, [(x, y, name) for x, y, _, _, name in found]
+        if found:
+            return found
+    return []
+
+
+def stated(files):
+    """What that list says when all frames are one size on one grid: ((frame width, frame height), [(x, y, name)]), else None"""
+    found = listed(files)
+    sizes = {f[2:4] for f in found}
+    if len(sizes) == 1 and min(size := sizes.pop()) > 0 and all(x % size[0] == 0 and y % size[1] == 0 for x, y, *_ in found):
+        return size, [(x, y, name) for x, y, _, _, name in found]
     return None
+
+
+def by_list(files, size):
+    """For a sheet whose frames are listed but not all of one size on one grid. size: of the picture.
+    -> (the cut that takes each of them out, their names, how many lie outside the picture), or None"""
+    found = listed(files)
+    if not found or stated(files):
+        return None
+    there = [f for f in found if min(f[:2]) >= 0 and min(f[2:4]) > 0 and f[0] + f[2] <= size[0] and f[1] + f[3] <= size[1]]
+    return "box " + " ".join(",".join(map(str, f[:4])) for f in there) if there else "", [f[4] for f in there], len(found) - len(there)
+
+
+def _grid(words):
+    """"16x16 gap 1 margin 2" -> (width, height, gap across, gap down, margin across, margin down). "gap 1x0": another one across than down. None for a cut that is no grid."""
+    m = re.fullmatch(r"(\d{1,4}) ?x ?(\d{1,4})(?: gap (\d{1,3})(?:x(\d{1,3}))?)?(?: margin (\d{1,3})(?:x(\d{1,3}))?)?", words)
+    if not m:
+        return None
+    w, h, across, down, left, top = m.groups()
+    return int(w), int(h), int(across or 0), int(down or across or 0), int(left or 0), int(top or left or 0)
 
 
 def strips(im):
@@ -129,8 +157,8 @@ def columns_of(im, cut, known=None):
     """How many places a grid has in a row, 0 for a cut that is no grid."""
     words = " ".join(cut.lower().split())
     size = (frame_of(im, known) or ())[:2] if words == "frames" else ()
-    if m := re.fullmatch(r"(\d{1,4}) ?x ?(\d{1,4})(?: gap (\d{1,3}))?(?: margin (\d{1,3}))?", words):
-        w, _, gap, margin = (int(v or 0) for v in m.groups())
+    if grid := _grid(words):
+        w, _, gap, _, margin, _ = grid
         return (im.width - 2 * margin + gap) // (w + gap)
     return im.width // size[0] if size else 0
 
@@ -273,7 +301,7 @@ def keyed(im):
     return out
 
 
-HOW = "cut is frames, drawings, or a frame size like 32x32, with the space between frames and around the sheet if it has any: 16x16 gap 1 margin 2. Or around and rough points, like around 10,20 90,140: the drawing inside that box, or inside a line with more points. Or parts, or parts around and points: every loose part by itself, to move them one by one."
+HOW = "cut is frames, drawings, or a frame size like 32x32, with the space between frames and around the sheet if it has any: 16x16 gap 1 margin 2, or gap 1x0 margin 4x2 when it is another one across than down. Or box x,y,width,height for exactly that, more of them after a space. Or around and rough points, like around 10,20 90,140: the drawing inside that box, or inside a line with more points. Or parts, or parts around and points: every loose part by itself, to move them one by one."
 
 
 def boxes(im, cut, known=None):
@@ -291,6 +319,16 @@ def cut_up(im, cut, known=None):
     apart = words.startswith("parts") and (line or words == "parts")
     if line and not (apart and found):
         pass
+    elif words.startswith("box "):
+        found = {}
+        for n, one in enumerate(words.split()[1:], 1):
+            if not (m := re.fullmatch(r"(\d{1,5}),(\d{1,5}),(\d{1,5}),(\d{1,5})", one)):
+                raise AssetError("box takes x,y,width,height without spaces, like box 10,20,64,48, and more of them after a space.")
+            x, y, w, h = map(int, m.groups())
+            if min(w, h) < 1 or x + w > im.width or y + h > im.height:
+                raise AssetError(f"box {one} is not all inside the picture, which is {im.width}x{im.height}px. It says x,y,width,height.")
+            if im.crop((x, y, x + w, y + h)).getchannel("A").getextrema()[1]:
+                found[n] = (x, y, x + w, y + h)
     elif words == "drawings" or apart:
         im = keyed(im)
         if im.getchannel("A").getextrema()[0] > 8:
@@ -308,24 +346,25 @@ def cut_up(im, cut, known=None):
                     runs.setdefault(numbers[top(drawn[i + 3])], array("i")).extend(drawn[i:i + 3])
             return [runs[k][i:i + 3] for k in near for i in range(0, len(runs[k]), 3)]
     else:
-        gap = margin = 0
+        gap, margin = (0, 0), (0, 0)
         if words == "frames":
             size = (frame_of(im, known) or ())[:2]
             if not size:
                 raise AssetError("Can't tell the frame size of this sheet. Look at it and give the size, like 32x32, or cut it by its drawings.")
             w, h = size
-        elif m := re.fullmatch(r"(\d{1,4}) ?x ?(\d{1,4})(?: gap (\d{1,3}))?(?: margin (\d{1,3}))?", words):
-            w, h, gap, margin = (int(v or 0) for v in m.groups())
+        elif grid := _grid(words):
+            w, h, *gap = grid[:4]
+            margin = grid[4:]
         else:
             raise AssetError(HOW)
         if min(w, h) < 1:
             raise AssetError(HOW)
-        columns, rows = ((length - 2 * margin + gap) // (step + gap) for length, step in zip(im.size, (w, h), strict=True))
+        columns, rows = ((length - 2 * edge + between) // (step + between) for length, step, between, edge in zip(im.size, (w, h), gap, margin, strict=True))
         if columns < 1 or rows < 1:
             raise AssetError(f"The sheet is only {im.width}x{im.height}px: no frame of {w}x{h}px fits.")
         if columns * rows > MOST_PIECES:
             raise AssetError(f"That makes {columns * rows} pieces, more than {MOST_PIECES}. Is the frame size right?")
-        places = [(margin + x * (w + gap), margin + y * (h + gap)) for y in range(rows) for x in range(columns)]
+        places = [(margin[0] + x * (w + gap[0]), margin[1] + y * (h + gap[1])) for y in range(rows) for x in range(columns)]
         found = {n: (x, y, x + w, y + h) for n, (x, y) in enumerate(places, 1) if im.crop((x, y, x + w, y + h)).getchannel("A").getextrema()[1]}
     if not found:
         raise AssetError("There is nothing drawn there." if line else "There is nothing drawn in this picture.")
@@ -350,6 +389,35 @@ def cut_up(im, cut, known=None):
             out.paste(part, (found[n][0] - left, found[n][1] - first), part.getchannel("A").point(lambda a: 255 if a else 0))
         return out
     return found, take
+
+
+def specks(found):
+    """Which drawings are so small beside the others that they are probably loose bits of one: {speck: the drawing next to it}."""
+    def area(b):
+        return (b[2] - b[0]) * (b[3] - b[1])
+    if len(found) < 3:
+        return {}
+    usual, out = sorted(map(area, found.values()))[len(found) // 2], {}
+    small = {n for n, b in found.items() if area(b) * 40 < usual}
+    for n in small:
+        b = found[n]
+        far = {k: max(o[0] - b[2], b[0] - o[2], 0) + max(o[1] - b[3], b[1] - o[3], 0) for k, o in found.items() if k not in small}
+        near = min(far, key=far.get)
+        if far[near] * 4 <= max(found[near][2] - found[near][0], found[near][3] - found[near][1]):  # else it is a thing of its own, like a coin
+            out[n] = near
+    return dict(sorted(out.items()))
+
+
+def feet_of(files):
+    """Where each cut out drawing stands: {name: (x of the middle of its lowest part, its height)}."""
+    out = {}
+    for name, data in files.items():
+        if name.endswith(".png"):
+            im = Image.open(io.BytesIO(data)).convert("RGBA").getchannel("A").point(lambda a: 255 if a > 8 else 0)
+            if box := im.getbbox():
+                low = im.crop((0, max(box[1], box[3] - max(1, (box[3] - box[1]) // 10)), im.width, box[3])).getbbox()
+                out[name] = ((low[0] + low[2]) // 2, box[3])
+    return out
 
 
 def chosen(found, pieces):

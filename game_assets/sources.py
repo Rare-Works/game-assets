@@ -2898,6 +2898,15 @@ def only_one(source, asset):
     return source, asset
 
 
+def has_list(source, asset):
+    """Whether a .json lies beside a picture of a pack, named like it: the list of its frames."""
+    if "files" not in asset.ref:
+        return False
+    ref = asset.ref
+    paths = ref.get("all") or (source.scan(Path(ref["zip"]))[0] if "zip" in ref else pack_paths(ref["pack"]) if isinstance(ref.get("pack"), dict) else ())
+    return any(f"{path.rpartition('.')[0]}.json" in paths for path in asset.ref["files"].values())
+
+
 SHEETS = ("sprite", "tileset", "ui", "background")  # the kinds that can be cut
 
 

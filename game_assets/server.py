@@ -23,7 +23,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import CallToolResult, TextContent, ToolAnnotations
 from pydantic import BaseModel, Field
 
-from . import CACHE, LIBRARY, AssetError, alike, browse, choices, keys, labels, languages, licenses, net, preview, project as games, scene, smaller, sources, tastes, updates
+from . import CACHE, LIBRARY, AssetError, alike, browse, choices, keys, labels, languages, licenses, net, preview, project as games, scene, sheets, smaller, sources, tastes, updates
 from .play import for_code
 
 INSTRUCTIONS = """Free game art (CC0, and credit-only CC-BY when the user allows it), for any game project. Use it whenever a game needs tilesets, models, textures, skies, sprites, effects, UI, sounds, voices or animations,
@@ -704,7 +704,7 @@ def _check_drawn(px):
 def asset_preview(ids: Annotated[list[str], _about("1 to 16 asset ids from asset_search, in the order to number them. Or one pack: 16 of its files from all its folders.")],
                   project: Annotated[str, _about("Full path of the game's folder, to show its own reference pictures first. Empty: none.")] = "",
                   drawn_px: Annotated[int, _about("How many pixels high the game shows this art on screen, like 48. Each sprite, icon and model is then also shown at that size. 0: not shown.")] = 0,
-                  cut: Annotated[str, _about("Sprite sheets and tilesets: show one sheet cut into its pieces, numbered. frames (the size it seems to have), a size like 32x32 or 16x16 gap 1 margin 1, or drawings (each one by itself, whatever its size), or around 10,20 90,140 (the drawing roughly in that box; more points make a line around it), or parts, or parts around 10,20 90,140 (a character's loose parts each by itself, so the game can move them; parts.json says where each one goes). Or only look closer: zoom 0,0 800,600 shows that part of a big picture.")] = "",
+                  cut: Annotated[str, _about("Sprite sheets and tilesets: show one sheet cut into its pieces, numbered. frames (the size it seems to have), a size like 32x32 or 16x16 gap 1 margin 1 (gap 1x0 margin 4x2: across x down), or box 10,20,64,48 (exactly that: x,y,width,height, more after a space), or drawings (each one by itself, whatever its size), or around 10,20 90,140 (the drawing roughly in that box; more points make a line around it), or parts, or parts around 10,20 90,140 (a character's loose parts each by itself, so the game can move them; parts.json says where each one goes). Or only look closer: zoom 0,0 800,600 shows that part of a big picture.")] = "",
                   pieces: Annotated[str, _about("With cut: show only these, like '1-40'. Or rows of numbers to see them laid out as the game would, 0 for nothing there: '1 2 3 / 4 0 5 / 6 7 8'.")] = "",
                   joins: Annotated[str, _about("With cut and pieces: these are one set of walls, floors, roads or water edges that join up. sides says which piece goes where and builds sample rooms from them. swap: the same with the other color as the wall.")] = "", ctx: Context = None):
     """A picture of up to 16 assets side by side, numbered in the order given. Pass project to see the game's own reference pictures first
@@ -865,7 +865,7 @@ def asset_place(project: Project, asset_id: Annotated[str, _about("An id from as
                 why: Annotated[str, _about("One line on why this one fits the game: the look, colors, size or pack it was matched on. asset_audit lists it.")] = "",
                 moves: Annotated[str, _about("Characters only: the id of another asset, like an animation library, whose clips to put on this one. Both need two arms and two legs.")] = "",
                 clips: Annotated[str, _about("Which clips, like 'Walk_Loop, Sword_Attack'. With moves: those to put on it; empty: the answer lists them. Without moves: the only ones of its own the model keeps, so it can be a fraction of the size.")] = "",
-                cut: Annotated[str, _about("Sprite sheets and tilesets: cut it into pieces. frames (the size it seems to have), a size like 32x32 or 16x16 gap 1 margin 1, or drawings (each one by itself, whatever its size), or around 10,20 90,140 (the drawing roughly in that box; more points make a line around it), or parts, or parts around 10,20 90,140 (a character's loose parts each by itself, so the game can move them; parts.json says where each one goes).")] = "",
+                cut: Annotated[str, _about("Sprite sheets and tilesets: cut it into pieces. frames (the size it seems to have), a size like 32x32 or 16x16 gap 1 margin 1 (gap 1x0 margin 4x2: across x down), or box 10,20,64,48 (exactly that: x,y,width,height, more after a space), or drawings (each one by itself, whatever its size), or around 10,20 90,140 (the drawing roughly in that box; more points make a line around it), or parts, or parts around 10,20 90,140 (a character's loose parts each by itself, so the game can move them; parts.json says where each one goes).")] = "",
                 pieces: Annotated[str, _about("With cut: only these, by their numbers in asset_preview with the same cut, like '1-4, 9'. 3+9 makes one picture of both, for a drawing in loose parts. Empty: all.")] = "",
                 play: Annotated[str, _about("With cut on a grid: which frames are which animation, like 'walk 1-6 at 12, die 7-10 once', by their numbers in asset_preview with the same cut. The sheet stays whole and gets what the engine plays: SpriteFrames for Godot, clips and an animator controller for Unity, a JSON file that Phaser and PixiJS read for others. at: pictures a second (10). once: it doesn't start over.")] = "",
                 sound: Annotated[str, _about("Sounds: 'even' makes them all about as loud as each other, 'trim' cuts the silence before and after, 'even, trim' does both. The file becomes an mp3 unless it was a wav.")] = "",
@@ -957,6 +957,11 @@ def _placed(project, asset_id, slot, format, resolution, replace, option, why, m
         out.append(_PLAYS.get(games.load(games.root_of(project))["style"].get("engine")) or for_code(play))
         out += games.standing(games.root_of(project), f"{option}/{slot}" if option else slot)
         out += games.one_way_only(games.load(games.root_of(project)), f"{option}/{slot}" if option else slot)
+    if cut and entry["kind"] in ("sprite", "effect") and 1 < len(files) <= 40 and re.match(r"drawings|box|around", cut.strip().lower()):
+        stand = sheets.feet_of({f: games.inside(games.root_of(project), f).read_bytes() for f in files})
+        if len({spot for spot in stand.values()}) > 1:
+            out.append("Each picture is only as big as its own drawing, so frames of one animation jump unless each is drawn with its feet on the same point. The feet, from the top left of each: "
+                       + ", ".join(f"{f.rpartition('/')[2].partition('.')[0]} {x},{y}" for f, (x, y) in stand.items()) + ".")
     if option and entry["kind"] != (asset.narrow or asset.kind) and any(k != f"{option}/{slot}" and k.rpartition("/")[2] == slot and a["kind"] == entry["kind"] for k, a in games.load(games.root_of(project))["assets"].items()):
         out.append("Its folder is the one this slot has in the other looks, so the path is the same in each.")
     if proof["credit"] or entry.get("moves", {}).get("credit"):
