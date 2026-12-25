@@ -4,7 +4,7 @@ import struct
 
 from PIL import Image
 
-from . import AssetError, glb
+from . import AssetError, glb, primitives
 
 LIMIT = 4096
 REPEAT, CLAMP = 10497, 33071
@@ -12,21 +12,25 @@ NEAREST, LINEAR = 9728, 9729
 DEFAULTS = {"wrapS": REPEAT, "wrapT": REPEAT, "magFilter": LINEAR, "minFilter": LINEAR}
 
 
-def _layout(images):
+def _layout(images, block):
     """Tallest first, in rows. Try several row widths and crop the empty space on the right."""
     order = sorted(images, key=lambda n: images[n].height, reverse=True)
     best = None
-    width = max(im.width + 2 for im in images.values())
+    # Keep JPEG tiles on separate 8x8 compression blocks, including the filtering border.
+    def span(n):
+        return ((n + 2 + block - 1) // block) * block
+
+    width = max(span(im.width) for im in images.values())
     while width <= LIMIT:
         x = y = right = bottom = 0
         boxes = {}
         for n in order:
             w, h = images[n].size
-            if x + w + 2 > width:
+            if x + span(w) > width:
                 x, y = 0, bottom
             boxes[n] = (x + 1, y + 1, w, h)
-            x += w + 2
-            right, bottom = max(right, x), max(bottom, y + h + 2)
+            x += span(w)
+            right, bottom = max(right, x), max(bottom, y + span(h))
         if bottom <= LIMIT and (not best or (right * bottom, max(right, bottom)) < (best[0] * best[1], max(best[:2]))):
             best = right, bottom, boxes
         if width == LIMIT:
@@ -38,7 +42,7 @@ def _layout(images):
 
 
 def _picture(doc, blob, sources, sampler):
-    images, area = {}, 0
+    images, area, jpeg = {}, 0, True
     for n in sorted(sources):
         if not 0 <= n < len(doc["images"]):
             raise ValueError
@@ -53,8 +57,9 @@ def _picture(doc, blob, sources, sampler):
                 raise AssetError(f"The textures are too large for a {LIMIT} by {LIMIT} atlas.")
             if getattr(im, "n_frames", 1) != 1 or (im.format == "PNG" and data[24] == 16):
                 raise AssetError("An atlas needs still pictures with at most 8 bits per channel.")
+            jpeg = jpeg and im.format == "JPEG"
             images[n] = im.convert("RGBA")
-    width, height, boxes = _layout(images)
+    width, height, boxes = _layout(images, 8 if jpeg else 1)
     sheet = Image.new("RGBA", (width, height))
     for n, (x, y, w, h) in boxes.items():
         im = images[n]
@@ -66,8 +71,13 @@ def _picture(doc, blob, sources, sampler):
             sheet.paste(im.crop((src, 0, src + 1, h)), (dst, y))
         for src, dst in ((y + top, y - 1), (y + bottom, y + h)):
             sheet.paste(sheet.crop((x - 1, src, x + w + 1, src + 1)), (x - 1, dst))
-    sheet.save(out := io.BytesIO(), "PNG")
-    return out.getvalue(), boxes, width, height
+    out = io.BytesIO()
+    if jpeg:
+        # No chroma subsampling across the borders between pictures.
+        sheet.convert("RGB").save(out, "JPEG", quality=90, subsampling=0, optimize=True)
+    else:
+        sheet.save(out, "PNG", optimize=True)
+    return out.getvalue(), "image/jpeg" if jpeg else "image/png", boxes, width, height
 
 
 def _remap(doc, blob, plans, boxes, width, height):
@@ -147,11 +157,15 @@ def _pack(doc, blob):
     sampler = samplers[0]
     if any(s != sampler for s in samplers):
         raise AssetError("The base color textures need matching samplers for one atlas.")
-    png, boxes, width, height = _picture(doc, blob, sources, sampler)
+    picture, mime, boxes, width, height = _picture(doc, blob, sources, sampler)
     data = _remap(doc, blob, plans, boxes, width, height)
 
     _textures(doc, others, sampler, min(sources))
-    return glb.rebuilt(doc, data, {0: (png, "image/png")}), len(sources), width, height
+    before = primitives.draws(doc)
+    primitives.merge(doc, data, plans)
+    result = glb.rebuilt(doc, data, {0: (picture, mime)})
+    return result, {"pictures": len(sources), "width": width, "height": height, "format": mime.split("/")[1].upper(),
+                    "original_draws": before, "draws": primitives.draws(doc)}
 
 
 def _textures(doc, others, sampler, first):
@@ -159,8 +173,9 @@ def _textures(doc, others, sampler, first):
     # A mipmap of the whole atlas would mix neighboring pictures. Keep the within-level filter.
     sample = {"wrapS": CLAMP, "wrapT": CLAMP, "magFilter": sampler["magFilter"],
               "minFilter": NEAREST if sampler["minFilter"] in (NEAREST, 9984, 9986) else LINEAR}
-    images = [{"bufferView": doc["images"][first]["bufferView"], "mimeType": "image/png"}]
-    textures, kept, indices, samples = [{"source": 0, "sampler": 0}], {}, {}, [sample]
+    images = [{"bufferView": doc["images"][first]["bufferView"]}]  # rebuilt sets the atlas MIME type
+    textures, kept, indices = [{"source": 0, "sampler": 0}], {}, {}
+    samples, sampler_ids = [sample], {}
     for info in others:
         old = info["index"]
         if old not in indices:
@@ -171,8 +186,11 @@ def _textures(doc, others, sampler, first):
                 images.append(doc["images"][n])
             texture["source"] = kept[n]
             if "sampler" in texture:
-                samples.append(doc["samplers"][texture["sampler"]])
-                texture["sampler"] = len(samples) - 1
+                source = texture["sampler"]
+                if source not in sampler_ids:
+                    sampler_ids[source] = len(samples)
+                    samples.append(doc["samplers"][source])
+                texture["sampler"] = sampler_ids[source]
             indices[old] = len(textures)
             textures.append(texture)
         info["index"] = indices[old]
@@ -180,10 +198,11 @@ def _textures(doc, others, sampler, first):
 
 
 def pack(data):
-    """Return a new GLB, the number of pictures combined, and the atlas dimensions."""
+    """Build the candidate in memory so the caller can skip it when neither metric improves."""
     try:
         if len(data) < 20 or struct.unpack_from("<I", data, 8)[0] != len(data):
             raise ValueError
-        return _pack(*glb.split(data))
+        result, details = _pack(*glb.split(data))
+        return result, details | {"original_bytes": len(data), "bytes": len(result)}
     except (AttributeError, IndexError, KeyError, OSError, OverflowError, TypeError, ValueError, struct.error, Image.DecompressionBombError) as e:
         raise AssetError("Could not read the GLB's embedded PNG or JPEG textures and UVs.") from e

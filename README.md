@@ -191,14 +191,20 @@ Keep the original attribution where required, and note the mesh simplification w
 ### Optional texture atlases
 
 Call `asset_atlas(project=..., slot="market-stall")` to combine the base color textures in a static GLB placeholder.
-It writes `market-stall.atlas.glb` beside `market-stall.glb`. Load the copy to try it. The original, its credits and
+It reports the GLB size in bytes and estimated draw calls before and after. If either improves, it writes
+`market-stall.atlas.glb` beside `market-stall.glb`. Otherwise it leaves any previous copy in place and writes nothing.
+Load the copy to try it. The original, its credits and
 the paths the game uses stay the same. You can make both an atlas and a lower-detail copy from the original.
 
 The model needs at least two embedded PNG or JPEG base color pictures with matching samplers and UVs between 0 and 1.
-The tool packs them into one PNG up to 4096 × 4096 without shrinking them. Other maps keep their own UVs.
-The atlas uses a one-pixel border and disables mipmaps to keep neighboring colors apart. Check the result at a distance.
-Materials stay separate, so draw calls and file size may stay the same or increase. Tiled UVs, skins, animation,
-morph targets and texture transforms are unsupported.
+The atlas is up to 4096 × 4096. JPEG-only inputs are recompressed as JPEG, which can lose some detail.
+If any picture is PNG, the atlas is lossless PNG. Other maps keep their own UVs. The atlas uses a one-pixel
+border and disables mipmaps to keep neighboring colors apart. Check the result at a distance.
+
+Materials that become identical apart from their names share the first name. Within a mesh, compatible triangle
+primitives using the same atlas material are joined. Blended primitives stay separate. The estimate counts one draw
+per primitive per mesh instance in the default scene (or the first scene), before engine batching or extra passes.
+With no scenes, each mesh is counted once. Tiled UVs, skins, animation, morph targets and texture transforms are unsupported.
 
 If the copy goes missing, run `asset_atlas` again. Replacing, finalizing or removing the placeholder removes the copy.
 Keep any required credit and mention the texture atlas when you distribute the copy.

@@ -29,6 +29,7 @@ To try your branch in a client, point it at your copy: `claude mcp add game-asse
 | `game_assets/smaller.py`, `feet.py`, `swap.py` | Smaller files for the web, and sprites and models that stay on the ground when the art is swapped |
 | `game_assets/lod.py` | Lower-detail copies of models that don't move, with glTF Transform |
 | `game_assets/atlas.py` | Packing base color textures into one picture and remapping the model’s UVs |
+| `game_assets/primitives.py` | Joining compatible triangles that share an atlas and estimating draw calls |
 | `game_assets/convert.py`, `unity.py`, `fonts.py` | The user's own Blender, Unity's materials, and fonts that browsers refuse |
 | `game_assets/choices.py`, `languages.py`, `alike.py`, `famous.py` | What a user can ask for, searches in other languages, how alike two pictures are, and names of known games |
 | `game_assets/packs.py`, `updates.py` | Packs the user already has, and the word that a newer version is out |

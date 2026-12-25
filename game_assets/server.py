@@ -1221,10 +1221,15 @@ def asset_lod(project: Project, slot: Slot,
 def asset_atlas(project: Project, slot: Slot, option: Option = "") -> str:
     """Combine the base color pictures of one static GLB placeholder in a separate .atlas.glb.
     Needs at least two embedded PNG or JPEG pictures, matching samplers and UVs within 0 to 1.
-    Writes or replaces only the managed copy and updates its manifest entry. Stays offline."""
+    Joins compatible triangles. Writes the managed copy and its manifest entry only if estimated draws or file size decrease.
+    Reports both measurements. JPEG-only inputs are recompressed as JPEG. Stays offline."""
     rel, info, credit = games.make_atlas(games.root_of(project), f"{option}/{slot}" if option else slot)
-    out = (f"Wrote {rel} with {info['pictures']} base color pictures in one {info['width']} × {info['height']} PNG. "
-           "The game still uses the original until you load the copy. Materials stay separate.")
+    stats = (f"Estimated draw calls (one per primitive instance): {info['original_draws']:,} → {info['draws']:,}. "
+             f"GLB size: {info['original_bytes']:,} → {info['bytes']:,} bytes.")
+    if not rel:
+        return f"{stats} Neither improved. No files were written."
+    out = (f"Wrote {rel} with {info['pictures']} base color pictures in one {info['width']} × {info['height']} {info['format']}. "
+           f"{stats} The game still uses the original until you load the copy.")
     if credit:
         out += "\nKeep the existing credit and mention the texture atlas when distributing the copy."
     return out
