@@ -124,6 +124,7 @@ def own_home(tmp_path, monkeypatch):
     monkeypatch.setattr(tastes, "TASTES", tmp_path / "home" / "tastes.json")
     monkeypatch.setattr(server, "_slow", {})
     monkeypatch.setattr(server, "_resting", {})
+    monkeypatch.setattr(server, "_gates", {})
     monkeypatch.setattr(tidy, "_state", {"busy": 0, "last": 0.0, "holds": False, "watched": True})  # never tidies the real folder
     monkeypatch.setenv(updates.OFF, "1")
     monkeypatch.setattr(net, "_cached", lambda url, real=net._cached: tmp_path / "home" / "update" if url == updates.RELEASES else real(url))
