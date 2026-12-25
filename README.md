@@ -188,6 +188,21 @@ The derivative is audited with the original's license record and is removed when
 If the copy goes missing, run `asset_lod` again after restoring the original.
 Keep the original attribution where required, and note the mesh simplification when distributing that derivative.
 
+### Optional texture atlases
+
+Call `asset_atlas(project=..., slot="market-stall")` to combine the base color textures in a static GLB placeholder.
+It writes `market-stall.atlas.glb` beside `market-stall.glb`. Load the copy to try it. The original, its credits and
+the paths the game uses stay the same. You can make both an atlas and a lower-detail copy from the original.
+
+The model needs at least two embedded PNG or JPEG base color pictures with matching samplers and UVs between 0 and 1.
+The tool packs them into one PNG up to 4096 × 4096 without shrinking them. Other maps keep their own UVs.
+The atlas uses a one-pixel border and disables mipmaps to keep neighboring colors apart. Check the result at a distance.
+Materials stay separate, so draw calls and file size may stay the same or increase. Tiled UVs, skins, animation,
+morph targets and texture transforms are unsupported.
+
+If the copy goes missing, run `asset_atlas` again. Replacing, finalizing or removing the placeholder removes the copy.
+Keep any required credit and mention the texture atlas when you distribute the copy.
+
 ## In the scene you have open
 "Put three barrels by the door." With the game open in Unity, Godot or Unreal, or a scene in Blender, your agent can do that too:
 

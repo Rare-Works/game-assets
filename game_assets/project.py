@@ -16,7 +16,7 @@ from contextlib import contextmanager
 from functools import wraps
 from pathlib import Path
 
-from . import AssetError, feet, fonts, glb, labels, licenses, lod, materials, motion, net, play, sheets, smaller, sources, swap, unity
+from . import AssetError, atlas, feet, fonts, glb, labels, licenses, lod, materials, motion, net, play, sheets, smaller, sources, swap, unity
 
 MANIFEST = "game-assets.json"
 CREDITS = "ASSET_CREDITS.md"
@@ -194,8 +194,9 @@ def _moved(entry, moves):
     moved = entry | {"files": {moves[rel]: digest for rel, digest in entry["files"].items()}}
     if material := entry.get("material"):
         moved["material"] = moves[material]
-    if derived := entry.get("lod"):
-        moved["lod"] = derived | {"path": moves[derived["path"]]}
+    for kind in ("lod", "atlas"):
+        if derived := entry.get(kind):
+            moved[kind] = derived | {"path": moves[derived["path"]]}
     return moved
 
 
@@ -211,9 +212,10 @@ def rename_option(root, option, new):
     old_folder, new_folder = (f"{data['style']['asset_dir']}/options/{name}/" for name in (option, new))
     mine = {k: a for k, a in data["assets"].items() if k.startswith(f"{option}/")}
     moves = {rel: new_folder + rel.removeprefix(old_folder) for a in mine.values() for rel in a["files"]}
-    for rel in moves:
-        if not inside(root, rel).exists():
-            raise AssetError(f"{rel} is missing. asset_restore fetches it again; nothing was changed.")
+    for entry in mine.values():
+        for rel in original_files(entry):
+            if not inside(root, rel).exists():
+                raise AssetError(f"{rel} is missing. asset_restore fetches it again; nothing was changed.")
     if inside(root, new_folder).exists():
         raise AssetError(f"The folder {new_folder} is there already. Nothing was changed.")
     data["options"] = {new if name == option else name: s for name, s in data["options"].items()}
@@ -282,7 +284,7 @@ def pick(root, option, why=""):
         raise AssetError(f"These hold final art, which is never deleted here. Move it somewhere safe first: {', '.join(final)}")
     for slot, a in mine.items():
         _unchanged(root, a, f"{option}/{slot}", stays=True)
-        for rel in a["files"]:
+        for rel in original_files(a):
             if not inside(root, rel).exists():
                 raise AssetError(f"{rel} is missing. Place it again first; nothing was changed.")
     for key, a in others.items():
@@ -320,7 +322,7 @@ def pick(root, option, why=""):
     for d in sorted((p for p in folder.rglob("*") if p.is_dir()), reverse=True) + [folder]:
         if d.is_dir() and not any(d.iterdir()):
             d.rmdir()
-    return style, list(moves.values()), list(passed)
+    return style, [rel for rel in moves.values() if inside(root, rel).exists()], list(passed)
 
 
 def _reason(why):
@@ -475,9 +477,9 @@ def _unchanged(root, entry, slot, stays=False):
 
 
 def original_files(entry):
-    """The slot's files without a lower-detail copy, which can always be made again."""
-    derived = entry.get("lod", {}).get("path")
-    return [rel for rel in entry["files"] if rel != derived]
+    """The slot's own files, excluding optional copies that can be made again."""
+    copies = {entry[k]["path"] for k in ("lod", "atlas") if k in entry}
+    return [rel for rel in entry["files"] if rel not in copies]
 
 
 def _folder(data, option, kind):
@@ -844,40 +846,59 @@ def place(root, asset_id, slot, fmt="", resolution="1k", replace=False, why="", 
 
 
 @exclusive
-def make_lod(root, slot, ratio=0.5):
-    """Make one lower-detail copy of a license-checked placeholder."""
+def _model_copy(root, slot, kind, suffix, build):
+    """Build from the original, even when the slot already has other optional copies."""
     data = load(root)
     entry = data["assets"].get(slot)
     if not entry or entry["status"] != "placeholder" or not entry.get("license_check"):
         raise AssetError(f"Slot {slot} does not hold a license-checked placeholder.")
     originals = original_files(entry)
     if entry["kind"] != "model" or entry.get("animation") or len(originals) != 1 or not originals[0].endswith(".glb"):
-        raise AssetError(f"Slot {slot} needs a single static GLB model to make an LOD.")
+        raise AssetError(f"Slot {slot} needs a single static GLB model.")
     original = originals[0]
     source = inside(root, original)
     if not source.is_file():
-        raise AssetError(f"{original} is missing. Place it again before generating an LOD.")
+        raise AssetError(f"{original} is missing. Restore it before making a copy.")
     _unchanged(root, entry, slot)
-    rel = original.removesuffix(".glb") + ".lod1.glb"
+    rel = original.removesuffix(".glb") + suffix
     target = inside(root, rel)
-    old_lod = entry.get("lod", {}).get("path")
+    managed = entry.get(kind, {}).get("path") == rel and rel in entry["files"]
 
     def check_target():
-        if (root / rel).is_symlink() or (target.exists() and old_lod != rel):
-            raise AssetError(f"{rel} already exists and is not a managed LOD. Nothing was changed.")
+        if (root / rel).is_symlink() or (target.exists() and not managed):
+            raise AssetError(f"{rel} already exists and is not a managed copy. Nothing was changed.")
 
     check_target()
-    result, before, after = lod.simplify(source.read_bytes(), ratio)
+    result, details = build(source.read_bytes())
     if not source.is_file():
-        raise AssetError(f"{original} disappeared during simplification. No LOD was saved.")
+        raise AssetError(f"{original} disappeared. No copy was saved.")
     _unchanged(root, entry, slot)
     check_target()
     entry["files"][rel] = hashlib.sha256(result).hexdigest()
-    entry["lod"] = {"path": rel, "ratio": ratio, "original_triangles": before, "triangles": after, "modified": "Mesh simplified"}
+    entry[kind] = {"path": rel} | details
     with all_or_nothing(root, [rel]):
         net.write_atomic(target, result)
         _save_manifest(root, data)
-    return rel, before, after, entry.get("credit", "")
+    return rel, details, entry.get("credit", "")
+
+
+def make_lod(root, slot, ratio=0.5):
+    """Make one lower-detail copy of a license-checked placeholder."""
+    def build(data):
+        result, before, after = lod.simplify(data, ratio)
+        return result, {"ratio": ratio, "original_triangles": before, "triangles": after, "modified": "Mesh simplified"}
+
+    rel, details, credit = _model_copy(root, slot, "lod", ".lod1.glb", build)
+    return rel, details["original_triangles"], details["triangles"], credit
+
+
+def make_atlas(root, slot):
+    """Make a copy of the slot's model with one shared base color image."""
+    def build(data):
+        result, count, width, height = atlas.pack(data)
+        return result, {"pictures": count, "width": width, "height": height, "modified": "Base color textures packed into an atlas"}
+
+    return _model_copy(root, slot, "atlas", ".atlas.glb", build)
 
 
 @exclusive
@@ -1255,8 +1276,15 @@ def restore(root):
             data["assets"][slot] = now["assets"][slot]
         back += files
     for slot, entry in data["assets"].items():
+        if slot in failed:
+            continue
+        hints = []
         if (derived := entry.get("lod")) and not inside(root, derived["path"]).exists():
-            failed.setdefault(slot, f"Run asset_lod with ratio={derived['ratio']} to regenerate {derived['path']}.")
+            hints.append(f"Run asset_lod with ratio={derived['ratio']} to regenerate {derived['path']}.")
+        if (derived := entry.get("atlas")) and not inside(root, derived["path"]).exists():
+            hints.append(f"Run asset_atlas to regenerate {derived['path']}.")
+        if hints:
+            failed[slot] = " ".join(hints)
     return back, failed
 
 

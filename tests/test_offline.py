@@ -34,7 +34,7 @@ from pathlib import Path
 import pytest
 from PIL import Image, ImageDraw, ImageFont
 
-from game_assets import AssetError, alike, browse, choices, convert, famous, fonts, glb, joins, keys, labels, languages, licenses, lod, materials, motion, net, packs, preview, project, scene, server, sheets, smaller, sources, swap, tastes, tidy, unity, updates
+from game_assets import AssetError, alike, atlas, browse, choices, convert, famous, fonts, glb, joins, keys, labels, languages, licenses, lod, materials, motion, net, packs, preview, project, scene, server, sheets, smaller, sources, swap, tastes, tidy, unity, updates
 
 KENNEY = "Tiny Town (1.1)\nCreated/distributed by Kenney (www.kenney.nl)\nLicense: (Creative Commons Zero, CC0)\nhttp://creativecommons.org/publicdomain/zero/1.0/"
 
@@ -2439,14 +2439,190 @@ def test_catalog_index_is_sane():
 def test_every_tool_input_is_described_and_every_tool_says_what_it_changes():
     import asyncio
     tools = asyncio.run(server.mcp.list_tools())
-    assert len(tools) == 21
+    assert len(tools) == 22
     for t in tools:
         assert t.description and all(p.get("description") for p in t.input_schema.get("properties", {}).values()), t.name
         assert t.annotations.read_only_hint is not None and t.annotations.open_world_hint is not None, t.name
     hints = {t.name: t.annotations for t in tools}
     assert hints["asset_audit"].read_only_hint and hints["style_pick"].destructive_hint and hints["asset_place"].open_world_hint
     assert hints["asset_label"].open_world_hint and hints["asset_sources"].open_world_hint and not hints["asset_audit"].open_world_hint
-    assert hints["asset_lod"].destructive_hint and not hints["asset_lod"].open_world_hint
+    for name in ("asset_lod", "asset_atlas"):
+        assert hints[name].destructive_hint and not hints[name].open_world_hint
+
+
+def _atlas_model(tiled=False, extra_map=False, **changes):
+    # Two triangles share one UV accessor but use different pictures.
+    left = struct.pack("<9f", -1, 0, 0, 0, 0, 0, -1, 1, 0)
+    right = struct.pack("<9f", 0, 0, 0, 1, 0, 0, 0, 1, 0)
+    uv = struct.pack("<6f", 0, 0, 2 if tiled else 1, 0, 0, 1)
+    blob = left + right + uv
+    colors = Image.new("RGBA", (2, 2))
+    colors.putdata([(255, 0, 0, 255), (0, 0, 255, 128), (0, 255, 0, 255), (255, 255, 0, 255)])
+    files = {"first.png": png_of(colors), "second.png": png_of(Image.new("RGB", (4, 2), "purple"))}
+    materials = [{"pbrMetallicRoughness": {"baseColorTexture": {"index": i}}} for i in range(2)]
+    if extra_map:
+        files["light.png"] = png_of(Image.new("RGB", (2, 2), "white"))
+        materials[0]["emissiveTexture"] = {"index": 2}
+        materials[0]["emissiveFactor"] = [0.1, 0.1, 0.1]
+    doc = {"asset": {"version": "2.0"}, "scene": 0, "scenes": [{"nodes": [0]}], "nodes": [{"mesh": 0}],
+           "meshes": [{"primitives": [{"attributes": {"POSITION": i, "TEXCOORD_0": 2}, "material": i} for i in range(2)]}],
+           "materials": materials, "textures": [{"source": i} for i in range(len(files))], "images": [{"uri": f} for f in files],
+           "accessors": [{"bufferView": i, "componentType": 5126, "count": 3, "type": "VEC3",
+                          "min": [i - 1, 0, 0], "max": [i, 1, 0]} for i in range(2)] +
+                        [{"bufferView": 2, "componentType": 5126, "count": 3, "type": "VEC2"}],
+           "bufferViews": [{"buffer": 0, "byteOffset": i * 36, "byteLength": size, "target": 34962} for i, size in enumerate((36, 36, 24))],
+           "buffers": [{"uri": "mesh.bin", "byteLength": len(blob)}]} | changes
+    return glb.pack(json.dumps(doc).encode(), (files | {"mesh.bin": blob}).__getitem__)
+
+
+def test_atlas_moves_shared_uvs_separately_and_preserves_pixels():
+    original = _atlas_model()
+    result, count, width, height = atlas.pack(original)
+    doc, blob = glb.split(result)
+    assert count == 2 and len(doc["textures"]) == len(doc["images"]) == 1
+    assert glb.triangles(result) == glb.triangles(original) == [1, 1]
+    assert glb.bounds(result) == glb.bounds(original)
+    assert atlas.pack(original)[0] == result
+    assert doc["samplers"][0]["minFilter"] == 9729
+    for i, part in enumerate(doc["meshes"][0]["primitives"]):
+        tex = doc["materials"][part["material"]]["pbrMetallicRoughness"]["baseColorTexture"]
+        assert tex["index"] == 0
+        _, sheet = materials._picture(doc, blob, tex)
+        assert sheet.size == (width, height)
+        (x, y), (right, _), (_, bottom) = [(round(u * width), round(v * height))
+                                         for u, v in glb._values(doc, blob, part["attributes"]["TEXCOORD_0"])]
+        _, source = materials._picture(*glb.split(original), {"index": i})
+        assert sheet.crop((x, y, right, bottom)).tobytes() == source.convert("RGBA").tobytes()
+        assert sheet.getpixel((x - 1, y - 1)) == sheet.getpixel((right - 1, bottom - 1))  # repeating border
+
+
+def test_atlas_keeps_other_maps_and_their_coordinates():
+    result, *_ = atlas.pack(_atlas_model(extra_map=True))
+    doc, blob = glb.split(result)
+    first = doc["materials"][0]
+    assert first["pbrMetallicRoughness"]["baseColorTexture"] == {"index": 0, "texCoord": 1}
+    _, light = materials._picture(doc, blob, first["emissiveTexture"])
+    assert light.getpixel((0, 0)) == (255, 255, 255)
+    attrs = doc["meshes"][0]["primitives"][0]["attributes"]
+    assert glb._values(doc, blob, attrs["TEXCOORD_0"]) == [(0, 0), (1, 0), (0, 1)]
+    assert attrs["TEXCOORD_0"] != attrs["TEXCOORD_1"]
+
+
+def test_atlas_clamps_edges_and_keeps_nearest_filtering():
+    original = _atlas_model(samplers=[{"wrapS": 33071, "wrapT": 33071, "minFilter": 9984}],
+                            textures=[{"source": 0, "sampler": 0}, {"source": 1, "sampler": 0}])
+    result, *_ = atlas.pack(original)
+    doc, blob = glb.split(result)
+    _, sheet = materials._picture(doc, blob, {"index": 0})
+    assert doc["samplers"][0]["minFilter"] == 9728
+    assert sheet.getpixel((0, 0)) == sheet.getpixel((1, 1)) == (255, 0, 0, 255)
+
+
+def test_atlas_rejects_unsupported_inputs(monkeypatch):
+    for model, why in [(_atlas_model(tiled=True), "Tiled"), (_atlas_model(skins=[{}]), "static"),
+                       (_atlas_model(extensionsUsed=["KHR_texture_transform"]), "extensions"),
+                       (_atlas_model(textures=[{"source": 0}, {"source": 0}]), "two different"),
+                       (_atlas_model(samplers=[{"wrapS": 33071}], textures=[{"source": 0}, {"source": 1, "sampler": 0}]), "matching"),
+                       (b"broken", "Could not read")]:
+        with pytest.raises(AssetError, match=why):
+            atlas.pack(model)
+    monkeypatch.setattr(atlas, "LIMIT", 4)
+    with pytest.raises(AssetError, match="too large"):
+        atlas.pack(_atlas_model())
+
+
+@pytest.fixture
+def atlas_model(library):
+    original = _atlas_model()
+    library("atlas-test", {"LICENSE": "CC0", "shop.glb": original})
+    [asset] = sources.SOURCES["library"].search("shop", "model")
+    return asset.id, original
+
+
+def test_atlas_and_lod_are_independent_optional_copies(game, atlas_model, monkeypatch, tmp_path):
+    asset, original = atlas_model
+    [base], *_ = project.place(game, asset, "shop")
+    entry = project.load(game)["assets"]["shop"]
+    credits = (game / project.CREDITS).read_bytes()
+    assert "shop.atlas.glb" in server.asset_atlas(str(game), "shop")
+    record = project.load(game)["assets"]["shop"]
+    copy = record["atlas"]["path"]
+    assert copy == "public/assets/models/shop.atlas.glb" and record["atlas"]["pictures"] == 2
+    assert record["license_check"] == entry["license_check"] and (game / project.CREDITS).read_bytes() == credits
+    assert (game / base).read_bytes() == original and project.audit(game)[1] == []
+
+    def simplify(data, ratio):
+        assert data == original
+        return _lod_grid(4), 128, 32
+
+    monkeypatch.setattr(lod, "simplify", simplify)
+    low, *_ = project.make_lod(game, "shop")
+    assert project.make_atlas(game, "shop")[0] == copy
+    assert scene.art(game, "shop")["files"] == [base]
+    for path in (base, low, copy):
+        (game / path).unlink()
+    back, missing = project.restore(game)
+    assert back == [base] and "asset_atlas" in missing["shop"] and "asset_lod" in missing["shop"]
+    assert scene.art(game, "shop")["files"] == [base]
+    project.make_atlas(game, "shop")
+    assert json.loads((game / "public/assets/asset-paths.json").read_text()) == {"shop": ["models/shop.glb"]}
+    final = tmp_path / "final.glb"
+    final.write_bytes(original)
+    project.finalize(game, "shop", final, "Jo", "owned", "made here")
+    assert not (game / copy).exists() and project.audit(game)[1] == []
+    with pytest.raises(AssetError, match="license-checked placeholder"):
+        project.make_atlas(game, "shop")
+
+
+@pytest.mark.parametrize("missing", [False, True])
+def test_atlas_follows_a_look_and_protects_edits(game, atlas_model, missing):
+    asset, _ = atlas_model
+    project.set_option(game, "retro", {"look": "lowpoly"})
+    project.place(game, asset, "retro/shop")
+    server.asset_atlas(str(game), "shop", option="retro")
+    if missing:
+        (game / project.load(game)["assets"]["retro/shop"]["atlas"]["path"]).unlink()
+    project.rename_option(game, "retro", "classic")
+    _, moved, _ = project.pick(game, "classic")
+    copy = project.load(game)["assets"]["shop"]["atlas"]["path"]
+    if missing:
+        assert copy not in moved and not (game / copy).exists()
+        project.make_atlas(game, "shop")
+    assert copy == "public/assets/models/shop.atlas.glb" and project.audit(game)[1] == []
+    (game / copy).write_bytes(b"edited")
+    with pytest.raises(AssetError, match="changed by hand"):
+        project.make_atlas(game, "shop")
+    with pytest.raises(AssetError, match="changed by hand"):
+        project.remove(game, "shop")
+    assert (game / copy).read_bytes() == b"edited"
+
+
+def test_atlas_protects_untracked_files_and_rolls_back(game, atlas_model, monkeypatch):
+    asset, original = atlas_model
+    [base], *_ = project.place(game, asset, "shop")
+    copy = game / "public/assets/models/shop.atlas.glb"
+    before = (game / project.MANIFEST).read_bytes()
+    copy.write_bytes(b"mine")
+    with pytest.raises(AssetError, match="already exists"):
+        project.make_atlas(game, "shop")
+    assert copy.read_bytes() == b"mine"
+    copy.unlink()
+
+    def fail(*args):
+        raise AssetError("failed save")
+
+    with monkeypatch.context() as m:
+        m.setattr(project, "_save_manifest", fail)
+        with pytest.raises(AssetError, match="failed save"):
+            project.make_atlas(game, "shop")
+    assert not copy.exists() and (game / base).read_bytes() == original
+    assert (game / project.MANIFEST).read_bytes() == before
+    project.make_atlas(game, "shop")
+    project.place(game, asset, "shop", replace=True)
+    assert not copy.exists()
+    project.make_atlas(game, "shop")
+    project.remove(game, "shop")
+    assert not copy.exists()
 
 
 def _lod_grid(n=8, **additions):
