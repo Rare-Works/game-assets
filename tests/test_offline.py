@@ -2,6 +2,7 @@
 import asyncio
 import base64
 import email.message
+import gzip
 import hashlib
 import importlib
 import io
@@ -33,7 +34,7 @@ from pathlib import Path
 import pytest
 from PIL import Image, ImageDraw, ImageFont
 
-from game_assets import AssetError, alike, browse, choices, convert, fonts, glb, joins, keys, labels, languages, licenses, motion, net, packs, preview, project, scene, server, sheets, smaller, sources, tastes, unity, updates
+from game_assets import AssetError, alike, browse, choices, convert, fonts, glb, joins, keys, labels, languages, licenses, materials, motion, net, packs, preview, project, scene, server, sheets, smaller, sources, swap, tastes, unity, updates
 
 KENNEY = "Tiny Town (1.1)\nCreated/distributed by Kenney (www.kenney.nl)\nLicense: (Creative Commons Zero, CC0)\nhttp://creativecommons.org/publicdomain/zero/1.0/"
 
@@ -6249,3 +6250,201 @@ def test_a_model_that_cannot_be_read_leaves_the_others_in_the_render(monkeypatch
     monkeypatch.setattr(convert, "blender", lambda: "blender")
     odd = sources.Asset("odd:bad", "odd", "bad", "model", "Ann", "", formats=["glb"])
     assert "can't be read" in preview._render_models([(Odd(), odd)])["odd:bad"]
+
+
+def _old_kind(was, picture=None, **more):
+    """A model with one old material, and its pictures: [{"color": (r, g, b, a), ...}]"""
+    doc, blob = glb.split(_boned())
+    blob, doc["images"], doc["textures"] = bytearray(blob), [], []
+    for color in picture or []:
+        Image.new("RGBA", (8, 8), color).save(out := io.BytesIO(), "PNG")
+        blob += b"\0" * (-len(blob) % 4)
+        doc["bufferViews"].append({"buffer": 0, "byteOffset": len(blob), "byteLength": len(out.getvalue())})
+        blob += out.getvalue()
+        doc["images"].append({"bufferView": len(doc["bufferViews"]) - 1, "mimeType": "image/png"})
+        doc["textures"].append({"source": len(doc["images"]) - 1})
+    doc["materials"] = [{"name": "skin", "extensions": {materials.OLD: was}} | more]
+    doc["buffers"] = [{"byteLength": len(blob)}]
+    return glb.rebuilt(doc, bytes(blob))
+
+
+def test_old_materials_become_todays(library, game):
+    was = {"diffuseTexture": {"index": 0}, "specularGlossinessTexture": {"index": 1}, "glossinessFactor": 0.5}
+    model = _old_kind(was, [(200, 100, 50, 255), (10, 10, 10, 102)])
+    assert not glb.document(model).get("extensionsUsed") and "no longer reads" in " ".join(glb.needs(model))  # also when the file doesn't list it
+    doc, blob = glb.split(materials.mended(model))
+    now = doc["materials"][0]["pbrMetallicRoughness"]
+    assert now["baseColorTexture"] == {"index": 0} and now["metallicFactor"] == 0 and now["roughnessFactor"] == 1 and "extensions" not in doc["materials"][0]
+    view = doc["bufferViews"][doc["images"][1]["bufferView"]]
+    rough = Image.open(io.BytesIO(blob[view["byteOffset"]:view["byteOffset"] + view["byteLength"]]))
+    assert rough.getpixel((3, 3)) == (0, 204, 0)  # 1 - 0.5 * 102 / 255, in green
+    gold = glb.document(materials.mended(_old_kind({"diffuseFactor": [0, 0, 0, 1], "specularFactor": [1, 0.8, 0.3], "glossinessFactor": 0.75})))["materials"][0]["pbrMetallicRoughness"]
+    assert gold == {"baseColorFactor": [1, 0.8, 0.3, 1], "metallicFactor": 1, "roughnessFactor": 0.25}
+    both = _old_kind(was, [(200, 100, 50, 255), (10, 10, 10, 102)], pbrMetallicRoughness={"baseColorFactor": [1, 0, 0, 1]})
+    assert glb.document(materials.mended(both))["materials"][0]["pbrMetallicRoughness"] == {"baseColorFactor": [1, 0, 0, 1]}
+    assert materials.mended(_boned()) == _boned() and materials.mended(b"no model") == b"no model"
+
+    library("a", {"LICENSE": "CC0", "bush.glb": model})
+    project.set_style(game, {"engine": "web"})
+    assert "three.js no longer reads; asset_place turns them" in server.asset_preview(["library:a:bush"])[0]
+    assert "no longer reads" not in server.asset_place(str(game), "library:a:bush", "bush")
+    entry = project.load(game)["assets"]["bush"]
+    assert entry["changed"] == "its materials of an old kind turned into today's" and entry["made_from"]
+    rel = next(iter(entry["files"]))
+    before = (game / rel).read_bytes()
+    assert before == materials.mended(model)
+    (game / rel).unlink()
+    assert project.restore(game)[0] == [rel] and (game / rel).read_bytes() == before
+
+
+def _put(data, move=(0, 0, 0), scale=1):
+    return swap.right(data, {"move": move, "scale": scale})
+
+
+def test_a_final_model_that_stands_elsewhere_is_told_and_put_right(library, game, tmp_path):
+    library("a", {"LICENSE": "CC0", "chest.glb": with_clips_called(person({}, clip=("x", {"head": (0, 0, 0, 1)})), ["Open", "Close"]), "box.glb": _boned()})
+    project.set_style(game, {"engine": "web"})
+    mine = tmp_path / "mine.glb"
+    swapped = partial(server.asset_finalize, str(game), "box", str(mine), "Sam", "owned", "made here")
+    server.asset_place(str(game), "library:a:box", "box")
+    mine.write_bytes(_boned())
+    assert "Not as the old one" not in swapped()
+    mine.write_bytes(own := _put(_boned(), (0, -1, 0)))  # its pivot in its middle
+    said = swapped()
+    assert "its pivot is at half its height and was at its lowest point, so it would float or sink" in said and "feet=true" in said and "times" not in said
+    said = swapped(feet=True)  # the placeholder is gone by now
+    placed = next(game.rglob("box.glb")).read_bytes()
+    assert "Put right" in said and [round(v, 3) for v in glb.bounds(placed)[0]] == [-0.5, 0, -0.25] and mine.read_bytes() == own
+    assert "stood" not in project.load(game)["assets"]["box"]
+    mine.write_bytes(_put(_boned(), (0.8, 0, 0), 100))
+    said = swapped()
+    assert "100 times bigger" in said
+    swapped(feet=True)
+    assert [round(v, 2) for v in glb.bounds(next(game.rglob("box.glb")).read_bytes())[1]] == [0.51, 2, 0.25]  # what is off by less than anyone sees stays
+    mine.write_bytes(_boned())
+    assert "already stands" in swapped(feet=True)
+    doc, blob = glb.split(_boned())
+    doc["nodes"].append({"name": "tipped", "children": doc["scenes"][0]["nodes"], "rotation": [2 ** -0.5, 0, 0, 2 ** -0.5]})
+    doc["scenes"][0]["nodes"] = [len(doc["nodes"]) - 1]
+    mine.write_bytes(glb.rebuilt(doc, blob))
+    assert "lie on its side" in swapped()
+
+
+def test_a_final_model_says_what_it_lacks(library, game, tmp_path):
+    library("a", {"LICENSE": "CC0", "knight.glb": with_clips_called(person({}, clip=("x", {"head": (0, 0, 0, 1)})), ["Idle", "Walk", "Hit"]), "zombie.glb": _boned()})
+    server.asset_place(str(game), "library:a:knight", "knight")
+    mine = tmp_path / "mine.glb"
+    mine.write_bytes(with_clips_called(person({}, clip=("x", {"head": (0, 0, 0, 1)})), ["Idle", "walk"]))
+    said = server.asset_finalize(str(game), "knight", str(mine), "Sam", "owned", "made here")
+    assert "2 clips of the old one are missing: Walk, Hit." in said and "The new one has: Idle, walk." in said and "bones" not in said
+    server.asset_place(str(game), "library:a:zombie", "zombie")
+    mine.write_bytes(_boned((0, 1, 0, 0)))
+    assert "It faces -z and the old one faced +z" in server.asset_finalize(str(game), "zombie", str(mine), "Sam", "owned", "made here")
+
+
+def test_the_name_of_a_file_is_enough_to_find_it_in_its_pack(library):
+    library("a", {"LICENSE": "CC0"} | {f: png_of(Image.new("RGBA", (4, 4), "red")) for f in ("Tools/Axe.png", "Tools/saw.png", "Old/saw.png")})
+    assert sources.find("library:a:axe.png")[1].id == sources.find("library:a:Axe")[1].id == "library:a:Tools/Axe.png"
+    with pytest.raises(AssetError, match="2 files in library:a are called saw.png. Give the whole id"):
+        sources.find("library:a:saw.png")
+    with pytest.raises(AssetError):
+        sources.find("library:a:hammer.png")
+
+
+def test_a_pack_of_one_surface_is_that_surface():
+    pack = sources.Asset("x:wood", "x", "Wood", "texture", "Sam", "https://x.example", ref={"entry": "wood"})
+    holds = lambda *names: [replace(pack, id=f"x:wood:{n}", title=n, ref={"entry": "wood", "files": {n.rpartition(".")[2]: n}}) for n in names]
+    one = sources._one_surface(pack, holds("wood2_COLOR.jpg", "wood2_NRM.jpg", "wood2_OCC.png", "wood2_SPEC.jpg"))
+    assert one.id == "x:wood" and one.ref["maps"] == {"normal": "wood2_NRM.jpg", "ao": "wood2_OCC.png"}
+    assert sources.pack_files(one, "", [], str.encode) == {"color.jpg": b"wood2_COLOR.jpg", "normal.jpg": b"wood2_NRM.jpg", "ao.png": b"wood2_OCC.png"}
+    assert sources._one_surface(pack, holds("wood.png", "wood_normal.png")).ref["maps"] == {"normal": "wood_normal.png"}
+    for several in (("oak_color.png", "elm_color.png"), ("oak_color.png", "elm_normal.png"), ("wood.png", "stone.png"), ("wood_color.png", "wood_spec.png"), ("wood_color.png",)):
+        assert sources._one_surface(pack, holds(*several)) is None
+
+
+def _reaches(low, high):
+    return {"low": list(low), "high": list(high)}
+
+
+def test_a_final_model_keeps_the_floor_with_other_proportions(monkeypatch):
+    now = {}
+    monkeypatch.setattr(swap, "stand", lambda data: now["reach"])
+    monkeypatch.setattr(glb, "document", lambda data: {})
+    now["reach"] = _reaches((-5, -1, -1), (5, 1, 1))  # a wide one with its pivot in its middle, for a cube with its pivot in its middle
+    found = swap.compare(_reaches((-1, -1, -1), (1, 1, 1)), b"")
+    assert found["scale"] == pytest.approx(0.2) and found["move"] == pytest.approx([0, -0.8, 0]) and found["moved"] == ["y"]
+    assert "its lowest point is not where the old one's was, so it would float or sink" in swap.told(found, False)[0]
+    now["reach"] = _reaches((-1, -2, -1), (1, 0, 1))  # a lamp hangs from its pivot: a longer one still hangs there
+    assert not swap.compare(_reaches((-1, -1.7, -1), (1, 0, 1)), b"")["off"]
+    now["reach"] = _reaches((-1, -1, -1), (1, 1, 1))
+    assert not swap.compare(_reaches((-1, -1, -1), (1, 1, 1)), b"")["off"]
+
+
+def test_a_model_on_its_side_does_not_replace_how_the_old_one_stood(library, game, tmp_path):
+    library("a", {"LICENSE": "CC0", "box.glb": _boned()})
+    project.set_style(game, {"engine": "web"})
+    mine = tmp_path / "mine.glb"
+    swapped = partial(server.asset_finalize, str(game), "box", str(mine), "Sam", "owned", "made here")
+    server.asset_place(str(game), "library:a:box", "box")
+    before = swap.stand(_boned())
+    mine.write_bytes(_boned())
+    real = swap.compare
+    swap.compare = lambda stood, data: real(stood, data) | {"lies": True, "off": False}
+    try:
+        assert "lie on its side" in swapped()
+    finally:
+        swap.compare = real
+    assert project.load(game)["assets"]["box"]["stood"] == before
+    assert "Not as the old one" not in swapped() and "stood" not in project.load(game)["assets"]["box"]
+
+
+def test_openassets_surfaces_looks_and_what_ai_made(monkeypatch):
+    def row(name, kind, tags, **more):
+        return {"id": f"pack/{name}", "genre": "Adventure", "type": kind, "format": "png", "name": name, "description": "", "tags": tags, "sha256": hashlib.sha256(name.encode()).hexdigest(),
+                "url": f"https://openvfx.ai/assets/files/pack/{name}.png", "page": "https://openvfx.ai/assets/pack/", "license": "CC0 1.0 Universal", "localPath": f"generated/wave1/{name}.png"} | more
+    maps = [f"mat-rust-{m}" for m in ("albedo", "normal", "roughness", "orm")]
+    rows = [row(m, "texture", ["realistic"], related=[f"pack/{o}" for o in maps if o != m]) for m in maps]
+    rows[0]["name"] = "Marble carrara albedo"
+    rows += [row("knight", "sprite", ["pixel", "isometric"]), row("noise", "texture", [], localPath="generated/procedural/noise.png"), row("fox", "sprite", [], localPath=None), row("odd", "sprite", [], license="All rights reserved")]
+    del rows[-2]["localPath"]
+    monkeypatch.setattr(net, "get_json", lambda *a: {"assets": rows})
+    orm = io.BytesIO()
+    Image.new("RGB", (2, 2), (255, 90, 200)).save(orm, "PNG")
+    rows[3]["sha256"] = hashlib.sha256(orm.getvalue()).hexdigest()
+    monkeypatch.setattr(net, "get", lambda url, *a: orm.getvalue() if "-orm" in url else url.rpartition("/")[2].removesuffix(".png").encode())
+    source = sources.OpenAssets()
+    found = {a.title: a for a in source.all().values()}
+    assert set(found) == {"Marble carrara", "knight", "noise", "fox"}
+    assert [(a.look, a.view, a.made) for a in found.values()] == [("realistic", "", "AI"), ("pixel", "isometric", "AI"), ("painted", "", ""), ("painted", "", "")]
+    files = source.fetch(found["Marble carrara"], "", "1k")
+    assert files["color.png"] == b"mat-rust-albedo" and files["normal.png"] == b"mat-rust-normal" and set(files) == {"color.png", "normal.png", "roughness.png", "metalness.png"}
+    assert Image.open(io.BytesIO(files["metalness.png"])).getpixel((0, 0)) == 200
+    assert list(source.fetch(found["fox"], "", "1k")) == ["sprite.png"]
+    assert found["Marble carrara"].id == "openassets:pack/mat-rust"
+    for one in ("albedo", "normal"):  # placed by an older version, as one file: asset_restore asks for the same id and wants the same file
+        old = source.get(f"pack/mat-rust-{one}")
+        assert source.fetch(old, "", "1k") == {"color.png": f"mat-rust-{one}".encode()} and old.id == f"openassets:pack/mat-rust-{one}"
+    rows[1]["sha256"] = "0" * 64
+    with pytest.raises(AssetError, match="checksum differs"):
+        sources.OpenAssets().fetch(sources.OpenAssets().get("pack/mat-rust"), "", "1k")
+
+
+def test_a_catalog_sent_as_gzip_is_unpacked(monkeypatch):
+    data = gzip.compress(b"[1]" * 1000)
+    assert net._unpacked(data, "x") == b"[1]" * 1000
+    for bad, says in ((data[:-9], "cut off"), (b"no gzip", "Damaged")):
+        with pytest.raises(AssetError, match=says):
+            net._unpacked(bad, "x")
+    monkeypatch.setattr(net, "MAX_BYTES", 100)
+    with pytest.raises(AssetError, match="over 0 MB"):
+        net._unpacked(data, "x")
+
+
+def test_the_back_of_a_model_is_shown(library, monkeypatch):
+    library("a", {"LICENSE": "CC0", "zombie.glb": _boned()})
+    source, asset = sources.find("library:a:zombie")
+    assert [seen for _, seen, _ in preview._seen_from(asset, source)] == [", from above", ", from +x", ", from behind"] and preview._model_key(asset) != preview._model_key(asset, True)
+    back = Image.new("RGBA", (9, 9), "red")
+    assert preview._seen_from(asset, source, back)[2][0] is back
+    monkeypatch.setattr(glb, "MOST_DRAWN", 1)  # too heavy to draw here, but Blender did
+    assert preview._seen_from(asset, source, back) == [(back, ", from behind", "its back")] and preview._seen_from(asset, source) == []

@@ -12,6 +12,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import zlib
 from contextlib import contextmanager
 
 from . import CACHE, HOME, AssetError, keys
@@ -27,7 +28,7 @@ ALLOWED = {
     "api.polyhaven.com", "dl.polyhaven.org", "cdn.polyhaven.com", "polyhaven.com",
     "ambientcg.com", "docs.ambientcg.com", "acg-media.struffelproductions.com", "acg-download.struffelproductions.com",
     "api.github.com", "raw.githubusercontent.com", "media.githubusercontent.com", "quaternius.com", "api.poly.pizza", "static.poly.pizza",
-    "openassets.antgames.ai", "mint.gg", "cdn.mint.gg", "api.si.edu", "3d-api.si.edu", "ids.si.edu",
+    "openassets.antgames.ai", "openvfx.ai", "mint.gg", "cdn.mint.gg", "api.si.edu", "3d-api.si.edu", "ids.si.edu",
     "arweave.net", "dweb.link", "gateway.pinata.cloud", "huggingface.co",
     "openaccess-api.clevelandart.org", "openaccess-cdn.clevelandart.org",
     "3dassets.dev", "cdn.3dassets.dev", "api.spritefetch.dev", "3d-api.freegameui.net", "polyfork.dev",
@@ -190,18 +191,36 @@ def get(url, max_age=None, keep=True):
         name, header, default, before = keyed
         if key := keys.get(name) or default:
             request.add_unredirected_header(header, before + key)  # never sent on to another host
+    if urllib.parse.urlsplit(url).path.endswith(".json"):  # a catalog can be 35 MB, and a tenth of that packed
+        request.add_header("Accept-Encoding", "gzip")
     try:
         with _opener.open(request, timeout=60) as r:
-            data, size = r.read(MAX_BYTES + 1), int(r.headers.get("Content-Length") or 0)
+            data, size, packed = r.read(MAX_BYTES + 1), int(r.headers.get("Content-Length") or 0), r.headers.get("Content-Encoding") == "gzip"
     except (urllib.error.URLError, http.client.HTTPException, TimeoutError, ConnectionError) as e:
         raise AssetError(f"Download failed: {url}: {e}") from e
     if len(data) > MAX_BYTES:
         raise AssetError(f"{url} is over {MAX_BYTES // 2**20} MB. Pick a lower resolution.")
     if len(data) < size:
         raise AssetError(f"Download cut off: {url}. Try again.")
+    if packed:
+        data = _unpacked(data, url)
     if keep:
         write_atomic(path, data)
     return data
+
+
+def _unpacked(data, url):
+    """What a site sent as gzip, never more than MAX_BYTES of it."""
+    try:
+        unzip = zlib.decompressobj(31)
+        out = unzip.decompress(data, MAX_BYTES + 1)
+    except zlib.error as e:
+        raise AssetError(f"Damaged download: {url}. Try again.") from e
+    if len(out) > MAX_BYTES:
+        raise AssetError(f"{url} is over {MAX_BYTES // 2**20} MB.")
+    if not unzip.eof:
+        raise AssetError(f"Download cut off: {url}. Try again.")
+    return out
 
 
 def get_range(url, start, size, known_as=""):

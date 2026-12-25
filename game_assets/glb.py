@@ -426,9 +426,10 @@ def solid(data):
 
 def needs(data):
     """What three.js can't show of this file without more code, one line for each."""
-    used = set(document(data).get("extensionsUsed", []))
+    doc = document(data)
+    used = {*doc.get("extensionsUsed", []), *(e for m in doc.get("materials", []) for e in m.get("extensions", {}))}
     said = []
-    if "KHR_materials_pbrSpecularGlossiness" in used:
+    if "KHR_materials_pbrSpecularGlossiness" in used:  # materials.mended could not change it
         said.append("Its materials are of an old kind (KHR_materials_pbrSpecularGlossiness) that three.js no longer reads: it loads without its colors and pictures, unless the game puts them on in code. Another model is less work.")
     if "KHR_materials_transmission" in used:
         said.append("It has real glass (KHR_materials_transmission): while it is in view, three.js draws the whole scene twice. For a game, set transmission = 0, transparent = true and opacity = 0.3 on that material.")

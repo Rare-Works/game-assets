@@ -14,20 +14,20 @@ import miniaudio
 import resvg_py
 from PIL import Image, ImageDraw, ImageFont
 
-from . import CACHE, AssetError, convert, glb, joins, labels, net, packs, sheets, sources
+from . import CACHE, AssetError, convert, glb, joins, labels, materials, net, packs, sheets, sources
 from .project import inside
 
 CELL, LABEL, COLUMNS = 256, 34, 4
 
 
-def _model_key(asset):
+def _model_key(asset, behind=False):
     """ref names the exact files (a commit, checksums, a link); a zip can be replaced in place, so its date counts too."""
     changed = packs.changed(Path(asset.ref["zip"])) if "zip" in asset.ref else ""
-    return CACHE / "renders" / (hashlib.sha256(f"{asset.id}|{asset.ref}|{changed}".encode()).hexdigest() + ".png")
+    return CACHE / "renders" / (hashlib.sha256(f"{asset.id}|{asset.ref}|{changed}{'|behind' if behind else ''}".encode()).hexdigest() + ".png")
 
 
-def _render_models(todo):
-    """todo: [(source, asset)]. One Blender run renders them all. Returns {asset id: why it failed}."""
+def _render_models(todo, behind=False):
+    """todo: [(source, asset)]. behind: their backs. One Blender run renders them all. Returns {asset id: why it failed}."""
     exe, failed = convert.blender(), {}
     if not exe:
         return {a.id: "no Blender on this computer" for _, a in todo}
@@ -38,7 +38,7 @@ def _render_models(todo):
         if not fmt:
             return asset, None, f"only comes as {', '.join(asset.formats)}" if asset.formats else "a pack with no picture; open it to see its models"
         try:
-            return asset, source.fetch(asset, fmt, "1k"), ""
+            return asset, {f: materials.mended(c) if f.endswith(".glb") else c for f, c in source.fetch(asset, fmt, "1k").items()}, ""
         except AssetError as e:
             return asset, None, str(e)
         except Exception as e:  # as in pictures(): one odd record must not take the others with it
@@ -58,7 +58,7 @@ def _render_models(todo):
                 failed[asset.id] = str(e)
                 continue
             main = next(name for name in files if name.startswith("model."))
-            jobs.append({"model": str(folder / main), "out": f"{folder}.png", "id": asset.id, "keep": str(_model_key(asset))})
+            jobs.append({"model": str(folder / main), "out": f"{folder}.png", "id": asset.id, "keep": str(_model_key(asset, behind)), "behind": behind})
         if jobs:
             why = convert.run(exe, "blender_render.py", jobs, tmp)
             for job in jobs:
@@ -295,18 +295,35 @@ def _as_drawn(asset, im, size, frame, height):
     return im.resize((max(round(im.width * height / own), 1), height), Image.NEAREST if pixels else Image.LANCZOS), wrong
 
 
-def _seen_from(asset, source):
-    """Two drawings of a model that show which way it points: from above, and from its side. [] when it can't be drawn."""
+def _backs(models):
+    """{asset id: a picture of its back}, for the models Blender can draw. The picture of a model is mostly its front, but a game often looks at its back."""
+    if todo := [(s, a) for s, a in models if not _model_key(a, True).exists()]:
+        _render_models(todo, True)
+    out = {}
+    for _, a in models:
+        try:
+            out[a.id] = _open(_model_key(a, True))[0]
+        except (OSError, ValueError):
+            continue  # it is drawn in gray then
+    return out
+
+
+def _seen_from(asset, source, back=None):
+    """Drawings of a model that show which way it points: from above and from its side, then its back: the picture given, or one in gray. A list of (picture, where it is seen from, what it shows)."""
     try:
         data = next(c for f, c in source.fetch(asset, "glb", "1k").items() if f.endswith(".glb"))
         faces = glb.solid(data)
     except (AssetError, OSError, StopIteration, ValueError, LookupError, TypeError, struct.error):
-        return []
-    if not faces:
-        return []
+        faces = []
+    behind = ", from behind", "its back"
+    if not faces:  # over MOST_DRAWN triangles: too many to draw here, but not for Blender
+        return [(back, *behind)] if back else []
     out = []
-    # (what goes right, what goes down, what comes nearer): from above with +z down, and from +x with +z left
-    for right, down, near, arrow in (((0, 1), (2, 1), (1, 1), "down"), ((2, -1), (1, -1), (0, 1), "left")):
+    # (what goes right, what goes down, what comes nearer): from above with +z down, from +x with +z left, and from -z
+    for right, down, near, arrow in (((0, 1), (2, 1), (1, 1), "down"), ((2, -1), (1, -1), (0, 1), "left"), ((0, -1), (1, -1), (2, -1), "")):
+        if back and not arrow:
+            out.append((back, *behind))
+            continue
         flat = [[(p[right[0]] * right[1], p[down[0]] * down[1], p[near[0]] * near[1]) for p in face] for face in faces]
         low = [min(p[k] for f in flat for p in f) for k in (0, 1)]
         size = max(max(p[k] for f in flat for p in f) - low[k] for k in (0, 1)) or 1
@@ -328,11 +345,11 @@ def _seen_from(asset, source):
             draw.line((12, CELL - 40, 42, CELL - 40), fill="#ffd24a", width=2)
             draw.polygon([(40, CELL - 45), (40, CELL - 35), (49, CELL - 40)], fill="#ffd24a")
             draw.text((54, CELL - 48), "+x", fill="#ffd24a", font=font)
-        else:
+        elif arrow:
             draw.line((8, CELL - 12, 40, CELL - 12), fill="#ffd24a", width=2)
             draw.polygon([(12, CELL - 17), (12, CELL - 7), (3, CELL - 12)], fill="#ffd24a")
             draw.text((46, CELL - 20), "+z", fill="#ffd24a", font=font)
-        out.append(im)
+        out.append((im, *{"down": (", from above", "which way it points"), "left": (", from +x", "which way it points")}.get(arrow, behind)))
     return out
 
 
@@ -341,7 +358,8 @@ def _inside(source, asset):
     if not {"glb", "gltf"} & set(asset.formats):
         return []
     try:
-        data = next(c for f, c in source.fetch(asset, "glb", "1k").items() if f.endswith(".glb"))
+        came = next(c for f, c in source.fetch(asset, "glb", "1k").items() if f.endswith(".glb"))
+        data = materials.mended(came)
         parts, clips = glb.parts(data), [f"{name} ({seconds:g} s)" for name, seconds in glb.motion(data)["clips"]]
     except (AssetError, OSError, StopIteration, ValueError, LookupError, TypeError, struct.error):
         return []  # only extra: the picture is there
@@ -355,6 +373,8 @@ def _inside(source, asset):
         first.append(f"{'stands upright' if thin[1] == 'y' else f'long along {thin[1]}'}, with its thinner end at {thin}: on a gun that is mostly the muzzle, but check the drawings")
     if len(names := glb.materials(data)) > 1:
         first.append(f"{len(names)} materials: {', '.join(names[:12])}{', ...' if len(names) > 12 else ''}")
+    if data != came:
+        first.append("its materials are of an old kind that three.js no longer reads; asset_place turns them into today's")
     first += glb.needs(data) + glb.costs(data)
     said = first + ([f"{len(parts)} parts: {', '.join(parts[:30])}{', ...' if len(parts) > 30 else ''}"] if len(parts) > 1 else [])
     held = [p for p in parts if HELD.search(p)]
@@ -434,9 +454,11 @@ def sheet(items, references=(), drawn=0, made=None):
     if len(items) > 4 and any(a.kind == "model" for _, a in items):
         notes.append("Which of these models have a skeleton, clips or parts is only said for up to 4 at a time: look at the ones you like again.")
     if len(items) <= 4:
+        models = [(source, asset) for source, asset in items if asset.kind == "model" and {"glb", "gltf"} & set(asset.formats)]
+        backs = _backs(models)
         for n, (source, asset) in enumerate(items, 1):
-            if asset.kind == "model" and {"glb", "gltf"} & set(asset.formats):
-                cells += [(im, f"{n}. {asset.title}"[:24] + where, "which way it points") for im, where in zip(_seen_from(asset, source), (", from above", ", from +x"), strict=False)]
+            if (source, asset) in models:
+                cells += [(im, f"{n}. {asset.title}"[:22] + where, what) for im, where, what in _seen_from(asset, source, backs.get(asset.id))]
     # A few sheets get twice the room: what is on them is small.
     cell, columns = (CELL * 2, 2) if len(cells) <= 4 and items and all(a.kind in ("sprite", "tileset", "ui") for _, a in items) else (CELL, COLUMNS)
     rows, high = (len(cells) + columns - 1) // columns, cell + LABEL + (max([drawn, *(t.height for t in small.values() if t)]) + 8 if drawn else 0)

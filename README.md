@@ -1,5 +1,7 @@
 # game-assets
 
+English | [简体中文](https://github.com/Rare-Works/game-assets/blob/main/README.zh-CN.md)
+
 An MCP server that lets an AI agent (Claude, Codex, Cursor and others) find free game art that fits your game (CC0, and CC-BY when you agree to credit the makers), show it to you, and put it in the project as a placeholder. When the final art is ready it goes in at the same path, so no code changes. The license and source of every file are checked and written down.
 
 **With Unity, Godot, Unreal or Blender open and our free add-on switched on, the agent can also place the art right in your scene, move it and turn it, with no second tool or dedicated engine MCP.**
@@ -143,8 +145,8 @@ Not sure? Ask your AI "what can I ask for?" and it shows you this list. Found to
 
 ## How an agent uses it
 1. `project_style`: read or set the game's look, view, engine, tile size and reference pictures, and why it was picked, so the next session keeps to it.
-2. `asset_search`: results that fit the style come first. Looking for a jail also finds prisons, and everyday things can be named in 30 other languages: `espada` and `剣` find swords. Filters (look, view, triangles, real size in metres, AI-made) leave out only art that states something else, and `page` reaches the rest. `like` finds what goes with a piece already picked. Asked for something broad, like "water containers", the agent lists what it covers (`bucket, barrel, bottle, jug`) and gets some of each. `tank -water` leaves water tanks out, and `without` a whole kind or source, like sounds. Give it a picture of what you want and the best matches are sorted by its colors and shape, on your own computer.
-3. `asset_preview`: one picture of up to 16 candidates beside the game's own pictures. Sounds show as a waveform with their length, and sprite sheets with the frame size they seem to have. Told how big the game draws it, it also shows each piece at that size and says what turns blurry or uneven. A big sheet can be looked at closer, a part at a time, and a sheet cut on a grid shows as it is, with a number on every piece. In chat apps that can show pages, like Claude Desktop, you get them as cards and pick one with a click.
+2. `asset_search`: results that fit the style come first. That goes by more than words: the look, view and tile size of your game, and packs you already have art from. Looking for a jail also finds prisons, and everyday things can be named in 30 other languages: `espada` and `剣` find swords. Filters (look, view, triangles, real size in metres, AI-made) leave out only art that states something else, and `page` reaches the rest. `like` finds what goes with a piece already picked. Asked for something broad, like "water containers", the agent lists what it covers (`bucket, barrel, bottle, jug`) and gets some of each. `tank -water` leaves water tanks out, and `without` a whole kind or source, like sounds. Give it a picture of what you want and the best matches are sorted by its colors and shape, on your own computer.
+3. `asset_preview`: one picture of up to 16 candidates beside the game's own pictures. Sounds show as a waveform with their length, and sprite sheets with the frame size they seem to have. Up to 4 models at a time also show from above, from the side and from behind. Told how big the game draws it, it also shows each piece at that size and says what turns blurry or uneven. A big sheet can be looked at closer, a part at a time, and a sheet cut on a grid shows as it is, with a number on every piece. In chat apps that can show pages, like Claude Desktop, you get them as cards and pick one with a click.
    `asset_label` saves what the agent saw, for one asset or a whole pack.
 4. `asset_place`: checks the license, then writes the files into a *slot*, a fixed name and path the game code uses. The agent can add a line on why it picked the piece. For a tileset with corners, ends and crossings, `asset_preview` can tell which piece goes where and builds small sample rooms from them to check. It also lays out a room from the numbers the agent gives, and marks where two pieces don't line up. A sprite sheet or tileset can be cut into pieces on the way, all of them or only the ones you want, or the one drawing inside a rough line around it, whole or in its loose parts with a file that says where each goes. Frames of different sizes are cut by the list that comes with the sheet.
    Or it stays whole and moves: `play="walk 1-6 at 12, die 7-10 once"` makes SpriteFrames for Godot, clips and an animator controller for Unity, or a JSON file that Phaser and PixiJS read.
@@ -153,6 +155,7 @@ Not sure? Ask your AI "what can I ask for?" and it shows you this list. Found to
    Sounds from different makers come out equally loud with `sound="even, trim"`, without the silence around them.
    Several files of a pack go in with one call, by short names, also a whole numbered row: `slots={"chest": "chest.png", "walk": "walk_000-018"}`.
 5. `asset_finalize`: puts the final art in the same slot. It says when a sprite's feet are not where the old ones were, so it would float or sink, and with your yes it moves the drawing inside its picture until they are. Your own file stays as it is. A shadow painted in solid color counts as the feet.
+   For a 3D model (GLB) it says when the pivot or size is not what the old one had, when it faces another way, and which clips or bones it lacks. With your yes, pivot and size are put right in the game's copy.
    `asset_audit` lists the placeholders left, why each was picked, any file with no recorded source, and slots the game's code never uses. `asset_remove` takes out a placeholder the game no longer needs, with its record and credit line. `asset_restore` fetches the ones whose files are gone again.
 
 **It gets to know what you like.** Say "I love neon, I'm tired of scribbles, never AI-made art" and your agent offers to keep that for all of your games (`user_tastes`), so "make me a tower defense game" is enough next time. What you ask for always comes first, and then the game's own style. It also remembers which packs your games used, so a new game doesn't look like the last one. All of it stays in one file on your computer, and `project_style(no_tastes=true)` leaves it out of a game.
@@ -198,7 +201,7 @@ Search everything or one site, turn models around, see surfaces in 3D, stand ins
 | [LazyTextures](https://www.lazytextures.com) | 390 materials, 62 overlays (dust, grunge, window light, sci-fi panels), 9 skies and 297 models (buildings, rooms, streets, nature). Its maps start at 4k and are scaled down to the size you ask for; the models come as FBX, or as GLB when Blender is installed | its license statement, read on every placement |
 | [TextureCan](https://www.texturecan.com) | 643 materials: walls, tiles, wood, fabric, metal, ground, food | its terms page, read on every placement |
 | [Poly Pizza](https://poly.pizza), PSX Pizza | low-poly models, and PS1-style ones when you ask for psx, ps1 or retro; CC0 and CC-BY (needs a key) | the model's own record |
-| [OpenAssets](https://openassets.antgames.ai) | painted sprites, icons, backgrounds, models, music, sounds | its license page |
+| [OpenAssets](https://openvfx.ai/assets/) | over 27,000 sprites, icons, UI, backgrounds, textures, models, music and sounds, most of it AI-made | the notice in its repository |
 | [Mint](https://mint.gg/free-3d-models) | over 8,500 models, AI-made | the catalog's license file |
 | [Open Source Avatars](https://www.opensourceavatars.com) | rigged characters; the CC0 collections | the collection's record |
 | [Smithsonian](https://3d.si.edu) | 3D scans of museum objects; the CC0 ones | the object's record |
@@ -236,7 +239,7 @@ Search everything or one site, turn models around, see surfaces in 3D, stand ins
 **Do you make art yourself?** It can be in this list: see [the guide for artists](https://github.com/Rare-Works/game-assets/blob/main/docs/artists.md).
 
 ## What it runs, fetches and writes
-- It runs on your computer, and starts Blender only to draw a model that has no picture or to turn one into GLB.
+- It runs on your computer, and starts Blender only to draw a model that has no picture, to draw one from behind, or to turn one into GLB.
 - It sends your search words to Poly Haven, ambientCG, Poly Pizza, the Smithsonian, the Cleveland Museum of Art, 3dassets.dev, Spritefetch, Free Game 3D Assets, Polyfork, Icosa Gallery, Sketchfab (when you saved a token), the Metropolitan Museum of Art and GitHub (`source_find`), and downloads lists, pictures and files from the sources above. Once a day it asks PyPI for its own newest version ([you can turn that off](#staying-up-to-date)). Nothing else leaves your computer: no tracking, no project files, no accounts. What your agent sees goes to the AI service you use it with, as always.
 - It writes to the asset folder and the two record files in your game, and to `~/.game-assets`.
 
