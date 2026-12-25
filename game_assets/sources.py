@@ -326,6 +326,74 @@ def clip_hits(query, source="", pack="", without=()):
     return out
 
 
+_SAYS_NO_NAME = {w for g in _MOVES for w in g} | {"up", "down", "left", "right", "front", "back", "side", "north", "south", "east", "west", "frame", "anim", "animation",
+                                                  "strip", "sheet", "spritesheet", "sprite", "loop", "cycle", "4way", "8way", "png", "gif", "webp"}
+
+
+def _who(a):
+    """Its folder and what its name says besides the move, the direction and the number: knight_idle and orc_attack are two characters."""
+    return posixpath.dirname(a.id), frozenset(w for w in tokens(a.title) if w not in _SAYS_NO_NAME and not w.isdigit())
+
+
+def _characters(assets):
+    """{who: [names of the files]}"""
+    out = {}
+    for a in assets:
+        out.setdefault(_who(a), []).append(a.title)
+    return out
+
+
+def moves_of(asset, end=math.inf):
+    """The names of the moves a character comes with: the clips in a model, or the files of the same character beside a sprite. None: can't be told without more work.
+    end: when a model that is still loading is let go (time.monotonic())."""
+    if motion := _animations().get(asset.id):
+        return [c[0] for c in motion["clips"]]
+    if asset.kind == "model":
+        if "no skeleton" in asset.detail:
+            return []
+        if "glb" not in asset.formats or "entry" in asset.ref and "files" not in asset.ref:
+            return None
+        with net.light(25 * 2**20, end):  # not every source says how big a model is
+            files = SOURCES[asset.source].fetch(asset, "glb", "1k")
+        return next(([c[0] for c in glb.motion(data)["clips"]] for name, data in files.items() if name.endswith(".glb")), None)
+    if asset.kind != "sprite" or not hasattr(SOURCES[asset.source], "in_pack"):
+        return None
+    if "entry" in asset.ref and "files" not in asset.ref:
+        names = max(_characters(in_pack(asset.id)).values(), key=lambda names: sum(any(g & set(tokens(n)) for n in names) for g in _MOVES), default=[])  # of a pack: the one with most
+    elif (head := asset.id.rpartition(":")[0]) != asset.source:
+        names = _characters(in_pack(head)).get(_who(asset), [])
+    else:
+        return None
+    return names if len(names) > 1 and any(g & set(tokens(n)) for g in _MOVES for n in names) else None  # one file can hold every move without saying so
+
+
+def with_moves(names, wanted):
+    """Those of the wanted moves that one of the names says."""
+    return [w for w in wanted if any(_clip_match(w, n) > 2 for n in names)]
+
+
+def sets_of(found, thing_of, things):
+    """Which packs and which maker have most of a list of things. -> [(name, how to ask for it, [things])], the fullest first; only those with half of the list or more."""
+    packs, makers = {}, {}
+    for a in found:
+        t = things[thing_of[a.id]]
+        if not set(tokens(t)) <= set(tokens(a.title)):  # a tag can name what it only goes with
+            continue
+        head = a.id.rpartition(":")[0]
+        if head == a.source:
+            head = f"{a.source}:{a.pack}" if re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)+", a.pack) else ""
+        if a.pack and head and hasattr(SOURCES[a.source], "in_pack"):
+            packs.setdefault((a.pack, f'pack="{head}"'), {})[t] = 1
+        name = re.split(r"\s*[(,]", a.author)[0]
+        if maker := re.sub(r"[^\w-]", "", name):
+            makers.setdefault((name, f"by:{maker}"), {})[t] = 1
+
+    def fullest(sets, most):
+        return [(name, ask, [t for t in things if t in has]) for (name, ask), has in sorted(sets.items(), key=lambda s: -len(s[1])) if len(has) > 1 and len(has) * 2 >= len(things)][:most]
+    best = fullest(packs, 2)
+    return best + [m for m in fullest(makers, 1) if not best or len(m[2]) > len(best[0][2])]
+
+
 def ways(asset):
     """In how many directions its source says a character is drawn, or 0."""
     said = tokens(f"{asset.title} {asset.pack} {asset.tags} {asset.detail}") if asset.kind == "sprite" else ()

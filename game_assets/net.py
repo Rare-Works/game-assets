@@ -48,6 +48,7 @@ KEYED = {"api.poly.pizza": ("POLY_PIZZA_API", "x-auth-token", "", ""), "static.p
          "api.si.edu": ("SMITHSONIAN_API", "x-api-key", "DEMO_KEY", ""), "api.sketchfab.com": ("SKETCHFAB_API", "Authorization", "", "Token "),
          "api.itch.io": ("ITCH_API", "Authorization", "", "Bearer ")}
 MAX_BYTES = 400 * 1024 * 1024
+_light = threading.local()  # .now: what light() allows in this thread, as {"left": bytes, "end": time.monotonic()}
 
 
 def check_url(url):
@@ -189,6 +190,33 @@ def used(path):
         pass
 
 
+@contextmanager
+def light(most, end):
+    """What is downloaded in here is only looked at: together no more than this many bytes, and not after end (time.monotonic())."""
+    _light.now = {"left": most, "end": end}
+    try:
+        yield
+    finally:
+        _light.now = None
+
+
+def _read(r, url, most):
+    """At most this many bytes and one more, or less within light()."""
+    now = getattr(_light, "now", None)
+    if not now:
+        return r.read(most + 1)
+    if int(r.headers.get("Content-Length") or 0) > now["left"]:
+        raise AssetError(f"{url} is too big to only look at.")
+    parts, got = [], 0
+    while got <= most and (part := r.read(min(2**18, most + 1 - got))):
+        parts.append(part)
+        got += len(part)
+        now["left"] -= len(part)
+        if now["left"] < 0 or time.monotonic() > now["end"]:
+            raise AssetError(f"{url} is too big or too slow to only look at.")
+    return b"".join(parts)
+
+
 def get(url, max_age=None, keep=True):
     """Bytes at url. max_age: seconds a cached copy stays good; None keeps it for good. keep=False never reads or writes a copy, for links that are only good for a moment."""
     check_url(url)
@@ -207,7 +235,7 @@ def get(url, max_age=None, keep=True):
         request.add_header("Accept-Encoding", "gzip")
     try:
         with _opener.open(request, timeout=60) as r:
-            data, size, packed = r.read(MAX_BYTES + 1), int(r.headers.get("Content-Length") or 0), r.headers.get("Content-Encoding") == "gzip"
+            data, size, packed = _read(r, url, MAX_BYTES), int(r.headers.get("Content-Length") or 0), r.headers.get("Content-Encoding") == "gzip"
     except (urllib.error.URLError, http.client.HTTPException, TimeoutError, ConnectionError) as e:
         raise AssetError(f"Download failed: {url}: {e}") from e
     if len(data) > MAX_BYTES:
@@ -250,7 +278,7 @@ def get_range(url, start, size, known_as=""):
         with _opener.open(request, timeout=60) as r:
             if r.status != 206:
                 raise AssetError(f"{url} does not send part of a file.")
-            data = r.read(size + 1)
+            data = _read(r, url, size)
     except (urllib.error.URLError, http.client.HTTPException, TimeoutError, ConnectionError) as e:
         raise AssetError(f"Download failed: {url}: {e}") from e
     if len(data) != size:
@@ -283,8 +311,10 @@ def side_by_side(work, items, at_once, seconds=None):
     items = list(items)
     out, errors, left = [None] * len(items), [], iter(range(len(items)))
     lock, end = threading.Lock(), time.monotonic() + seconds if seconds else math.inf
+    limit = getattr(_light, "now", None)
 
     def run():
+        _light.now = limit
         while not errors and time.monotonic() < end:
             with lock:
                 n = next(left, None)

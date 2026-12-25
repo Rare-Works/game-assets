@@ -498,6 +498,93 @@ def test_a_model_is_an_animation_by_its_file_or_else_by_its_words(monkeypatch):
     assert not sources.narrowed(replace(model, id="library:a:k.glb", title="Knight")).narrow
 
 
+def test_characters_that_have_the_moves_come_first(library, monkeypatch):
+    bones = ["hips", "head"]
+    library("Kit", {"License.txt": KENNEY, "a/knight_one.glb": rigged(bones), "b/knight_two.glb": rigged(bones, [("Walk_Loop", 1), ("Dying", 1)]),
+                    "c/knight_three.glb": rigged(bones, [("Walk", 1), ("SwordSlash", 1), ("Death_A", 1)]), "d/knight_four.glb": b"broken"})
+    said, found, _ = server._search("knight", kind="model", source="library", moves="walk, attack, die")
+    assert [a.title for a in found[:2]] == ["knight_three", "knight_two"] and len(found) == 4
+    assert "1 of the first 4 characters have all of them, 1 have some, 1 don't say" in said
+    assert "HAS walk, attack, die" in said and "HAS walk, die" in said and "HAS none of the moves" in said and "asset_place(moves=...)" not in said
+    assert "Moves (" not in server._search("knight", kind="model", source="library")[0]
+    assert "0 of the first 4 characters have all of them" in (said := server._search("knight", kind="model", source="library", moves="swim")[0]) and "asset_place(moves=...)" in said
+
+
+def test_the_files_beside_a_sprite_say_its_moves(library):
+    library("Heroes", {"License.txt": KENNEY, **{f"elf/hero_{n}.png": b"x" for n in ("walk", "attack")}, "orc/hero_sheet.png": b"x"})
+    elf, sheet = "library:Heroes:elf/hero_walk.png", "library:Heroes:orc/hero_sheet.png"
+    names = {i: sources.moves_of(sources.find(i)[1]) for i in (elf, sheet)}
+    assert sources.with_moves(names[elf], ["walk", "attack", "die"]) == ["walk", "attack"]
+    assert names[sheet] is None  # one sheet can hold them all
+
+
+def test_a_sprite_does_not_get_the_moves_of_another_character(library):
+    library("Fighters", {"License.txt": KENNEY, **{f"all/{n}.png": b"x" for n in ("knight_idle", "knight_walk_01", "knight_walk_02", "orc_attack", "orc_idle", "bat_attack")},
+                         **{f"{n}.png": b"x" for n in ("elf/idle", "elf/walk", "troll/idle", "troll/attack")}})
+    def has(name):
+        names = sources.moves_of(sources.find(f"library:Fighters:{name}.png")[1])
+        return names and sources.with_moves(names, ["idle", "walk", "attack"])
+    assert has("all/knight_idle") == ["idle", "walk"] and has("all/orc_idle") == ["idle", "attack"]
+    assert has("elf/idle") == ["idle", "walk"] and has("troll/idle") == ["idle", "attack"]
+    assert has("all/bat_attack") is None  # one file: the rest can be in a sheet somewhere else
+
+
+def test_what_is_only_looked_at_stays_light(monkeypatch, tmp_path):
+    monkeypatch.setattr(net, "CACHE", tmp_path)
+    asked = []
+    class Answer(io.BytesIO):
+        def __init__(self, size, says):
+            super().__init__(b"x" * size)
+            self.headers = {"Content-Length": str(size)} if says else {}
+        def read(self, n=-1):
+            asked.append(n)
+            return super().read(n)
+    def opens(size, says=True):
+        monkeypatch.setattr(net, "_opener", type("O", (), {"open": lambda self, request, timeout: Answer(size, says)})())
+    url, late = "https://static.poly.pizza/{}.glb", time.monotonic() + 60
+    opens(3 * 2**20)
+    with net.light(2**20, late), pytest.raises(AssetError, match="too big to only look at"):
+        net.get(url.format("a"))
+    assert not asked  # it said how big it is
+    opens(3 * 2**20, says=False)
+    with net.light(2**20, late), pytest.raises(AssetError, match="too big or too slow"):
+        net.side_by_side(net.get, [url.format("b")], 1)  # also in the threads it starts
+    assert len(asked) < 7
+    with net.light(2**30, time.monotonic() - 1), pytest.raises(AssetError, match="too big or too slow"):
+        net.get(url.format("c"))
+    with net.light(2**20, late):
+        opens(1000)
+        assert len(net.get(url.format("d"))) == 1000
+    opens(3 * 2**20)
+    assert len(net.get(url.format("a"))) == 3 * 2**20  # to place it, it may be big
+
+
+def test_a_list_says_which_set_has_most_of_it(library):
+    library("Cellar", {"License.txt": KENNEY, **{f"{n}.png": b"x" for n in ("barrel", "crate", "torch")}})
+    library("Garden", {"License.txt": KENNEY, "barrel_plant.png": b"x"})
+    said = server.asset_search("barrel, crate, torch, anvil", source="library")
+    assert 'Made to go together, of the 4: Cellar has 3 (barrel, crate, torch): pack="library:Cellar".' in said
+    assert "Made to go together" not in server.asset_search("barrel, crate", source="library")
+    a = sources.Asset("site:1", "site", "Barrel", "model", "Kay (Kit), 3D by X", "")
+    found = [replace(a, id=f"openassets:{t}", source="openassets", title=t) for t in ("Barrel", "Crate")] + [replace(a, id="openassets:3", source="openassets", title="Lamp", tags="torch")]
+    assert sources.sets_of(found, {b.id: n for n, b in enumerate(found)}, ["barrel", "crate", "torch"]) == [("Kay", "by:Kay", ["barrel", "crate"])]
+
+
+def test_a_look_that_is_only_guessed_to_be_another_comes_last():
+    a = sources.Asset("x:1", "x", "Barrel", "sprite", "M", "", score=1)
+    painted, silent = replace(a, id="x:2", score=3, look="painted", guessed=frozenset({"look"})), replace(a, id="x:3")
+    assert [b.id for b in project.sift([painted, silent], {"look": "pixel"}, {})[0]] == ["x:3", "x:2"]
+
+
+def test_a_result_says_nothing_twice():
+    a = sources.Asset("kaykit/dungeon-kit:barrel", "kaykit", "Barrel", "model", "Kay", "", pack="Dungeon Kit")
+    many = [replace(a, id=f"{a.id}{n}") for n in range(6)]
+    lines = server._lines(many, {b.id: ["look", "view"] for b in many[1:]} | {many[0].id: ["look"]})
+    assert lines[0] == "NOT SURE with nothing behind it means: look, view." and lines[1].endswith("NOT SURE: look") and lines[2].endswith(", NOT SURE")
+    assert "Dungeon Kit" not in lines[1] and "(Dungeon Kit)" in server._line(replace(a, id="kaykit:7"))
+    assert "NOT SURE: look, view" in server._lines(many[:2], {many[1].id: ["look", "view"]})[1]
+
+
 def test_a_clip_name_finds_the_library_it_is_in(monkeypatch):
     moves = sources.Asset("library:a:moves.glb", "library", "moves", "model", "x", "", formats=["glb"])
     monkeypatch.setattr(sources, "_animations", lambda: {moves.id: {"clips": [["Jump_Start", 1], ["Run", 1], ["Walk", 1], ["Idle", 1], ["Swim", 1]],
@@ -857,7 +944,7 @@ def test_files_inside_an_opengameart_pack(monkeypatch):
 
 
 def test_a_kind_named_in_the_query_is_checked_like_one_that_was_given():
-    assert "NOT SURE: kind" in server.asset_search("tileset", source="opengameart", tile_px=16, limit=80)
+    assert "NOT SURE with nothing behind it means: kind." in server.asset_search("tileset", source="opengameart", tile_px=16, limit=80)
 
 
 def test_what_is_left_out_takes_no_place_in_the_list():

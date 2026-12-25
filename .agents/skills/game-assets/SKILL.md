@@ -11,7 +11,7 @@ If the `game-assets` MCP tools are connected, use those: they do more. Otherwise
 1. **Search** with one or two plain English words:
    `uvx game-assets search "barrel" --kind model --look lowpoly`
    Kinds: model, animation, texture, hdri, tileset, sprite, background, ui, effect, audio, voice, font.
-   `--like <id>` finds what goes with a piece already picked, `--pack <id>` lists what else is in its pack. `--no-ai` leaves out AI-made art, `--without "audio, iconify"` whole kinds or sources.
+   `--like <id>` finds what goes with a piece already picked, `--pack <id>` lists what else is in its pack. `--no-ai` leaves out AI-made art, `--without "audio, iconify"` whole kinds or sources. `--moves "walk, attack, die"` puts characters first that have those moves.
 2. **Look** at the best few before picking:
    `uvx game-assets preview <id> <id> <id> -o preview.png`
    Open the picture. Pick what fits the art the game already has: same look, view, pixel size and colors. Prefer several pieces from one pack over a mix. If nothing fits, say so.

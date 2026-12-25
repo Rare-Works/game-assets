@@ -405,7 +405,7 @@ def sift(assets, want, style, spread=True):
         if missing:
             unsaid[a.id] = missing
     for place, a in enumerate(rank(kept, style, spread)):
-        if want.get("look") in ("pixel", "painted") and "look" in unsaid.get(a.id, ()) and (a.kind == "model" or want["look"] == "pixel" and _smooth(a)):
+        if want.get("look") in ("pixel", "painted") and "look" in unsaid.get(a.id, ()) and (a.kind == "model" or a.look not in ("", want["look"]) or want["look"] == "pixel" and _smooth(a)):
             solid.append((place, a))  # drawn art is asked for: what doesn't say it is like that hardly ever is
         else:
             (unlabeled if a.id in unsaid else fits).append((place, a))
