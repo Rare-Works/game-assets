@@ -16,7 +16,7 @@ from contextlib import contextmanager
 from functools import wraps
 from pathlib import Path
 
-from . import AssetError, feet, fonts, glb, labels, licenses, materials, motion, net, play, sheets, smaller, sources, swap, unity
+from . import AssetError, feet, fonts, glb, labels, licenses, lod, materials, motion, net, play, sheets, smaller, sources, swap, unity
 
 MANIFEST = "game-assets.json"
 CREDITS = "ASSET_CREDITS.md"
@@ -57,6 +57,11 @@ def load(root):
     return data
 
 
+def _save_manifest(root, data):
+    data["assets"] = dict(sorted(data["assets"].items()))
+    net.write_atomic(root / MANIFEST, (json.dumps(data, indent=2, ensure_ascii=False) + "\n").encode())
+
+
 def save(root, data):
     lists = {rel: (json.dumps(slots, indent=1, ensure_ascii=False) + "\n").encode() for rel, slots in _paths(data).items() if slots or rel in data.get("path_lists", {})}
     old = [rel for rel in data.get("path_lists", {}) if rel not in lists]  # of a look that is gone, or from when this was a web game
@@ -65,8 +70,7 @@ def save(root, data):
         data["path_lists"] = {rel: _text_hash(content) for rel, content in lists.items()}
     else:
         data.pop("path_lists", None)
-    data["assets"] = dict(sorted(data["assets"].items()))
-    net.write_atomic(root / MANIFEST, (json.dumps(data, indent=2, ensure_ascii=False) + "\n").encode())
+    _save_manifest(root, data)
     lines = ["# Asset credits", "", f"Written by the game-assets tool from `{MANIFEST}`. Change it there, not here.", "",
              "| Asset | Status | What | Author | License | Source |", "|---|---|---|---|---|---|"]
     for slot, a in data["assets"].items():
@@ -104,7 +108,7 @@ def _paths(data):
     for key, a in data["assets"].items():
         option, _, slot = key.rpartition("/")
         folder = f"{base}/options/{option}/" if option else f"{base}/"
-        out.setdefault(folder + PATHS, {})[slot] = [rel.removeprefix(folder) for rel in a["files"]]
+        out.setdefault(folder + PATHS, {})[slot] = [rel.removeprefix(folder) for rel in original_files(a)]
     return out
 
 
@@ -186,6 +190,15 @@ def _without_option(root, data, option, moves, dropped):
             d.rmdir()
 
 
+def _moved(entry, moves):
+    moved = entry | {"files": {moves[rel]: digest for rel, digest in entry["files"].items()}}
+    if material := entry.get("material"):
+        moved["material"] = moves[material]
+    if derived := entry.get("lod"):
+        moved["lod"] = derived | {"path": moves[derived["path"]]}
+    return moved
+
+
 @exclusive
 def rename_option(root, option, new):
     """Another name for a look: its files move along. -> the folder it had and the one it has"""
@@ -205,7 +218,7 @@ def rename_option(root, option, new):
         raise AssetError(f"The folder {new_folder} is there already. Nothing was changed.")
     data["options"] = {new if name == option else name: s for name, s in data["options"].items()}
     data["assets"] = {k: a for k, a in data["assets"].items() if k not in mine} | {
-        f"{new}/{k.partition('/')[2]}": a | {"files": {moves[rel]: digest for rel, digest in a["files"].items()}} | ({"material": moves[a["material"]]} if a.get("material") else {}) for k, a in mine.items()}
+        f"{new}/{k.partition('/')[2]}": _moved(a, moves) for k, a in mine.items()}
     _without_option(root, data, option, moves, [])
     return old_folder, new_folder
 
@@ -294,7 +307,7 @@ def pick(root, option, why=""):
             passed[name] = s | {"assets": {k.split("/")[1]: a["asset_id"] for k, a in others.items() if k.split("/")[0] == name}}
     data["style"] = style
     data["assets"] = {k: a for k, a in data["assets"].items() if "/" not in k} | {
-        slot: a | {"files": {moves[rel]: digest for rel, digest in a["files"].items()}} | ({"material": moves[a["material"]]} if a.get("material") else {}) for slot, a in mine.items()}
+        slot: _moved(a, moves) for slot, a in mine.items()}
     dropped = [rel for a in others.values() for rel in a["files"]] + sorted(replaced)
     with all_or_nothing(root, [rel + end for rel in dict.fromkeys((*moves, *moves.values(), *dropped)) for end in ("", ".meta")]):
         for rel in dropped:  # first: the look's own file can go where the shared one was
@@ -459,6 +472,12 @@ def _unchanged(root, entry, slot, stays=False):
             changed = path.exists() and sha(path) != digest
         if changed:
             raise AssetError(f"{rel} (slot {slot}) was changed by hand since it was placed. Look at it first; nothing was replaced.")
+
+
+def original_files(entry):
+    """The slot's files without a lower-detail copy, which can always be made again."""
+    derived = entry.get("lod", {}).get("path")
+    return [rel for rel in entry["files"] if rel != derived]
 
 
 def _folder(data, option, kind):
@@ -820,6 +839,43 @@ def place(root, asset_id, slot, fmt="", resolution="1k", replace=False, why="", 
 
 
 @exclusive
+def make_lod(root, slot, ratio=0.5):
+    """Make one lower-detail copy of a license-checked placeholder."""
+    data = load(root)
+    entry = data["assets"].get(slot)
+    if not entry or entry["status"] != "placeholder" or not entry.get("license_check"):
+        raise AssetError(f"Slot {slot} does not hold a license-checked placeholder.")
+    originals = original_files(entry)
+    if entry["kind"] != "model" or entry.get("animation") or len(originals) != 1 or not originals[0].endswith(".glb"):
+        raise AssetError(f"Slot {slot} needs a single static GLB model to make an LOD.")
+    original = originals[0]
+    source = inside(root, original)
+    if not source.is_file():
+        raise AssetError(f"{original} is missing. Place it again before generating an LOD.")
+    _unchanged(root, entry, slot)
+    rel = original.removesuffix(".glb") + ".lod1.glb"
+    target = inside(root, rel)
+    old_lod = entry.get("lod", {}).get("path")
+
+    def check_target():
+        if (root / rel).is_symlink() or (target.exists() and old_lod != rel):
+            raise AssetError(f"{rel} already exists and is not a managed LOD. Nothing was changed.")
+
+    check_target()
+    result, before, after = lod.simplify(source.read_bytes(), ratio)
+    if not source.is_file():
+        raise AssetError(f"{original} disappeared during simplification. No LOD was saved.")
+    _unchanged(root, entry, slot)
+    check_target()
+    entry["files"][rel] = hashlib.sha256(result).hexdigest()
+    entry["lod"] = {"path": rel, "ratio": ratio, "original_triangles": before, "triangles": after, "modified": "Mesh simplified"}
+    with all_or_nothing(root, [rel]):
+        net.write_atomic(target, result)
+        _save_manifest(root, data)
+    return rel, before, after, entry.get("credit", "")
+
+
+@exclusive
 def finalize(root, slot, path, author, license, source, title="", same_feet=False):
     """Swaps a placeholder for the real art, in the same place. same_feet: moves the drawing in its picture, or the model on its pivot, so it stands where the old one stood.
     -> (files, lines about where it stands)"""
@@ -851,7 +907,7 @@ def finalize(root, slot, path, author, license, source, title="", same_feet=Fals
             elif found["off"]:
                 more["stood"] = stood  # for when the user says yes: the old picture is gone by then
     elif old["kind"] == "model" and (model := next((f for f in files if f.lower().endswith(".glb")), None)):
-        there = next((inside(root, rel) for rel in old["files"] if rel.endswith(".glb")), None)
+        there = next((inside(root, rel) for rel in original_files(old) if rel.endswith(".glb")), None)
         was = there.read_bytes() if there and there.exists() else b""
         found = swap.compare(stood or (swap.stand(was) if was else None), files[model])
         said = swap.lost(was, files[model]) if was else []
@@ -877,7 +933,7 @@ def finalize(root, slot, path, author, license, source, title="", same_feet=Fals
         more |= {k: old[k] for k in ("cut", "play")}
     # Compare what the code loads before and after; the paths are the promise slots make.
     option, _, name = slot.rpartition("/")
-    before = {rel.removeprefix(f"{_folder(data, option, old['kind'])}/{name}") for rel in old["files"] if rel.rpartition("/")[2] not in WRITTEN}
+    before = {rel.removeprefix(f"{_folder(data, option, old['kind'])}/{name}") for rel in original_files(old) if rel.rpartition("/")[2] not in WRITTEN}
     after = {"." + n.rsplit(".", 1)[-1] for n in files} if len(files) == 1 else {"/" + n for n in files}
     if not again and not before <= after:
         raise AssetError(f"The new art must keep the same file names and types, or the game's paths break. Slot {slot} has: {', '.join(sorted(old['files']))}. "
@@ -899,7 +955,7 @@ def _clips(data):
 
 def _motion(root, entry):
     """What the slot's .glb holds (clips, body, bones), or None when it has no .glb that can be read."""
-    for rel in entry["files"]:
+    for rel in original_files(entry):
         if rel.endswith(".glb"):
             try:
                 return glb.motion(inside(root, rel).read_bytes())
@@ -1115,7 +1171,7 @@ def _again(root, data, slot):
     if entry["status"] == "final" or not entry.get("asset_id"):
         raise AssetError("it is final art, which only whoever made it has. Get it from them or from a backup.")
     source, asset, proof = _found(data, entry["asset_id"])
-    moves, cut, had = entry.get("moves"), entry.get("cut", {}), entry["files"]
+    moves, cut, had = entry.get("moves"), entry.get("cut", {}), {rel: entry["files"][rel] for rel in original_files(entry)}
     other = _found(data, moves["asset_id"]) if moves else None
     fmt = next((e for e in ("fbx", "obj") if any(rel.endswith(f".{e}") for rel in had)), "glb") if asset.kind == "model" else ""
     files, _, _, _, made_from, _ = _fetch(source, asset, other, fmt, entry.get("resolution", "1k"), ", ".join([*((moves.get("asked") or moves["clips"]) if moves else []), *entry.get("kept_clips", [])]), cut.get("cut", ""), cut.get("pieces", ""), entry.get("play", ""),
@@ -1158,7 +1214,7 @@ def restore(root):
     """Fetches the files of placeholders that are gone and writes those that are the same as before. Files that are there are never touched.
     -> ([files that are back], {slot: why its files are not})"""
     data = load(root)
-    slots = [slot for slot, a in data["assets"].items() if any(not inside(root, rel).exists() for rel in a["files"])]
+    slots = [slot for slot, a in data["assets"].items() if any(not inside(root, rel).exists() for rel in original_files(a))]
 
     def fetch(slot):
         try:
@@ -1193,6 +1249,9 @@ def restore(root):
                 continue
             data["assets"][slot] = now["assets"][slot]
         back += files
+    for slot, entry in data["assets"].items():
+        if (derived := entry.get("lod")) and not inside(root, derived["path"]).exists():
+            failed.setdefault(slot, f"Run asset_lod with ratio={derived['ratio']} to regenerate {derived['path']}.")
     return back, failed
 
 

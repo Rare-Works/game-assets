@@ -84,10 +84,11 @@ def art(root, slot):
     entry = data["assets"].get(slot)
     if not entry:
         raise AssetError(f"There is no slot {slot} in this game. Put the art in the game with asset_place first.")
-    if gone := [f for f in entry["files"] if not (root / f).exists()]:
+    files = games.original_files(entry)
+    if gone := [f for f in files if not (root / f).exists()]:
         raise AssetError(f"{gone[0]} is missing. asset_restore fetches it again.")
     return {"root": str(root), "slot": slot, "kind": entry["kind"], "look": games.style_for(data, slot.rpartition("/")[0]).get("look", ""), "id": entry.get("asset_id", ""), "title": entry["title"], "author": entry["author"],
-            "license": entry["license"], "page": entry["source"], "files": list(entry["files"])}
+            "license": entry["license"], "page": entry["source"], "files": files}
 
 
 def told(row):

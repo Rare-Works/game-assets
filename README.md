@@ -174,6 +174,19 @@ uvx game-assets restore --project path/to/game
 ```
 A file is written only when it is the same as the one that was placed. Files that are there are left alone, and your own final art has to come from you. In Unity, keep the `.meta` files in the repo.
 
+### Optional lower-detail models
+
+Install the optional [glTF Transform CLI](https://gltf-transform.dev/cli) with `npm install --global @gltf-transform/cli`
+and make sure `gltf-transform` is on the MCP server's PATH. Then call `asset_lod(project=..., slot="tree-oak", ratio=0.5)`
+on an existing, license-checked static GLB placeholder. This generates one `tree-oak.lod1.glb` beside `tree-oak.glb`.
+Keep using the original up close and load the simplified file farther away. No decoder or engine changes are added.
+
+The error limit can leave more triangles than the requested ratio. The tool reports the actual
+count and writes nothing if it cannot simplify the mesh. Rigging, animation, morph targets and external data are unsupported.
+The derivative is audited with the original's license record and is removed when the slot is replaced, finalized or removed.
+If the copy goes missing, run `asset_lod` again after restoring the original.
+Keep the original attribution where required, and note the mesh simplification when distributing that derivative.
+
 ## In the scene you have open
 "Put three barrels by the door." With the game open in Unity, Godot or Unreal, or a scene in Blender, your agent can do that too:
 

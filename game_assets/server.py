@@ -1145,6 +1145,20 @@ def _placed(project, asset_id, slot, format, resolution, replace, option, why, m
 
 
 @tool(destructive=True)
+def asset_lod(project: Project, slot: Slot,
+              ratio: Annotated[float, Field(gt=0, lt=1, description="Target fraction of triangles to keep; the error limit may leave more.")] = 0.5,
+              option: Option = "") -> str:
+    """Make or regenerate one lower-detail GLB beside a placed static placeholder using the optional glTF Transform CLI.
+    Writes the derivative and its manifest entry, never the original or its credits. Does not go online.
+    The game can load this file for the distant view; this tool does not change game code."""
+    rel, before, after, credit = games.make_lod(games.root_of(project), f"{option}/{slot}" if option else slot, ratio)
+    out = f"Wrote {rel}: {before:,} → {after:,} triangles. The full-detail model and credits are unchanged."
+    if credit:
+        out += "\nKeep its existing credit and note that the mesh was simplified when you distribute the lower-detail version."
+    return out
+
+
+@tool(destructive=True)
 def asset_remove(project: Project, slot: Annotated[str, _about("A placeholder slot that asset_place made.")], option: Option = "") -> str:
     """Take a placeholder out of the game: its files are deleted and its record and credit line are removed from game-assets.json and ASSET_CREDITS.md.
     Use it when the game no longer needs that art. To swap it for other free art use asset_place(replace=true); for final art, asset_finalize.
