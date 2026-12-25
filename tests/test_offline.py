@@ -1147,6 +1147,16 @@ def test_plugin_and_package_agree():
     assert f"mcp-name: {registry['name']} -->" in (root / "README.md").read_text(encoding="utf-8")  # how the MCP Registry checks the PyPI package is ours
 
 
+def test_the_guides_name_every_tool_source_and_file():
+    # A new one isn't done until people can read about it.
+    root = Path(__file__).parent.parent
+    readme, inside = ((root / name).read_text(encoding="utf-8") for name in ("README.md", "CONTRIBUTING.md"))
+    tools = [t.name for t in asyncio.run(server.mcp.list_tools())]
+    assert [t for t in tools if f"`{t}" not in readme] == []
+    assert [s for s in sources.SOURCES if s not in re.sub(r"[\s-]", "", readme.lower())] == []
+    assert [f.name for f in (root / "game_assets").glob("*.py") if f.name != "__init__.py" and not f.name.startswith("blender_") and f"{f.name}`" not in inside] == []
+
+
 def test_the_choices_are_real_and_the_readme_shows_them():
     assert (tuple(choices.LOOKS), tuple(choices.VIEWS), tuple(choices.KINDS)) == (project.LOOKS, project.VIEWS, sources.KINDS)
     readme = (Path(__file__).parent.parent / "README.md").read_text(encoding="utf-8")
