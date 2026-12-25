@@ -5945,6 +5945,29 @@ def test_frames_of_different_sizes_come_from_the_list(library, game):
     assert [Image.open(game / f).size for f in files] == [(10, 20), (18, 16), (8, 9)] and project.load(game)["assets"]["ant"]["cut"]["cut"].startswith("box 0,0,10,20 ")
 
 
+def test_equal_frames_with_gaps_move_and_turned_ones_are_refused(library, game):
+    im = drawn_sheet((33, 10), (0, 0, 10, 10), (11, 0, 21, 10), (22, 0, 32, 10))
+    def beside(**more):
+        return json.dumps({"frames": {f"walk_{n}": {"frame": {"x": 11 * n, "y": 0, "w": 10, "h": 10}} | more for n in range(3)}}).encode()
+    library("a", {"LICENSE": "CC0", "ant.png": png_of(im), "ant.json": beside(), "bee.png": png_of(im), "bee.json": beside(rotated=True)})
+    project.set_style(game, {"engine": "web"})
+    files, *_ = project.place(game, "library:a:ant.png", "ant", cut="frames", plays="walk 1-3 at 8")
+    made = json.loads((game / next(f for f in files if f.endswith(".json"))).read_text(encoding="utf-8"))
+    assert [f["frame"]["x"] for f in (made["frames"].values() if isinstance(made["frames"], dict) else made["frames"])] == [0, 11, 22]
+    for ask in (lambda: server.asset_preview(["library:a:bee.png"], cut="frames"), lambda: project.place(game, "library:a:bee.png", "bee", cut="frames")):
+        with pytest.raises(AssetError, match="3 of the 3 frames .* lie on their side"):
+            ask()
+
+
+def test_unreal_gets_a_wav_also_when_nothing_else_changes():
+    # As loud as wanted, once the encoder has made it 5% quieter, as it does with everything. Long, so what it adds at the ends hardly counts.
+    wanted = smaller.array("h", [int(4880 * math.sin(i / 30)) for i in range(4 * smaller.RATE) for _ in range(2)])
+    song = {"a.mp3": smaller._mp3(wanted)}
+    assert smaller.sound(song, "x", "even, trim") == (song, [])
+    made, said = smaller.sound(song, "x", "even, trim, wav")
+    assert list(made) == ["a.wav"] and made["a.wav"][:4] == b"RIFF" and said == []
+
+
 def test_loose_bits_are_named(library):
     im = drawn_sheet((200, 60), (0, 0, 40, 50), (44, 10, 46, 12), (60, 0, 100, 50), (110, 0, 150, 50), (190, 50, 192, 52))
     found = sheets.boxes(im, "drawings")

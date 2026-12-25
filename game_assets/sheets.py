@@ -80,7 +80,7 @@ def on_tiles(im, guess, tile):
 
 
 def listed(files):
-    """The frames in the list beside a sheet, a .json as many packers write it: [(x, y, width, height, name)], [] when there is none that can be read."""
+    """The frames in the list beside a sheet, a .json as many packers write it: [(x, y, width, height, name, whether it lies on its side)], [] when there is none that can be read."""
     for name, data in files.items():
         if not name.lower().endswith(".json"):
             continue
@@ -91,7 +91,7 @@ def listed(files):
             for f in some:
                 r = f.get("rectangle") or f["frame"]
                 w, h = int(r.get("width", r.get("w"))), int(r.get("height", r.get("h")))
-                found.append((int(r["x"]), int(r["y"]), *((h, w) if f.get("rotated") is True else (w, h)), str(f.get("name", f.get("filename", "")))))
+                found.append((int(r["x"]), int(r["y"]), *((h, w) if f.get("rotated") is True else (w, h)), str(f.get("name", f.get("filename", ""))), f.get("rotated") is True))
         except (ValueError, LookupError, TypeError, AttributeError):
             continue
         if found:
@@ -103,8 +103,8 @@ def stated(files):
     """What that list says when all frames are one size on one grid: ((frame width, frame height), [(x, y, name)]), else None"""
     found = listed(files)
     sizes = {f[2:4] for f in found}
-    if len(sizes) == 1 and min(size := sizes.pop()) > 0 and all(x % size[0] == 0 and y % size[1] == 0 for x, y, *_ in found):
-        return size, [(x, y, name) for x, y, _, _, name in found]
+    if len(sizes) == 1 and not any(f[5] for f in found) and min(size := sizes.pop()) > 0 and all(x % size[0] == 0 and y % size[1] == 0 for x, y, *_ in found):
+        return size, [(x, y, name) for x, y, _, _, name, _ in found]
     return None
 
 
@@ -114,6 +114,8 @@ def by_list(files, size):
     found = listed(files)
     if not found or stated(files):
         return None
+    if turned := sum(f[5] for f in found):  # packers turn them different ways, so turning them back would be a guess
+        raise AssetError(f"{turned} of the {len(found)} frames in the list of this sheet lie on their side to save room, so pieces would come out sideways. Place it without cut: the list comes along, and an engine that reads it turns them upright.")
     there = [f for f in found if min(f[:2]) >= 0 and min(f[2:4]) > 0 and f[0] + f[2] <= size[0] and f[1] + f[3] <= size[1]]
     return "box " + " ".join(",".join(map(str, f[:4])) for f in there) if there else "", [f[4] for f in there], len(found) - len(there)
 

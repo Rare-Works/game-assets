@@ -68,7 +68,7 @@ def sound(files, title, how, form=""):
     -> (files, what was changed, in words)"""
     words, out, said = how.split(", "), {}, []
     for name, data in files.items():
-        both = _decoded(data, title)
+        both, before = _decoded(data, title), len(said)
         peak = max(max(both, default=0), -min(both, default=0))
         if peak < 33:  # a thousandth of what fits
             raise AssetError(f"{title} is silent, so there is nothing to change. Choose another one.")
@@ -87,13 +87,13 @@ def sound(files, title, how, form=""):
                 each = [round(v * much) for v in range(peak + 1)] + [0] * (65536 - 2 * peak - 1) + [round(v * much) for v in range(-peak, 0)]
                 both = array("h", map(each.__getitem__, both))
         end = name.rpartition(".")[2].lower()
-        if not said:
+        if len(said) == before and (end == "wav" or WAV not in words):
             out[name] = data
         elif form == MP3 or end != "wav" and WAV not in words:
             out[f"{name.rpartition('.')[0]}.mp3"] = _mp3(both)
         else:
             out[f"{name.rpartition('.')[0]}.wav"] = _wav(both)
-    return (out, said) if said else (files, [])
+    return out, said
 
 
 def as_mp3(files, title):

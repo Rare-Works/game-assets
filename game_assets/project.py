@@ -659,7 +659,7 @@ def _fetch(source, asset, other, fmt, resolution, clips, cut, pieces, plays="", 
     """The files of an asset the way the game gets them. tiles: whether cut=frames may go by the tiles of its pack. -> (files, names of the clips put on it, their names at the source, the cut with its frame size, the fingerprint of what was downloaded when the tool made something else of it, {"heard": what was done to a sound, "kept": the own clips it keeps when not all, "lacks": what neither the character nor the library has a clip for})"""
     files, added, took, more = source.fetch(asset, fmt, resolution), [], [], {"heard": [], "kept": [], "lacks": []}
     if " ".join(cut.lower().split()) == "frames" and (own := sheets.by_list(files, sheets.picture_in(files).size)) and own[0]:
-        if plays:
+        if plays and len({f[2:4] for f in sheets.listed(files)}) > 1:
             raise AssetError("The frames of this sheet have different sizes, so play can't go by them. Place it without cut: the list of its frames comes along, and most engines read it.")
         cut = own[0]
     if " ".join(cut.lower().split()) == "frames":  # the size and not "frames" is kept: final art in its place, and the same sheet fetched again, are cut the same way
