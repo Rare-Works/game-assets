@@ -1,6 +1,26 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.64.0 - 2026-12-24
+### Added
+- Sounds as loud as each other: `sound="even, trim"` in `asset_place` brings sounds from different makers to one loudness and cuts the silence at the start and end (#187).
+- `cut="box x,y,w,h ..."` takes exact boxes out of a sheet, a grid can have two different gaps and margins, and a sheet whose frames differ in size is cut by the list that comes with it. The tool names frames that lie outside the picture and loose bits, and says where the feet are in pieces trimmed one by one (#188).
+- About a 3D model, before and after it is placed: which end of a gun is the thin one, its materials, whether it has bones, real glass that makes three.js draw the scene twice, and many separate parts that are slow to draw (#189).
+- `moves` without `clips` takes one clip each for standing, walking, running, attacking, getting hit and dying, and says which of those are missing. `clips` can also name the character's own clips to keep (#189).
+- Fonts are shown at the size of the game with `drawn_px`, and a pack of fonts by its first font instead of its cover (#190).
+- LOOK TWICE on art named after a known game, film or brand: a free license from an uploader doesn't cover a design that is someone else's. It is only pointed out, never left out (#192).
+
+### Changed
+- Shorter answers: who states the license is said once, numbered rows take one line, and a model's long list of clips is not repeated (#186).
+- With look=pixel or painted, 3D models that don't state their look come last (#186).
+- Advice on a heavy model depends on what weighs, its pictures or its triangles, and is not repeated once followed (#189).
+- Packs of letters drawn as pictures say that they hold no font file (#190).
+
+### Fixed
+- `asset_place` takes the short ids that the tool prints itself, like `nature_pack:Rock_3` (#186).
+- `asset_audit` counts `walk-000` and its row as the slot `walk` (#191).
+- "lily pad" no longer finds a ThinkPad (#193).
+
 ## 0.63.0 - 2026-12-24
 
 - You see what your agent does in Unity, Godot, Blender and Unreal. The editor's view turns to what was added or moved, unless it is well in view already, and a message says what it was, where it stands and how big it is. The message shows on whatever tab you have open; the editor never switches tabs by itself (#184).
