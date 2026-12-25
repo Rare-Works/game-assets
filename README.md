@@ -72,7 +72,7 @@ Optional: install [Blender](https://www.blender.org/download/) to get pictures o
 | `uvx game-assets@latest` | by itself, each time your client starts it. Without `@latest` it stays on the version it first got |
 | Claude Code plugin | turn it on once: `/plugin`, **Marketplaces**, pick `rare-works`, turn on auto-update. By hand: **Update marketplace** in the same place, then `/reload-plugins` |
 | Claude Desktop file | download [game-assets.mcpb](https://github.com/Rare-Works/game-assets/releases/latest/download/game-assets.mcpb) again and open it |
-| Blender, Godot, Unity and VS Code add-ons | download the file again from [Set up](#set-up) and install it over the old one. In Unity, a git URL is updated with **Update** in the Package Manager |
+| Blender, Godot, Unity, Unreal and VS Code add-ons | download the file again from [Set up](#set-up) and install it over the old one. In Unity, a git URL is updated with **Update** in the Package Manager |
 
 From 0.56.0 on, your agent tells you once per session when a newer version is out, and how to get it. The tool never updates itself. The add-ons don't tell you yet: press **Watch > Custom > Releases** on this page to get a mail from GitHub.
 
@@ -231,9 +231,11 @@ Search everything or one site, turn models around, see surfaces in 3D, stand ins
 
 `asset_sources` with a source name lists its packs. `source_find` searches GitHub for more CC0 repos, and `source_add` adds one for all your projects. It also suggests other sites with free art from the [Free Game Dev Assets](https://github.com/TMHSDigital/Free-Game-Dev-Assets) catalog (176 CC0 and CC-BY sites, with the license as the catalog read it): the tool can't download from those, so you download a pack in a browser and put it in the library folder. GitHub packs are pinned to a commit and every file is checked against its checksum.
 
+**Do you make art yourself?** It can be in this list: see [the guide for artists](https://github.com/Rare-Works/game-assets/blob/main/docs/artists.md).
+
 ## What it runs, fetches and writes
 - It runs on your computer, and starts Blender only to draw a model that has no picture or to turn one into GLB.
-- It sends your search words to Poly Haven, ambientCG, LazyTextures, Poly Pizza, the Smithsonian, the Cleveland Museum of Art, 3dassets.dev, Spritefetch, Free Game 3D Assets, Polyfork, Icosa Gallery, Sketchfab (when you saved a token), the Metropolitan Museum of Art and GitHub (`source_find`), and downloads lists, pictures and files from the sources above. Once a day it asks PyPI for its own newest version ([you can turn that off](#staying-up-to-date)). Nothing else leaves your computer: no tracking, no project files, no accounts. What your agent sees goes to the AI service you use it with, as always.
+- It sends your search words to Poly Haven, ambientCG, Poly Pizza, the Smithsonian, the Cleveland Museum of Art, 3dassets.dev, Spritefetch, Free Game 3D Assets, Polyfork, Icosa Gallery, Sketchfab (when you saved a token), the Metropolitan Museum of Art and GitHub (`source_find`), and downloads lists, pictures and files from the sources above. Once a day it asks PyPI for its own newest version ([you can turn that off](#staying-up-to-date)). Nothing else leaves your computer: no tracking, no project files, no accounts. What your agent sees goes to the AI service you use it with, as always.
 - It writes to the asset folder and the two record files in your game, and to `~/.game-assets`.
 
 ## What to expect
@@ -257,7 +259,7 @@ uv run python -m scripts.make_animations   # rebuild the clip list of the animat
 ```
 Everything it keeps lives in `~/.game-assets` (move it with `GAME_ASSETS_HOME`). `cache/` in there is safe to delete.
 
-To suggest a source, open an issue with a link to the art and to the maker's CC0 statement. Want to change the code? See [CONTRIBUTING.md](CONTRIBUTING.md).
+**You make art?** [How to get it into the tool](https://github.com/Rare-Works/game-assets/blob/main/docs/artists.md): how to name your files, which licenses work, and a short form to send the link. To suggest someone else's, open an issue with a link to the art and to the maker's CC0 statement. Want to change the code? See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Credits
 All the artists above, who gave their work away. The related words for searching were made with [potion-base-8M](https://huggingface.co/minishlab/potion-base-8M) by Minish (MIT), and the names in other languages come from [Wikidata](https://www.wikidata.org) (CC0). The preview camera setup comes from [jbcom/game-asset-mcp](https://github.com/jbcom/game-asset-mcp) (MIT). The code here is under the [MIT license](LICENSE); the art it finds is CC0, or CC-BY and OGA-BY when you allow credit.

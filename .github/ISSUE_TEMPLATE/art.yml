@@ -1,0 +1,91 @@
+name: Add my art
+description: You make game art and want it in the tool's search
+title: "Art: "
+body:
+  - type: markdown
+    attributes:
+      value: "Thanks for sharing your work! [The guide for artists](https://github.com/Rare-Works/game-assets/blob/main/docs/artists.md) says what the tool can read and how to name your files."
+  - type: input
+    id: link
+    attributes:
+      label: Where is it?
+      description: A public GitHub repo is best. Another page is fine too.
+      placeholder: https://github.com/you/your-art
+    validations:
+      required: true
+  - type: input
+    id: credit
+    attributes:
+      label: The name to credit
+      description: As it should stand in a game's credits. It is public.
+    validations:
+      required: true
+  - type: dropdown
+    id: license
+    attributes:
+      label: License
+      options:
+        - CC0 (free for everything, no credit needed)
+        - CC-BY 4.0 (free for everything, with credit)
+        - OGA-BY 3.0 (free for everything, with credit)
+        - Not sure yet
+    validations:
+      required: true
+  - type: dropdown
+    id: ai
+    attributes:
+      label: Was AI used to make the art?
+      description: Both are welcome. AI-made art is marked, because some stores ask for it.
+      options:
+        - "No"
+        - Partly
+        - "Yes"
+    validations:
+      required: true
+  - type: dropdown
+    id: look
+    attributes:
+      label: Look
+      multiple: true
+      options:
+        - pixel
+        - lowpoly
+        - realistic
+        - painted
+        - It has no look (sounds, music, fonts)
+        - Something else
+    validations:
+      required: true
+  - type: dropdown
+    id: view
+    attributes:
+      label: View
+      multiple: true
+      options:
+        - 3d
+        - topdown
+        - side
+        - isometric
+        - front
+        - None of these
+  - type: input
+    id: tile
+    attributes:
+      label: Tile size
+      description: Only for pixel art on a grid.
+      placeholder: 16 px
+  - type: textarea
+    id: words
+    attributes:
+      label: What is in it?
+      description: The words people would type to find it.
+      placeholder: medieval, village, house, fence, well, 12 animated villagers
+    validations:
+      required: true
+  - type: checkboxes
+    id: mine
+    attributes:
+      label: Is it yours to share?
+      options:
+        - label: I made this art, or everyone who made it agrees, and nothing in it comes from a known game, film or brand.
+          required: true
