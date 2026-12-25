@@ -5065,7 +5065,16 @@ def test_a_list_goes_on_after_asked_too_often(library, game, monkeypatch):
     refuses[:], naps[:] = [99], []
     said = server.asset_place(str(game), "library:a", replace=True, slots={"a": "a.png", "c": "c.png", "d": "b.png"})
     assert said.count("asked too often") == 2 and naps == [10, 30]  # the second one is not even tried
-    refuses[:] = [1]
+    find, asked, naps[:] = sources.find, [], []
+
+    def busy_find(*args, **kwargs):  # looking it up can be refused too
+        asked.append(args)
+        raise AssetError("https://x/y: HTTP Error 429: Too Many Requests")
+    monkeypatch.setattr(sources, "find", busy_find)
+    with pytest.raises(AssetError, match="asked too often"):
+        server.asset_place(str(game), max_px=64, slots={"f": "library:a:a.png", "g": "library:a:b.png"})
+    assert naps == [10, 30] and len(asked) == 3
+    monkeypatch.setattr(sources, "find", find)
     monkeypatch.setattr(server, "_placed", lambda *a, **k: (_ for _ in ()).throw(AssetError("Blocked")))
     with pytest.raises(AssetError, match="Blocked"):
         server.asset_place(str(game), "library:a", slots={"e": "c.png"})
@@ -5098,6 +5107,18 @@ def test_the_preview_says_when_moves_cannot_be_put_on():
     assert not any("moves won't work on it" in line for line in preview._inside(source, replace(man, title="Oak")))
 
 
+def test_a_brief_search_keeps_what_is_not_sure():
+    one = sources.Asset("x:1", "x", "Barrel", "sprite", "Ann", "https://x")
+    assert server._short([one], {"x:1": ["look"]}) == ["x:1 | Barrel | sprite | NOT SURE: look"]
+
+
+def test_a_broken_skeleton_does_not_stop_the_preview(monkeypatch):
+    monkeypatch.setattr(preview.motion, "Rig", lambda _: 1 / 0)
+    source = types.SimpleNamespace(fetch=lambda *_: {"m.glb": rigged(["Hips", "Leg"], mesh=False)})
+    man = sources.Asset("x:1", "x", "Zombie", "model", "Ann", "https://x", formats=["glb"])
+    assert any("bones that cannot be read here" in line for line in preview._inside(source, man))
+
+
 def test_a_long_sound_in_an_effect_slot_says_so(library, game):
     library("a", {"LICENSE": "CC0", "build.wav": wav(12), "hit.wav": wav(1), "bad.wav": b"RIFF"})
     assert "It lasts 12 seconds" in server.asset_place(str(game), "library:a:build.wav", "sfx-build")
@@ -5120,7 +5141,7 @@ def test_a_brief_search_has_one_line_each(library, monkeypatch):
 
 def test_art_given_away_by_a_game_says_so():
     one = sources.Asset("opengameart:glitch-furniture-crappy", "opengameart", "Glitch furniture - Crappy", "sprite", "anarres", "https://x")
-    assert famous.released(one) == "Glitch" and not famous.named(one) and "FROM A GAME" in "".join(server._short([one])) and "gave this art away" in "".join(server._shared([one]))
+    assert famous.released(one) == "Glitch" and not famous.named(one) and "FROM A GAME" in "".join(server._short([one], {})) and "gave this art away" in "".join(server._shared([one]))
     for title, author in (("Random Procedural Glitchy Art", "Drummyfish"), ("glitch music", "celestialghost8"), ("100 glitch icons", "glitchart")):
         assert not famous.released(sources.Asset("opengameart:x", "opengameart", title, "sprite", author, "https://x"))
     assert famous.released(sources.Asset("github/open-duelyst/duelyst:ui/a.png", "github", "a.png", "ui", "Counterplay Games", "https://x")) == "Duelyst"

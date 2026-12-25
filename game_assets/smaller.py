@@ -57,10 +57,12 @@ def _decoded(data, title):
 
 def seconds(data):
     """How long a sound is, None when it can't be read here."""
-    try:
-        return len(miniaudio.decode(data, nchannels=1, sample_rate=8000).samples) / 8000
-    except miniaudio.MiniaudioError:
-        return None
+    for read in (miniaudio.wav_get_info, miniaudio.flac_get_info, miniaudio.vorbis_get_info, miniaudio.mp3_get_info):
+        try:
+            return read(data).duration
+        except miniaudio.MiniaudioError:
+            continue
+    return None
 
 
 def _loudness(both):

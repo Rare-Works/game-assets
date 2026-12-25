@@ -164,11 +164,11 @@ def _shared(shown, pack=False):
     return out
 
 
-def _short(shown):
+def _short(shown, unsaid):
     """One line for each: the id, the name when the id doesn't say it, and only what could rule it out."""
     out = []
     for a in shown:
-        said = [f for f in _facts(a) if f.startswith(("LOOK TWICE", "FROM A GAME", "AI-made", "asks for credit"))]
+        said = [f for f in _facts(a, unsaid.get(a.id, ())) if f.startswith(("NOT SURE", "LOOK TWICE", "FROM A GAME", "AI-made", "asks for credit"))]
         named = [] if re.sub(r"[\W_]", "", a.title.lower()) in re.sub(r"[\W_]", "", a.id.lower()) else [a.title]
         out.append(" | ".join([a.id, *named, a.narrow or a.kind, *said]))
     return out
@@ -739,7 +739,7 @@ def _searched(query, kind="", project="", source="", limit=24, option="", pack="
         out.append("By the same maker in the same style: " + ", ".join(f'pack="{shown[0].source}:{i}"' if not i.startswith(shown[0].source) else f'pack="{i}"' for i in more) + ".")
     out += sizes
     out += _shared(shown, bool(pack))
-    out += _short(shown) if brief else _pack_lines(shown, unsaid) if pack else _lines(shown, unsaid)
+    out += _short(shown, unsaid) if brief else _pack_lines(shown, unsaid) if pack else _lines(shown, unsaid)
     out += problems
     if not found and pack and not filtered_out and (inside := sources.in_pack(pack)):
         kinds = collections.Counter(a.narrow or a.kind for a in inside)
@@ -1080,18 +1080,9 @@ def asset_place(project: Project, asset_id: Annotated[str, _about("An id from as
     for one, its in each.items():
         which = {"asset_id": asset_id, "pieces": its} if cut else {"asset_id": its, "pieces": ""}
         try:
-            how = {"format": format, "max_px": max_px}
-            if not cut and (format or max_px or sound):  # one call for pictures and sounds together: each gets what is meant for it
-                kind = sources.find(its)[1].kind
-                if kind in ("audio", "font"):
-                    how = {"format": format if kind == "audio" and format.lower() == smaller.MP3 else "", "max_px": 0}
-                elif format.lower() == smaller.MP3 or kind == "hdri":
-                    how = {"format": "", "max_px": max_px if kind != "hdri" else 0}
-                elif format.lower() == smaller.CLEAR and "svg" not in sources.find(its)[1].formats:
-                    how["format"] = ""
-                how["sound"] = sound if kind == "audio" else ""
             if (site := re.split(r"[:/]", which["asset_id"])[0]) in busy:
                 raise AssetError(f"{site} was asked too often for now. Place this one again in a few minutes.")
+            how = {"format": format, "max_px": max_px} | ({} if cut else _in_turn(site, busy, _meant_for, its, format, max_px, sound))
             lines = _in_turn(site, busy, _placed, project, slot=one, resolution=resolution, replace=replace, option=option, why=why, moves=moves, clips=clips, cut=cut, play="", **how, **which)
         except AssetError as e:
             wrong.append(f"Slot {one} was NOT filled: {e}")
@@ -1132,6 +1123,21 @@ def _in_turn(site, busy, fill, *args, **kwargs):
                 busy.add(site)
                 raise AssetError(f"{site} was asked too often for now. Place this one again in a few minutes.") from e
             time.sleep(wait)
+
+
+def _meant_for(asset_id, format, max_px, sound):
+    """One call for pictures and sounds together: what of it is meant for this one."""
+    if not (format or max_px or sound):
+        return {}
+    asset = sources.find(asset_id)[1]
+    how = {"format": format, "max_px": max_px, "sound": sound if asset.kind == "audio" else ""}
+    if asset.kind in ("audio", "font"):
+        how |= {"format": format if asset.kind == "audio" and format.lower() == smaller.MP3 else "", "max_px": 0}
+    elif asset.kind == "hdri":
+        how |= {"format": "", "max_px": 0}
+    elif format.lower() == smaller.MP3 or format.lower() == smaller.CLEAR and "svg" not in asset.formats:
+        how["format"] = ""
+    return how
 
 
 def _placed(project, asset_id, slot, format, resolution, replace, option, why, moves, clips, cut, pieces, play, max_px, sound=""):

@@ -374,7 +374,7 @@ def _inside(source, asset):
         if PEOPLE.search(asset.title):
             try:
                 motion.Rig(data)
-            except (AssetError, ValueError, LookupError, TypeError, struct.error) as e:
+            except (AssetError, ValueError, LookupError, TypeError, ZeroDivisionError, struct.error) as e:
                 first.append(f"asset_place with moves won't work on it: it {e if isinstance(e, AssetError) else 'has bones that cannot be read here'}")
     elif (thin := glb.thin_end(data)) and (thin[1] != "y" or HELD.search(asset.title)):
         first.append(f"{'stands upright' if thin[1] == 'y' else f'long along {thin[1]}'}, with its thinner end at {thin}: on a gun that is mostly the muzzle, but check the drawings")
