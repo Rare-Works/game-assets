@@ -8,6 +8,8 @@ It covers 3D models, sprites, tilesets, backgrounds, textures, skies, UI, icons,
 
 ![A chat with an agent, beside a game. The user has a town of grey boxes and asks for low-poly vehicles, no tanks, nothing realistic. The agent shows six numbered options. The user turns down three and wants more like the tractor. The agent finds six from the same kit, then houses, shops, roads and trees that match. The town is drawn with all 31 models. The user then asks for a Ferris wheel and a hot air balloon. The agent finds two that need credit, asks first, adds them and writes a credits file with the lines the game must show.](https://raw.githubusercontent.com/Rare-Works/game-assets/main/docs/demo.gif)
 
+**[Play the games it built](https://ga.rare-works.com/).** To test the tool, we let Claude build whole games from one prompt, fix what went wrong, and run the same prompt again. Every version is there to play, with its prompt, its art checklist and the list of problems.
+
 <!-- mcp-name: io.github.Rare-Works/game-assets -->
 
 [![game-assets MCP server](https://glama.ai/mcp/servers/Rare-Works/game-assets/badges/card.svg)](https://glama.ai/mcp/servers/Rare-Works/game-assets)
