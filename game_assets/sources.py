@@ -1113,7 +1113,7 @@ class OpenGameArt(Source):
         return Asset(f"opengameart:{entry}", self.name, title, known_kind or guess(self.GUESS, "sprite"), author, f"https://opengameart.org/content/{entry}",
                      look=guess(self.LOOK), view="3d" if model else guess(self.VIEW), tile_px=int(size.group(1)) if size and not model else 0,
                      guessed=frozenset({"look", "tile_px"} | ({"view"} if not model else set()) | ({"kind"} if not known_kind else set())),
-                     detail=f"pack of {files} file{'s' * (files != 1)}" + (f", {fonts} of them fonts" if fonts else ""), score=score, ref={"repo": f"opengameart-{repo}", "entry": entry})
+                     detail=f"pack of {files} file{'s' * (files != 1)}" + (f", {fonts} font file{'s' * (fonts != 1)}" if fonts else ", letters as pictures, no font file" if re.search(self.GUESS[0][1], title, re.I) else ""), score=score, ref={"repo": f"opengameart-{repo}", "entry": entry})
 
     def search(self, query, kind):
         # A font made of pictures has no font file to count, but its name says what it is.

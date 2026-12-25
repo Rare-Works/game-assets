@@ -91,7 +91,12 @@ def _font_sample(data):
 def _font_at(data, px):
     """Digits and a line of words as the game would draw them, so many pixels high."""
     font = ImageFont.truetype(io.BytesIO(data), px)
-    lines, step = ("0123456789 +25%", "HP 80 Level 3 Gold"), math.ceil(px * 1.3)
+    lines, step = [], math.ceil(px * 1.3)
+    for text in ("0123456789", "HP 80 Level 3 Gold"):
+        while text:  # as much as fits under the big picture, the rest below it
+            many = next((n for n in range(len(text), 1, -1) if font.getlength(text[:n]) <= CELL - 4), 1)
+            lines.append(text[:many])
+            text = text[many:].lstrip()
     im = Image.new("RGBA", (max(math.ceil(font.getlength(t)) for t in lines) + 2, step * len(lines)))
     for n, text in enumerate(lines):
         ImageDraw.Draw(im).text((0, n * step), text, fill="white", font=font)

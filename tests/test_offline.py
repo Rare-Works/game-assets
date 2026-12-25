@@ -5044,7 +5044,8 @@ def test_fonts_by_feel_and_packs_without_files():
     assert all(row[3] for row in oga._entries().values()) and "15-vocal-male-strainhurtpainjump-sounds" not in oga._entries()
     assert not any("sword" in a.title.lower() for a in oga.search("medieval", "font")) and oga.search("font", "font")
     assert not [a for a in git.search("medieval", "font") if a.kind != "font"]
-    assert oga._pack("medieval-sword").detail == "pack of 3 files"
+    assert oga._pack("medieval-sword").detail == "pack of 3 files" and oga._pack("pixel-font").detail == "pack of 3 files, letters as pictures, no font file"
+    assert oga._pack("minimalist-pixel-fonts").detail == "pack of 3 files, 3 font files"
     assert sources.SOURCES["iconify"].search("potion", "ui")
 
 
@@ -5857,11 +5858,11 @@ def test_half_of_a_joined_name_counts_for_little():
 
 
 def test_fonts_at_the_size_of_the_game(library, monkeypatch):
-    face = io.BytesIO()
-    shutil.copyfileobj(ImageFont.load_default(20).path, face)  # the font that comes with Pillow
-    library("a", {"LICENSE": "CC0", "one.ttf": face.getvalue()})
-    small, big = (Image.open(io.BytesIO(server.asset_preview(["library:a:one.ttf"], drawn_px=px)[1].data)).height for px in (16, 48))
-    assert big - small == math.ceil(48 * 1.3) * 2 - math.ceil(16 * 1.3) * 2
+    face = bytes(ImageFont.load_default(20).font_bytes)  # the one that comes with Pillow
+    library("a", {"LICENSE": "CC0", "one.ttf": face})
+    small, big = (preview._font_at(face, px) for px in (16, 48))
+    assert small.height == 2 * 21 and big.height == 4 * 63 and big.width <= preview.CELL
+    assert [Image.open(io.BytesIO(server.asset_preview(["library:a:one.ttf"], drawn_px=px)[1].data)).height for px in (0, 16, 48)] == [298 + more for more in (0, 50, 260)]
     oga = sources.SOURCES["opengameart"]
     pack = replace(oga._pack("medieval-sword"), kind="font")
     fonts = [made("a.ttf", "font"), made("b.ttf", "font")]
