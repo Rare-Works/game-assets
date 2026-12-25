@@ -388,6 +388,11 @@ def weighs(data):
     return sum(doc["bufferViews"][i["bufferView"]]["byteLength"] for i in doc.get("images", []) if "bufferView" in i)
 
 
+def packed_pictures(data):
+    """Whether its pictures are KTX2 files, which can't be opened here."""
+    return "KHR_texture_basisu" in document(data).get("extensionsUsed", [])
+
+
 MANY = 40  # pieces drawn one by one
 
 

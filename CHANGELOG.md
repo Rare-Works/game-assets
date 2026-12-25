@@ -1,13 +1,26 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
-## Unreleased
+## 0.69.0 - 2026-12-25
 ### Added
 - Lower-detail copies of 3D models, for things seen from far away: `asset_lod(slot="tree-oak", ratio=0.5)` writes `tree-oak.lod1.glb` beside the original, which stays as it is. It says how many triangles were saved. For models that don't move, and it needs the free glTF Transform program (#30). Built by @DeBrie in #217, the first feature from outside the team. Thank you!
+- `brief=true` in `asset_search` gives one short line for each result: id, name and kind, and only what could rule it out. For long shopping lists (#222).
+- Art that a released game gave away, like Glitch and Duelyst, says which game it is from. It is free to use, but players can know it (#222).
+- The preview says when `moves` won't work on a rigged character, instead of only finding out when it is placed (#222).
+- A sound of more than 8 seconds in a slot for a sound effect says how long it is (#222).
 - The README names the people who sent code (#220).
 
 ### Changed
+- A list of slots goes on when a site says it was asked too often: it waits 10 and then 30 seconds. If the site still refuses, the answer says which ones to place again later (#222).
+- Slots called `icon-...`, `ui-...` or `button-...` go in the `ui` folder, also when the source calls the picture a sprite (#222).
+- Reading the style of a game whose folder isn't there yet says what to do next, instead of being an error (#222).
 - The guides are up to date again: lower-detail models, what the tool starts on your computer, what an artist's file names have to say, and the newer features in the Chinese README. A test now fails when a tool or a file is missing from them (#220).
+
+### Fixed
+- `format=clear` places an icon that is already see-through as it is, instead of refusing it (#222).
+- One song in several formats is one thing again when OpenGameArt numbered its files, so it can be placed by its pack (#222).
+- `format=webp` for a list of pictures leaves a sky in that list as it comes, instead of failing for it (#222).
+- Models with KTX2 pictures no longer get the tip to use `format=jpg`, which did nothing for them (#222).
 
 ## 0.68.0 - 2026-12-25
 ### Added

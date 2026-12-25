@@ -55,6 +55,16 @@ def _decoded(data, title):
         raise AssetError(f"{title} can't be read here, so it can't be changed. Place it as it is.") from e
 
 
+def seconds(data):
+    """How long a sound is, None when it can't be read here."""
+    for read in (miniaudio.wav_get_info, miniaudio.flac_get_info, miniaudio.vorbis_get_info, miniaudio.mp3_get_info):
+        try:
+            return read(data).duration
+        except miniaudio.MiniaudioError:
+            continue
+    return None
+
+
 def _loudness(both):
     """How loud the parts are in which something sounds, 0 to 1. Each tenth of a second counts, but not the silence between."""
     step = RATE // 5
@@ -110,7 +120,7 @@ def as_mp3(files, title):
 
 def cleared(files, title):
     """An svg icon without the shape that fills its whole canvas, like the black square of game-icons.net. Only when that is the first thing it draws:
-    the same rectangle further on, or in a clip path, is part of the drawing."""
+    the same rectangle further on, or in a clip path, is part of the drawing. One without such a square stays as it is."""
     out = {}
     for name, data in files.items():
         text = data.decode("utf-8", "replace") if name.endswith(".svg") else ""
@@ -123,9 +133,12 @@ def cleared(files, title):
         # One that is moved, see-through or only an outline is not a square behind the drawing.
         if first and re.search(r"""\b(?:transform|opacity|fill-opacity|style|class|mask|clip-path)=|\bfill=["'](?:none|transparent)|\s[xy]=["'](?!0["'])""", first[2], re.I):
             first = None
-        new = first[1] + text[first.end():] if first else text
-        if not first or not re.search(r"<(?:path|circle|rect|polygon|ellipse|g|use)\b", new):
-            raise AssetError(f"{title} has no solid square behind it that can be taken out. Nothing was placed.")
+        if not first:
+            out[name] = data
+            continue
+        new = first[1] + text[first.end():]
+        if not re.search(r"<(?:path|circle|rect|polygon|ellipse|g|use)\b", new):
+            raise AssetError(f"{title} is nothing but a solid square, so there would be nothing left. Nothing was placed.")
         out[name] = new.encode()
     return out
 

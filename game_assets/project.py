@@ -712,7 +712,10 @@ def _fetch(source, asset, other, fmt, resolution, clips, cut, pieces, plays="", 
     if sound:
         files, more["heard"] = smaller.sound(files, asset.title, sound, form)
     if form == smaller.CLEAR:
-        files = smaller.cleared(files, asset.title)
+        clear = smaller.cleared(files, asset.title)
+        if clear == files:
+            form = ""
+        files = clear
     elif form == smaller.MP3 and not more["heard"]:
         made = smaller.as_mp3(files, asset.title)
         if made == files:
@@ -777,7 +780,7 @@ def place(root, asset_id, slot, fmt="", resolution="1k", replace=False, why="", 
     if (clips or max_px) and asset.kind == "model" and fmt != "glb":
         raise AssetError("clips and max_px work on a model as glb.")
     files, added, took, cut, made_from, more = _fetch(source, asset, other, fmt, resolution, clips, cut, pieces, plays, max_px, form, sound=sound)
-    if form == smaller.MP3 and not made_from:  # it was small enough
+    if form in (smaller.MP3, smaller.CLEAR) and not made_from:  # it was small enough, or see-through as it comes
         form = ""
     changed = [f"turned from {'fbx' if 'fbx' in asset.formats else 'obj'} into glb with Blender"] if asset.kind == "model" and fmt == "glb" and asset.formats and "glb" not in asset.formats else []
     if plays:
@@ -833,6 +836,8 @@ def place(root, asset_id, slot, fmt="", resolution="1k", replace=False, why="", 
             kind = used["kind"]
         elif kind == "voice" and re.match(r"(sfx|sound|fx)([-_]|$)", name):  # "creature hurt" as sfx-hit: with the other sounds
             kind = "audio"
+        elif kind == "sprite" and re.match(r"(icon|ui|button|btn)([-_]|$)", name):  # icons from two makers, one of them listed as a sprite
+            kind = "ui"
         if kind == "model" and labeled.narrow == "animation":  # clips kept in models/: still clips for the fit check
             entry["animation"] = True
         return *_place(root, data, slot, kind, files, entry), asset, proof
@@ -1003,16 +1008,16 @@ def measures(root, slot):
         if 2**20 < len(model) <= 5 * 2**20 and (few := sum(glb.triangles(model))) < 6000:  # a cow of 3,000 triangles was 2.6 MB
             much, why = f"It is {len(model) / 2**20:.1f} MB for only {few:,} triangles", ""
             if glb.weighs(model) * 2 > len(model):
-                smaller_by = ([] if entry.get("max_px", 9999) <= 512 else ["max_px=512"]) + ([] if entry.get("picture_format") else ["format=jpg"])
+                smaller_by = [] if glb.packed_pictures(model) else ([] if entry.get("max_px", 9999) <= 512 else ["max_px=512"]) + ([] if entry.get("picture_format") else ["format=jpg"])
                 why = ". Its pictures are most of that" + (f", and {' or '.join(smaller_by)} makes them smaller" if smaller_by else "")
             elif len(entry.get("clips", [])) > 1:
                 why = ". Its animations are most of that" + (", and clips with only the ones the game plays makes it lighter" if not entry.get("kept_clips") else "")
             out.append(f"{much}{why}.")
         if len(model) > 5 * 2**20:
-            pictures, better = glb.weighs(model), [] if entry.get("max_px", 9999) <= 1024 else ["max_px=1024"]
+            pictures, better, packed = glb.weighs(model), [] if entry.get("max_px", 9999) <= 1024 else ["max_px=1024"], glb.packed_pictures(model)
             better += [] if entry.get("picture_format") else ["format=jpg"]
             out.append(f"It is {len(model) / 2**20:.0f} MB, a lot for a web game. " + (
-                f"Its pictures are {pictures / 2**20:.0f} MB of that" + (f": place it again with replace=true, {' and '.join(better)}." if better else ", already made smaller. max_px=512 makes them smaller still.") if pictures * 2 > len(model) else
+                f"Its pictures are {pictures / 2**20:.0f} MB of that" + (", in a packed format (KTX2) that the tool can't make smaller. Pick a lighter one." if packed else f": place it again with replace=true, {' and '.join(better)}." if better else ", already made smaller. max_px=512 makes them smaller still.") if pictures * 2 > len(model) else
                 f"Its {sum(glb.triangles(model)):,} triangles and its animations are most of that, and the tool can't thin those out: " + ("keep only the clips the game plays (clips), or " if entry.get("clips") and not entry.get("kept_clips") else "") + "pick a lighter one (max_triangles in asset_search)."))
     look = slot.rpartition("/")[0]
     others = [max(b - a for a, b in zip(*r, strict=True)) for k, a in data["assets"].items() if k != slot and k.rpartition("/")[0] == look and a["kind"] == "model" and (r := _reach(root, a))]

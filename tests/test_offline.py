@@ -34,7 +34,7 @@ from pathlib import Path
 import pytest
 from PIL import Image, ImageDraw, ImageFont
 
-from game_assets import AssetError, alike, browse, choices, convert, fonts, glb, joins, keys, labels, languages, licenses, lod, materials, motion, net, packs, preview, project, scene, server, sheets, smaller, sources, swap, tastes, tidy, unity, updates
+from game_assets import AssetError, alike, browse, choices, convert, famous, fonts, glb, joins, keys, labels, languages, licenses, lod, materials, motion, net, packs, preview, project, scene, server, sheets, smaller, sources, swap, tastes, tidy, unity, updates
 
 KENNEY = "Tiny Town (1.1)\nCreated/distributed by Kenney (www.kenney.nl)\nLicense: (Creative Commons Zero, CC0)\nhttp://creativecommons.org/publicdomain/zero/1.0/"
 
@@ -4998,7 +4998,9 @@ def test_an_icon_without_the_square_behind_it(library, game):
         assert (game / files[0]).read_text() == svg.format(drawn)
         (game / files[0]).unlink()
     assert len(project.restore(game)[0]) == 2 and (game / files[0]).read_text() == svg.format(drawn)
-    for name in ("bare.svg", "only.svg", "p.png"):
+    said = server.asset_place(str(game), "library:a:bare.svg", "bare", format="clear")  # see-through already: placed all the same
+    assert "placed as it comes" in said and "picture_format" not in project.load(game)["assets"]["bare"]
+    for name in ("only.svg", "p.png"):
         with pytest.raises(AssetError):
             project.place(game, f"library:a:{name}", "x", "clear")
 
@@ -5012,8 +5014,7 @@ def test_only_the_square_behind_an_icon_goes(library, game):
         return smaller.cleared({"i.svg": svg.format(inside).encode()}, "Icon")["i.svg"].decode()
     assert cleared(clip + square + drawn) == svg.format(clip + drawn)  # the one in the clip path stays
     for kept in (clip + drawn, drawn + square, '<rect width="9" height="9" fill="none" stroke="red"/>' + drawn, '<rect x="4" width="9" height="9"/>' + drawn, f'<mask id="m">{square}</mask>{drawn}'):
-        with pytest.raises(AssetError):
-            cleared(kept)
+        assert cleared(kept) == svg.format(kept)
 
 
 def test_fonts_made_of_pictures_are_found():
@@ -5046,9 +5047,108 @@ def test_two_searches_at_a_time(library, monkeypatch):
     assert most[0] == 2
 
 
+def test_a_list_goes_on_after_asked_too_often(library, game, monkeypatch):
+    library("a", {"LICENSE": "CC0", "a.png": png_of(Image.new("RGB", (4, 4))), "b.png": png_of(Image.new("RGB", (5, 4))), "c.png": png_of(Image.new("RGB", (6, 4)))})
+    place, naps, refuses = server._placed, [], [1]
+
+    def busy(*args, **kwargs):
+        if refuses and kwargs["slot"] != "a":
+            refuses[0] -= 1
+            if not refuses[0]:
+                refuses.pop(0)
+            raise AssetError("Download failed: https://x/y: HTTP Error 429: Too Many Requests")
+        return place(*args, **kwargs)
+    monkeypatch.setattr(server, "_placed", busy)
+    monkeypatch.setattr(server.time, "sleep", naps.append)
+    said = server.asset_place(str(game), "library:a", slots={"a": "a.png", "b": "b.png"})
+    assert "NOT" not in said and naps == [10]
+    refuses[:], naps[:] = [99], []
+    said = server.asset_place(str(game), "library:a", replace=True, slots={"a": "a.png", "c": "c.png", "d": "b.png"})
+    assert said.count("asked too often") == 2 and naps == [10, 30]  # the second one is not even tried
+    find, asked, naps[:] = sources.find, [], []
+
+    def busy_find(*args, **kwargs):  # looking it up can be refused too
+        asked.append(args)
+        raise AssetError("https://x/y: HTTP Error 429: Too Many Requests")
+    monkeypatch.setattr(sources, "find", busy_find)
+    with pytest.raises(AssetError, match="asked too often"):
+        server.asset_place(str(game), max_px=64, slots={"f": "library:a:a.png", "g": "library:a:b.png"})
+    assert naps == [10, 30] and len(asked) == 3
+    monkeypatch.setattr(sources, "find", find)
+    monkeypatch.setattr(server, "_placed", lambda *a, **k: (_ for _ in ()).throw(AssetError("Blocked")))
+    with pytest.raises(AssetError, match="Blocked"):
+        server.asset_place(str(game), "library:a", slots={"e": "c.png"})
+
+
+def test_one_song_in_several_formats_is_one_thing(monkeypatch):
+    song = sources.Asset("opengameart:x", "opengameart", "Song", "audio", "Ann", "https://x", ref={"entry": "x"})
+
+    def pack(*names):
+        inside = [replace(song, id=f"opengameart:x:{n}", title=n, formats=[n.rpartition(".")[2]], ref={"entry": "x", "files": {}}) for n in names]
+        return sources.only_one(types.SimpleNamespace(in_pack=lambda _: inside), song)[1].id
+    assert pack("Boss.mp3", "Boss_0.ogg") == "opengameart:x:Boss_0.ogg"
+    assert pack("Fight.ogg", "Fight.wav", "Fight_0.mp3") == "opengameart:x:Fight.ogg"
+    assert pack("step_1.ogg", "step_2.ogg") == "opengameart:x"  # two steps are two sounds
+
+
+def test_a_sky_in_a_list_of_pictures_stays_as_it_is(game, monkeypatch):
+    sky = sources.Asset("polyhaven:sky", "polyhaven", "Sky", "hdri", "Ann", "https://x", formats=["hdr"])
+    asked = {}
+    monkeypatch.setattr(sources, "find", lambda i, now=False: (None, replace(sky, kind="hdri" if i.endswith("sky") else "texture")))
+    monkeypatch.setattr(server, "_placed", lambda *_, slot, format, max_px, **__: asked.update({slot: (format, max_px)}) or [slot])
+    server.asset_place(str(game), format="webp", max_px=512, slots={"sky": "polyhaven:sky", "wall": "polyhaven:wall"})
+    assert asked == {"sky": ("", 0), "wall": ("webp", 512)}
+
+
+def test_the_preview_says_when_moves_cannot_be_put_on():
+    source = types.SimpleNamespace(fetch=lambda *_: {"m.glb": rigged(["Hips", "Leg"], mesh=False)})
+    man = sources.Asset("x:1", "x", "Zombie", "model", "Ann", "https://x", formats=["glb"])
+    assert any("moves won't work on it" in line for line in preview._inside(source, man))
+    assert not any("moves won't work on it" in line for line in preview._inside(source, replace(man, title="Oak")))
+
+
+def test_a_brief_search_keeps_what_is_not_sure():
+    one = sources.Asset("x:1", "x", "Barrel", "sprite", "Ann", "https://x")
+    assert server._short([one], {"x:1": ["look"]}) == ["x:1 | Barrel | sprite | NOT SURE: look"]
+
+
+def test_a_broken_skeleton_does_not_stop_the_preview(monkeypatch):
+    monkeypatch.setattr(preview.motion, "Rig", lambda _: 1 / 0)
+    source = types.SimpleNamespace(fetch=lambda *_: {"m.glb": rigged(["Hips", "Leg"], mesh=False)})
+    man = sources.Asset("x:1", "x", "Zombie", "model", "Ann", "https://x", formats=["glb"])
+    assert any("bones that cannot be read here" in line for line in preview._inside(source, man))
+
+
+def test_a_long_sound_in_an_effect_slot_says_so(library, game):
+    library("a", {"LICENSE": "CC0", "build.wav": wav(12), "hit.wav": wav(1), "bad.wav": b"RIFF"})
+    assert "It lasts 12 seconds" in server.asset_place(str(game), "library:a:build.wav", "sfx-build")
+    assert "It lasts" not in server.asset_place(str(game), "library:a:build.wav", "music") + server.asset_place(str(game), "library:a:hit.wav", "sfx-hit") + server.asset_place(str(game), "library:a:bad.wav", "sfx-bad")
+
+
+def test_icons_go_together(library, game):
+    library("a", {"LICENSE": "CC0", "sprites/people.png": png_of(Image.new("RGB", (4, 4)))})
+    server.asset_label(["library:a:sprites/people.png"], kind="sprite")
+    assert "/ui/icon-people.png" in server.asset_place(str(game), "library:a:sprites/people.png", "icon-people")
+    assert "/sprites/people.png" in server.asset_place(str(game), "library:a:sprites/people.png", "people")
+
+
+def test_a_brief_search_has_one_line_each(library, monkeypatch):
+    library("a", {"LICENSE": "CC0", "barrel.png": b"x", "old_barrel.png": b"x"})
+    full, brief = (server.asset_search("barrel", source="library", brief=b).splitlines() for b in (False, True))
+    rows = [line for line in brief if line.startswith("library:")]
+    assert len(rows) == 2 and all(" | " in r and " by " not in r for r in rows) and len("".join(brief)) < len("".join(full))
+
+
+def test_art_given_away_by_a_game_says_so():
+    one = sources.Asset("opengameart:glitch-furniture-crappy", "opengameart", "Glitch furniture - Crappy", "sprite", "anarres", "https://x")
+    assert famous.released(one) == "Glitch" and not famous.named(one) and "FROM A GAME" in "".join(server._short([one], {})) and "gave this art away" in "".join(server._shared([one]))
+    for title, author in (("Random Procedural Glitchy Art", "Drummyfish"), ("glitch music", "celestialghost8"), ("100 glitch icons", "glitchart")):
+        assert not famous.released(sources.Asset("opengameart:x", "opengameart", title, "sprite", author, "https://x"))
+    assert famous.released(sources.Asset("github/open-duelyst/duelyst:ui/a.png", "github", "a.png", "ui", "Counterplay Games", "https://x")) == "Duelyst"
+
+
 def test_a_new_game_gets_its_folder(tmp_path):
-    with pytest.raises(AssetError, match="make the folder first"):  # reading makes nothing
-        server.project_style(str(tmp_path / "new"))
+    assert "No style set yet" in server.project_style(str(tmp_path / "new"))  # reading makes nothing
     with pytest.raises(AssetError, match="make the folder first"):  # a mistyped path is no new game
         server.project_style(str(tmp_path / "no" / "new"), engine="web")
     assert not list(tmp_path.iterdir())
