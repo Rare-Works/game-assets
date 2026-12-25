@@ -34,7 +34,7 @@ from pathlib import Path
 import pytest
 from PIL import Image, ImageDraw, ImageFont
 
-from game_assets import AssetError, alike, browse, choices, convert, fonts, glb, joins, keys, labels, languages, licenses, materials, motion, net, packs, preview, project, scene, server, sheets, smaller, sources, swap, tastes, tidy, unity, updates
+from game_assets import AssetError, alike, browse, choices, convert, fonts, glb, joins, keys, labels, languages, licenses, lod, materials, motion, net, packs, preview, project, scene, server, sheets, smaller, sources, swap, tastes, tidy, unity, updates
 
 KENNEY = "Tiny Town (1.1)\nCreated/distributed by Kenney (www.kenney.nl)\nLicense: (Creative Commons Zero, CC0)\nhttp://creativecommons.org/publicdomain/zero/1.0/"
 
@@ -2429,13 +2429,167 @@ def test_catalog_index_is_sane():
 def test_every_tool_input_is_described_and_every_tool_says_what_it_changes():
     import asyncio
     tools = asyncio.run(server.mcp.list_tools())
-    assert len(tools) == 20
+    assert len(tools) == 21
     for t in tools:
         assert t.description and all(p.get("description") for p in t.input_schema.get("properties", {}).values()), t.name
         assert t.annotations.read_only_hint is not None and t.annotations.open_world_hint is not None, t.name
     hints = {t.name: t.annotations for t in tools}
     assert hints["asset_audit"].read_only_hint and hints["style_pick"].destructive_hint and hints["asset_place"].open_world_hint
     assert hints["asset_label"].open_world_hint and hints["asset_sources"].open_world_hint and not hints["asset_audit"].open_world_hint
+    assert hints["asset_lod"].destructive_hint and not hints["asset_lod"].open_world_hint
+
+
+def _lod_grid(n=8, **additions):
+    """A synthetic model, not an external art fixture."""
+    vertices = b"".join(struct.pack("<fff", x, y, 0) for y in range(n + 1) for x in range(n + 1))
+    faces = []
+    for y in range(n):
+        for x in range(n):
+            a = y * (n + 1) + x
+            b = a + n + 1
+            faces.extend((a, a + 1, b, b, a + 1, b + 1))
+    blob = vertices + struct.pack(f"<{len(faces)}H", *faces)
+    doc = {"asset": {"version": "2.0"}, "scene": 0, "scenes": [{"nodes": [0]}],
+           "nodes": [{"name": "Grid", "translation": [2, 0, 0], "mesh": 0}],
+           "meshes": [{"primitives": [{"attributes": {"POSITION": 0}, "indices": 1, "material": 0}]}],
+           "materials": [{"name": "Red", "pbrMetallicRoughness": {"baseColorFactor": [1, 0, 0, 1]}}],
+           "accessors": [{"bufferView": 0, "componentType": 5126, "count": (n + 1)**2, "type": "VEC3", "min": [0, 0, 0], "max": [n, n, 0]},
+                         {"bufferView": 1, "componentType": 5123, "count": len(faces), "type": "SCALAR"}],
+           "bufferViews": [{"buffer": 0, "byteLength": len(vertices), "target": 34962},
+                           {"buffer": 0, "byteOffset": len(vertices), "byteLength": 2 * len(faces), "target": 34963}],
+           "buffers": [{"uri": "grid.bin", "byteLength": len(blob)}]} | additions
+    return glb.pack(json.dumps(doc).encode(), {"grid.bin": blob}.__getitem__)
+
+
+@pytest.fixture
+def lod_model(library):
+    original = _lod_grid()
+    library("lod-test", {"LICENSE": "CC0", "grid.glb": original})
+    [asset] = sources.SOURCES["library"].search("grid", "model")
+    return asset.id, original
+
+
+def test_lod_manifest_and_slot_lifecycle(game, lod_model, monkeypatch, tmp_path):
+    asset, original = lod_model
+    [base], *_ = project.place(game, asset, "mesh")
+    entry = project.load(game)["assets"]["mesh"]
+    credits = (game / project.CREDITS).read_bytes()
+    monkeypatch.setattr(lod, "simplify", lambda data, ratio: (_lod_grid(4), 128, 32))
+    low, *counts, _ = project.make_lod(game, "mesh")
+    assert counts == [128, 32] and low == "public/assets/models/mesh.lod1.glb"
+    assert (game / base).read_bytes() == original and (game / project.CREDITS).read_bytes() == credits
+    new = project.load(game)["assets"]["mesh"]
+    assert new["license_check"] == entry["license_check"] and new["files"][base] == entry["files"][base]
+    assert new["lod"]["path"] == low and project.audit(game)[1] == []
+    _, removed, *_ = project.place(game, asset, "mesh", replace=True)
+    assert removed == [low] and not (game / low).exists()
+    project.make_lod(game, "mesh")
+    final = tmp_path / "final.glb"
+    final.write_bytes(_lod_grid(2))
+    assert project.finalize(game, "mesh", str(final), "Sam", "owned", "made")[0] == [base]
+    assert not (game / low).exists()
+    project.place(game, asset, "second")
+    second, *_ = project.make_lod(game, "second")
+    assert second in project.remove(game, "second") and project.audit(game)[1] == []
+
+
+def test_lod_restore_keeps_the_original_independent(game, lod_model, monkeypatch):
+    asset, original = lod_model
+    [base], *_ = project.place(game, asset, "mesh")
+    monkeypatch.setattr(lod, "simplify", lambda data, ratio: (_lod_grid(4), 128, 32))
+    low, *_ = project.make_lod(game, "mesh")
+    (game / base).unlink()
+    (game / low).unlink()
+    back, failed = project.restore(game)
+    assert back == [base] and (game / base).read_bytes() == original
+    assert "asset_lod" in failed["mesh"]
+    project.make_lod(game, "mesh")
+    assert project.audit(game)[1] == []
+    assert json.loads((game / "public/assets/asset-paths.json").read_text()) == {"mesh": ["models/mesh.glb"]}
+
+
+def test_lod_moves_with_selected_look(game, lod_model, monkeypatch):
+    asset, _ = lod_model
+    project.set_option(game, "retro", {"look": "lowpoly"})
+    project.set_option(game, "modern", {"look": "realistic"})
+    monkeypatch.setattr(lod, "simplify", lambda data, ratio: (_lod_grid(4), 128, 32))
+    placed = {}
+    for name in ("retro", "modern"):
+        project.place(game, asset, f"{name}/mesh")
+        placed[name], *_ = project.make_lod(game, f"{name}/mesh")
+    project.rename_option(game, "retro", "classic")
+    renamed = project.load(game)["assets"]["classic/mesh"]
+    assert renamed["lod"]["path"] in renamed["files"]
+    _, moved, _ = project.pick(game, "classic")
+    assert "public/assets/models/mesh.lod1.glb" in moved
+    assert all(not (game / path).exists() for path in placed.values())
+    assert project.load(game)["assets"]["mesh"]["lod"]["path"] in moved and project.audit(game)[1] == []
+
+
+def test_lod_rolls_back_and_protects_files(game, lod_model, monkeypatch):
+    asset, original = lod_model
+    [base], *_ = project.place(game, asset, "mesh")
+    low = game / base.replace(".glb", ".lod1.glb")
+    manifest = (game / project.MANIFEST).read_bytes()
+    credits = (game / project.CREDITS).read_bytes()
+    monkeypatch.setattr(lod, "simplify", lambda data, ratio: (_lod_grid(4), 128, 32))
+    low.write_bytes(b"by hand")
+    with pytest.raises(AssetError, match="already exists"):
+        project.make_lod(game, "mesh")
+    assert low.read_bytes() == b"by hand"
+    low.unlink()
+    with monkeypatch.context() as m:
+        m.setattr(project, "_save_manifest", lambda *args: (_ for _ in ()).throw(AssetError("failed save")))
+        with pytest.raises(AssetError, match="failed save"):
+            project.make_lod(game, "mesh")
+    assert not low.exists() and (game / base).read_bytes() == original
+    assert (game / project.MANIFEST).read_bytes() == manifest and (game / project.CREDITS).read_bytes() == credits
+    project.make_lod(game, "mesh")
+    low.write_bytes(b"changed")
+    with pytest.raises(AssetError, match="changed by hand"):
+        project.make_lod(game, "mesh")
+
+
+def test_lod_rejects_bad_inputs_before_running_external_program(monkeypatch):
+    def missing():
+        raise AssetError("optional CLI missing")
+    monkeypatch.setattr(lod, "_command", missing)
+    with pytest.raises(AssetError, match="static GLB"):
+        lod.simplify(_lod_grid(animations=[{"name": "walk"}]), 0.5)
+    external = b'{"asset":{"version":"2.0"},"images":[{"uri":"file.png"}]}'
+    external += b" " * (-len(external) % 4)
+    with pytest.raises(AssetError, match="embedded data"):
+        lod.simplify(struct.pack("<4sIII4s", b"glTF", 2, 20 + len(external), len(external), b"JSON") + external, 0.5)
+    with pytest.raises(AssetError, match="less than 1"):
+        lod.simplify(_lod_grid(), 1)
+    with pytest.raises(AssetError, match="optional CLI missing"):
+        lod.simplify(_lod_grid(), 0.5)
+
+
+@pytest.mark.skipif(not shutil.which("gltf-transform"), reason="optional glTF Transform CLI is not on PATH")
+def test_asset_lod_mcp_with_real_simplifier(game, lod_model):
+    import asyncio
+    import sys
+    from mcp import ClientSession, StdioServerParameters
+    from mcp.client.stdio import stdio_client
+
+    async def call():
+        root = Path(__file__).resolve().parents[1]
+        launch = StdioServerParameters(command=sys.executable, args=[str(root / "server.py")], cwd=root)
+        async with stdio_client(launch) as (read, write), ClientSession(read, write) as session:
+            await session.initialize()
+            return await session.call_tool("asset_lod", {"project": str(game), "slot": "mesh", "ratio": 0.5})
+
+    asset, original = lod_model
+    [base], *_ = project.place(game, asset, "mesh")
+    result = asyncio.run(call())
+    assert not result.is_error, result
+    record = project.load(game)["assets"]["mesh"]["lod"]
+    assert 0 < record["triangles"] < record["original_triangles"] == 128
+    out = glb.document((game / record["path"]).read_bytes())
+    assert out["nodes"][0]["translation"] == [2, 0, 0]
+    assert out["materials"][0]["pbrMetallicRoughness"]["baseColorFactor"] == [1, 0, 0, 1]
+    assert not out.get("extensionsRequired") and (game / base).read_bytes() == original
 
 
 def test_catalog_text_that_reads_like_orders_is_left_out(monkeypatch):
