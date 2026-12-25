@@ -201,7 +201,7 @@ Search everything or one site, turn models around, see surfaces in 3D, stand ins
 | [LazyTextures](https://www.lazytextures.com) | 390 materials, 62 overlays (dust, grunge, window light, sci-fi panels), 9 skies and 297 models (buildings, rooms, streets, nature). Its maps start at 4k and are scaled down to the size you ask for; the models come as FBX, or as GLB when Blender is installed | its license statement, read on every placement |
 | [TextureCan](https://www.texturecan.com) | 643 materials: walls, tiles, wood, fabric, metal, ground, food | its terms page, read on every placement |
 | [Poly Pizza](https://poly.pizza), PSX Pizza | low-poly models, and PS1-style ones when you ask for psx, ps1 or retro; CC0 and CC-BY (needs a key) | the model's own record |
-| [OpenAssets](https://openassets.antgames.ai) | painted sprites, icons, backgrounds, models, music, sounds | its license page |
+| [OpenAssets](https://openvfx.ai/assets/) | over 27,000 sprites, icons, UI, backgrounds, textures, models, music and sounds, most of it AI-made | the notice in its repository |
 | [Mint](https://mint.gg/free-3d-models) | over 8,500 models, AI-made | the catalog's license file |
 | [Open Source Avatars](https://www.opensourceavatars.com) | rigged characters; the CC0 collections | the collection's record |
 | [Smithsonian](https://3d.si.edu) | 3D scans of museum objects; the CC0 ones | the object's record |

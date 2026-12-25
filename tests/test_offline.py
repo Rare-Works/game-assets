@@ -2,6 +2,7 @@
 import asyncio
 import base64
 import email.message
+import gzip
 import hashlib
 import importlib
 import io
@@ -6361,9 +6362,85 @@ def test_a_pack_of_one_surface_is_that_surface():
         assert sources._one_surface(pack, holds(*several)) is None
 
 
+def _reaches(low, high):
+    return {"low": list(low), "high": list(high)}
+
+
+def test_a_final_model_keeps_the_floor_with_other_proportions(monkeypatch):
+    now = {}
+    monkeypatch.setattr(swap, "stand", lambda data: now["reach"])
+    monkeypatch.setattr(glb, "document", lambda data: {})
+    now["reach"] = _reaches((-5, -1, -1), (5, 1, 1))  # a wide one with its pivot in its middle, for a cube with its pivot in its middle
+    found = swap.compare(_reaches((-1, -1, -1), (1, 1, 1)), b"")
+    assert found["scale"] == pytest.approx(0.2) and found["move"] == pytest.approx([0, -0.8, 0]) and found["moved"] == ["y"]
+    assert "its lowest point is not where the old one's was, so it would float or sink" in swap.told(found, False)[0]
+    now["reach"] = _reaches((-1, -2, -1), (1, 0, 1))  # a lamp hangs from its pivot: a longer one still hangs there
+    assert not swap.compare(_reaches((-1, -1.7, -1), (1, 0, 1)), b"")["off"]
+    now["reach"] = _reaches((-1, -1, -1), (1, 1, 1))
+    assert not swap.compare(_reaches((-1, -1, -1), (1, 1, 1)), b"")["off"]
+
+
+def test_a_model_on_its_side_does_not_replace_how_the_old_one_stood(library, game, tmp_path):
+    library("a", {"LICENSE": "CC0", "box.glb": _boned()})
+    project.set_style(game, {"engine": "web"})
+    mine = tmp_path / "mine.glb"
+    swapped = partial(server.asset_finalize, str(game), "box", str(mine), "Sam", "owned", "made here")
+    server.asset_place(str(game), "library:a:box", "box")
+    before = swap.stand(_boned())
+    mine.write_bytes(_boned())
+    real = swap.compare
+    swap.compare = lambda stood, data: real(stood, data) | {"lies": True, "off": False}
+    try:
+        assert "lie on its side" in swapped()
+    finally:
+        swap.compare = real
+    assert project.load(game)["assets"]["box"]["stood"] == before
+    assert "Not as the old one" not in swapped() and "stood" not in project.load(game)["assets"]["box"]
+
+
+def test_openassets_surfaces_looks_and_what_ai_made(monkeypatch):
+    def row(name, kind, tags, **more):
+        return {"id": f"pack/{name}", "genre": "Adventure", "type": kind, "format": "png", "name": name, "description": "", "tags": tags, "sha256": hashlib.sha256(name.encode()).hexdigest(),
+                "url": f"https://openvfx.ai/assets/files/pack/{name}.png", "page": "https://openvfx.ai/assets/pack/", "license": "CC0 1.0 Universal", "localPath": f"generated/wave1/{name}.png"} | more
+    maps = [f"mat-rust-{m}" for m in ("albedo", "normal", "roughness", "orm")]
+    rows = [row(m, "texture", ["realistic"], related=[f"pack/{o}" for o in maps if o != m]) for m in maps]
+    rows[0]["name"] = "Marble carrara albedo"
+    rows += [row("knight", "sprite", ["pixel", "isometric"]), row("noise", "texture", [], localPath="generated/procedural/noise.png"), row("fox", "sprite", [], localPath=None), row("odd", "sprite", [], license="All rights reserved")]
+    del rows[-2]["localPath"]
+    monkeypatch.setattr(net, "get_json", lambda *a: {"assets": rows})
+    orm = io.BytesIO()
+    Image.new("RGB", (2, 2), (255, 90, 200)).save(orm, "PNG")
+    rows[3]["sha256"] = hashlib.sha256(orm.getvalue()).hexdigest()
+    monkeypatch.setattr(net, "get", lambda url, *a: orm.getvalue() if "-orm" in url else url.rpartition("/")[2].removesuffix(".png").encode())
+    source = sources.OpenAssets()
+    found = {a.title: a for a in source.all().values()}
+    assert set(found) == {"Marble carrara", "knight", "noise", "fox"}
+    assert [(a.look, a.view, a.made) for a in found.values()] == [("realistic", "", "AI"), ("pixel", "isometric", "AI"), ("painted", "", ""), ("painted", "", "")]
+    files = source.fetch(found["Marble carrara"], "", "1k")
+    assert files["color.png"] == b"mat-rust-albedo" and files["normal.png"] == b"mat-rust-normal" and set(files) == {"color.png", "normal.png", "roughness.png", "metalness.png"}
+    assert Image.open(io.BytesIO(files["metalness.png"])).getpixel((0, 0)) == 200
+    assert list(source.fetch(found["fox"], "", "1k")) == ["sprite.png"]
+    rows[1]["sha256"] = "0" * 64
+    with pytest.raises(AssetError, match="checksum differs"):
+        sources.OpenAssets().fetch(sources.OpenAssets().get("pack/mat-rust-albedo"), "", "1k")
+
+
+def test_a_catalog_sent_as_gzip_is_unpacked(monkeypatch):
+    data = gzip.compress(b"[1]" * 1000)
+    assert net._unpacked(data, "x") == b"[1]" * 1000
+    for bad, says in ((data[:-9], "cut off"), (b"no gzip", "Damaged")):
+        with pytest.raises(AssetError, match=says):
+            net._unpacked(bad, "x")
+    monkeypatch.setattr(net, "MAX_BYTES", 100)
+    with pytest.raises(AssetError, match="over 0 MB"):
+        net._unpacked(data, "x")
+
+
 def test_the_back_of_a_model_is_shown(library, monkeypatch):
     library("a", {"LICENSE": "CC0", "zombie.glb": _boned()})
     source, asset = sources.find("library:a:zombie")
-    assert len(preview._seen_from(asset, source)) == 3 and preview._model_key(asset) != preview._model_key(asset, True)
+    assert [seen for _, seen, _ in preview._seen_from(asset, source)] == [", from above", ", from +x", ", from behind"] and preview._model_key(asset) != preview._model_key(asset, True)
     back = Image.new("RGBA", (9, 9), "red")
-    assert preview._seen_from(asset, source, back)[2] is back
+    assert preview._seen_from(asset, source, back)[2][0] is back
+    monkeypatch.setattr(glb, "MOST_DRAWN", 1)  # too heavy to draw here, but Blender did
+    assert preview._seen_from(asset, source, back) == [(back, ", from behind", "its back")] and preview._seen_from(asset, source) == []

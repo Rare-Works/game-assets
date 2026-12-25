@@ -48,11 +48,17 @@ def compare(stood, data):
         # Where the pivot is in the body, 0 at its low end and 1 at its high end. Flat things are measured by their width.
         long_was, long_has = (size[k] if size[k] > 0.02 * max(size) else max(size) for size in (was, has))
         before, after = -stood["low"][k] / long_was, -now["low"][k] / long_has
-        if abs(after - before) > (0.06 if k == 1 else loose):
+        if k == 1:
+            # What stands keeps its lowest point where it was, whatever its new proportions, and what hangs from its pivot its highest.
+            end = "high" if abs(before - 1) < 0.06 else "low"
+            move = stood[end][k] - now[end][k] * out["scale"]
+            if abs(move) > 0.06 * long_was:
+                out |= {"before": before, "after": after, "end": end}
+                out["moved"].append("y")
+                out["move"][k] = move
+        elif abs(after - before) > loose:
             out["moved"].append("xyz"[k])
             out["move"][k] = (after - before) * long_has * out["scale"]
-            if k == 1:
-                out["before"], out["after"] = before, after
     return out | {"off": bool(out["moved"]) or out["scale"] != 1}
 
 
@@ -78,7 +84,8 @@ def told(found, done):
         return ["It already stands as the old one did."] if done else []
     what = []
     if "y" in found["moved"]:
-        what.append(f"its pivot is {_side(found['after'])} and was {_side(found['before'])}, so it would float or sink")
+        after, before = _side(found["after"]), _side(found["before"])
+        what.append((f"its pivot is {after} and was {before}" if after != before else f"its {found['end']}est point is not where the old one's was") + ", so it would float or sink")
     if sides := [k for k in found["moved"] if k != "y"]:
         what.append(f"its pivot is somewhere else along {' and '.join(sides)}, so it would stand beside its place")
     if found["scale"] != 1:

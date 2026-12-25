@@ -12,9 +12,12 @@ Version numbers follow [Semantic Versioning](https://semver.org): while it start
 
 ### Changed
 - Search says that Polyfork's animals are animated, with clips of their own (#201).
+- OpenAssets: a surface with its normal, height, roughness and so on is one texture, pixel art and isometric art are found as that, and what its maker files under "generated" counts as AI-made, so `no_ai` leaves it out (#210).
+- Catalogs are downloaded compressed, a tenth of the size for the largest (#210).
 - The README says what results are ranked by: the game's look, view, tile size and packs, not only words (#208).
 
 ### Fixed
+- OpenAssets moved to openvfx.ai and grew to over 27,000 assets. Since that move its art could not be placed (#210).
 - Old materials are also found in a file that doesn't list them (#207).
 - A license that is share-alike, non-commercial or without changes is refused with a reason that says so, instead of "CC-BY family".
 

@@ -309,19 +309,20 @@ def _backs(models):
 
 
 def _seen_from(asset, source, back=None):
-    """Drawings of a model that show which way it points: from above and from its side, then its back: the picture given, or one in gray. [] when it can't be drawn."""
+    """Drawings of a model that show which way it points: from above and from its side, then its back: the picture given, or one in gray. A list of (picture, where it is seen from, what it shows)."""
     try:
         data = next(c for f, c in source.fetch(asset, "glb", "1k").items() if f.endswith(".glb"))
         faces = glb.solid(data)
     except (AssetError, OSError, StopIteration, ValueError, LookupError, TypeError, struct.error):
-        return []
-    if not faces:
-        return []
+        faces = []
+    behind = ", from behind", "its back"
+    if not faces:  # over MOST_DRAWN triangles: too many to draw here, but not for Blender
+        return [(back, *behind)] if back else []
     out = []
     # (what goes right, what goes down, what comes nearer): from above with +z down, from +x with +z left, and from -z
     for right, down, near, arrow in (((0, 1), (2, 1), (1, 1), "down"), ((2, -1), (1, -1), (0, 1), "left"), ((0, -1), (1, -1), (2, -1), "")):
         if back and not arrow:
-            out.append(back)
+            out.append((back, *behind))
             continue
         flat = [[(p[right[0]] * right[1], p[down[0]] * down[1], p[near[0]] * near[1]) for p in face] for face in faces]
         low = [min(p[k] for f in flat for p in f) for k in (0, 1)]
@@ -348,7 +349,7 @@ def _seen_from(asset, source, back=None):
             draw.line((8, CELL - 12, 40, CELL - 12), fill="#ffd24a", width=2)
             draw.polygon([(12, CELL - 17), (12, CELL - 7), (3, CELL - 12)], fill="#ffd24a")
             draw.text((46, CELL - 20), "+z", fill="#ffd24a", font=font)
-        out.append(im)
+        out.append((im, *{"down": (", from above", "which way it points"), "left": (", from +x", "which way it points")}.get(arrow, behind)))
     return out
 
 
@@ -457,8 +458,7 @@ def sheet(items, references=(), drawn=0, made=None):
         backs = _backs(models)
         for n, (source, asset) in enumerate(items, 1):
             if (source, asset) in models:
-                seen = zip(_seen_from(asset, source, backs.get(asset.id)), ((", from above", "which way it points"), (", from +x", "which way it points"), (", from behind", "its back")), strict=False)
-                cells += [(im, f"{n}. {asset.title}"[:22] + where, what) for im, (where, what) in seen]
+                cells += [(im, f"{n}. {asset.title}"[:22] + where, what) for im, where, what in _seen_from(asset, source, backs.get(asset.id))]
     # A few sheets get twice the room: what is on them is small.
     cell, columns = (CELL * 2, 2) if len(cells) <= 4 and items and all(a.kind in ("sprite", "tileset", "ui") for _, a in items) else (CELL, COLUMNS)
     rows, high = (len(cells) + columns - 1) // columns, cell + LABEL + (max([drawn, *(t.height for t in small.values() if t)]) + 8 if drawn else 0)

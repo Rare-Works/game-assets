@@ -861,8 +861,8 @@ def finalize(root, slot, path, author, license, source, title="", same_feet=Fals
             said = swap.told(found, same_feet) + said
             if found["off"] and same_feet:
                 files[model] = swap.right(files[model], found)
-            elif found["off"]:
-                more["stood"] = stood or swap.stand(was)  # for when the user says yes: the old model is gone by then
+            elif found["off"] or found["lies"]:
+                more["stood"] = stood or swap.stand(was)  # for when the user says yes, or exports it again: the old model is gone by then
     elif same_feet:
         raise AssetError(f"feet is for sprites and for models as glb, and slot {slot} holds a {old['kind']}. Nothing was replaced.")
     again = old.get("play") and len(files) == 1

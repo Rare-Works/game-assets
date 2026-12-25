@@ -1000,7 +1000,7 @@ def pack_paths(p):
 
 # Sites this tool already searches, so source_find doesn't suggest them again.
 SEARCHED_HOSTS = ("polyhaven.com", "ambientcg.com", "lazytextures.com", "texturecan.com", "poly.pizza", "quaternius.com", "kenney.nl", "opengameart.org", "game-icons.net", "clevelandart.org",
-                  "si.edu", "opensourceavatars.com", "mint.gg", "antgames.ai", "3dassets.dev", "spritefetch.dev", "freegameui.net", "polyfork.dev", "grab3d.com",
+                  "si.edu", "opensourceavatars.com", "mint.gg", "antgames.ai", "openvfx.ai", "3dassets.dev", "spritefetch.dev", "freegameui.net", "polyfork.dev", "grab3d.com",
                   "icosa.gallery", "metmuseum.org")
 
 
@@ -1669,6 +1669,14 @@ class Cleveland(Source):
 
 # ---------- whole catalogs published as one JSON file ----------
 
+def checked(ref, name):
+    """The file at ref's url, when it is the one its catalog names."""
+    data = net.get(ref["url"])
+    if ref.get("sha256", "") not in ("", hashlib.sha256(data).hexdigest()):
+        raise AssetError(f"Damaged download (checksum differs): {name}")
+    return data
+
+
 class Catalog(Source):
     """Subclasses give load() -> [Asset] with the download link in ref."""
     MAX_AGE = DAY
@@ -1702,20 +1710,20 @@ class Catalog(Source):
     def fetch(self, asset, fmt, resolution):
         if asset.kind == "model" and fmt != "glb":
             raise AssetError(f"{asset.title} comes as glb only.")
-        data = net.get(asset.ref["url"])
+        data = checked(asset.ref, asset.id)
         if asset.kind == "model" and data[:4] != b"glTF":
             raise AssetError(f"{self.name} did not send a model for {asset.id}.")
-        if asset.ref.get("sha256", "") not in ("", hashlib.sha256(data).hexdigest()):
-            raise AssetError(f"Damaged download (checksum differs): {asset.id}")
         return {f"{'color' if asset.kind == 'texture' else asset.kind}.{asset.ref['ext']}": data}
 
 
 class OpenAssets(Catalog):
     name = "openassets"
-    label = "OpenAssets by Ant Games (openassets.antgames.ai), whole catalog: painted sprites, icons, backgrounds, models, music, sounds"
-    LICENSE = "https://openassets.antgames.ai/license.txt"
+    label = "OpenAssets by Ant Games (openvfx.ai/assets), whole catalog: sprites, icons, UI, backgrounds, textures, models, music and sounds, most of it AI-made"
+    REPO = "https://raw.githubusercontent.com/open-era/OpenAssets/main"
+    LICENSE = f"{REPO}/NOTICE.txt"  # the page their catalog names is gone
     TYPES = {"sprite": "sprite", "portrait": "sprite", "icon": "ui", "ui": "ui", "background": "background", "tileset": "tileset", "model": "model",
              "texture": "texture", "hdri": "hdri", "music": "audio", "sound": "audio", "ambience": "audio"}
+    VIEWS = {"isometric": "isometric", "topdown": "topdown", "top-down": "topdown", "side-view": "side"}
 
     def in_pack(self, rest):
         """One of its groups, like adventure-sounds, which every result names."""
@@ -1725,17 +1733,54 @@ class OpenAssets(Catalog):
         return inside
 
     def load(self):
+        rows = [d for d in net.get_json(f"{self.REPO}/catalog.json", DAY)["assets"] if d["type"] in self.TYPES]
+        free = {text: bool(licenses.classify(text)["license"]) for text in {d["license"] for d in rows}}
+        rows = {d["id"]: d for d in rows if free[d["license"]]}
         out = []
-        for d in net.get_json("https://raw.githubusercontent.com/open-era/OpenAssets/main/catalog.json", DAY)["assets"]:
-            kind = self.TYPES.get(d["type"])
-            if not kind or not licenses.classify(d["license"])["license"]:
-                continue
+        for d in rows.values():
+            kind, maps, title = self.TYPES[d["type"]], {}, d["name"]
+            stem, _, last = d["id"].rpartition("-")
+            if kind == "texture" and d.get("related") and f"{stem}-albedo" in rows:
+                if last != "albedo":
+                    continue  # one of the maps of a surface: it comes with the color
+                title = re.sub(r"\s+albedo$", "", title, flags=re.I)
+                maps = {what: rows[i] for i in d["related"] if i in rows and i.startswith(f"{stem}-") and (what := "orm" if i == f"{stem}-orm" else map_of(i.rpartition("-")[2]))}
+            tags = set(d["tags"])
+            look = "" if kind in ("model", "audio") else "pixel" if "pixel" in tags else "realistic" if kind == "texture" and "realistic" in tags else "painted"
             size = f"{d['width']}x{d['height']}px" if d.get("width") else ""
-            out.append(Asset(f"openassets:{d['id']}", self.name, d["name"], kind, "Ant Games", d["page"], look="" if kind in ("model", "audio") else "painted",
-                             view="3d" if kind == "model" else "", guessed=frozenset({"look"}), pack=d["id"].split("/")[0], tags=" ".join([d["type"], d["genre"], *d["tags"], d["description"]]),
-                             formats=[d["format"]], triangles=d.get("triangles") or 0, detail=size, ref={"url": d["url"], "ext": d["format"], "sha256": d["sha256"],
-                                                                      "thumb": "" if kind == "audio" else d["preview"]}))
+            # They don't say how each was made. All but the first 1,242 are filed under generated/, and what code drew or played under generated/procedural/.
+            made = "AI" if d.get("localPath", "").startswith("generated/") and not d["localPath"].startswith("generated/procedural/") else ""
+            out.append(Asset(f"openassets:{d['id']}", self.name, title, kind, "Ant Games", d["page"], look=look,
+                             view="3d" if kind == "model" else next((v for t, v in self.VIEWS.items() if t in tags), ""), guessed=frozenset({"look", "view"}), pack=d["id"].split("/")[0],
+                             tags=" ".join([d["type"], d["genre"], *d["tags"], d["description"]]), formats=[d["format"]], triangles=d.get("triangles") or 0, made=made,
+                             detail=f"{size}, with {', '.join(sorted(set(maps) - {'orm'}))}" if maps else size,
+                             ref={"url": d["url"], "ext": d["format"], "sha256": d["sha256"], "thumb": "" if kind == "audio" else d.get("preview") or d["url"],
+                                  "maps": {what: {"url": m["url"], "ext": m["format"], "sha256": m["sha256"]} for what, m in maps.items()}}))
         return out
+
+    def fetch(self, asset, fmt, resolution):
+        files = super().fetch(asset, fmt, resolution)
+        maps = asset.ref["maps"]
+        for what, data in zip(maps, net.side_by_side(lambda m: checked(m, asset.id), maps.values(), 5), strict=True):
+            if what == "orm":  # only this one says what is metal: its blue. The rest of it comes as maps of their own
+                if metal := _metal(data):
+                    files["metalness.png"] = metal
+            else:
+                files[f"{what}.{maps[what]['ext']}"] = data
+        return files
+
+
+def _metal(orm):
+    """The metalness out of a picture that holds occlusion, roughness and metalness, or None when nothing in it is metal."""
+    try:
+        blue = Image.open(io.BytesIO(orm)).convert("RGB").getchannel("B")
+    except (OSError, ValueError, Image.DecompressionBombError):
+        return None
+    if blue.getextrema()[1] < 26:
+        return None
+    out = io.BytesIO()
+    blue.save(out, "PNG")
+    return out.getvalue()
 
 
 class Mint(Catalog):
