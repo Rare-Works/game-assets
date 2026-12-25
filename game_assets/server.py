@@ -3,6 +3,7 @@
 import argparse
 import collections
 import hashlib
+import itertools
 import json
 import os
 import re
@@ -22,7 +23,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import CallToolResult, TextContent, ToolAnnotations
 from pydantic import BaseModel, Field
 
-from . import CACHE, LIBRARY, AssetError, alike, browse, choices, keys, labels, languages, licenses, net, preview, project as games, scene, smaller, sources, tastes, updates
+from . import CACHE, LIBRARY, AssetError, alike, browse, choices, famous, glb, keys, labels, languages, licenses, net, preview, project as games, scene, sheets, smaller, sources, tastes, updates
 from .play import for_code
 
 INSTRUCTIONS = """Free game art (CC0, and credit-only CC-BY when the user allows it), for any game project. Use it whenever a game needs tilesets, models, textures, skies, sprites, effects, UI, sounds, voices or animations,
@@ -124,13 +125,27 @@ def _check_labels(look, view, kind=""):
 
 
 def _facts(a, unsaid=()):
-    facts = [f"{a.narrow} ({a.kind})" if a.narrow else a.kind, a.look, a.view, f"{a.tile_px}px tiles" if a.tile_px else "", f"{a.triangles:,} triangles" if a.triangles else "", a.detail, f"faces {n} ways" if (n := sources.ways(a)) else "", f"{a.made}-made" if a.made == "AI" else a.made, f"asks for credit ({a.credit})" if a.credit else "", f"license stated by {said}" if (said := sources.SAID_BY.get(a.source, "")) else "", "/".join(a.formats) if a.kind == "model" else "",
+    facts = [f"LOOK TWICE: named after {known}" if (known := famous.named(a)) else "", f"{a.narrow} ({a.kind})" if a.narrow else a.kind, a.look, a.view, f"{a.tile_px}px tiles" if a.tile_px else "", f"{a.triangles:,} triangles" if a.triangles else "", a.detail, f"faces {n} ways" if (n := sources.ways(a)) else "", f"{a.made}-made" if a.made == "AI" else a.made, f"asks for credit ({a.credit})" if a.credit else "", "/".join(a.formats) if a.kind == "model" else "",
              f"NOT SURE: {', '.join(unsaid)}" if unsaid else ""]
     return [f for f in facts if f]
 
 
 def _line(a, unsaid=()):
     return f"{a.id}\n    {a.title}" + (f" ({a.pack})" if a.pack else "") + f" by {a.author} | " + ", ".join(_facts(a, unsaid))
+
+
+def _shared(shown, pack=False):
+    """What counts for many of the assets on a page, said once: who states their license, and how to open what is a pack."""
+    who = {}
+    for a in shown:
+        if said := sources.SAID_BY.get(a.source, "").replace("a copy", "the copy it comes from"):
+            who.setdefault(said, dict())[a.source] = 1
+    out = [f"License stated by {next(iter(who))}."] if len(who) == 1 else ["License stated by " + "; ".join(f"{said}: {', '.join(names)}" for said, names in who.items()) + "."] if who else []
+    if not pack and any("entry" in a.ref and "files" not in a.ref for a in shown):
+        out.append("What is a pack is opened with asset_search(pack=<its id>).")
+    if any(famous.named(a) for a in shown):
+        out.append("LOOK TWICE: its name is that of a known game, film or brand. A free license from an uploader doesn't cover a design that is someone else's: choose another one, or ask the user.")
+    return out
 
 
 def _pack_lines(shown, unsaid):
@@ -605,6 +620,11 @@ def _searched(query, kind="", project="", source="", limit=24, option="", pack="
     if tried:
         out.append("Little is named exactly that, so words that mean about the same were tried too, ranked lower: " + "; ".join(
             f"{word}: {', '.join(near for w, near, _ in tried if w == word)}" for word in dict.fromkeys(w for w, _, _ in tried)))
+    if kind == "font" and not pack:
+        if any(a.kind != "font" and "entry" not in a.ref for a in found):
+            out.append("What is not a font but NOT SURE is one picture with letters on it: a game can't load that as a font.")
+        if len(found) < 6 and query.strip():
+            out.append("Few fonts say in their name how they look. An empty query with kind=font lists them all; see them with asset_preview.")
     if unsaid:
         missing = {field for fields in unsaid.values() for field in fields}
         out.append(f"{len(unsaid)} of them are marked NOT SURE: they don't state what you filter by."
@@ -618,6 +638,7 @@ def _searched(query, kind="", project="", source="", limit=24, option="", pack="
     if pack and page == 1 and shown and (more := sources.sisters(shown[0])):
         out.append("By the same maker in the same style: " + ", ".join(f'pack="{shown[0].source}:{i}"' if not i.startswith(shown[0].source) else f'pack="{i}"' for i in more) + ".")
     out += sizes
+    out += _shared(shown, bool(pack))
     out += _pack_lines(shown, unsaid) if pack else [_line(a, unsaid.get(a.id, ())) for a in shown]
     out += problems
     if not found and pack and not filtered_out and (inside := sources.in_pack(pack)):
@@ -681,6 +702,17 @@ def _check_cut(ids, cut, pieces, joins=""):
         raise AssetError("pieces goes with cut.")
 
 
+def _letters(source, asset):
+    """A pack of fonts is seen by its first font, not by the banner its maker drew for it."""
+    if asset.kind != "font" or "entry" not in asset.ref or "files" in asset.ref:
+        return source, asset
+    try:
+        fonts = [a for a in source.in_pack(asset.id.partition(":")[2]) if a.kind == "font"]
+    except AssetError:
+        fonts = []
+    return source, fonts[0] if fonts else asset
+
+
 def _check_drawn(px):
     if px and not 8 <= px <= preview.CELL:
         raise AssetError(f"The size on screen must be 8 to {preview.CELL} pixels.")
@@ -689,8 +721,8 @@ def _check_drawn(px):
 @tool(read_only=True, online=True, page=GALLERY)
 def asset_preview(ids: Annotated[list[str], _about("1 to 16 asset ids from asset_search, in the order to number them. Or one pack: 16 of its files from all its folders.")],
                   project: Annotated[str, _about("Full path of the game's folder, to show its own reference pictures first. Empty: none.")] = "",
-                  drawn_px: Annotated[int, _about("How many pixels high the game shows this art on screen, like 48. Each sprite, icon and model is then also shown at that size. 0: not shown.")] = 0,
-                  cut: Annotated[str, _about("Sprite sheets and tilesets: show one sheet cut into its pieces, numbered. frames (the size it seems to have), a size like 32x32 or 16x16 gap 1 margin 1, or drawings (each one by itself, whatever its size), or around 10,20 90,140 (the drawing roughly in that box; more points make a line around it), or parts, or parts around 10,20 90,140 (a character's loose parts each by itself, so the game can move them; parts.json says where each one goes). Or only look closer: zoom 0,0 800,600 shows that part of a big picture.")] = "",
+                  drawn_px: Annotated[int, _about("How many pixels high the game shows this art on screen, like 48. Each sprite, icon, model and font is then also shown at that size. 0: not shown.")] = 0,
+                  cut: Annotated[str, _about("Sprite sheets and tilesets: show one sheet cut into its pieces, numbered. frames (the size it seems to have), a size like 32x32 or 16x16 gap 1 margin 1 (gap 1x0 margin 4x2: across x down), or box 10,20,64,48 (exactly that: x,y,width,height, more after a space), or drawings (each one by itself, whatever its size), or around 10,20 90,140 (the drawing roughly in that box; more points make a line around it), or parts, or parts around 10,20 90,140 (a character's loose parts each by itself, so the game can move them; parts.json says where each one goes). Or only look closer: zoom 0,0 800,600 shows that part of a big picture.")] = "",
                   pieces: Annotated[str, _about("With cut: show only these, like '1-40'. Or rows of numbers to see them laid out as the game would, 0 for nothing there: '1 2 3 / 4 0 5 / 6 7 8'.")] = "",
                   joins: Annotated[str, _about("With cut and pieces: these are one set of walls, floors, roads or water edges that join up. sides says which piece goes where and builds sample rooms from them. swap: the same with the other color as the wall.")] = "", ctx: Context = None):
     """A picture of up to 16 assets side by side, numbered in the order given. Pass project to see the game's own reference pictures first
@@ -716,7 +748,7 @@ def asset_preview(ids: Annotated[list[str], _about("1 to 16 asset ids from asset
             ids = [a.id for a in some]
     for i in ids:
         try:
-            items.append(sources.only_one(*sources.find(i)))
+            items.append(sources.one_sheet(*sources.find(i)) if cut else _letters(*sources.only_one(*sources.find(i))))
         except AssetError as e:
             if len(ids) == 1:
                 raise
@@ -850,10 +882,11 @@ def asset_place(project: Project, asset_id: Annotated[str, _about("An id from as
                 replace: Annotated[bool, _about("Swap the placeholder already in this slot; its old files are deleted.")] = False, option: Option = "",
                 why: Annotated[str, _about("One line on why this one fits the game: the look, colors, size or pack it was matched on. asset_audit lists it.")] = "",
                 moves: Annotated[str, _about("Characters only: the id of another asset, like an animation library, whose clips to put on this one. Both need two arms and two legs.")] = "",
-                clips: Annotated[str, _about("Which clips, like 'Walk_Loop, Sword_Attack'. With moves: those to put on it; empty: the answer lists them. Without moves: the only ones of its own the model keeps, so it can be a fraction of the size.")] = "",
-                cut: Annotated[str, _about("Sprite sheets and tilesets: cut it into pieces. frames (the size it seems to have), a size like 32x32 or 16x16 gap 1 margin 1, or drawings (each one by itself, whatever its size), or around 10,20 90,140 (the drawing roughly in that box; more points make a line around it), or parts, or parts around 10,20 90,140 (a character's loose parts each by itself, so the game can move them; parts.json says where each one goes).")] = "",
+                clips: Annotated[str, _about("Which clips, like 'Walk_Loop, Sword_Attack'. With moves: those to put on it, and any of its own it should keep; empty: one each for standing, walking, running, attacking, getting hit and dying. Without moves: the only ones of its own the model keeps, so it can be a fraction of the size.")] = "",
+                cut: Annotated[str, _about("Sprite sheets and tilesets: cut it into pieces. frames (the size it seems to have), a size like 32x32 or 16x16 gap 1 margin 1 (gap 1x0 margin 4x2: across x down), or box 10,20,64,48 (exactly that: x,y,width,height, more after a space), or drawings (each one by itself, whatever its size), or around 10,20 90,140 (the drawing roughly in that box; more points make a line around it), or parts, or parts around 10,20 90,140 (a character's loose parts each by itself, so the game can move them; parts.json says where each one goes).")] = "",
                 pieces: Annotated[str, _about("With cut: only these, by their numbers in asset_preview with the same cut, like '1-4, 9'. 3+9 makes one picture of both, for a drawing in loose parts. Empty: all.")] = "",
                 play: Annotated[str, _about("With cut on a grid: which frames are which animation, like 'walk 1-6 at 12, die 7-10 once', by their numbers in asset_preview with the same cut. The sheet stays whole and gets what the engine plays: SpriteFrames for Godot, clips and an animator controller for Unity, a JSON file that Phaser and PixiJS read for others. at: pictures a second (10). once: it doesn't start over.")] = "",
+                sound: Annotated[str, _about("Sounds: 'even' makes them all about as loud as each other, 'trim' cuts the silence before and after, 'even, trim' does both. The file becomes an mp3 unless it was a wav.")] = "",
                 max_px: Annotated[int, _about("Make a picture, or the pictures on a model, at most this many pixels long, like 1024. For big paintings, textures and models; not for pixel art. 0: as it is.")] = 0,
                 slots: Annotated[dict[str, str] | None, _about("Instead of slot: several slots at once. With cut, the pieces of one sheet: {'floor': '272-279', 'chest': '573, 574'}. Without cut, a separate file for each: {'chest': 'chest.glb', 'coin': 'coin.glb'} with the pack as asset_id, or full asset ids. The end of a name is enough when one file fits, and {'walk': 'walk_000-018'} fills walk-000 to walk-018. format, max_px, why and the rest then go for all of them.")] = None) -> str:
     """Check an asset's license at its source, then download it into the game as a placeholder and record its source and license (game-assets.json, ASSET_CREDITS.md).
@@ -864,7 +897,7 @@ def asset_place(project: Project, asset_id: Annotated[str, _about("An id from as
     if not slots:
         if not asset_id:
             raise AssetError("Give asset_id, an id from asset_search.")
-        return "\n".join(_placed(project, asset_id, slot, format, resolution, replace, option, why, moves, clips, cut, pieces, play, max_px))
+        return "\n".join(_placed(project, asset_id, slot, format, resolution, replace, option, why, moves, clips, cut, pieces, play, max_px, sound))
     if pieces or play:
         raise AssetError("slots names the pieces or files itself, so leave pieces and play out.")
     if cut and (moves or clips):
@@ -873,7 +906,7 @@ def asset_place(project: Project, asset_id: Annotated[str, _about("An id from as
         raise AssetError("Give the sheet as asset_id.")
     if not asset_id and (short := [its for its in slots.values() if ":" not in its]):
         raise AssetError(f"Give the pack as asset_id, or full asset ids. Not one: {', '.join(short)}. Nothing was placed.")
-    out, said, wrong, inside = [], set(), [], []
+    out, said, wrong, inside, of_row, in_row = [], set(), [], [], {}, {}
     if not cut and asset_id:
         try:
             inside = sources.in_pack(asset_id)
@@ -881,9 +914,9 @@ def asset_place(project: Project, asset_id: Annotated[str, _about("An id from as
             inside = []
     each = {}
     for one, its in slots.items():
-        # A file in a pack can have a colon in no source, so what has one is a full id.
+        # A file in a pack can have a colon in no source, so what has one is a full id, or the end of one as a search in the pack lists it.
         try:
-            ids = [its] if cut or ":" in its else sources.named_in(asset_id, its, inside)
+            ids = [its] if cut or re.split(r"[:/]", its)[0] in sources.SOURCES or ":" in its and not inside else sources.named_in(asset_id, its, inside)
         except AssetError as e:
             wrong.append(f"Slot {one} was NOT filled: {e}")
             continue
@@ -891,25 +924,36 @@ def asset_place(project: Project, asset_id: Annotated[str, _about("An id from as
         if both := [name for name in row if name in each or name != one and name in slots]:
             raise AssetError(f"Two of these fill the same slot: {', '.join(both)}. Give the row {one} another name. Nothing was placed.")
         each |= row
+        of_row |= dict.fromkeys(row, one) if len(row) > 1 else {}
     asked = len(each) + len(wrong)
     for one, its in each.items():
         which = {"asset_id": asset_id, "pieces": its} if cut else {"asset_id": its, "pieces": ""}
         try:
             how = {"format": format, "max_px": max_px}
-            if not cut and (format or max_px):  # one call for pictures and sounds together: each gets what is meant for it
+            if not cut and (format or max_px or sound):  # one call for pictures and sounds together: each gets what is meant for it
                 kind = sources.find(its)[1].kind
                 if kind in ("audio", "font"):
                     how = {"format": format if kind == "audio" and format.lower() == smaller.MP3 else "", "max_px": 0}
                 elif format.lower() == smaller.MP3:
                     how["format"] = ""
+                how["sound"] = sound if kind == "audio" else ""
             lines = _placed(project, slot=one, resolution=resolution, replace=replace, option=option, why=why, moves=moves, clips=clips, cut=cut, play="", **how, **which)
         except AssetError as e:
             wrong.append(f"Slot {one} was NOT filled: {e}")
             continue
+        if one in of_row:  # one line for the row, once all of it is in
+            some = in_row.setdefault(of_row[one], [])
+            if not some:
+                out.append(some)
+            files = [line[2:] for line in itertools.takewhile(lambda line: line.startswith("  "), lines[1:])]
+            some.append((one, files))
+            lines = lines[1 + len(files):]
         # What holds for all of them, like the license, is said once.
         # A heading comes with its list, and a size is this one's own, also when the one before is just as big.
         out += [line for line in lines if line.startswith(("  ", "Size: ", "That is about ", "It brings ", "In a frame ")) or line.endswith(":") or line not in said]
         said |= set(lines)
+    out = [line for some in out for line in ([some] if isinstance(some, str) else
+           [f"Placed {len(some)} files in slots {some[0][0]} to {some[-1][0]}:", *(f"  {f}" for f in games.rows([f for _, files in some for f in files]))])]
     if len(wrong) == asked:
         raise AssetError("\n".join(dict.fromkeys(wrong)))
     if wrong:
@@ -917,38 +961,58 @@ def asset_place(project: Project, asset_id: Annotated[str, _about("An id from as
     return "\n".join(out)
 
 
-def _placed(project, asset_id, slot, format, resolution, replace, option, why, moves, clips, cut, pieces, play, max_px):
+def _placed(project, asset_id, slot, format, resolution, replace, option, why, moves, clips, cut, pieces, play, max_px, sound=""):
     """Fills one slot. -> what to say about it, line by line"""
-    files, gone, asset, proof = games.place(games.root_of(project), asset_id, f"{option}/{slot}" if option else slot, format.lower(), resolution, replace, why, moves, clips, cut, pieces, play, max_px)
+    files, gone, asset, proof = games.place(games.root_of(project), asset_id, f"{option}/{slot}" if option else slot, format.lower(), resolution, replace, why, moves, clips, cut, pieces, play, max_px, sound)
     entry = games.load(games.root_of(project))["assets"][f"{option}/{slot}" if option else slot]
     if not games.load(games.root_of(project))["style"].get("no_tastes"):
         tastes.used(games.root_of(project), asset)
-    out = [f"Placed {asset.title} by {asset.author} in slot {slot}:", *(f"  {f}" for f in files),
+    out = [f"Placed {asset.title} by {asset.author} in slot {slot}:", *(f"  {f}" for f in games.rows(files)),
            f"License: {proof['license'] or proof['credit']}, checked at {proof['checked']}" + (f" (stated by {proof['stated_by']})" if proof["stated_by"] else "")]
+    if known := famous.named(asset):
+        out.append(f"WATCH OUT: it is named after {known}. A free license from an uploader doesn't cover a design that is someone else's. Tell the user, or choose another one before the game goes public.")
     if m := entry.get("moves"):
-        out.append(f"Animations added: {', '.join(m['clips'])}, from {m['title']} by {m['author']} ({m['license']}). Look at them in the game: a very different body can need another clip.")
+        out.append(f"Animations added: {', '.join(m['clips'])}, from {m['title']} by {m['author']} ({m['license']})." + ("" if clips or len(m["clips"]) < 2 else " No clips were named, so these are the plainest one for each thing a character mostly does; asset_preview of that library lists all.")
+                   + " Look at them in the game: a very different body can need another clip.")
+        if m.get("lacks"):
+            out.append(f"Neither has a clip for {', '.join(m['lacks'])}: does the game need it? Search another library, or do it in code.")
+        file = next(f for f in files if f.endswith(".glb"))
+        body = games.inside(games.root_of(project), file).read_bytes()
+        if (bone := glb.hand(body)) and not any(preview.HELD.search(p) for p in glb.parts(body)):
+            out.append(f"Its hands are empty: something to hold goes on its bone {bone} in code.")
+        if rest := [c for c in entry.get("clips", []) if c not in m["clips"]]:
+            out.append(f"Of its own it keeps {len(rest)} clip{'s' * (len(rest) > 1)}: {preview.grouped(rest)}." + (" Name in clips, beside the others, the ones it should keep, and the rest is left out." if len(rest) > 3 and not entry.get("kept_clips") else ""))
     if play:
         out.append(_PLAYS.get(games.load(games.root_of(project))["style"].get("engine")) or for_code(play))
         out += games.standing(games.root_of(project), f"{option}/{slot}" if option else slot)
         out += games.one_way_only(games.load(games.root_of(project)), f"{option}/{slot}" if option else slot)
+    if cut and entry["kind"] in ("sprite", "effect") and 1 < len(files) <= 40 and re.match(r"drawings|box|around", cut.strip().lower()):
+        stand = sheets.feet_of({f: games.inside(games.root_of(project), f).read_bytes() for f in files})
+        if len({spot for spot in stand.values()}) > 1:
+            out.append("Each picture is only as big as its own drawing, so frames of one animation jump unless each is drawn with its feet on the same point. The feet, from the top left of each: "
+                       + ", ".join(f"{f.rpartition('/')[2].partition('.')[0]} {x},{y}" for f, (x, y) in stand.items()) + ".")
     if option and entry["kind"] != (asset.narrow or asset.kind) and any(k != f"{option}/{slot}" and k.rpartition("/")[2] == slot and a["kind"] == entry["kind"] for k, a in games.load(games.root_of(project))["assets"].items()):
         out.append("Its folder is the one this slot has in the other looks, so the path is the same in each.")
     if proof["credit"] or entry.get("moves", {}).get("credit"):
         out.append("It asks for credit: the game must show the line in ASSET_CREDITS.md under 'Credits the game must show'. The user has to know that.")
     own = [] if clips or moves or entry["kind"] != "model" else entry.get("clips", [])
+    if sound:
+        out.append(f"Sound: {entry.get('changed') or 'nothing to change, it is as loud as the others and has no silence around it'}.")
     if format.lower() == smaller.MP3 and "picture_format" not in entry:
         out.append("Kept as it comes: as an mp3 it would not be smaller.")
-    if entry.get("picture_format") == smaller.MP3:
+    if entry.get("picture_format") == smaller.MP3 or sound and "mp3" not in asset.formats and any(f.endswith(".mp3") for f in files):
         out.append("An mp3 starts and ends with a moment of silence. For music that loops without a gap, let the code loop between the first and last sound (loopStart and loopEnd in Web Audio), or place it again without format.")
     if entry["kind"] in ("audio", "voice") and not format and games.load(games.root_of(project))["style"].get("engine") in ("web", "godot"):
         for f in files:
-            if f.endswith(".wav") and (heavy := games.inside(games.root_of(project), f).stat().st_size) > 2**20:
+            if f.endswith(".wav") and (heavy := games.inside(games.root_of(project), f).stat().st_size) > preview.HEAVY:
                 out.append(f"It is a wav of {heavy / 2**20:.1f} MB: place it again with format=mp3 and replace=true for a small download.")
+    if entry.get("kept_clips") and not moves:
+        out.append(f"Clips it kept: {', '.join(entry['kept_clips'])}.")
     if own:
         out.append(f"It brings {len(own)} clip{'s' * (len(own) > 1)}: {preview.grouped(own)}." + (" For a smaller file, place it again with replace=true and only the clips the game plays in clips." if len(own) > 12 else ""))
     out += games.measures(games.root_of(project), f"{option}/{slot}" if option else slot)
     if gone:
-        out += ["Removed with the old placeholder (check the code for these paths):", *(f"  {f}" for f in gone)]
+        out += ["Removed with the old placeholder (check the code for these paths):", *(f"  {f}" for f in games.rows(gone))]
     out += games.fits(games.root_of(project), f"{option}/{slot}" if option else slot)
     out += games.for_roblox(games.root_of(project), f"{option}/{slot}" if option else slot)
     return out
@@ -1019,7 +1083,7 @@ def asset_audit(project: Project, short: Annotated[bool, _about("Only what needs
     if (owed := games.credits(data)) and not short:
         out += [f"credits the game must show: {len(owed)}", *(f"  {line}" for line in owed)]
     if lacks := games.lacking(data):
-        out += ["slots that other looks fill and this one doesn't (fine when it needs none: style_option with without settles that; slots of one look alone are left out when there are three or more):", *(f"  {line}" for line in lacks)]
+        out += ["slots that other looks fill and this one doesn't (built another way there, like walls that are models and not a texture? Then style_option(option=..., without=[those slots]) settles it; slots of one look alone are left out when there are three or more):", *(f"  {line}" for line in lacks)]
     if idle := games.unused(games.root_of(project), data):
         out += [f"slots the game's code never names: {', '.join(idle)}. Not used after all? asset_remove takes them out. First make sure the code doesn't put such a name together from parts."]
     lost = any(p.startswith("missing: ") for p in problems)
@@ -1212,6 +1276,7 @@ def main():
     place.add_argument("--cut", default="", help='cut a sprite sheet or tileset into pieces: frames, drawings, 32x32 or "16x16 gap 1"')
     place.add_argument("--pieces", default="", help='with --cut: only these, like "1-4, 9", or "3+9" for one picture of both; preview --cut shows the numbers')
     place.add_argument("--play", default="", help='with --cut on a grid: ready-made animations for the engine, like "walk 1-6 at 12, die 7-10 once"')
+    place.add_argument("--sound", default="", help="even: as loud as the other sounds; trim: without silence before and after; or both, 'even, trim'")
     place.add_argument("--max-px", type=int, default=0, help="make big pictures, also those on a model, at most this many pixels long, like 1024")
     place.add_argument("--engine", default="", help="web, unity, godot, unreal, roblox or other; needed the first time in a game")
     place.add_argument("--credit", action="store_true", help="from now on, also allow art in this game that needs a credit line")
@@ -1307,6 +1372,6 @@ def _command(args):
             raise AssetError("First time in this game: add --engine web, unity, godot, unreal, roblox or other.")
         if args.engine or args.credit:
             project_style(game, engine=args.engine, credit=args.credit or None)
-        print(asset_place(game, args.id, args.slot, format=args.format, resolution=args.resolution, replace=args.replace, why=args.why, moves=args.moves, clips=args.clips, cut=args.cut, pieces=args.pieces, play=args.play, max_px=args.max_px))
+        print(asset_place(game, args.id, args.slot, format=args.format, resolution=args.resolution, replace=args.replace, why=args.why, moves=args.moves, clips=args.clips, cut=args.cut, pieces=args.pieces, play=args.play, max_px=args.max_px, sound=args.sound))
     else:
         print(asset_sources())

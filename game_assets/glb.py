@@ -320,6 +320,67 @@ def facing(data):
     return best if front[best] > 1.5 * sorted(front.values())[-2] and front[best] > 0 else None
 
 
+def hand(data):
+    """The name of the bone of its right hand, "" when there is none that is called so."""
+    doc, found = document(data), []
+    for skin in doc.get("skins", []):
+        for j in skin.get("joints", []):
+            name = doc["nodes"][j].get("name", "")
+            spaced = re.sub(r"([a-z])([A-Z])", r"\1 \2", name)
+            if re.search(r"hand|wrist", spaced, re.I) and not re.search(r"thumb|index|middle|ring|pinky|finger|ik", spaced, re.I) and (m := _SIDE.search(spaced)) and (m[1] or m[2])[0].lower() == "r":
+                found.append(name)
+    return min(found, key=len, default="")
+
+
+def thin_end(data):
+    """'+x', '-x', '+z' or '-z': where the thinner end of a long thing lies that has no bones, like the barrel of a gun; '+y' or '-y' for one that stands. None when it is not long, or both ends are alike."""
+    points = [p for face in solid(data) for p in face]
+    if not points or document(data).get("skins"):
+        return None
+    low, high = ([pick(p[k] for p in points) for k in range(3)] for pick in (min, max))
+    size = [b - a for a, b in zip(low, high, strict=True)]
+    long = max(range(3), key=size.__getitem__)
+    others = [k for k in range(3) if k != long]
+    if size[long] < 2 * max(size[k] for k in others):
+        return None
+
+    def thick(end):
+        part = [p for p in points if (p[long] - low[long] if end == "-" else high[long] - p[long]) <= size[long] * 0.12]
+        across = [max(p[k] for p in part) - min(p[k] for p in part) for k in others]
+        return max(across[0], size[long] / 1000) * max(across[1], size[long] / 1000)
+    minus, plus = thick("-"), thick("+")
+    return None if max(minus, plus) < 1.8 * min(minus, plus) else ("-" if minus < plus else "+") + "xyz"[long]
+
+
+def drawn_apart(data):
+    """How many pieces an engine draws one by one: each part of a mesh, as often as it stands in the scene."""
+    doc = document(data)
+    return sum(len(doc["meshes"][n["mesh"]]["primitives"]) for n in doc.get("nodes", []) if "mesh" in n)
+
+
+def materials(data):
+    return list(dict.fromkeys(m["name"] for m in document(data).get("materials", []) if m.get("name")))
+
+
+def weighs(data):
+    """How many bytes of a .glb are pictures."""
+    doc = document(data)
+    return sum(doc["bufferViews"][i["bufferView"]]["byteLength"] for i in doc.get("images", []) if "bufferView" in i)
+
+
+MANY = 40  # pieces drawn one by one
+
+
+def costs(data):
+    """What makes it slow to draw or hard to play, one line for each."""
+    said, clips = [], motion(data)["clips"]
+    if (many := drawn_apart(data)) > MANY:
+        said.append(f"It is {many} separate pieces, each drawn by itself: fine once, slow in numbers. Merge them in code (in three.js: BufferGeometryUtils.mergeGeometries), or pick one made of fewer.")
+    if len(clips) == 1 and clips[0][1] >= 12:
+        said.append(f"All it has is one clip of {clips[0][1]:g} s, which often holds several moves one after another: watch it, then play parts of it by their time.")
+    return said
+
+
 MOST_DRAWN = 40000  # triangles in one drawing
 
 
@@ -349,6 +410,8 @@ def needs(data):
     said = []
     if "KHR_materials_pbrSpecularGlossiness" in used:
         said.append("Its materials are of an old kind (KHR_materials_pbrSpecularGlossiness) that three.js no longer reads: it loads without its colors and pictures, unless the game puts them on in code. Another model is less work.")
+    if "KHR_materials_transmission" in used:
+        said.append("It has real glass (KHR_materials_transmission): while it is in view, three.js draws the whole scene twice. For a game, set transmission = 0, transparent = true and opacity = 0.3 on that material.")
     for name, tool in {"KHR_draco_mesh_compression": "DRACOLoader", "EXT_meshopt_compression": "MeshoptDecoder", "KHR_texture_basisu": "KTX2Loader"}.items():
         if name in used:
             said.append(f"It is packed with {name}: in three.js, give GLTFLoader its {tool}.")

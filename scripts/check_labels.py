@@ -26,7 +26,7 @@ GONE = re.compile(r"^(?:Unknown |Not a |The mirror no longer has )|^Download fai
 
 def is_pack(some_id, asset):
     """A pack, also one that is listed as an asset itself (an OpenGameArt entry): its files are checked too."""
-    return asset is None or asset.detail.startswith("pack:")
+    return asset is None or "entry" in asset.ref and "files" not in asset.ref
 
 
 def gone(some_id):
