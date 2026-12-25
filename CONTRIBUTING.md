@@ -23,9 +23,15 @@ To try your branch in a client, point it at your copy: `claude mcp add game-asse
 | `game_assets/sources.py` | One class per art source; `SOURCES` lists them |
 | `game_assets/project.py` | Everything that writes into a game: placing, replacing, removing, credits |
 | `game_assets/licenses.py` | Reads and classifies licenses |
-| `game_assets/glb.py`, `preview.py`, `blender_render.py` | Models: packing to .glb, preview sheets, renders |
+| `game_assets/preview.py`, `browse.py` | The preview sheets an agent looks at, and the browse page for people |
+| `game_assets/glb.py`, `motion.py`, `blender_*.py` | Models: packing to .glb, putting animations on another character, renders |
+| `game_assets/sheets.py`, `joins.py`, `play.py` | Sprite sheets and tilesets: cutting them up, which piece goes where, animations for the engine |
+| `game_assets/smaller.py`, `feet.py` | Smaller files for the web, and sprites that stay on the ground when the art is swapped |
+| `game_assets/net.py`, `keys.py` | Every download goes through `net.py`; API keys are read and saved in `keys.py` |
+| `game_assets/tastes.py`, `labels.py` | What the user likes, and labels for art that doesn't state its look |
+| `game_assets/scene.py`, `tools/` | Working in an open scene, and the add-ons for Unity, Godot, Unreal, Blender and VS Code |
 | `scripts/` | Maintainer scripts that rebuild the bundled indexes |
-| `tests/test_offline.py`, `tests/test_live.py` | The tests |
+| `tests/test_offline.py`, `tests/test_live.py`, `tests/godot/` | The tests; the last ones open the Godot add-on in Godot |
 
 ## Rules the code keeps
 - **Licenses come first.** Only CC0 gets into a game, plus CC-BY and OGA-BY when the project allows credit. A license is read from the source with proof, never assumed. Don't add a path that copies art into a game without going through the license check.
@@ -41,6 +47,9 @@ To try your branch in a client, point it at your copy: `claude mcp add game-asse
 - Tick "Allow edits by maintainers" so small fixes can go straight onto your branch.
 - Every PR gets an automatic review (Greptile) and the tests on Windows, macOS and Linux. Your first PR waits for a maintainer to start the checks.
 - We squash-merge, so the PR title becomes the commit message: say what changes for the user.
+
+## Sharing your art
+You make sprites, models or sounds? [The guide for artists](docs/artists.md) says how to name the files, which licenses work and where to send the link. No code needed.
 
 ## Sharing labels
 You don't need to write code to help. Lots of free art doesn't say whether it is pixel art or painted, top-down or side view, or how big its tiles are. When your agent looks at some and labels it with `asset_label`, the reply gives the lines to add here, so everyone's searches know it too.
