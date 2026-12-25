@@ -504,7 +504,7 @@ def test_characters_that_have_the_moves_come_first(library, monkeypatch):
                     "c/knight_three.glb": rigged(bones, [("Walk", 1), ("SwordSlash", 1), ("Death_A", 1)]), "d/knight_four.glb": b"broken"})
     said, found, _ = server._search("knight", kind="model", source="library", moves="walk, attack, die")
     assert [a.title for a in found[:2]] == ["knight_three", "knight_two"] and len(found) == 4
-    assert "1 of the first 4 characters have all of them, 1 have some, 1 could not be read" in said
+    assert "1 of the first 4 characters have all of them, 1 have some, 1 don't say" in said
     assert "HAS walk, attack, die" in said and "HAS walk, die" in said and "HAS none of the moves" in said and "asset_place(moves=...)" not in said
     assert "Moves (" not in server._search("knight", kind="model", source="library")[0]
     assert "0 of the first 4 characters have all of them" in (said := server._search("knight", kind="model", source="library", moves="swim")[0]) and "asset_place(moves=...)" in said
@@ -516,6 +516,47 @@ def test_the_files_beside_a_sprite_say_its_moves(library):
     names = {i: sources.moves_of(sources.find(i)[1]) for i in (elf, sheet)}
     assert sources.with_moves(names[elf], ["walk", "attack", "die"]) == ["walk", "attack"]
     assert names[sheet] is None  # one sheet can hold them all
+
+
+def test_a_sprite_does_not_get_the_moves_of_another_character(library):
+    library("Fighters", {"License.txt": KENNEY, **{f"all/{n}.png": b"x" for n in ("knight_idle", "knight_walk_01", "knight_walk_02", "orc_attack", "orc_idle", "bat_attack")},
+                         **{f"{n}.png": b"x" for n in ("elf/idle", "elf/walk", "troll/idle", "troll/attack")}})
+    def has(name):
+        names = sources.moves_of(sources.find(f"library:Fighters:{name}.png")[1])
+        return names and sources.with_moves(names, ["idle", "walk", "attack"])
+    assert has("all/knight_idle") == ["idle", "walk"] and has("all/orc_idle") == ["idle", "attack"]
+    assert has("elf/idle") == ["idle", "walk"] and has("troll/idle") == ["idle", "attack"]
+    assert has("all/bat_attack") is None  # one file: the rest can be in a sheet somewhere else
+
+
+def test_what_is_only_looked_at_stays_light(monkeypatch, tmp_path):
+    monkeypatch.setattr(net, "CACHE", tmp_path)
+    asked = []
+    class Answer(io.BytesIO):
+        def __init__(self, size, says):
+            super().__init__(b"x" * size)
+            self.headers = {"Content-Length": str(size)} if says else {}
+        def read(self, n=-1):
+            asked.append(n)
+            return super().read(n)
+    def opens(size, says=True):
+        monkeypatch.setattr(net, "_opener", type("O", (), {"open": lambda self, request, timeout: Answer(size, says)})())
+    url, late = "https://static.poly.pizza/{}.glb", time.monotonic() + 60
+    opens(3 * 2**20)
+    with net.light(2**20, late), pytest.raises(AssetError, match="too big to only look at"):
+        net.get(url.format("a"))
+    assert not asked  # it said how big it is
+    opens(3 * 2**20, says=False)
+    with net.light(2**20, late), pytest.raises(AssetError, match="too big or too slow"):
+        net.side_by_side(net.get, [url.format("b")], 1)  # also in the threads it starts
+    assert len(asked) < 7
+    with net.light(2**30, time.monotonic() - 1), pytest.raises(AssetError, match="too big or too slow"):
+        net.get(url.format("c"))
+    with net.light(2**20, late):
+        opens(1000)
+        assert len(net.get(url.format("d"))) == 1000
+    opens(3 * 2**20)
+    assert len(net.get(url.format("a"))) == 3 * 2**20  # to place it, it may be big
 
 
 def test_a_list_says_which_set_has_most_of_it(library):

@@ -266,9 +266,10 @@ def _by_moves(found, needed):
     """-> (the same with the characters that have most of these moves first, a line on it)"""
     some = [a for a in found if a.kind in ("model", "sprite") and a.narrow != "animation"][:LOOKED_INSIDE]
 
+    end = time.monotonic() + 2 * LIVE_SECONDS
     def look(a):
         try:
-            return sources.moves_of(a)
+            return sources.moves_of(a, end)
         except Exception:  # as in ask(): one that can't be read must not stop the others
             return None
     has = {a.id: sources.with_moves(names, needed) for a, names in zip(some, net.side_by_side(look, some, 6, 2 * LIVE_SECONDS), strict=True) if names is not None}
@@ -279,7 +280,7 @@ def _by_moves(found, needed):
     full = sum(len(h) == len(needed) for h in has.values())
     return useful + [said.get(a.id, a) for a in found if a.id not in late], (
         f"Moves ({', '.join(needed)}): {full} of the first {len(some)} characters have all of them, {len(useful) - full} have some"
-        + (f", {len(some) - len(has)} could not be read" if len(has) < len(some) else "") + ". Those further down were not looked at."
+        + (f", {len(some) - len(has)} don't say" if len(has) < len(some) else "") + ". Those further down were not looked at."
         + ("" if full or all(a.kind != "model" for a in some) else " A model with a skeleton can get moves from an animation asset: asset_place(moves=...)."))
 
 

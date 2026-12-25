@@ -326,28 +326,45 @@ def clip_hits(query, source="", pack="", without=()):
     return out
 
 
-def moves_of(asset):
-    """The names of the moves a character comes with: the clips in a model, or the files beside a sprite. None: can't be told without more work."""
+_SAYS_NO_NAME = {w for g in _MOVES for w in g} | {"up", "down", "left", "right", "front", "back", "side", "north", "south", "east", "west", "frame", "anim", "animation",
+                                                  "strip", "sheet", "spritesheet", "sprite", "loop", "cycle", "4way", "8way", "png", "gif", "webp"}
+
+
+def _who(a):
+    """Its folder and what its name says besides the move, the direction and the number: knight_idle and orc_attack are two characters."""
+    return posixpath.dirname(a.id), frozenset(w for w in tokens(a.title) if w not in _SAYS_NO_NAME and not w.isdigit())
+
+
+def _characters(assets):
+    """{who: [names of the files]}"""
+    out = {}
+    for a in assets:
+        out.setdefault(_who(a), []).append(a.title)
+    return out
+
+
+def moves_of(asset, end=math.inf):
+    """The names of the moves a character comes with: the clips in a model, or the files of the same character beside a sprite. None: can't be told without more work.
+    end: when a model that is still loading is let go (time.monotonic())."""
     if motion := _animations().get(asset.id):
         return [c[0] for c in motion["clips"]]
     if asset.kind == "model":
-        heavy = re.search(r"([\d.,]+) MB", asset.detail)
         if "no skeleton" in asset.detail:
             return []
-        if "glb" not in asset.formats or "entry" in asset.ref and "files" not in asset.ref or heavy and float(heavy[1].replace(",", "")) > 25:
+        if "glb" not in asset.formats or "entry" in asset.ref and "files" not in asset.ref:
             return None
-        files = SOURCES[asset.source].fetch(asset, "glb", "1k")
+        with net.light(25 * 2**20, end):  # not every source says how big a model is
+            files = SOURCES[asset.source].fetch(asset, "glb", "1k")
         return next(([c[0] for c in glb.motion(data)["clips"]] for name, data in files.items() if name.endswith(".glb")), None)
     if asset.kind != "sprite" or not hasattr(SOURCES[asset.source], "in_pack"):
         return None
     if "entry" in asset.ref and "files" not in asset.ref:
-        beside = in_pack(asset.id)
+        names = max(_characters(in_pack(asset.id)).values(), key=lambda names: sum(any(g & set(tokens(n)) for n in names) for g in _MOVES), default=[])  # of a pack: the one with most
     elif (head := asset.id.rpartition(":")[0]) != asset.source:
-        beside = [a for a in in_pack(head) if posixpath.dirname(a.id) == posixpath.dirname(asset.id)]
+        names = _characters(in_pack(head)).get(_who(asset), [])
     else:
         return None
-    names = [a.title for a in beside] if len(beside) <= 300 else []  # a folder with everything in it says nothing about one character
-    return names if any(g & set(tokens(n)) for g in _MOVES for n in names) else None  # one sheet can hold every move without saying so
+    return names if len(names) > 1 and any(g & set(tokens(n)) for g in _MOVES for n in names) else None  # one file can hold every move without saying so
 
 
 def with_moves(names, wanted):
