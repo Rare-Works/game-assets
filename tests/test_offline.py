@@ -6420,9 +6420,13 @@ def test_openassets_surfaces_looks_and_what_ai_made(monkeypatch):
     assert files["color.png"] == b"mat-rust-albedo" and files["normal.png"] == b"mat-rust-normal" and set(files) == {"color.png", "normal.png", "roughness.png", "metalness.png"}
     assert Image.open(io.BytesIO(files["metalness.png"])).getpixel((0, 0)) == 200
     assert list(source.fetch(found["fox"], "", "1k")) == ["sprite.png"]
+    assert found["Marble carrara"].id == "openassets:pack/mat-rust"
+    for one in ("albedo", "normal"):  # placed by an older version, as one file: asset_restore asks for the same id and wants the same file
+        old = source.get(f"pack/mat-rust-{one}")
+        assert source.fetch(old, "", "1k") == {"color.png": f"mat-rust-{one}".encode()} and old.id == f"openassets:pack/mat-rust-{one}"
     rows[1]["sha256"] = "0" * 64
     with pytest.raises(AssetError, match="checksum differs"):
-        sources.OpenAssets().fetch(sources.OpenAssets().get("pack/mat-rust-albedo"), "", "1k")
+        sources.OpenAssets().fetch(sources.OpenAssets().get("pack/mat-rust"), "", "1k")
 
 
 def test_a_catalog_sent_as_gzip_is_unpacked(monkeypatch):

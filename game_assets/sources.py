@@ -1736,31 +1736,40 @@ class OpenAssets(Catalog):
         rows = [d for d in net.get_json(f"{self.REPO}/catalog.json", DAY)["assets"] if d["type"] in self.TYPES]
         free = {text: bool(licenses.classify(text)["license"]) for text in {d["license"] for d in rows}}
         rows = {d["id"]: d for d in rows if free[d["license"]]}
-        out = []
+        out, alone = [], {}
         for d in rows.values():
             kind, maps, title = self.TYPES[d["type"]], {}, d["name"]
             stem, _, last = d["id"].rpartition("-")
-            if kind == "texture" and d.get("related") and f"{stem}-albedo" in rows:
-                if last != "albedo":
-                    continue  # one of the maps of a surface: it comes with the color
-                title = re.sub(r"\s+albedo$", "", title, flags=re.I)
+            surface = kind == "texture" and d.get("related") and f"{stem}-albedo" in rows
+            if surface and last == "albedo":
                 maps = {what: rows[i] for i in d["related"] if i in rows and i.startswith(f"{stem}-") and (what := "orm" if i == f"{stem}-orm" else map_of(i.rpartition("-")[2]))}
             tags = set(d["tags"])
             look = "" if kind in ("model", "audio") else "pixel" if "pixel" in tags else "realistic" if kind == "texture" and "realistic" in tags else "painted"
             size = f"{d['width']}x{d['height']}px" if d.get("width") else ""
             # They don't say how each was made. All but the first 1,242 are filed under generated/, and what code drew or played under generated/procedural/.
             made = "AI" if d.get("localPath", "").startswith("generated/") and not d["localPath"].startswith("generated/procedural/") else ""
-            out.append(Asset(f"openassets:{d['id']}", self.name, title, kind, "Ant Games", d["page"], look=look,
-                             view="3d" if kind == "model" else next((v for t, v in self.VIEWS.items() if t in tags), ""), guessed=frozenset({"look", "view"}), pack=d["id"].split("/")[0],
-                             tags=" ".join([d["type"], d["genre"], *d["tags"], d["description"]]), formats=[d["format"]], triangles=d.get("triangles") or 0, made=made,
-                             detail=f"{size}, with {', '.join(sorted(set(maps) - {'orm'}))}" if maps else size,
-                             ref={"url": d["url"], "ext": d["format"], "sha256": d["sha256"], "thumb": "" if kind == "audio" else d.get("preview") or d["url"],
-                                  "maps": {what: {"url": m["url"], "ext": m["format"], "sha256": m["sha256"]} for what, m in maps.items()}}))
+            asset = Asset(f"openassets:{d['id']}", self.name, title, kind, "Ant Games", d["page"], look=look,
+                          view="3d" if kind == "model" else next((v for t, v in self.VIEWS.items() if t in tags), ""), guessed=frozenset({"look", "view"}), pack=d["id"].split("/")[0],
+                          tags=" ".join([d["type"], d["genre"], *d["tags"], d["description"]]), formats=[d["format"]], triangles=d.get("triangles") or 0, made=made,
+                          detail=size, ref={"url": d["url"], "ext": d["format"], "sha256": d["sha256"], "thumb": "" if kind == "audio" else d.get("preview") or d["url"]})
+            if surface:
+                alone[asset.id] = asset
+            else:
+                out.append(asset)
+            if maps:
+                out.append(replace(asset, id=f"openassets:{stem}", title=re.sub(r"\s+albedo$", "", title, flags=re.I), detail=f"{size}, with {', '.join(sorted(set(maps) - {'orm'}))}",
+                                   ref=asset.ref | {"maps": {what: {"url": m["url"], "ext": m["format"], "sha256": m["sha256"]} for what, m in maps.items()}}))
+        self._alone = alone
         return out
+
+    def get(self, rest):
+        """A search shows a surface as one texture, under its name without -albedo. Its maps keep their own ids: games have them in slots of one file."""
+        self.all()
+        return self._alone.get(f"openassets:{rest}") or super().get(rest)
 
     def fetch(self, asset, fmt, resolution):
         files = super().fetch(asset, fmt, resolution)
-        maps = asset.ref["maps"]
+        maps = asset.ref.get("maps", {})
         for what, data in zip(maps, net.side_by_side(lambda m: checked(m, asset.id), maps.values(), 5), strict=True):
             if what == "orm":  # only this one says what is metal: its blue. The rest of it comes as maps of their own
                 if metal := _metal(data):
