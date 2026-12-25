@@ -108,7 +108,7 @@ def _paths(data):
     for key, a in data["assets"].items():
         option, _, slot = key.rpartition("/")
         folder = f"{base}/options/{option}/" if option else f"{base}/"
-        out.setdefault(folder + PATHS, {})[slot] = [rel.removeprefix(folder) for rel in _original_files(a)]
+        out.setdefault(folder + PATHS, {})[slot] = [rel.removeprefix(folder) for rel in original_files(a)]
     return out
 
 
@@ -474,7 +474,8 @@ def _unchanged(root, entry, slot, stays=False):
             raise AssetError(f"{rel} (slot {slot}) was changed by hand since it was placed. Look at it first; nothing was replaced.")
 
 
-def _original_files(entry):
+def original_files(entry):
+    """The slot's files without a lower-detail copy, which can always be made again."""
     derived = entry.get("lod", {}).get("path")
     return [rel for rel in entry["files"] if rel != derived]
 
@@ -844,7 +845,7 @@ def make_lod(root, slot, ratio=0.5):
     entry = data["assets"].get(slot)
     if not entry or entry["status"] != "placeholder" or not entry.get("license_check"):
         raise AssetError(f"Slot {slot} does not hold a license-checked placeholder.")
-    originals = _original_files(entry)
+    originals = original_files(entry)
     if entry["kind"] != "model" or entry.get("animation") or len(originals) != 1 or not originals[0].endswith(".glb"):
         raise AssetError(f"Slot {slot} needs a single static GLB model to make an LOD.")
     original = originals[0]
@@ -906,7 +907,7 @@ def finalize(root, slot, path, author, license, source, title="", same_feet=Fals
             elif found["off"]:
                 more["stood"] = stood  # for when the user says yes: the old picture is gone by then
     elif old["kind"] == "model" and (model := next((f for f in files if f.lower().endswith(".glb")), None)):
-        there = next((inside(root, rel) for rel in _original_files(old) if rel.endswith(".glb")), None)
+        there = next((inside(root, rel) for rel in original_files(old) if rel.endswith(".glb")), None)
         was = there.read_bytes() if there and there.exists() else b""
         found = swap.compare(stood or (swap.stand(was) if was else None), files[model])
         said = swap.lost(was, files[model]) if was else []
@@ -932,7 +933,7 @@ def finalize(root, slot, path, author, license, source, title="", same_feet=Fals
         more |= {k: old[k] for k in ("cut", "play")}
     # Compare what the code loads before and after; the paths are the promise slots make.
     option, _, name = slot.rpartition("/")
-    before = {rel.removeprefix(f"{_folder(data, option, old['kind'])}/{name}") for rel in _original_files(old) if rel.rpartition("/")[2] not in WRITTEN}
+    before = {rel.removeprefix(f"{_folder(data, option, old['kind'])}/{name}") for rel in original_files(old) if rel.rpartition("/")[2] not in WRITTEN}
     after = {"." + n.rsplit(".", 1)[-1] for n in files} if len(files) == 1 else {"/" + n for n in files}
     if not again and not before <= after:
         raise AssetError(f"The new art must keep the same file names and types, or the game's paths break. Slot {slot} has: {', '.join(sorted(old['files']))}. "
@@ -954,7 +955,7 @@ def _clips(data):
 
 def _motion(root, entry):
     """What the slot's .glb holds (clips, body, bones), or None when it has no .glb that can be read."""
-    for rel in _original_files(entry):
+    for rel in original_files(entry):
         if rel.endswith(".glb"):
             try:
                 return glb.motion(inside(root, rel).read_bytes())
@@ -1170,7 +1171,7 @@ def _again(root, data, slot):
     if entry["status"] == "final" or not entry.get("asset_id"):
         raise AssetError("it is final art, which only whoever made it has. Get it from them or from a backup.")
     source, asset, proof = _found(data, entry["asset_id"])
-    moves, cut, had = entry.get("moves"), entry.get("cut", {}), {rel: entry["files"][rel] for rel in _original_files(entry)}
+    moves, cut, had = entry.get("moves"), entry.get("cut", {}), {rel: entry["files"][rel] for rel in original_files(entry)}
     other = _found(data, moves["asset_id"]) if moves else None
     fmt = next((e for e in ("fbx", "obj") if any(rel.endswith(f".{e}") for rel in had)), "glb") if asset.kind == "model" else ""
     files, _, _, _, made_from, _ = _fetch(source, asset, other, fmt, entry.get("resolution", "1k"), ", ".join([*((moves.get("asked") or moves["clips"]) if moves else []), *entry.get("kept_clips", [])]), cut.get("cut", ""), cut.get("pieces", ""), entry.get("play", ""),
@@ -1213,7 +1214,7 @@ def restore(root):
     """Fetches the files of placeholders that are gone and writes those that are the same as before. Files that are there are never touched.
     -> ([files that are back], {slot: why its files are not})"""
     data = load(root)
-    slots = [slot for slot, a in data["assets"].items() if any(not inside(root, rel).exists() for rel in _original_files(a))]
+    slots = [slot for slot, a in data["assets"].items() if any(not inside(root, rel).exists() for rel in original_files(a))]
 
     def fetch(slot):
         try:

@@ -2498,11 +2498,13 @@ def test_lod_restore_keeps_the_original_independent(game, lod_model, monkeypatch
     [base], *_ = project.place(game, asset, "mesh")
     monkeypatch.setattr(lod, "simplify", lambda data, ratio: (_lod_grid(4), 128, 32))
     low, *_ = project.make_lod(game, "mesh")
+    assert scene.art(game, "mesh")["files"] == [base]
     (game / base).unlink()
     (game / low).unlink()
     back, failed = project.restore(game)
     assert back == [base] and (game / base).read_bytes() == original
     assert "asset_lod" in failed["mesh"]
+    assert scene.art(game, "mesh")["files"] == [base]  # the copy is still gone, and the original can go in the scene
     project.make_lod(game, "mesh")
     assert project.audit(game)[1] == []
     assert json.loads((game / "public/assets/asset-paths.json").read_text()) == {"mesh": ["models/mesh.glb"]}
