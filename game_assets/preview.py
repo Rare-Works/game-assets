@@ -224,6 +224,8 @@ def pictures(items, draw=True, seconds=None, whole=False):
             return source.thumb(asset), ONE_FRAME if asset.ref.get("zoomed") else ""
         except AssetError as e:
             return None, str(e)
+        except Exception as e:  # one record that is not as expected must not take the others with it
+            return None, f"it can't be read: {e!r}"
 
     thumbs = [got or (None, "its site did not answer in time") for got in net.side_by_side(thumb, items, 6, seconds)]
     models = [item for item, (data, _) in zip(items, thumbs, strict=True) if item[1].kind == "model" and data is None and not _model_key(item[1]).exists()]
@@ -425,6 +427,8 @@ def sheet(items, references=(), drawn=0, made=None):
             if wrong:
                 notes.append(f"{n}. {asset.title}: {wrong}")
 
+    if len(items) > 4 and any(a.kind == "model" for _, a in items):
+        notes.append("Which of these models have a skeleton, clips or parts is only said for up to 4 at a time: look at the ones you like again.")
     if len(items) <= 4:
         for n, (source, asset) in enumerate(items, 1):
             if asset.kind == "model" and {"glb", "gltf"} & set(asset.formats):

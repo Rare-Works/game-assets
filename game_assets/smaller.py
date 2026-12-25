@@ -205,6 +205,11 @@ def _full(data):
     return im.mode in ("RGB", "L") or im.mode == "P" and "transparency" not in im.info or im.mode == "RGBA" and im.getchannel("A").getextrema()[0] == 255
 
 
+def _deep(data):
+    """Whether a png has 16 bits for each point."""
+    return data[:4] == b"\x89PNG" and len(data) > 24 and data[24] == 16 and data[25:26] == b"\0"
+
+
 def made(files, longest=0, form=""):
     """files as {name: bytes}, with its pictures no longer than longest and turned into form."""
     if longest and not 16 <= longest <= 8192:
@@ -212,9 +217,12 @@ def made(files, longest=0, form=""):
     if beside := [f for f in files if f.lower().endswith(tuple(f".{e}" for e in DATA_EXT))]:
         raise AssetError(f"This picture comes with {', '.join(beside)}, which says where its frames are, so another size or format would break them. Place it as it is.")
     out = {}
+    several = sum(name.rpartition(".")[2].lower() in KINDS for name in files) > 1
     for name, data in files.items():
         stem, _, end = name.rpartition(".")
-        if end.lower() == "glb":
+        if several and end.lower() == "png" and _deep(data):
+            out[name] = data  # the height map of a surface: the maps beside it can still be made smaller
+        elif end.lower() == "glb":
             out[name] = _model(data, longest, name, form) if longest or form else data
         elif end.lower() in KINDS:
             to = form or end.lower()

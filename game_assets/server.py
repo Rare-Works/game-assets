@@ -545,6 +545,8 @@ def _searched(query, kind="", project="", source="", limit=24, option="", pack="
                     labeled.setdefault(a.id, replace(a, score=a.score - n / 1000))  # so the packs take turns
         labeled = {i: replace(a, score=sources.goes_with(picked, a, packs)) for i, a in labeled.items() if i != picked.id}
     labeled = [replace(a, score=a.score + sources.is_about(about, a)) if about else a for a in labeled.values() if left_in(a) and a.source not in left_sources and not {a.kind, a.narrow} & left_kinds]
+    if kind in ("model", "") and {"animated", "rigged"} & set(sources.tokens(query)):  # asked for: the ones whose source says so come first
+        labeled = [replace(a, score=a.score + (1.5 if re.search(r"\b(?:animated|rigged|clips)\b", a.detail) else -1 if "no skeleton" in a.detail else 0)) if a.kind == "model" else a for a in labeled]
     if kind == "effect" and not pack:  # a pack called Particle Pack has flames and slashes that its name doesn't say
         labeled = [replace(a, score=a.score + (2.5 if "pack" in sources.tokens(a.title) else 1.5)) if "entry" in a.ref and "files" not in a.ref and {"particle", "vfx"} & set(sources.tokens(a.title)) else a for a in labeled]
     problems = list(dict.fromkeys(line for _, problem in answers for line in problem.splitlines()))
@@ -557,6 +559,8 @@ def _searched(query, kind="", project="", source="", limit=24, option="", pack="
         labeled = [replace(a, score=a.score + m) for a, m in moved if m is not None]
         found, unsaid, left_out = games.sift(labeled, want, order)
     filtered_out, far_off, alone = len(labeled) - len(found), 0, []
+    if pack and not several:  # "neutral golem" in a folder called neutral: not everything in it
+        found, far_off = sources.only_near(found, query, 4)
     if not pack and not like and not covers and not about and kind != "effect":  # after the filters, so a page full is what is really shown
         if several:
             kept = []

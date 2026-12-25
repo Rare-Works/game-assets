@@ -379,6 +379,11 @@ def _unlike(asset, want):
     return wrong, unsaid
 
 
+def _smooth(a):
+    """Of a kind that is hardly ever pixel art when it doesn't say so: a 3D model, a photo of a surface, an icon made of lines."""
+    return a.kind in ("model", "texture", "hdri") or a.formats == ["svg"]
+
+
 def sift(assets, want, style, spread=True):
     """-> (assets to show, in the order of rank, {id: what it does not state}, {why: how many were left out}); one asset can be left out for several reasons.
     Only art that states something else is left out. While there are both, at least every fourth one is unlabeled and never two in a row,
@@ -394,8 +399,8 @@ def sift(assets, want, style, spread=True):
         if missing:
             unsaid[a.id] = missing
     for place, a in enumerate(rank(kept, style, spread)):
-        if want.get("look") in ("pixel", "painted") and a.kind == "model" and "look" in unsaid.get(a.id, ()):
-            solid.append((place, a))  # drawn art is asked for: a 3D model that doesn't say it is like that hardly ever is
+        if want.get("look") in ("pixel", "painted") and "look" in unsaid.get(a.id, ()) and (a.kind == "model" or want["look"] == "pixel" and _smooth(a)):
+            solid.append((place, a))  # drawn art is asked for: what doesn't say it is like that hardly ever is
         else:
             (unlabeled if a.id in unsaid else fits).append((place, a))
     shown, in_a_row = [], 0
@@ -420,6 +425,8 @@ def rank(assets, style, spread=True):
         score = a.score
         if style.get("look", UNDECIDED) != UNDECIDED and a.look:
             score += 1 if a.look == style["look"] else -0.8
+        elif style.get("look") == "pixel" and _smooth(a):
+            score -= 0.8
         if style.get("view", UNDECIDED) != UNDECIDED and a.view:
             score += 0.6 if a.view == style["view"] else -0.8
         if style.get("tile_px") and a.tile_px:

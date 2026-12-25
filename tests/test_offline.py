@@ -2104,7 +2104,7 @@ def test_polyfork_free_models_ask_for_credit(web, game):
     source = sources.SOURCES["polyfork"]
     web.rows, web.records = [polyfork(), polyfork(id="barrel-hd", free=False)], {"/barrel-8d": polyfork(), "/barrel-hd": polyfork(id="barrel-hd", free=False)}
     asset, = source.search("barrel", "")
-    assert (asset.credit, asset.made, asset.detail) == ("CC-BY-4.0", "AI", "0.67 x 0.90 x 0.67 m, rigged, kit pirate-cove")
+    assert (asset.credit, asset.made, asset.detail) == ("CC-BY-4.0", "AI", "0.67 x 0.90 x 0.67 m, rigged, kit polyfork:pirate-cove")
     project.set_style(game, {"engine": "web"})
     with pytest.raises(AssetError):  # the user has not agreed to credit
         project.place(game, asset.id, "barrel")
@@ -6126,3 +6126,81 @@ def test_broken_tastes_are_told_and_never_stop_a_placement(game):
     assert tastes.told() == "" and tastes.sorter("barrel", {}) is None and tastes.fresh_line(game) == ""  # a search goes on
     tastes.used(game, sources.Asset(id="x:1", title="barrel", kind="model", source="x", author="A", page=""))
     assert tastes.TASTES.read_text(encoding="utf-8") == "{"
+
+
+def test_a_joined_name_is_found_by_its_first_or_last_part():
+    assert sources.match("golem", "neutral_golemstone", "") > 0 and sources.match("golem", "golem", "") > sources.match("golem", "golemstone", "")
+    assert not sources.match("rock", "rocket", "") and not sources.match("rat", "pirate", "")
+
+
+def test_a_bone_that_rests_as_a_matrix_is_read_like_any_other():
+    turned = {"translation": [1.0, 2.0, 3.0], "rotation": [0.1, -0.5, 0.3, 0.806], "scale": [2.0, 1.0, 0.5]}
+    long = sum(v * v for v in turned["rotation"]) ** 0.5
+    turned["rotation"] = [v / long for v in turned["rotation"]]
+    for node in (turned, turned | {"rotation": [1.0, 0.0, 0.0, 0.0]}, turned | {"scale": [-1.0, 1.0, 1.0]}):
+        assert glb._own(glb._apart({"matrix": glb._own(node)})) == pytest.approx(glb._own(node))
+
+
+def test_a_16_bit_height_map_does_not_stop_the_other_maps():
+    def png(mode):
+        Image.new(mode, (8, 8)).save(out := io.BytesIO(), "PNG")
+        return out.getvalue()
+    files = {"color.png": png("RGB"), "height.png": png("I;16")}
+    got = smaller.made(files, form="jpg")
+    assert set(got) == {"color.jpg", "height.png"} and got["height.png"] == files["height.png"]
+    with pytest.raises(AssetError, match="16 bits"):  # alone it is what was asked for
+        smaller.made({"height.png": files["height.png"]}, form="jpg")
+
+
+def test_one_asset_that_cannot_be_read_leaves_the_rest_of_the_preview(monkeypatch):
+    class Odd:
+        name = "odd"
+
+        def thumb(self, asset):
+            if asset.id == "odd:bad":
+                raise AttributeError("its record is not as expected")
+            Image.new("RGB", (8, 8)).save(out := io.BytesIO(), "PNG")
+            return out.getvalue()
+    items = [(Odd(), sources.Asset(f"odd:{n}", "odd", n, "background", "Ann", "")) for n in ("good", "bad")]
+    _, notes = preview.sheet(items)
+    assert any("odd:bad: no preview" in n for n in notes) and not any("odd:good: no preview" in n for n in notes)
+
+
+def test_poly_pizza_asks_as_little_as_it_can(monkeypatch):
+    pizza, asked = sources.PolyPizza(), []
+    row = {"ID": "a", "Title": "Barrel", "Creator": {"Username": "Ann"}, "Licence": "CC0 1.0"}
+
+    def answers(url, max_age=None):
+        asked.append(url)
+        return {"total": 1, "results": [row]}
+    monkeypatch.setattr(sources.keys, "get", lambda name: "key-a")
+    monkeypatch.setattr(sources.net, "get_json", answers)
+    monkeypatch.setattr(sources.PolyPizza, "_refused", {})
+    assert len(pizza.search("barrel", "model")) == 1 and len(asked) == 1
+    pizza.search("retro barrel", "model")
+    assert len(asked) == 3 and "site=psx" in asked[-1]
+
+
+def test_poly_pizza_says_when_its_key_is_refused_and_does_not_ask_again(monkeypatch):
+    pizza, asked = sources.PolyPizza(), []
+
+    def refuses(url, max_age=None):
+        asked.append(url)
+        raise AssetError("Download failed: HTTP Error 401: Unauthorized")
+    monkeypatch.setattr(sources.keys, "get", lambda name: "key-b")
+    monkeypatch.setattr(sources.net, "get_json", refuses)
+    monkeypatch.setattr(sources.net, "kept", lambda *a: False)
+    monkeypatch.setattr(sources.PolyPizza, "_refused", {})
+    for _ in range(2):
+        with pytest.raises(AssetError, match="used up"):
+            pizza.search("barrel", "model")
+    assert len(asked) == 1
+
+
+def test_a_polyfork_kit_opens_by_the_name_its_results_give(monkeypatch):
+    row = {"id": "cow", "title": "Cow", "class": "animal", "free": True, "kit": "farm-1", "download": {"glb": "u"}, "page": "", "thumbnail": ""}
+    monkeypatch.setattr(sources.net, "get_json", lambda url, age=None: {"assets": [row]})
+    fork = sources.Polyfork()
+    assert [a.id for a in fork.in_pack("farm-1")] == ["polyfork:cow"] and "kit polyfork:farm-1" in fork.in_pack("farm-1")[0].detail
+    with pytest.raises(AssetError, match="Unknown pack"):
+        fork.in_pack("other")

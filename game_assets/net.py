@@ -172,12 +172,18 @@ def _cached(url):
     return CACHE / "http" / hashlib.sha256(url.encode()).hexdigest()
 
 
+def kept(url, max_age=None):
+    """Whether get() would answer from its cache."""
+    path = _cached(url)
+    return path.exists() and (max_age is None or (max_age > 0 and time.time() - path.stat().st_mtime < max_age))
+
+
 def get(url, max_age=None, keep=True):
     """Bytes at url. max_age: seconds a cached copy stays good; None keeps it for good. keep=False never reads or writes a copy, for links that are only good for a moment."""
     check_url(url)
     path = _cached(url)
     # max_age=0 never reads the cache: on Windows a file written a moment ago can look newer than time.time()
-    if keep and path.exists() and (max_age is None or (max_age > 0 and time.time() - path.stat().st_mtime < max_age)):
+    if keep and kept(url, max_age):
         return path.read_bytes()
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     if keyed := KEYED.get(urllib.parse.urlsplit(url).hostname):
