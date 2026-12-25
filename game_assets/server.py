@@ -23,7 +23,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import CallToolResult, TextContent, ToolAnnotations
 from pydantic import BaseModel, Field
 
-from . import CACHE, LIBRARY, AssetError, alike, browse, choices, keys, labels, languages, licenses, net, preview, project as games, scene, sheets, smaller, sources, tastes, updates
+from . import CACHE, LIBRARY, AssetError, alike, browse, choices, glb, keys, labels, languages, licenses, net, preview, project as games, scene, sheets, smaller, sources, tastes, updates
 from .play import for_code
 
 INSTRUCTIONS = """Free game art (CC0, and credit-only CC-BY when the user allows it), for any game project. Use it whenever a game needs tilesets, models, textures, skies, sprites, effects, UI, sounds, voices or animations,
@@ -864,7 +864,7 @@ def asset_place(project: Project, asset_id: Annotated[str, _about("An id from as
                 replace: Annotated[bool, _about("Swap the placeholder already in this slot; its old files are deleted.")] = False, option: Option = "",
                 why: Annotated[str, _about("One line on why this one fits the game: the look, colors, size or pack it was matched on. asset_audit lists it.")] = "",
                 moves: Annotated[str, _about("Characters only: the id of another asset, like an animation library, whose clips to put on this one. Both need two arms and two legs.")] = "",
-                clips: Annotated[str, _about("Which clips, like 'Walk_Loop, Sword_Attack'. With moves: those to put on it; empty: the answer lists them. Without moves: the only ones of its own the model keeps, so it can be a fraction of the size.")] = "",
+                clips: Annotated[str, _about("Which clips, like 'Walk_Loop, Sword_Attack'. With moves: those to put on it, and any of its own it should keep; empty: one each for standing, walking, running, attacking, getting hit and dying. Without moves: the only ones of its own the model keeps, so it can be a fraction of the size.")] = "",
                 cut: Annotated[str, _about("Sprite sheets and tilesets: cut it into pieces. frames (the size it seems to have), a size like 32x32 or 16x16 gap 1 margin 1 (gap 1x0 margin 4x2: across x down), or box 10,20,64,48 (exactly that: x,y,width,height, more after a space), or drawings (each one by itself, whatever its size), or around 10,20 90,140 (the drawing roughly in that box; more points make a line around it), or parts, or parts around 10,20 90,140 (a character's loose parts each by itself, so the game can move them; parts.json says where each one goes).")] = "",
                 pieces: Annotated[str, _about("With cut: only these, by their numbers in asset_preview with the same cut, like '1-4, 9'. 3+9 makes one picture of both, for a drawing in loose parts. Empty: all.")] = "",
                 play: Annotated[str, _about("With cut on a grid: which frames are which animation, like 'walk 1-6 at 12, die 7-10 once', by their numbers in asset_preview with the same cut. The sheet stays whole and gets what the engine plays: SpriteFrames for Godot, clips and an animator controller for Unity, a JSON file that Phaser and PixiJS read for others. at: pictures a second (10). once: it doesn't start over.")] = "",
@@ -952,7 +952,16 @@ def _placed(project, asset_id, slot, format, resolution, replace, option, why, m
     out = [f"Placed {asset.title} by {asset.author} in slot {slot}:", *(f"  {f}" for f in games.rows(files)),
            f"License: {proof['license'] or proof['credit']}, checked at {proof['checked']}" + (f" (stated by {proof['stated_by']})" if proof["stated_by"] else "")]
     if m := entry.get("moves"):
-        out.append(f"Animations added: {', '.join(m['clips'])}, from {m['title']} by {m['author']} ({m['license']}). Look at them in the game: a very different body can need another clip.")
+        out.append(f"Animations added: {', '.join(m['clips'])}, from {m['title']} by {m['author']} ({m['license']})." + ("" if clips or len(m["clips"]) < 2 else " No clips were named, so these are the plainest one for each thing a character mostly does; asset_preview of that library lists all.")
+                   + " Look at them in the game: a very different body can need another clip.")
+        if m.get("lacks"):
+            out.append(f"Neither has a clip for {', '.join(m['lacks'])}: does the game need it? Search another library, or do it in code.")
+        file = next(f for f in files if f.endswith(".glb"))
+        body = games.inside(games.root_of(project), file).read_bytes()
+        if (bone := glb.hand(body)) and not any(preview.HELD.search(p) for p in glb.parts(body)):
+            out.append(f"Its hands are empty: something to hold goes on its bone {bone} in code.")
+        if rest := [c for c in entry.get("clips", []) if c not in m["clips"]]:
+            out.append(f"Of its own it keeps {len(rest)} clip{'s' * (len(rest) > 1)}: {preview.grouped(rest)}." + (" Name in clips, beside the others, the ones it should keep, and the rest is left out." if len(rest) > 3 and not entry.get("kept_clips") else ""))
     if play:
         out.append(_PLAYS.get(games.load(games.root_of(project))["style"].get("engine")) or for_code(play))
         out += games.standing(games.root_of(project), f"{option}/{slot}" if option else slot)
@@ -977,6 +986,8 @@ def _placed(project, asset_id, slot, format, resolution, replace, option, why, m
         for f in files:
             if f.endswith(".wav") and (heavy := games.inside(games.root_of(project), f).stat().st_size) > preview.HEAVY:
                 out.append(f"It is a wav of {heavy / 2**20:.1f} MB: place it again with format=mp3 and replace=true for a small download.")
+    if entry.get("kept_clips") and not moves:
+        out.append(f"Clips it kept: {', '.join(entry['kept_clips'])}.")
     if own:
         out.append(f"It brings {len(own)} clip{'s' * (len(own) > 1)}: {preview.grouped(own)}." + (" For a smaller file, place it again with replace=true and only the clips the game plays in clips." if len(own) > 12 else ""))
     out += games.measures(games.root_of(project), f"{option}/{slot}" if option else slot)

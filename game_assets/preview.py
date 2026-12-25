@@ -330,6 +330,13 @@ def _inside(source, asset):
         first = ["no skeleton, so it can't be animated: asset_place with moves won't work on it"]
     else:
         first = [f"faces {faces}"] if (faces := glb.facing(data)) else []
+    if bones := glb.motion(data)["joints"]:
+        first.append(f"rigged, {len(bones)} bones")
+    elif (thin := glb.thin_end(data)) and (thin[1] != "y" or HELD.search(asset.title)):
+        first.append(f"{'stands upright' if thin[1] == 'y' else f'long along {thin[1]}'}, with its thinner end at {thin}: on a gun that is mostly the muzzle, but check the drawings")
+    if len(names := glb.materials(data)) > 1:
+        first.append(f"{len(names)} materials: {', '.join(names[:12])}{', ...' if len(names) > 12 else ''}")
+    first += glb.needs(data) + glb.costs(data)
     said = first + ([f"{len(parts)} parts: {', '.join(parts[:30])}{', ...' if len(parts) > 30 else ''}"] if len(parts) > 1 else [])
     held = [p for p in parts if HELD.search(p)]
     if len(held) > 1 and clips:
