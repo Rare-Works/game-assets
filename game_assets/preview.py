@@ -391,6 +391,8 @@ def sheet(items, references=(), drawn=0, made=None):
                          f"asset_preview with ids=['{asset.id}'] and cut='zoom 0,0 {min(size[0], 1000)},{min(size[1], 1000)}' shows a part of it"))
         if im and "svg" in asset.formats and im.mode == "RGBA" and all(im.getpixel((x, y))[3] == 255 for x in (0, im.width - 1) for y in (0, im.height - 1)):
             notes.append(f"{n}. {asset.title}: has a solid background, so it covers what is behind it; asset_place with format=clear takes out a plain square")
+        if im and size == im.size and asset.kind in ("sprite", "ui", "tileset") and (times := sheets.enlarged(im)) > 1:
+            notes.append(f"{n}. {asset.title}: saved {times} times bigger than it was drawn, so its real size is {size[0] // times}x{size[1] // times}px. Beside art that isn't, draw it at 1/{times}, or its pixels look bigger")
         if im and size == im.size and asset.kind in ("sprite", "ui", "background", "tileset"):
             for side, many in sheets.strips(im).items():
                 notes.append(f"{n}. {asset.title}: a plain white strip of {many}px along its {side} side, probably a mistake in the file: cut='around ...' leaves it out")

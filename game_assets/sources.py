@@ -776,7 +776,7 @@ class PolyPizza(Source):
 
     def _ask(self, url, max_age):
         key = keys.get(self.KEY)
-        why = ("Poly Pizza refuses the key. Either its free requests for this month are used up (3,000), or the key is wrong: the user's account page at poly.pizza shows which. "
+        why = ("Poly Pizza refuses the key. Either its free requests for this month are used up (3,000), or the key is wrong: poly.pizza/settings/api shows the user which. "
                "What it has is missing here until then")
         try:
             # What is kept from before still counts.

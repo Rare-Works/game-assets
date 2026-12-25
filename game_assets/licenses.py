@@ -74,6 +74,8 @@ def classify(text):
         return {"license": "CC0-1.0", "credit": None, "reason": "CC0", "quote": quote}
     if credit := _credit(text, others):
         return {"license": None, "credit": credit, "reason": f"not CC0, {credit} asks for credit", "quote": quote}
+    if others and set(others) <= set(_SAME):  # like "CC-BY" without its version, or two versions: a credit line has to name one
+        return {"license": None, "credit": None, "reason": f"it asks for credit ({', '.join(others)}), but doesn't name one license with its version that asks for nothing else", "quote": quote}
     return {"license": None, "credit": None, "reason": f"not CC0 ({', '.join(others)})" if others else NOTHING, "quote": quote}
 
 

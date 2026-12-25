@@ -706,15 +706,21 @@ def _check_cut(ids, cut, pieces, joins=""):
         raise AssetError("pieces goes with cut.")
 
 
-def _letters(source, asset):
-    """A pack of fonts is seen by its first font, not by the banner its maker drew for it."""
-    if asset.kind != "font" or "entry" not in asset.ref or "files" in asset.ref:
+def _first(source, asset):
+    """A pack of fonts or sounds is seen by its first one: not by the banner its maker drew for it, and a sound has no other picture."""
+    if asset.kind not in ("font", "audio") or "entry" not in asset.ref or "files" in asset.ref:
         return source, asset
     try:
-        fonts = [a for a in source.in_pack(asset.id.partition(":")[2]) if a.kind == "font"]
+        same = [a for a in source.in_pack(asset.id.partition(":")[2]) if a.kind == asset.kind]
     except AssetError:
-        fonts = []
-    return source, fonts[0] if fonts else asset
+        same = []
+    return source, same[0] if same else asset
+
+
+def _seen(asset_id, cut=""):
+    """-> (source, asset) as a preview shows it"""
+    found = sources.find(asset_id)
+    return sources.one_sheet(*found) if cut else _first(*sources.only_one(*found))
 
 
 def _check_drawn(px):
@@ -752,7 +758,9 @@ def asset_preview(ids: Annotated[list[str], _about("1 to 16 asset ids from asset
             ids = [a.id for a in some]
     for i in ids:
         try:
-            items.append(sources.one_sheet(*sources.find(i)) if cut else _letters(*sources.only_one(*sources.find(i))))
+            items.append(one := _seen(i, cut))
+            if one[1].kind == "audio" and one[1].id != i:
+                about.append(f"{i} is a pack: this is its first sound, {one[1].id}. asset_search with this pack lists all of them.")
         except AssetError as e:
             if len(ids) == 1:
                 raise
@@ -1091,7 +1099,8 @@ def asset_audit(project: Project, short: Annotated[bool, _about("Only what needs
     if idle := games.unused(games.root_of(project), data):
         out += [f"slots the game's code never names: {', '.join(idle)}. Not used after all? asset_remove takes them out. First make sure the code doesn't put such a name together from parts."]
     lost = any(p.startswith("missing: ") for p in problems)
-    return "\n".join(out + [f"problems: {len(problems)}", *(f"  {p}" for p in problems), *(["asset_restore fetches missing placeholders again."] if lost else [])])
+    return "\n".join(out + [f"problems: {len(problems)}", *(f"  {p}" for p in problems), *(["asset_restore fetches missing placeholders again."] if lost else []),
+                            *([f'Made one of those from placed art? Say so in {games.MANIFEST}, next to assets: "made_from": {{"its path": "the slot it was made from"}}. Its credit then counts for both.'] if any(p.startswith("no record of") for p in problems) else [])])
 
 
 class Spot(BaseModel):
@@ -1367,7 +1376,7 @@ def _command(args):
         _check_cut(args.ids, args.cut, args.pieces, args.joins)
         if args.cut and len(args.ids) > 1:
             raise AssetError("Here cut shows one sheet at a time: give one id.")
-        png, notes = preview.cut_up(*sources.find(args.ids[0]), args.cut, args.pieces, args.joins) if args.cut else preview.sheet([sources.find(i) for i in args.ids], drawn=args.drawn)
+        png, notes = preview.cut_up(*_seen(args.ids[0], args.cut), args.cut, args.pieces, args.joins) if args.cut else preview.sheet([_seen(i) for i in args.ids], drawn=args.drawn)
         Path(args.out).write_bytes(png)
         print("\n".join([f"Saved {args.out}", *notes]))
     elif args.command == "place":

@@ -1,6 +1,30 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.65.0 - 2026-12-24
+What three test games found that were built with 0.64.0: a dungeon, a wasteland fight and a farm. You can play them at [ga.rare-works.com](https://ga.rare-works.com).
+
+### Added
+- "animated" or "rigged" in a search puts models first whose source says they are, and Mint's people and animals are marked `no skeleton` (#200).
+- Polyfork kits open with `pack=`, by the name their results show (#203).
+- A preview says when pixel art was saved 2 or more times bigger than it was drawn (#202).
+- A pack of sounds is previewed by its first sound (#201).
+- `made_from` in `game-assets.json` says which placed art a file of your own was made from, so `asset_audit` stops asking (#204).
+- A word about models that are heavy for how simple they are (#204).
+
+### Changed
+- "golem" also finds `golemstone`, and two words in a pack no longer match everything in a folder named after one of them (#202).
+- With look=pixel, icons made of lines and photos of surfaces that don't state their look come last, as 3D models already did (#202).
+- A search word takes one or two of Poly Pizza's 3,000 free requests a month instead of four. PSX Pizza is asked when the words say psx, ps1 or retro (#195).
+
+### Fixed
+- One asset that can't be read no longer loses the whole preview (#201).
+- Characters whose bones rest in a matrix are measured as they stand. Some were called 0.6 high that are 1.7 (#204).
+- `format=jpg` on a surface leaves a 16 bit height map as it is and converts the other maps (#204).
+- When Poly Pizza refuses the key, it says that the month's requests may be used up, and isn't asked again for half an hour (#195).
+- `preview --cut` on the command line takes a pack with one picture (#186).
+- A credit license without its version is refused with a reason that says so (#204).
+
 ## 0.64.0 - 2026-12-24
 ### Added
 - Sounds as loud as each other: `sound="even, trim"` in `asset_place` brings sounds from different makers to one loudness and cuts the silence at the start and end (#187).

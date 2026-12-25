@@ -5867,7 +5867,7 @@ def test_fonts_at_the_size_of_the_game(library, monkeypatch):
     pack = replace(oga._pack("medieval-sword"), kind="font")
     fonts = [made("a.ttf", "font"), made("b.ttf", "font")]
     monkeypatch.setattr(oga, "in_pack", lambda rest: [made("banner.png", "sprite"), *fonts])
-    assert server._letters(oga, pack) == (oga, fonts[0]) and server._letters(oga, fonts[1]) == (oga, fonts[1])
+    assert server._first(oga, pack) == (oga, fonts[0]) and server._first(oga, fonts[1]) == (oga, fonts[1])
 
 
 def test_numbered_frames_count_as_their_slot(library, game):
@@ -6204,3 +6204,24 @@ def test_a_polyfork_kit_opens_by_the_name_its_results_give(monkeypatch):
     assert [a.id for a in fork.in_pack("farm-1")] == ["polyfork:cow"] and "kit polyfork:farm-1" in fork.in_pack("farm-1")[0].detail
     with pytest.raises(AssetError, match="Unknown pack"):
         fork.in_pack("other")
+
+
+def test_pixel_art_that_was_saved_bigger_than_it_was_drawn():
+    small = Image.new("RGBA", (8, 8), "red")
+    for n, color in enumerate(((0, 0, 255, 255), (255, 255, 255, 255), (0, 0, 0, 255), (0, 128, 0, 255))):
+        small.putpixel((n + 1, 4), color)
+    assert sheets.enlarged(small) == 1 and sheets.enlarged(small.resize((24, 24), Image.NEAREST)) == 3
+    assert sheets.enlarged(Image.new("RGBA", (32, 32), "red")) == 1  # a few plain colors say nothing
+
+
+def test_a_file_made_from_placed_art_has_a_record(tmp_path):
+    (tmp_path / "public/assets/models").mkdir(parents=True)
+    (tmp_path / "public/assets/models/guard-rigged.glb").write_bytes(b"glTF")
+    data = {"version": 1, "style": {"asset_dir": "public/assets"}, "assets": {"guard": {"files": {}, "license": "CC0-1.0", "source": "x"}}}
+    for made_from, problems in (({}, 1), ({"public/assets/models/guard-rigged.glb": "guard"}, 0), ({"public/assets/models/guard-rigged.glb": "gone"}, 1)):
+        (tmp_path / "game-assets.json").write_text(json.dumps(data | {"made_from": made_from}))
+        assert len(project.audit(tmp_path)[1]) == problems
+
+
+def test_credit_without_a_version_says_what_is_missing():
+    assert "with its version" in licenses.classify("License: CC-BY")["reason"] and licenses.classify("CC-BY 4.0")["credit"] == "CC-BY-4.0"

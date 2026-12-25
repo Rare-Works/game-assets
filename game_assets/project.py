@@ -921,6 +921,11 @@ def measures(root, slot):
     out += glb.costs(model)
     if web:
         out += glb.needs(model)
+        if 2**20 < len(model) <= 5 * 2**20 and (few := sum(glb.triangles(model))) < 6000:  # a cow of 3,000 triangles was 2.6 MB
+            pictures = glb.weighs(model)
+            out.append(f"It is {len(model) / 2**20:.1f} MB for only {few:,} triangles: " + (
+                "its pictures are most of that, and max_px=512 or format=jpg makes them smaller." if pictures * 2 > len(model) and not (entry.get("max_px") or entry.get("picture_format")) else
+                "its animations are most of that" + (", and clips with only the ones the game plays makes it lighter." if entry.get("clips") and not entry.get("kept_clips") else ".")))
         if len(model) > 5 * 2**20:
             pictures, better = glb.weighs(model), [] if entry.get("max_px", 9999) <= 1024 else ["max_px=1024"]
             better += [] if entry.get("picture_format") else ["format=jpg"]
@@ -1221,6 +1226,6 @@ def audit(root):
         base = inside(root, data["style"]["asset_dir"])
         for p in sorted(base.rglob("*")) if base.is_dir() else []:
             rel = p.relative_to(root).as_posix()
-            if p.is_file() and p.suffix[1:].lower() in TRACKED and rel not in known:
+            if p.is_file() and p.suffix[1:].lower() in TRACKED and rel not in known and not data["assets"].get(data.get("made_from", {}).get(rel, "")):
                 problems.append(f"no record of where this came from: {rel}")
     return data, problems

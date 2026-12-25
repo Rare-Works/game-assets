@@ -81,7 +81,7 @@ It looks on PyPI once a day, and says nothing when you are offline. `GAME_ASSETS
 ## API keys
 Every source works without a key except two:
 
-- **Poly Pizza needs your own free key.** Without it that source is off and everything else works. Get a key at [poly.pizza/settings/api](https://poly.pizza/settings/api).
+- **Poly Pizza needs your own free key.** Without it that source is off and everything else works. Get a key at [poly.pizza/settings/api](https://poly.pizza/settings/api). A free one has 3,000 requests a month; a search word takes one or two.
 - **Sketchfab needs your own free API token**, because its terms ask that everyone downloads with their own account. You find it at the bottom of [your password settings](https://sketchfab.com/settings/password) there.
 - Smithsonian works without a key, for about 10 new searches an hour. A [free key](https://api.data.gov/signup/) raises that.
 - itch.io is no source, but with [your own key](https://itch.io/user/settings/api-keys) the agent can see which asset packs you own there and tell you when one fits. You download it, and the tool checks its license.
@@ -195,7 +195,7 @@ Search everything or one site, turn models around, see surfaces in 3D, stand ins
 | [ambientCG](https://ambientcg.com) | textures and skies; whole site | its license page |
 | [LazyTextures](https://www.lazytextures.com) | 390 materials, 62 overlays (dust, grunge, window light, sci-fi panels), 9 skies and 297 models (buildings, rooms, streets, nature). Its maps start at 4k and are scaled down to the size you ask for; the models come as FBX, or as GLB when Blender is installed | its license statement, read on every placement |
 | [TextureCan](https://www.texturecan.com) | 643 materials: walls, tiles, wood, fabric, metal, ground, food | its terms page, read on every placement |
-| [Poly Pizza](https://poly.pizza), PSX Pizza | low-poly and PS1-style models, CC0 and CC-BY (needs a key) | the model's own record |
+| [Poly Pizza](https://poly.pizza), PSX Pizza | low-poly models, and PS1-style ones when you ask for psx, ps1 or retro; CC0 and CC-BY (needs a key) | the model's own record |
 | [OpenAssets](https://openassets.antgames.ai) | painted sprites, icons, backgrounds, models, music, sounds | its license page |
 | [Mint](https://mint.gg/free-3d-models) | over 8,500 models, AI-made | the catalog's license file |
 | [Open Source Avatars](https://www.opensourceavatars.com) | rigged characters; the CC0 collections | the collection's record |
