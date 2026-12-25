@@ -2510,6 +2510,19 @@ def test_lod_restore_keeps_the_original_independent(game, lod_model, monkeypatch
     assert json.loads((game / "public/assets/asset-paths.json").read_text()) == {"mesh": ["models/mesh.glb"]}
 
 
+@pytest.mark.parametrize("missing_lod", [False, True])
+def test_scene_add_uses_only_the_original_model(game, lod_model, editor, monkeypatch, missing_lod):
+    asset, _ = lod_model
+    [base], *_ = project.place(game, asset, "mesh")
+    monkeypatch.setattr(lod, "simplify", lambda data, ratio: (_lod_grid(4), 128, 32))
+    low, *_ = project.make_lod(game, "mesh")
+    if missing_lod:
+        (game / low).unlink()
+
+    server.scene_add(str(game), "mesh", [server.Spot(at=[0, 0, 0])])
+    assert editor.asked[-1]["art"]["files"] == [base]
+
+
 def test_lod_moves_with_selected_look(game, lod_model, monkeypatch):
     asset, _ = lod_model
     project.set_option(game, "retro", {"look": "lowpoly"})
