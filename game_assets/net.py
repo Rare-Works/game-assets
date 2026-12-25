@@ -179,7 +179,7 @@ def kept(url, max_age=None):
     return path.exists() and (max_age is None or (max_age > 0 and time.time() - path.stat().st_mtime < max_age))
 
 
-def _used(path):
+def used(path):
     """Notes that a copy was used today, for tidy.py. Windows doesn't keep that by itself. When it was written stays as it is: max_age goes by that."""
     try:
         s = path.stat()
@@ -196,7 +196,7 @@ def get(url, max_age=None, keep=True):
     # max_age=0 never reads the cache: on Windows a file written a moment ago can look newer than time.time()
     if keep and kept(url, max_age):
         data = path.read_bytes()
-        _used(path)
+        used(path)
         return data
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     if keyed := KEYED.get(urllib.parse.urlsplit(url).hostname):
@@ -243,6 +243,7 @@ def get_range(url, start, size, known_as=""):
         raise AssetError(f"{url} part is over {MAX_BYTES // 2**20} MB.")
     path = _cached(f"{known_as or url}#{start}+{size}")
     if path.exists():
+        used(path)
         return path.read_bytes()
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Range": f"bytes={start}-{start + size - 1}"})
     try:
@@ -263,6 +264,7 @@ def size(url, known_as=""):
     check_url(url)
     path = _cached(f"{known_as or url}#size")
     if path.exists():
+        used(path)
         return int(path.read_bytes())
     try:
         with _opener.open(urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Range": "bytes=0-0"}), timeout=60) as r:

@@ -60,12 +60,13 @@ def memory():
     for s in sources.SOURCES.values():
         s.forget()
     net._lists.clear()
+    packs._walked.clear()
     gc.collect()
 
 
 def _watch():
-    _daily()
     while True:
+        _daily()  # each time round: a session can stay open for days
         time.sleep(60)
         with _lock:  # held while it lets go, so no search starts in the middle
             if _state["holds"] and not _state["busy"] and time.monotonic() - _state["last"] > IDLE:

@@ -308,12 +308,13 @@ def _clip_match(query, name):
     return score and score - min(0.05 * len(name ^ (said - _STOP)), 0.3)  # Walk_Loop before Walk and Walk_Formal_Loop when it was asked for by name
 
 
-def clip_hits(query, source="", pack=""):
+def clip_hits(query, source="", pack="", without=()):
     """Animations with a clip of that name, or of another name for that move, like 'jump': their file names don't say which clips are inside.
-    Only those of one source or pack when asked, and those are picked before anything is fetched."""
+    Only those of one source or pack when asked, or not of some sources, and those are picked before anything is fetched."""
     out = []
     for asset_id, motion in _animations().items():
-        if source and re.split(r"[:/]", asset_id, maxsplit=1)[0] != source or pack and not asset_id.startswith(f"{pack}:"):
+        site = re.split(r"[:/]", asset_id, maxsplit=1)[0]
+        if source and site != source or site in without or pack and not asset_id.startswith(f"{pack}:"):
             continue
         hits = {c[0]: score for c in motion["clips"] if (score := _clip_match(query, c[0]))}
         if is_animation(motion) and hits:

@@ -41,8 +41,8 @@ def _walk(folder):
                         found[name] = (e.stat().st_size, e.stat().st_mtime_ns)
         except OSError:  # a folder this user may not open must not hide the rest
             continue
-    _walked[folder] = (time.monotonic(), found, hashlib.sha256(repr(sorted(found.items())).encode()).hexdigest())
-    return _walked[folder]
+    known = _walked[folder] = (time.monotonic(), found, hashlib.sha256(repr(sorted(found.items())).encode()).hexdigest())
+    return known
 
 
 def changed(path):
@@ -79,6 +79,7 @@ def _unity(path, max_member):
     key, state = hashlib.sha256(str(path).encode()).hexdigest()[:16], path.stat()
     out = CACHE / "unity" / f"{key}-{state.st_mtime_ns}-{state.st_size}.zip"
     if out.exists():
+        net.used(out)
         return out
     out.parent.mkdir(parents=True, exist_ok=True)
     with net.locked(out):

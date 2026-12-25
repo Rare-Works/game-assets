@@ -504,6 +504,7 @@ def test_a_clip_name_finds_the_library_it_is_in(monkeypatch):
     monkeypatch.setattr(sources, "find", lambda i, now=False: (None, moves))
     [hit] = sources.clip_hits("jump")
     assert hit.narrow == "animation" and "clips for 'jump': Jump_Start" in hit.detail and sources.clip_hits("dance") == []
+    assert not sources.clip_hits("jump", without={"library"})
     assert len(sources.clip_hits("jump", pack="library:a")) == 1 and len(sources.clip_hits("jump", source="library")) == 1
     monkeypatch.setattr(sources, "find", lambda i, now=False: pytest.fail("fetched a library the search can't show"))
     assert sources.clip_hits("jump", source="opengameart") == [] and sources.clip_hits("jump", pack="library:b") == []
@@ -6468,7 +6469,13 @@ def test_a_user_who_chooses_sees_one_set_at_a_time(library, game, monkeypatch):
         server.asset_preview(torch)
     assert server.asset_preview(torch, cut="16x16")  # the agent's own work on one sheet
     server._last_set[0] -= server._SET_SECONDS  # the user has answered
-    assert server.asset_preview(torch)
+    with monkeypatch.context() as m:
+        m.setattr(preview, "sheet", lambda *a: (_ for _ in ()).throw(AssetError("no picture")))
+        with pytest.raises(AssetError, match="no picture"):
+            server.asset_preview(torch)
+    with server._making, pytest.raises(AssetError, match="one set of cards at a time"):  # another set is still being made
+        server.asset_preview(torch)
+    assert server.asset_preview(torch)  # neither was shown, so nothing to wait for
     assert "you pick and go on" in server.user_tastes(one_by_one=False)
     assert server.asset_preview(torch) and server.asset_preview(torch)
 
@@ -6512,6 +6519,36 @@ def test_searches_share_what_a_site_can_take(monkeypatch):
     for t in many:
         t.join()
     assert most[0] == 4
+
+
+def test_a_question_nobody_waits_for_still_counts_until_it_is_answered(monkeypatch):
+    go_on, asked = threading.Event(), []
+
+    class Site(sources.Source):
+        name, label, live, at_once = "site", "Site", True, 1
+
+        def search(self, query, kind):
+            asked.append(query)
+            go_on.wait(20)
+            raise AssetError("HTTP Error 429: Too Many Requests")
+    monkeypatch.setattr(sources, "SOURCES", {"site": Site()})
+    monkeypatch.setattr(server, "LIVE_SECONDS", 0.2)
+    monkeypatch.setattr(server, "_slow", {})
+    for _ in range(2):
+        assert "too slow right now" in server._search("barrel")[2][0]
+    assert len(asked) == 1  # the second one found no room
+    monkeypatch.setattr(server, "LIVE_SECONDS", 20)
+    monkeypatch.setattr(server, "_slow", {})
+    said = []
+    more = [threading.Thread(target=lambda: said.append(server._search("crate")[2][0])) for _ in range(2)]
+    for t in more:
+        t.start()
+    time.sleep(0.2)
+    server._resting["site"] = time.monotonic() + 60  # it refused somebody else while these stood in line
+    go_on.set()
+    for t in more:
+        t.join()
+    assert len(asked) == 1 and all("asked too often for now" in s for s in said)
 
 
 def test_a_search_that_waited_for_others_says_so(monkeypatch):
@@ -6638,6 +6675,10 @@ def test_a_copy_that_is_used_counts_as_used(monkeypatch, tmp_path):
     assert net.get(url) == b"1"
     s = path.stat()
     assert time.time() - s.st_atime < 60 and abs(s.st_mtime - old) < 1  # max_age still goes by when it was written
+    for name, data, read in (("#0+2", b"ab", lambda: net.get_range(url, 0, 2)), ("#size", b"7", lambda: net.size(url))):
+        net.write_atomic(path := net._cached(url + name), data)
+        os.utime(path, (old, old))
+        assert read() and time.time() - path.stat().st_atime < 60
 
 
 def test_a_session_that_sits_idle_lets_go_of_its_lists(library, monkeypatch):
@@ -6647,17 +6688,17 @@ def test_a_session_that_sits_idle_lets_go_of_its_lists(library, monkeypatch):
     packs_.search("tree", "")
     assert packs_._indexes and packs_._names and sources.tokens.cache_info().currsize
     tidy.memory()
-    assert not packs_._indexes and not packs_._names and not sources.tokens.cache_info().currsize and not net._lists
+    assert not packs._walked and not packs_._indexes and not packs_._names and not sources.tokens.cache_info().currsize and not net._lists
     assert "torch" in server.asset_search("torch")
     naps = iter([None, None])
-    done = []
-    monkeypatch.setattr(tidy, "_daily", lambda: None)
+    done, days = [], []
+    monkeypatch.setattr(tidy, "_daily", lambda: days.append(1))
     monkeypatch.setattr(tidy, "memory", lambda: done.append(1))
     monkeypatch.setattr(tidy, "time", types.SimpleNamespace(sleep=lambda s: next(naps), monotonic=time.monotonic))
     monkeypatch.setattr(tidy, "_state", {"busy": 1, "last": time.monotonic() - 9999, "holds": True, "watched": True})
     with pytest.raises(StopIteration):
         tidy._watch()
-    assert not done  # a tool is at work
+    assert not done and len(days) == 3  # a tool is at work; the disk is looked at each time round
     tidy._state["busy"], naps = 0, iter([None, None])
     with pytest.raises(StopIteration):
         tidy._watch()

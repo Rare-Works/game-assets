@@ -23,7 +23,9 @@ CELL, LABEL, COLUMNS = 256, 34, 4
 def _model_key(asset, behind=False):
     """ref names the exact files (a commit, checksums, a link); a zip can be replaced in place, so its date counts too."""
     changed = packs.changed(Path(asset.ref["zip"])) if "zip" in asset.ref else ""
-    return CACHE / "renders" / (hashlib.sha256(f"{asset.id}|{asset.ref}|{changed}{'|behind' if behind else ''}".encode()).hexdigest() + ".png")
+    path = CACHE / "renders" / (hashlib.sha256(f"{asset.id}|{asset.ref}|{changed}{'|behind' if behind else ''}".encode()).hexdigest() + ".png")
+    net.used(path)
+    return path
 
 
 def _render_models(todo, behind=False):

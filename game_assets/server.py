@@ -13,6 +13,7 @@ import time
 import urllib.parse
 from dataclasses import replace
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager, nullcontext
 from functools import wraps
 from pathlib import Path
 from typing import Annotated
@@ -289,6 +290,7 @@ _slow = {}  # {site: until when it counts as slow}
 REST_SECONDS = 60  # how long a site that said it was asked too often is left alone
 _resting = {}  # {site: until when}
 _gates = {}  # {site: what holds back more questions than it can take}
+_TOO_SLOW = "too slow right now, so what it has is missing here. Search again in a moment."
 
 
 class _Patience:
@@ -298,8 +300,9 @@ class _Patience:
         self.lock, self.waiting, self.since, self.spent, self.site = threading.Lock(), 0, 0.0, 0.0, site
         self.limit = SLOW_SECONDS if not picked and _slow.get(site, 0) > time.monotonic() else LIVE_SECONDS
 
-    def wait(self, find):
-        """-> what find() gives, when it is there in time. Too late: the search goes on without it, and what still comes in is kept for the next one."""
+    def wait(self, find, done=lambda: None):
+        """-> what find() gives, when it is there in time. Too late: the search goes on without it, and what still comes in is kept for the next one.
+        done is called when find() really ended."""
         got = {}
 
         def work():
@@ -311,6 +314,8 @@ class _Patience:
                     _slow.pop(self.site, None)
             except Exception as e:
                 got["error"] = e
+            finally:
+                done()
         with self.lock:
             if not self.waiting:
                 self.since = time.monotonic()
@@ -330,7 +335,7 @@ class _Patience:
         if "found" not in got:
             if self.limit == LIVE_SECONDS:  # it had its full time
                 _slow[self.site] = time.monotonic() + SLOW_FOR
-            raise AssetError("too slow right now, so what it has is missing here. Search again in a moment.")
+            raise AssetError(_TOO_SLOW)
         return got["found"]
 
 
@@ -428,15 +433,25 @@ def _searched(query, kind="", project="", source="", limit=24, option="", pack="
 
     patience = {name: _Patience(name, name == source) for name in sources.SOURCES}
 
+    def left_alone(s):
+        if _resting.get(s.name, 0) > time.monotonic():  # asking on would only make it refuse for longer
+            raise AssetError("HTTP Error 429")
+
     def ask(s, find, nothing=()):
         try:
             if not getattr(s, "live", False):
                 return find(), ""
-            if _resting.get(s.name, 0) > time.monotonic():  # asking on would only make it refuse for longer
-                raise AssetError("HTTP Error 429")
+            left_alone(s)
             s.ready(kind)
-            with _gates.setdefault(s.name, threading.BoundedSemaphore(getattr(s, "at_once", 4))):
-                return patience[s.name].wait(find), ""
+            gate = _gates.setdefault(s.name, threading.BoundedSemaphore(getattr(s, "at_once", 4)))
+            if not gate.acquire(timeout=LIVE_SECONDS):
+                raise AssetError(_TOO_SLOW)
+            try:
+                left_alone(s)  # it can have refused another one in the meantime
+            except AssetError:
+                gate.release()
+                raise
+            return patience[s.name].wait(find, gate.release), ""  # a question that nobody waits for any more still counts, until the site answers
         except Exception as e:  # one site that changed its answers must not stop the others
             why = str(e) if isinstance(e, AssetError) else repr(e)
             # Nothing the user can do about it but wait, so no address and no code of its answer. The museums need no key: a 403 there means too often too.
@@ -547,7 +562,7 @@ def _searched(query, kind="", project="", source="", limit=24, option="", pack="
             for p in sources.sisters(picked) if query.strip() else ():
                 answers.append(ask(sources.SOURCES[picked.source], lambda p=p: one_of(lambda t: sources.in_pack(p, t))))
     if kind in ("animation", "model", "") and query.strip() and not like:  # "jump" finds the libraries that hold a jump
-        answers.append((one_of(lambda t: sources.clip_hits(t, source, pack)), ""))
+        answers.append((one_of(lambda t: sources.clip_hits(t, source, pack, left_sources)), ""))
     labeled = {}  # an animation can be found both by its name and by a clip in it
     for got, _ in answers:
         for b in got:
@@ -802,17 +817,15 @@ def asset_preview(ids: Annotated[list[str], _about("1 to 16 asset ids from asset
                 said.append(f"{n}. {asset.id}: {e}")
         return ["\n".join(wrong), *said] if wrong else said
     waits = tastes.one_by_one() and not cut  # looking at how a sheet falls apart is the agent's own work
-    if waits:
-        _wait_for_the_user()
-    made = None if cut else preview.pictures(items, whole=True)
-    png, notes = preview.cut_up(*items[0], cut, pieces, joins) if cut else preview.sheet(items, references, drawn_px, made)
+    with _one_set() if waits else nullcontext():
+        made = None if cut else preview.pictures(items, whole=True)
+        png, notes = preview.cut_up(*items[0], cut, pieces, joins) if cut else preview.sheet(items, references, drawn_px, made)
     path = CACHE / "last-preview.png"
     net.write_atomic(path, png)
     if about:
         about += [f"{n}. {i}" for n, i in enumerate(ids, 1)]
     said = ["\n".join([f"Also saved at {path}", *about, *wrong, *notes]), Image(data=png, format="png")]
     if waits:
-        _last_set[0] = time.monotonic()
         said[0] += f"\n{_WAITS}"
     if cut or not ctx or not client_supports_apps(ctx):
         return said
@@ -896,13 +909,22 @@ def style_pick(project: Project, option: Annotated[str, _about("The look the use
 
 _WAITS = "The user looks at every set of cards and chooses: show one set with asset_preview, say what it is for and which you would take, then stop and wait for their answer before the next set or asset_place."
 _SET_SECONDS = 5  # a set that comes sooner after the last one was not waited for
-_last_set = [0.0]  # when the last one was shown
+_last_set = [-_SET_SECONDS]  # when the last one was shown
+_making = threading.Lock()  # held while one is made
 
 
-def _wait_for_the_user():
-    if time.monotonic() - _last_set[0] < _SET_SECONDS:
-        raise AssetError("Not shown: the user looks at one set of cards at a time, and the last one only just came. Wait for their answer, then show this one.")
-    _last_set[0] = time.monotonic() + 30  # while the pictures are made
+@contextmanager
+def _one_set():
+    """Around making a set of cards for a user who looks at each. One that fails was not shown, so it can be tried again at once."""
+    free = _making.acquire(blocking=False)
+    try:
+        if not free or time.monotonic() - _last_set[0] < _SET_SECONDS:
+            raise AssetError("Not shown: the user looks at one set of cards at a time, and the last one only just came. Wait for their answer, then show this one.")
+        yield
+        _last_set[0] = time.monotonic()
+    finally:
+        if free:
+            _making.release()
 
 
 @tool(idempotent=True)
