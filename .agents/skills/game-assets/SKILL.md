@@ -18,7 +18,7 @@ If the `game-assets` MCP tools are connected, use those: they do more. Otherwise
 3. **Place** the pick under a name the game keeps using:
    `uvx game-assets place <id> <name> --project <game folder> --engine web`
    Engines: web, unity, godot, unreal, roblox, other; needed the first time only. Point the game code at the path it prints.
-   - A sprite sheet or tileset: `preview <id> --cut 32x32` numbers its pieces (the id of the file itself, not of its pack), `place ... --cut 32x32 --pieces "1-4, 9"` takes only those, and `--play "walk 1-6 at 12"` makes the animations for the engine.
+   - A sprite sheet or tileset: `preview <id> --cut 32x32` numbers its pieces (the id of the file itself, not of its pack), `place ... --cut 32x32 --pieces "1-4, 9"` takes only those. Or keep the sheet whole and let it move: `place ... --cut 32x32 --play "walk 1-6 at 12"`, without `--pieces`.
    - A character without the moves the game needs: `--moves <id of an animation asset>`, and `--clips "Walk_Loop, Sword_Attack"` to choose them.
    - A game that loads over the web: `--max-px 1024 --format webp` for big pictures, `--format jpg` for the pictures inside a model. Sounds: `--sound "even, trim"` makes them equally loud.
 4. **Files missing**, on another computer or after a mistake? `uvx game-assets restore --project <game folder>` fetches the same ones again.
