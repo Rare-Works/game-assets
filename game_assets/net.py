@@ -179,13 +179,25 @@ def kept(url, max_age=None):
     return path.exists() and (max_age is None or (max_age > 0 and time.time() - path.stat().st_mtime < max_age))
 
 
+def used(path):
+    """Notes that a copy was used today, for tidy.py. Windows doesn't keep that by itself. When it was written stays as it is: max_age goes by that."""
+    try:
+        s = path.stat()
+        if time.time() - max(s.st_atime, s.st_mtime) > 43200:
+            os.utime(path, ns=(time.time_ns(), s.st_mtime_ns))
+    except OSError:  # it can be read-only, or gone since
+        pass
+
+
 def get(url, max_age=None, keep=True):
     """Bytes at url. max_age: seconds a cached copy stays good; None keeps it for good. keep=False never reads or writes a copy, for links that are only good for a moment."""
     check_url(url)
     path = _cached(url)
     # max_age=0 never reads the cache: on Windows a file written a moment ago can look newer than time.time()
     if keep and kept(url, max_age):
-        return path.read_bytes()
+        data = path.read_bytes()
+        used(path)
+        return data
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     if keyed := KEYED.get(urllib.parse.urlsplit(url).hostname):
         name, header, default, before = keyed
@@ -231,6 +243,7 @@ def get_range(url, start, size, known_as=""):
         raise AssetError(f"{url} part is over {MAX_BYTES // 2**20} MB.")
     path = _cached(f"{known_as or url}#{start}+{size}")
     if path.exists():
+        used(path)
         return path.read_bytes()
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Range": f"bytes={start}-{start + size - 1}"})
     try:
@@ -251,6 +264,7 @@ def size(url, known_as=""):
     check_url(url)
     path = _cached(f"{known_as or url}#size")
     if path.exists():
+        used(path)
         return int(path.read_bytes())
     try:
         with _opener.open(urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Range": "bytes=0-0"}), timeout=60) as r:
@@ -296,3 +310,17 @@ def get_json(url, max_age=None, keep=True):
     except ValueError as e:
         _cached(url).unlink(missing_ok=True)
         raise AssetError(f"{url} did not answer with data. Try again later.") from e
+
+
+_lists = {}  # {url: (when its copy was written, what is in it)}
+
+
+def get_list(url, max_age):
+    """get_json for the whole list of a site, which every search goes through: read from the disk once, not for each word. Don't change what it gives."""
+    path = _cached(url)
+    if url in _lists and kept(url, max_age) and _lists[url][0] == path.stat().st_mtime_ns:
+        return _lists[url][1]
+    data = get_json(url, max_age)
+    if path.exists():
+        _lists[url] = path.stat().st_mtime_ns, data
+    return data

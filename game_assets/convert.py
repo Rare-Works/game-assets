@@ -58,4 +58,5 @@ def to_glb(files, sets=None):
             if not out.exists():
                 raise AssetError(f"Blender could not turn it into glb: {why}.")
             net.write_atomic(made, out.read_bytes())
+    net.used(made)
     return made.read_bytes()

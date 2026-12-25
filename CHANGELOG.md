@@ -1,6 +1,18 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.67.0 - 2026-12-25
+### Added
+- Slow down: say it, or click it on the cards, and the agent shows one set of art at a time and waits for your answer, in all your games. "Speed up" goes back (`user_tastes(one_by_one=...)`) (#211).
+- Switch a source off for good: "never use Sketchfab" keeps it out of every search, in every game (`user_tastes(sources_off=[...])`). `asset_sources` shows what is off (#212).
+- The tool cleans up after itself. Once a day it takes out downloads nobody used for 30 days, and the longest unused ones when they are over 2 GB together. A session that sits idle for 15 minutes lets go of its lists in memory (#213).
+
+### Changed
+- Many searches at once are faster, and the sites they ask get fewer questions: Poly Haven and ambientCG one instead of two or three, Icosa half the results, and all searches of a session together at most four at a time per site (#211).
+- A game that takes only CC0 no longer waits for Icosa and Polyfork, where nearly everything asks for credit. The search says so when it finds little (#211).
+- A site that says it was asked too often is left alone for a minute (#211).
+- A search that had to wait for others says so, and that one search takes several things (#211).
+
 ## 0.66.0 - 2026-12-25
 ### Added
 - `asset_finalize` says when a final 3D model (GLB) does not stand as the placeholder did: another pivot, size or direction, or clips and bones it lacks. With `feet=true` it gets the pivot and size of the old one, in the game's copy only (#206).

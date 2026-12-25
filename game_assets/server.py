@@ -13,6 +13,7 @@ import time
 import urllib.parse
 from dataclasses import replace
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager, nullcontext
 from functools import wraps
 from pathlib import Path
 from typing import Annotated
@@ -23,7 +24,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import CallToolResult, TextContent, ToolAnnotations
 from pydantic import BaseModel, Field
 
-from . import CACHE, LIBRARY, AssetError, alike, browse, choices, famous, glb, keys, labels, languages, licenses, net, preview, project as games, scene, sheets, smaller, sources, tastes, updates
+from . import CACHE, LIBRARY, AssetError, alike, browse, choices, famous, glb, keys, labels, languages, licenses, net, preview, project as games, scene, sheets, smaller, sources, tastes, tidy, updates
 from .play import for_code
 
 INSTRUCTIONS = """Free game art (CC0, and credit-only CC-BY when the user allows it), for any game project. Use it whenever a game needs tilesets, models, textures, skies, sprites, effects, UI, sounds, voices or animations,
@@ -32,7 +33,7 @@ Don't leave grey boxes or build stand-in art in code when something here fits.
 
 1. project_style: read the project's style. None yet? Look at the game (its docs, a screenshot, its art), set it, and tell the user in one line what you set.
    Say in why what you took it from ("side view, 64 px, from the three screenshots in docs"), so the next session keeps it.
-2. asset_search with the project path, so results that fit the style come first. Short plain words work best: "barrel", "grass".
+2. asset_search with the project path, so results that fit the style come first. Short plain words work best: "barrel", "grass". A list of things? One search takes 8 with commas; more than two searches at once wait for each other.
    Something broad, like "water containers"? List what it covers: "bucket, barrel, bottle, jug". The user gave a picture of what they want? Pass it as picture.
    The user wants only one look or view, nothing AI-made, or light models? Use the filters, or keep them in project_style for every search.
    Art that doesn't state its look is never left out: look at it with asset_preview, then save what you see with asset_label.
@@ -89,7 +90,8 @@ def tool(read_only=False, destructive=False, idempotent=False, online=False, pag
             if online:  # the others are said to stay on this computer
                 updates.look()
             try:
-                answer = fn(*args, **kwargs)
+                with tidy.used():
+                    answer = fn(*args, **kwargs)
             except AssetError as e:
                 raise ToolError(str(e)) from e
             if isinstance(answer, str) and (new := updates.note()):  # one with pictures leaves it for the next
@@ -285,6 +287,10 @@ LIVE_SECONDS = 10  # how long a search waits for a site that is asked every time
 SLOW_SECONDS, SLOW_FOR = 1, 300  # and how long after it was too slow a moment ago, unless the user picked that site
 _turns = threading.BoundedSemaphore(2)  # searches at a time: more of them make each other, and the sites they ask, look slow
 _slow = {}  # {site: until when it counts as slow}
+REST_SECONDS = 60  # how long a site that said it was asked too often is left alone
+_resting = {}  # {site: until when}
+_gates = {}  # {site: what holds back more questions than it can take}
+_TOO_SLOW = "too slow right now, so what it has is missing here. Search again in a moment."
 
 
 class _Patience:
@@ -294,8 +300,9 @@ class _Patience:
         self.lock, self.waiting, self.since, self.spent, self.site = threading.Lock(), 0, 0.0, 0.0, site
         self.limit = SLOW_SECONDS if not picked and _slow.get(site, 0) > time.monotonic() else LIVE_SECONDS
 
-    def wait(self, find):
-        """-> what find() gives, when it is there in time. Too late: the search goes on without it, and what still comes in is kept for the next one."""
+    def wait(self, find, done=lambda: None):
+        """-> what find() gives, when it is there in time. Too late: the search goes on without it, and what still comes in is kept for the next one.
+        done is called when find() really ended."""
         got = {}
 
         def work():
@@ -307,6 +314,8 @@ class _Patience:
                     _slow.pop(self.site, None)
             except Exception as e:
                 got["error"] = e
+            finally:
+                done()
         with self.lock:
             if not self.waiting:
                 self.since = time.monotonic()
@@ -326,13 +335,18 @@ class _Patience:
         if "found" not in got:
             if self.limit == LIVE_SECONDS:  # it had its full time
                 _slow[self.site] = time.monotonic() + SLOW_FOR
-            raise AssetError("too slow right now, so what it has is missing here. Search again in a moment.")
+            raise AssetError(_TOO_SLOW)
         return got["found"]
 
 
 def _search(*args, **kwargs):
+    start = time.monotonic()
     with _turns:
-        return _searched(*args, **kwargs)
+        waited = time.monotonic() - start
+        text, found, problems = _searched(*args, **kwargs)
+    if waited > 2:
+        text += f"\nThis search waited {waited:.0f} seconds for others that were sent at the same time. One search takes up to {THINGS} things with commas, and two searches at a time are the fastest."
+    return text, found, problems
 
 
 def _searched(query, kind="", project="", source="", limit=24, option="", pack="", look="", view="", tile_px=0, no_ai=False, max_triangles=0, credit=False, min_size_m=0, max_size_m=0,
@@ -365,6 +379,8 @@ def _searched(query, kind="", project="", source="", limit=24, option="", pack="
     left_kinds, left_sources = ({w for w in re.split(r"[,\s]+", without.lower()) if w in names} for names in (sources.KINDS, sources.SOURCES))
     if unknown := {w for w in re.split(r"[,\s]+", without.lower()) if w} - left_kinds - left_sources:
         raise AssetError(f"without takes kinds ({', '.join(sources.KINDS)}) and names of sources as asset_sources shows them. Not: {', '.join(sorted(unknown))}.")
+    if not source and not pack:  # one that is asked for by name is searched anyway
+        left_sources |= tastes.off() & set(sources.SOURCES) - ({like.partition(":")[0]} if like else set())
     if source and source not in sources.SOURCES:
         raise AssetError(f"source must be one of: {', '.join(sources.SOURCES)}")
     if option and not project:
@@ -417,16 +433,31 @@ def _searched(query, kind="", project="", source="", limit=24, option="", pack="
 
     patience = {name: _Patience(name, name == source) for name in sources.SOURCES}
 
+    def left_alone(s):
+        if _resting.get(s.name, 0) > time.monotonic():  # asking on would only make it refuse for longer
+            raise AssetError("HTTP Error 429")
+
     def ask(s, find, nothing=()):
         try:
             if not getattr(s, "live", False):
                 return find(), ""
+            left_alone(s)
             s.ready(kind)
-            return patience[s.name].wait(find), ""
+            gate = _gates.setdefault(s.name, threading.BoundedSemaphore(getattr(s, "at_once", 4)))
+            if not gate.acquire(timeout=LIVE_SECONDS):
+                raise AssetError(_TOO_SLOW)
+            try:
+                left_alone(s)  # it can have refused another one in the meantime
+            except AssetError:
+                gate.release()
+                raise
+            return patience[s.name].wait(find, gate.release), ""  # a question that nobody waits for any more still counts, until the site answers
         except Exception as e:  # one site that changed its answers must not stop the others
             why = str(e) if isinstance(e, AssetError) else repr(e)
             # Nothing the user can do about it but wait, so no address and no code of its answer. The museums need no key: a 403 there means too often too.
             if busy := re.search(r"HTTP Error (429|5\d\d" + ("|403)" if getattr(s, "museum", False) else ")"), why):
+                if busy[1][0] == "4" and _resting.get(s.name, 0) < time.monotonic():
+                    _resting[s.name] = time.monotonic() + REST_SECONDS
                 why = f"{'it was asked too often for now' if busy[1][0] == '4' else 'the site has trouble right now'}, so what it has is missing here. Search again later."
             return nothing or [], f"{s.name} failed: {why}"
 
@@ -449,10 +480,11 @@ def _searched(query, kind="", project="", source="", limit=24, option="", pack="
             if problem:
                 refuses.set()
             return more, problem
-        with ThreadPoolExecutor(3) as three:  # no more at once: some are small sites
-            # The first on its own: it loads the source's catalog, which the others then share. A slow answer holds up only its own thing.
-            for part in (asked_for[:1], asked_for[1:]):
-                for t, (more, problem) in zip(part, three.map(ask_one, part), strict=True):
+        live = getattr(s, "live", False)
+        with ThreadPoolExecutor(4 if live else 3) as few:  # no more at once: some are small sites
+            # The first on its own: it loads the source's catalog, which the others then share. A live site has none, so all of them at once.
+            for part in ((asked_for,) if live else (asked_for[:1], asked_for[1:])):
+                for t, (more, problem) in zip(part, few.map(ask_one, part), strict=True):
                     for a in more:
                         counts_for(a, t)
                         if a.id not in got or a.score > got[a.id].score:
@@ -501,7 +533,7 @@ def _searched(query, kind="", project="", source="", limit=24, option="", pack="
         """What is left of it after the labels and filters."""
         return games.sift([a for a in (labels.apply(sources.narrowed(b), known) for b in found) if sources.may_be(a, kind) and left_in(a)], want, order)[0]
 
-    tried, owed = [], False
+    tried, owed, skipped = [], False, []
     if pack:
         answers = [(one_of(lambda t: sources.in_pack(pack, t)), "")]
         # The user named this pack, so what is in it is shown; placing it still needs their yes.
@@ -515,6 +547,9 @@ def _searched(query, kind="", project="", source="", limit=24, option="", pack="
             asked_sources = [sources.SOURCES[source]] if source else [s for s in sources.SOURCES.values() if not getattr(s, "museum", False) or order.get("look") not in ("pixel", "lowpoly") and (not like or getattr(sources.SOURCES[picked.source], "museum", False))]
             if not source:
                 asked_sources = [s for s in asked_sources if s.name not in left_sources and (prints or like or s.name not in ("cleveland", "themet"))]
+                if not want.get("credit") and not like:
+                    skipped = [s.name for s in asked_sources if getattr(s, "credit_only", False) and sources.can_have(s.name, kind)]
+                    asked_sources = [s for s in asked_sources if not getattr(s, "credit_only", False)]
             answers = list(pool.map(ask_each if several else ask_with_labels, asked_sources))
             # Few things are called a jail, but there are prisons too. Less than a page of them: look for those as well.
             got = {a.id for found, _ in answers for a in found}
@@ -527,7 +562,7 @@ def _searched(query, kind="", project="", source="", limit=24, option="", pack="
             for p in sources.sisters(picked) if query.strip() else ():
                 answers.append(ask(sources.SOURCES[picked.source], lambda p=p: one_of(lambda t: sources.in_pack(p, t))))
     if kind in ("animation", "model", "") and query.strip() and not like:  # "jump" finds the libraries that hold a jump
-        answers.append((one_of(lambda t: sources.clip_hits(t, source, pack)), ""))
+        answers.append((one_of(lambda t: sources.clip_hits(t, source, pack, left_sources)), ""))
     labeled = {}  # an animation can be found both by its name and by a clip in it
     for got, _ in answers:
         for b in got:
@@ -638,6 +673,8 @@ def _searched(query, kind="", project="", source="", limit=24, option="", pack="
     if left_out:
         out.append(f"{filtered_out} left out because they state something else: " + ", ".join(f"{why} {n}" for why, n in left_out.most_common())
                    + (". credit=true shows the ones that ask for credit." if "asks for credit" in left_out else ""))
+    if skipped and len(found) < limit:
+        out.append(f"Not asked, as nearly all they have asks for credit: {', '.join(skipped)}. credit=true asks them too.")
     shown = found[start:start + limit]
     if pack and page == 1 and shown and (more := sources.sisters(shown[0])):
         out.append("By the same maker in the same style: " + ", ".join(f'pack="{shown[0].source}:{i}"' if not i.startswith(shown[0].source) else f'pack="{i}"' for i in more) + ".")
@@ -779,19 +816,23 @@ def asset_preview(ids: Annotated[list[str], _about("1 to 16 asset ids from asset
             except AssetError as e:  # the other sheets are still worth seeing
                 said.append(f"{n}. {asset.id}: {e}")
         return ["\n".join(wrong), *said] if wrong else said
-    made = None if cut else preview.pictures(items, whole=True)
-    png, notes = preview.cut_up(*items[0], cut, pieces, joins) if cut else preview.sheet(items, references, drawn_px, made)
+    waits = tastes.one_by_one() and not cut  # looking at how a sheet falls apart is the agent's own work
+    with _one_set() if waits else nullcontext():
+        made = None if cut else preview.pictures(items, whole=True)
+        png, notes = preview.cut_up(*items[0], cut, pieces, joins) if cut else preview.sheet(items, references, drawn_px, made)
     path = CACHE / "last-preview.png"
     net.write_atomic(path, png)
     if about:
         about += [f"{n}. {i}" for n, i in enumerate(ids, 1)]
     said = ["\n".join([f"Also saved at {path}", *about, *wrong, *notes]), Image(data=png, format="png")]
+    if waits:
+        said[0] += f"\n{_WAITS}"
     if cut or not ctx or not client_supports_apps(ctx):
         return said
     # A click is sent as the user's words, so it names no asset: names and ids can hold a stranger's words. The code tells sets of cards apart.
     code = hashlib.sha256("\n".join(ids).encode()).hexdigest()[:4]
-    shown = {"set": code, "sheet": bool(references or drawn_px), "cards": [_row(a) | {"picture": p} for (_, a), p in zip(items, preview.small(made), strict=True)]}
-    return CallToolResult(content=[TextContent(type="text", text=said[0] + f"\nThe user sees these as cards, set {code}, and can click one to choose it. Pick by yourself and go on, don't wait for a click, unless they want to choose. The numbers follow the order of ids."), said[1].to_image_content()], _meta={"game-assets/gallery": shown})
+    shown = {"set": code, "sheet": bool(references or drawn_px), "waits": waits, "cards": [_row(a) | {"picture": p} for (_, a), p in zip(items, preview.small(made), strict=True)]}
+    return CallToolResult(content=[TextContent(type="text", text=said[0] + f"\nThe user sees these as cards, set {code}, and can click one to choose it. {'' if waits else "Pick by yourself and go on, don't wait for a click, unless they want to choose. "}The numbers follow the order of ids."), said[1].to_image_content()], _meta={"game-assets/gallery": shown})
 
 
 @tool(idempotent=True)
@@ -825,7 +866,8 @@ def project_style(project: Project, look: Look = "", view: View = "",
         return ((f"The user {liked}. " if liked else "") + "No style set yet. Look at the game (docs, screenshots, its art), then call project_style with look, view and engine. "
                "Look not decided yet? Set only the engine, then use style_option to build versions the user can pick from.")
     data = games.load(root)
-    return json.dumps(style | ({"options": data["options"]} if data.get("options") else {}) | ({"user_tastes": f"The user {liked}."} if liked else {}), indent=2, ensure_ascii=False)
+    pace = _WAITS if tastes.one_by_one() else "" if data["assets"] or not setting else "Tell the user in one line, without waiting: they can say slow down to look at each set of art and choose themselves."
+    return json.dumps(style | ({"options": data["options"]} if data.get("options") else {}) | ({"user_tastes": f"The user {liked}."} if liked else {}) | ({"pace": pace} if pace else {}), indent=2, ensure_ascii=False)
 
 
 @tool(destructive=True)
@@ -865,20 +907,47 @@ def style_pick(project: Project, option: Annotated[str, _about("The look the use
                       "Did the user say what they like about it, or not about the others? Offer to remember that for their next games (user_tastes). Only save it when they say yes."])
 
 
+_WAITS = "The user looks at every set of cards and chooses: show one set with asset_preview, say what it is for and which you would take, then stop and wait for their answer before the next set or asset_place."
+_SET_SECONDS = 5  # a set that comes sooner after the last one was not waited for
+_last_set = [-_SET_SECONDS]  # when the last one was shown
+_making = threading.Lock()  # held while one is made
+
+
+@contextmanager
+def _one_set():
+    """Around making a set of cards for a user who looks at each. One that fails was not shown, so it can be tried again at once."""
+    free = _making.acquire(blocking=False)
+    try:
+        if not free or time.monotonic() - _last_set[0] < _SET_SECONDS:
+            raise AssetError("Not shown: the user looks at one set of cards at a time, and the last one only just came. Wait for their answer, then show this one.")
+        yield
+        _last_set[0] = time.monotonic()
+    finally:
+        if free:
+            _making.release()
+
+
 @tool(idempotent=True)
 def user_tastes(likes: Annotated[list[str] | None, _about("Words for what the user likes, like ['neon', 'low poly']: a style, a look, a theme, a maker or a pack.")] = None,
                 dislikes: Annotated[list[str] | None, _about("What they are tired of, like ['scribbles']: it comes later in a search.")] = None,
                 never: Annotated[list[str] | None, _about("Only what they said never to, like ['AI-made art']: left out of every search that doesn't ask for it.")] = None,
                 forget: Annotated[list[str] | None, _about("Tastes to take out. ['everything'] empties all, also which packs earlier games used.")] = None,
-                fresh: Annotated[bool | None, _about("Whether to offer looks from packs the user's earlier games didn't use, while a look is still open. On unless switched off.")] = None) -> str:
+                fresh: Annotated[bool | None, _about("Whether to offer looks from packs the user's earlier games didn't use, while a look is still open. On unless switched off.")] = None,
+                one_by_one: Annotated[bool | None, _about("true when the user says slow down, or wants to look and choose themselves: one set of cards at a time, and you wait for their answer. false when they say speed up or pick for me. Off unless switched on.")] = None,
+                sources_off: Annotated[list[str] | None, _about("Sources the user never wants searched, in any game, like ['sketchfab'], by the names asset_sources shows. The whole list each time; [] switches all on again.")] = None) -> str:
     """See or change what the user likes across all of their games, so a short request like "make me a tower defense game" fits them. Kept on this computer only.
     With nothing given it just reads. Save only what the user said or agreed to, never your own guess.
     What they ask for now comes first, then the game's own style, then these. To leave them out of one game: project_style(no_tastes=true)."""
-    given = [likes, dislikes, never, forget, fresh]
-    data = tastes.change(likes or (), dislikes or (), never or (), forget or (), fresh) if any(v is not None for v in given) else tastes.load()
+    given = [likes, dislikes, never, forget, fresh, one_by_one, sources_off]
+    names = None if sources_off is None else sorted({n.strip().lower() for n in sources_off})
+    if unknown := set(names or ()) - set(sources.SOURCES):
+        raise AssetError(f"No source is called {', '.join(sorted(unknown))}. asset_sources shows their names.")
+    data = tastes.change(likes or (), dislikes or (), never or (), forget or (), fresh, one_by_one, names) if any(v is not None for v in given) else tastes.load()
     said = tastes.told()
     return "\n".join([f"The user {said}." if said else "No tastes saved yet. The user can just say what they like or are tired of.",
                       f"Looks from packs their earlier games didn't use: {'on' if data['fresh'] else 'off'}. Games remembered: {len(data['games'])}.",
+                      _WAITS if data["one_by_one"] else "Sets of cards: you pick and go on. The user can say slow down to look at each set and choose.",
+                      f"Sources switched off: {', '.join(data['off']) or 'none'}.",
                       f"Kept in {tastes.TASTES}, on this computer only."])
 
 
@@ -1160,7 +1229,8 @@ def asset_sources(source: Annotated[str, _about("quaternius, kaykit, superpowers
             raise AssetError(f"Packs are listed for: {', '.join(n for n, s in sources.SOURCES.items() if hasattr(s, 'packs'))}.")
         return "\n".join(f"{p['id']}: {p['title']} by {p['author']}, {len(sources.SOURCES[source].index(p))} assets" + (f", {p['made']}" if p.get("made") else "")
                          for p in packs)
-    out = [f"{s.name}: {s.label}" for s in sources.SOURCES.values()]
+    off = tastes.off()
+    out = [f"{s.name}: {'SWITCHED OFF by the user. ' if s.name in off else ''}{s.label}" for s in sources.SOURCES.values()]
     library = sources.SOURCES["library"]
     out.append(f"\nLibrary folder: {LIBRARY}" + "".join(f"\nAlso read: {f}" + ("" if f.is_dir() else " (gone)") for f in library.folders()))
     for key, path in library.zips().items():

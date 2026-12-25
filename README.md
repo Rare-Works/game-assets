@@ -160,6 +160,10 @@ Not sure? Ask your AI "what can I ask for?" and it shows you this list. Found to
 
 **It gets to know what you like.** Say "I love neon, I'm tired of scribbles, never AI-made art" and your agent offers to keep that for all of your games (`user_tastes`), so "make me a tower defense game" is enough next time. What you ask for always comes first, and then the game's own style. It also remembers which packs your games used, so a new game doesn't look like the last one. All of it stays in one file on your computer, and `project_style(no_tastes=true)` leaves it out of a game.
 
+**Too fast to follow?** An agent that builds a game looks at many sets of art, and by default it picks and goes on. Say "slow down", or click it on the cards: then it shows one set at a time, says which it would take, and waits for your answer. "Speed up" turns it back.
+
+**A site you don't want?** Say "never use Sketchfab" and it stays out of every search in all of your games, until you say otherwise. Any source works, by the names `asset_sources` lists.
+
 **Style not decided yet?** The agent adds 2 to 4 looks with `style_option` and fills the same slots in each, so you can switch between them in the running game. A look can be renamed or taken out on the way. When you pick one, `style_pick` moves it to the normal paths and removes the other placeholders. A web game reads `asset-paths.json` in each look's folder, so its code is the same for a look made of pictures and one made of models. Final art and files changed by hand are never deleted.
 
 In the game's folder it writes `game-assets.json` (style, slots, file hashes, license proof) and `ASSET_CREDITS.md`, and for a web game `asset-paths.json` beside the art. Commit them. It never overwrites a file it did not place, or one changed by hand since.
@@ -262,7 +266,7 @@ uv run pytest -m live -n 8       # real sources, through a real MCP client; Poly
 uv run python -m scripts.make_packs   # rebuild the pack list; needs the GitHub CLI
 uv run python -m scripts.make_animations   # rebuild the clip list of the animation libraries
 ```
-Everything it keeps lives in `~/.game-assets` (move it with `GAME_ASSETS_HOME`). `cache/` in there is safe to delete.
+Everything it keeps lives in `~/.game-assets` (move it with `GAME_ASSETS_HOME`). `cache/` in there is safe to delete, and the tool keeps it tidy itself: once a day it takes out copies nobody used for 30 days, and the longest unused ones when the folder is over 2 GB. A session that sits idle for 15 minutes lets go of its lists in memory.
 
 **You make art?** [How to get it into the tool](https://github.com/Rare-Works/game-assets/blob/main/docs/artists.md): how to name your files, which licenses work, and a short form to send the link. To suggest someone else's, open an issue with a link to the art and to the maker's CC0 statement. Want to change the code? See [CONTRIBUTING.md](CONTRIBUTING.md).
 
