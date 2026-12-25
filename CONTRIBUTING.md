@@ -26,7 +26,9 @@ To try your branch in a client, point it at your copy: `claude mcp add game-asse
 | `game_assets/preview.py`, `browse.py` | The preview sheets an agent looks at, and the browse page for people |
 | `game_assets/glb.py`, `motion.py`, `blender_*.py` | Models: packing to .glb, putting animations on another character, renders |
 | `game_assets/sheets.py`, `joins.py`, `play.py` | Sprite sheets and tilesets: cutting them up, which piece goes where, animations for the engine |
-| `game_assets/smaller.py`, `feet.py` | Smaller files for the web, and sprites that stay on the ground when the art is swapped |
+| `game_assets/smaller.py`, `feet.py`, `swap.py` | Smaller files for the web, and sprites and models that stay on the ground when the art is swapped |
+| `game_assets/materials.py` | Turns the old kind of material in a model into today's |
+| `README.zh-CN.md` | The README in Chinese, shorter. Corrections are welcome |
 | `game_assets/net.py`, `keys.py` | Every download goes through `net.py`; API keys are read and saved in `keys.py` |
 | `game_assets/tastes.py`, `labels.py` | What the user likes, and labels for art that doesn't state its look |
 | `game_assets/scene.py`, `tools/` | Working in an open scene, and the add-ons for Unity, Godot, Unreal, Blender and VS Code |

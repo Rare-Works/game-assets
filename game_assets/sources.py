@@ -954,6 +954,8 @@ def pack_files(asset, fmt, paths, read):
         return model_files(files, fmt, paths, read)
     ext, path = next(iter(files.items()))
     out = {f"{'color' if asset.kind == 'texture' else asset.kind}.{ext}": read(path)}
+    if maps := asset.ref.get("maps"):  # one surface: _one_surface
+        return out | {f"{what}.{p.rsplit('.', 1)[-1].lower()}": read(p) for what, p in maps.items()}
     if ext in IMAGE_EXT:
         beside = {f"{path.rsplit('.', 1)[0]}.{e}" for e in DATA_EXT}
         data = {f"{asset.kind}.{f.rsplit('.', 1)[1]}": read(f) for f in paths if f in beside}
@@ -2012,9 +2014,9 @@ def map_of(word):
     return _MAPS.get(re.sub(r"[^a-z]", "", word.lower()).removeprefix("scificlassic"), "")
 
 
-_MAPS = {spelled: ours for ours, words in {"color": "color basecolor diffuse albedo", "normal": "normal normalopengl normalgl", "roughness": "roughness", "ao": "ao ambientocclusion",
+_MAPS = {spelled: ours for ours, words in {"color": "color basecolor diffuse albedo col diff", "normal": "normal normalopengl normalgl nrm nor", "roughness": "roughness rough", "ao": "ao ambientocclusion occ occlusion",
                                            "metalness": "metalness metallic", "opacity": "opacity alpha", "emission": "emission emissive emissiv",
-                                           "height": "height displacement bump"}.items() for spelled in words.split()}
+                                           "height": "height displacement disp bump"}.items() for spelled in words.split()}
 
 
 class LazyTextures(Source):
@@ -2202,7 +2204,7 @@ class Polyfork(Api):
         size = d.get("size_m") or {}
         return Asset(f"{self.name}:{d['id']}", self.name, d["title"], "model", self.site, d["page"], look="lowpoly", view="3d", tags=f"{d['class']} {d.get('kit') or ''}",
                      formats=["glb"], triangles=d.get("triangles") or 0, made="AI", credit="CC-BY-4.0",
-                     metres=tuple(size[a] for a in "xyz") if size else (), detail=", ".join(x for x in (_metres([size[a] for a in "xyz"]) if size else "", "rigged" if d.get("has_skeleton") else "has moving parts, maybe clips" if d.get("has_rig") else "", f"kit {self.name}:{d['kit']}" if d.get("kit") else "") if x),
+                     metres=tuple(size[a] for a in "xyz") if size else (), detail=", ".join(x for x in (_metres([size[a] for a in "xyz"]) if size else "", "rigged" if d.get("has_skeleton") else "animated, with clips of its own" if d.get("has_rig") and d["class"] == "animal" else "has moving parts, maybe clips" if d.get("has_rig") else "", f"kit {self.name}:{d['kit']}" if d.get("kit") else "") if x),
                      ref={"url": d["download"]["glb"], "thumb": d["thumbnail"]})
 
 
@@ -2861,7 +2863,55 @@ def _split(some_id):
 
 def find(asset_id, now=False):
     source, inner = _split(asset_id)
-    return source, source.now(inner) if now else source.get(inner)
+    try:
+        return source, source.now(inner) if now else source.get(inner)
+    except AssetError:
+        if not (own := _by_file(source, asset_id)):
+            raise
+        return source, source.now(_split(own)[1]) if now else source.get(_split(own)[1])
+
+
+def _by_file(source, asset_id):
+    """The id of the one file in its pack that is called like the end of asset_id, "" when that is none or several. A preview shows only the names of files, not their folders."""
+    pack, _, name = asset_id.rpartition(":") if ":" in asset_id else (asset_id.partition("/")[0], "", asset_id)
+    if pack in ("", source.name) and ":" in asset_id or not hasattr(source, "in_pack"):
+        return ""
+    try:
+        inside = [a.id for a in source.in_pack(_split(pack)[1])]
+    except AssetError:
+        return ""
+    name = posixpath.basename(name).strip().lower()
+    for called in (lambda i: posixpath.basename(i).lower(), lambda i: posixpath.splitext(posixpath.basename(i))[0].lower()):
+        if len(same := [i for i in inside if i != asset_id and called(i.rpartition(":")[2]) == name]) == 1:
+            return same[0]
+        if same:
+            raise AssetError(f"{len(same)} files in {pack} are called {name}. Give the whole id of one: {', '.join(same[:8])}{', ...' if len(same) > 8 else ''}.")
+    return ""
+
+
+_NOT_PLACED = {"spec", "specular", "gloss", "glossiness", "arm", "orm", "ord"}  # maps of a surface that no engine here is given
+
+
+def _one_surface(asset, inside):
+    """A pack that holds one surface, a color map with its normal, roughness and so on, as one texture. None when it holds anything else."""
+    maps, stems, seen = {}, set(), [a for a in inside if a.kind in ("texture", "sprite") and "files" in a.ref]
+    if len(seen) < 2 or len(seen) != len(inside):
+        return None
+    for a in seen:
+        name = posixpath.splitext(a.title)[0]
+        stem, _, last = re.sub(r"[-. ]", "_", name).rpartition("_")
+        what = map_of(last) or ("" if last.lower() in _NOT_PLACED else None)
+        if what is None or not stem:  # wood.png beside wood_normal.png
+            stem, what = re.sub(r"[-. ]", "_", name), "color"
+        stems.add(stem.lower())
+        if what and what in maps:
+            return None
+        if what:
+            maps[what] = a
+    if len(stems) != 1 or "color" not in maps or len(maps) < 2:
+        return None
+    color, others = maps.pop("color"), {what: next(iter(a.ref["files"].values())) for what, a in maps.items()}
+    return replace(color, id=asset.id, title=asset.title, pack="", kind="texture", ref=color.ref | {"maps": others})
 
 
 def pack_of(asset, query, kind):
@@ -2934,6 +2984,8 @@ def only_one(source, asset):
             inside = []
         if len(inside) == 1:
             return source, inside[0]
+        if surface := _one_surface(asset, inside):
+            return source, surface
         if inside and all(a.kind == "audio" for a in inside) and len({a.title.rpartition(".")[0].lower() for a in inside}) == 1:  # one sound in several formats
             return source, min(inside, key=lambda a: [e in a.formats for e in ("ogg", "mp3", "wav")][::-1])
     return source, asset

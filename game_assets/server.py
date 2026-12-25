@@ -44,7 +44,7 @@ Don't leave grey boxes or build stand-in art in code when something here fits.
    Several things from one sheet or one pack? One call with slots. A game that loads over the web? Keep it light: clips for only the animations it plays, max_px and format=webp for big pictures, format=mp3 for long wav sounds.
    A character without the moves the game needs? Pass moves=<id of an animation asset> and clips="Walk_Loop, Sword_Attack": they are fitted to its body.
    The set stops looking like one? asset_audit lists those reasons: find the piece picked for another one.
-5. asset_finalize swaps in the final art at the same path, so no code changes. It says when a sprite would float or sink: ask the user, then feet=true. asset_audit lists the placeholders still left; asset_remove takes out one the game no longer needs.
+5. asset_finalize swaps in the final art at the same path, so no code changes. It says when a sprite or model would float or sink: ask the user, then feet=true. asset_audit lists the placeholders still left; asset_remove takes out one the game no longer needs.
 
 The user has the game open in Unity, Godot or Unreal, or a scene in Blender, and wants the art in the scene, not only in the project ("put three barrels by the door")? scene_look shows what is there and where, scene_add puts a slot's art in it,
 scene_change moves, turns, scales or takes out what was added. Look again afterwards: does it stand on the floor, face the right way and fit in size?
@@ -1060,11 +1060,12 @@ def asset_finalize(project: Project, slot: Annotated[str, _about("A placeholder 
                    author: Annotated[str, _about("Who made the final art.")], license: Annotated[str, _about("Its license, like 'proprietary' or 'CC0-1.0'.")],
                    source: Annotated[str, _about("Where it came from: a link, or 'made for this game'.")],
                    title: Annotated[str, _about("A name for it. Empty: the slot's name.")] = "",
-                   feet: Annotated[bool, _about("Sprites: move the drawing inside its picture, so its feet stand where the old ones stood. Only with the user's yes.")] = False) -> str:
+                   feet: Annotated[bool, _about("Move a sprite's drawing inside its picture, so its feet stand where the old ones stood. A model (glb): give it the pivot and the size of the old one. Only with the user's yes.")] = False) -> str:
     """Swap a placeholder for the final art at the same path, so the game code stays as it is. The placeholder's files are overwritten.
     Use it when someone made or generated the real art; asset_place is for free placeholders. author, license and source are recorded
     as given: ask the user if you don't know them, don't guess. asset_audit then counts the slot as final.
-    The answer says when a sprite's feet are not where the old ones were, so it would float or sink: feet=true puts that right."""
+    The answer says when a sprite's feet, or a model's pivot and size, are not what the old ones were, so it would float or sink: feet=true puts that right.
+    For a model it also names the clips and bones the old one had and this one lacks. Tell the user."""
     files, said = games.finalize(games.root_of(project), slot, path, author, license, source, title, feet)
     return "\n".join([f"Slot {slot} now holds the final art:", *(f"  {f}" for f in files), *said])
 

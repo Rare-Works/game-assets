@@ -1,6 +1,23 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.66.0 - 2026-12-25
+### Added
+- `asset_finalize` says when a final 3D model (GLB) does not stand as the placeholder did: another pivot, size or direction, or clips and bones it lacks. With `feet=true` it gets the pivot and size of the old one, in the game's copy only (#206).
+- Models with the old specular-glossiness materials, which three.js no longer reads, get today's kind when they are placed. The credits say so (#207).
+- A preview of up to 4 models also shows them from behind, in color with Blender and in gray without it (#201).
+- A pack that holds one surface, a color map with its normal, roughness and so on, is placed as that texture (#203).
+- The name of a file is enough to find it in its pack, without its folder (#203).
+- [A README in Chinese](README.zh-CN.md) (#208).
+
+### Changed
+- Search says that Polyfork's animals are animated, with clips of their own (#201).
+- The README says what results are ranked by: the game's look, view, tile size and packs, not only words (#208).
+
+### Fixed
+- Old materials are also found in a file that doesn't list them (#207).
+- A license that is share-alike, non-commercial or without changes is refused with a reason that says so, instead of "CC-BY family".
+
 ## 0.65.0 - 2026-12-24
 What three test games found that were built with 0.64.0: a dungeon, a wasteland fight and a farm. You can play them at [ga.rare-works.com](https://ga.rare-works.com).
 

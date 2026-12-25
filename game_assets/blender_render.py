@@ -9,7 +9,7 @@ import bpy
 from mathutils import Vector
 
 
-def render(model, out):
+def render(model, out, behind=False):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     ext = model.rsplit(".", 1)[-1].lower()
     if ext in ("glb", "gltf"):
@@ -32,12 +32,13 @@ def render(model, out):
     scene.camera = camera
     camera.data.lens = 50
     camera.data.clip_start, camera.data.clip_end = radius / 100, radius * 100
-    # glTF models face -Y in Blender, so look from the front right and above.
-    side, up = math.radians(-60), math.radians(25)
+    # glTF models face -Y in Blender, so look from the front right and above, or from the back left.
+    side, up = math.radians(120 if behind else -60), math.radians(25)
     camera.location = center + Vector((math.cos(up) * math.cos(side), math.cos(up) * math.sin(side), math.sin(up))) * radius * 3.1
     camera.rotation_euler = (center - camera.location).to_track_quat("-Z", "Y").to_euler()
 
-    for energy, direction in ((5, (0.6, -1, 1.2)), (2.5, (-1, -0.6, 0.5)), (1.5, (0, 1, 0.8))):
+    turn = -1 if behind else 1  # the light comes along, so its back is no darker than it is
+    for energy, direction in ((5, (0.6 * turn, -turn, 1.2)), (2.5, (-turn, -0.6 * turn, 0.5)), (1.5, (0, turn, 0.8))):
         light = bpy.data.objects.new("Sun", bpy.data.lights.new("Sun", "SUN"))
         light.data.energy = energy
         light.rotation_euler = (-Vector(direction)).to_track_quat("-Z", "Y").to_euler()
@@ -63,6 +64,6 @@ with open(sys.argv[sys.argv.index("--") + 1], encoding="utf-8") as f:
     JOBS = json.load(f)
 for job in JOBS:
     try:
-        render(job["model"], job["out"])
+        render(job["model"], job["out"], job.get("behind", False))
     except Exception:
         traceback.print_exc()

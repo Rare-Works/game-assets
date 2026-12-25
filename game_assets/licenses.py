@@ -69,12 +69,15 @@ def classify(text):
     if found and _NOT_CC0.search(text):
         return {"license": None, "credit": None, "reason": "the text says it is not CC0", "quote": quote}
     if found and others:
-        return {"license": None, "credit": None, "reason": f"mixed licenses: CC0 and {', '.join(others)}", "quote": quote}
+        return {"license": None, "credit": None, "reason": f"mixed licenses: CC0 and {', '.join('Creative Commons with conditions' if name == 'CC-BY family' else name for name in others)}", "quote": quote}
     if found:
         return {"license": "CC0-1.0", "credit": None, "reason": "CC0", "quote": quote}
     if credit := _credit(text, others):
         return {"license": None, "credit": credit, "reason": f"not CC0, {credit} asks for credit", "quote": quote}
-    if others and set(others) <= set(_SAME):  # like "CC-BY" without its version, or two versions: a credit line has to name one
+    if others and _STRINGS.search(text) and set(others) <= {*_SAME, "non-commercial"}:
+        return {"license": None, "credit": None, "reason": "it asks for more than credit: share-alike, non-commercial or no changes", "quote": quote}
+    others = ["Creative Commons" if name == "CC-BY family" else name for name in others]
+    if others and set(others) <= {"Creative Commons", *_SAME}:  # like "CC-BY" without its version, or two versions: a credit line has to name one
         return {"license": None, "credit": None, "reason": f"it asks for credit ({', '.join(others)}), but doesn't name one license with its version that asks for nothing else", "quote": quote}
     return {"license": None, "credit": None, "reason": f"not CC0 ({', '.join(others)})" if others else NOTHING, "quote": quote}
 
