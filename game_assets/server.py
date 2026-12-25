@@ -33,7 +33,7 @@ Don't leave grey boxes or build stand-in art in code when something here fits.
 
 1. project_style: read the project's style. None yet? Look at the game (its docs, a screenshot, its art), set it, and tell the user in one line what you set.
    Say in why what you took it from ("side view, 64 px, from the three screenshots in docs"), so the next session keeps it.
-2. asset_search with the project path, so results that fit the style come first. Short plain words work best: "barrel", "grass". A list of things? One search takes 8 with commas; more than two searches at once wait for each other.
+2. asset_search with the project path, so results that fit the style come first. Short plain words work best: "barrel", "grass". A list of things? One search takes 8 with commas, and brief=true keeps the answer short; more than two searches at once wait for each other.
    Something broad, like "water containers"? List what it covers: "bucket, barrel, bottle, jug". The user gave a picture of what they want? Pass it as picture.
    The user wants only one look or view, nothing AI-made, or light models? Use the filters, or keep them in project_style for every search.
    Art that doesn't state its look is never left out: look at it with asset_preview, then save what you see with asset_label.
@@ -129,7 +129,7 @@ def _check_labels(look, view, kind=""):
 
 
 def _facts(a, unsaid=()):
-    facts = [f"LOOK TWICE: named after {known}" if (known := famous.named(a)) else "", f"{a.narrow} ({a.kind})" if a.narrow else a.kind, a.look, a.view, f"{a.tile_px}px tiles" if a.tile_px else "", f"{a.triangles:,} triangles" if a.triangles else "", a.detail, f"faces {n} ways" if (n := sources.ways(a)) else "", f"{a.made}-made" if a.made == "AI" else a.made, f"asks for credit ({a.credit})" if a.credit else "", "/".join(a.formats) if a.kind == "model" else "",
+    facts = [f"LOOK TWICE: named after {known}" if (known := famous.named(a)) else "", f"{a.narrow} ({a.kind})" if a.narrow else a.kind, a.look, a.view, f"{a.tile_px}px tiles" if a.tile_px else "", f"{a.triangles:,} triangles" if a.triangles else "", a.detail, f"faces {n} ways" if (n := sources.ways(a)) else "", f"FROM A GAME: made for {game}" if (game := famous.released(a)) else "", f"{a.made}-made" if a.made == "AI" else a.made, f"asks for credit ({a.credit})" if a.credit else "", "/".join(a.formats) if a.kind == "model" else "",
              f"NOT SURE: {', '.join(unsaid)}" if unsaid else ""]
     return [f for f in facts if f]
 
@@ -159,6 +159,18 @@ def _shared(shown, pack=False):
         out.append("What is a pack is opened with asset_search(pack=<its id>).")
     if any(famous.named(a) for a in shown):
         out.append("LOOK TWICE: its name is that of a known game, film or brand. A free license from an uploader doesn't cover a design that is someone else's: choose another one, or ask the user.")
+    if any(famous.released(a) for a in shown):
+        out.append("FROM A GAME: its makers gave this art away, so using it is fine. But players can know it from that game: leave it out when the user wants a look of their own.")
+    return out
+
+
+def _short(shown):
+    """One line for each: the id, the name when the id doesn't say it, and only what could rule it out."""
+    out = []
+    for a in shown:
+        said = [f for f in _facts(a) if f.startswith(("LOOK TWICE", "FROM A GAME", "AI-made", "asks for credit"))]
+        named = [] if re.sub(r"[\W_]", "", a.title.lower()) in re.sub(r"[\W_]", "", a.id.lower()) else [a.title]
+        out.append(" | ".join([a.id, *named, a.narrow or a.kind, *said]))
     return out
 
 
@@ -224,7 +236,8 @@ def asset_search(query: Annotated[str, _about("Short plain words, like 'barrel' 
                  without: Annotated[str, _about("Kinds and sources to leave out, like 'audio, iconify'.")] = "",
                  picture: Annotated[str, _about("Full path of a picture of what is wanted: the best matches for the words are then sorted by how much they look like it.")] = "",
                  color: Annotated[str, _about("A color, like 'red', 'dark green' or '#a0522d': the best matches for the words are then sorted by how much of it they show.")] = "",
-                 moves: Annotated[str, _about("Characters only: the moves the game needs, like 'walk, attack, die'. Looks inside the best matches, and those that have most of them come first.")] = "") -> str:
+                 moves: Annotated[str, _about("Characters only: the moves the game needs, like 'walk, attack, die'. Looks inside the best matches, and those that have most of them come first.")] = "",
+                 brief: Annotated[bool, _about("One short line for each result: id, name and kind, and only what could rule it out. For a long shopping list.")] = False) -> str:
     """Search free game assets (CC0; credit-only CC-BY too with credit=true): models, textures, skies (hdri), tilesets, sprites, backgrounds, ui, audio, fonts.
     A broad request like "water containers"? You know what that covers: list the things, "bucket, barrel, bottle, jug", up to 8. The results are mixed, some of each.
     kind: model, texture, hdri, tileset, sprite, background, ui, audio, font, effect (fire, smoke, sparks, explosions: sheets and particles) voice (spoken lines, grunts, shouts, announcers) or animation (clips for 3D characters: search a clip like "jump"); empty for all. An empty query lists everything of that kind.
@@ -389,7 +402,7 @@ def _search(*args, **kwargs):
 
 
 def _searched(query, kind="", project="", source="", limit=24, option="", pack="", look="", view="", tile_px=0, no_ai=False, max_triangles=0, credit=False, min_size_m=0, max_size_m=0,
-            like="", page=1, picture="", color="", without="", moves=""):
+            like="", page=1, picture="", color="", without="", moves="", brief=False):
     """-> (what asset_search says, the assets on this page, what went wrong at a source)"""
     _check_labels(look, view, kind)
     if picture and color:
@@ -726,7 +739,7 @@ def _searched(query, kind="", project="", source="", limit=24, option="", pack="
         out.append("By the same maker in the same style: " + ", ".join(f'pack="{shown[0].source}:{i}"' if not i.startswith(shown[0].source) else f'pack="{i}"' for i in more) + ".")
     out += sizes
     out += _shared(shown, bool(pack))
-    out += _pack_lines(shown, unsaid) if pack else _lines(shown, unsaid)
+    out += _short(shown) if brief else _pack_lines(shown, unsaid) if pack else _lines(shown, unsaid)
     out += problems
     if not found and pack and not filtered_out and (inside := sources.in_pack(pack)):
         kinds = collections.Counter(a.narrow or a.kind for a in inside)
@@ -881,6 +894,15 @@ def asset_preview(ids: Annotated[list[str], _about("1 to 16 asset ids from asset
     return CallToolResult(content=[TextContent(type="text", text=said[0] + f"\nThe user sees these as cards, set {code}, and can click one to choose it. {'' if waits else "Pick by yourself and go on, don't wait for a click, unless they want to choose. "}The numbers follow the order of ids."), said[1].to_image_content()], _meta={"game-assets/gallery": shown})
 
 
+_NO_STYLE = ("No style set yet. Look at the game (docs, screenshots, its art), then call project_style with look, view and engine. "
+             "Look not decided yet? Set only the engine, then use style_option to build versions the user can pick from.")
+
+
+def _to_be(project):
+    """Whether this is a new game whose folder is not made yet."""
+    return (new := Path(project)).is_absolute() and not new.exists() and new.parent.is_dir()
+
+
 @tool(idempotent=True)
 def project_style(project: Project, look: Look = "", view: View = "",
                   engine: Annotated[str, _about("web, unity, godot, unreal, roblox or other. Empty: not given.")] = "", tile_px: TilePx = 0,
@@ -900,17 +922,19 @@ def project_style(project: Project, look: Look = "", view: View = "",
     changes = {"look": look, "view": view, "engine": engine, "tile_px": tile_px, "asset_dir": asset_dir.strip("/"), "notes": notes, "references": None if references is None else references[:4],
                "only_matching": only_matching, "no_ai": no_ai, "max_triangles": max_triangles, "credit": credit, "no_tastes": no_tastes, "why": why}
     setting = any(v not in ("", 0, None) for v in changes.values()) or any(changes[k] is not None for k in games.FILTERS)
-    if setting and (new := Path(project)).is_absolute() and not new.exists() and new.parent.is_dir():
-        new.mkdir()  # a new game: its style can come before its first file
-    root = games.root_of(project)
-    if setting:
+    if setting and _to_be(project):
+        Path(project).mkdir()  # a new game: its style can come before its first file
+    if not setting and _to_be(project):
+        style = {}
+    elif setting:
+        root = games.root_of(project)
         style = games.set_style(root, changes)
     else:
+        root = games.root_of(project)
         style = games.load(root)["style"]
     liked = "" if style and style.get("no_tastes") else tastes.told()
     if not style:
-        return ((f"The user {liked}. " if liked else "") + "No style set yet. Look at the game (docs, screenshots, its art), then call project_style with look, view and engine. "
-               "Look not decided yet? Set only the engine, then use style_option to build versions the user can pick from.")
+        return (f"The user {liked}. " if liked else "") + _NO_STYLE
     data = games.load(root)
     pace = _WAITS if tastes.one_by_one() else "" if data["assets"] or not setting else "Tell the user in one line, without waiting: they can say slow down to look at each set of art and choose themselves."
     return json.dumps(style | ({"options": data["options"]} if data.get("options") else {}) | ({"user_tastes": f"The user {liked}."} if liked else {}) | ({"pace": pace} if pace else {}), indent=2, ensure_ascii=False)
@@ -1052,7 +1076,7 @@ def asset_place(project: Project, asset_id: Annotated[str, _about("An id from as
             raise AssetError(f"Two of these fill the same slot: {', '.join(both)}. Give the row {one} another name. Nothing was placed.")
         each |= row
         of_row |= dict.fromkeys(row, one) if len(row) > 1 else {}
-    asked = len(each) + len(wrong)
+    asked, busy = len(each) + len(wrong), set()
     for one, its in each.items():
         which = {"asset_id": asset_id, "pieces": its} if cut else {"asset_id": its, "pieces": ""}
         try:
@@ -1061,10 +1085,14 @@ def asset_place(project: Project, asset_id: Annotated[str, _about("An id from as
                 kind = sources.find(its)[1].kind
                 if kind in ("audio", "font"):
                     how = {"format": format if kind == "audio" and format.lower() == smaller.MP3 else "", "max_px": 0}
-                elif format.lower() == smaller.MP3:
+                elif format.lower() == smaller.MP3 or kind == "hdri":
+                    how = {"format": "", "max_px": max_px if kind != "hdri" else 0}
+                elif format.lower() == smaller.CLEAR and "svg" not in sources.find(its)[1].formats:
                     how["format"] = ""
                 how["sound"] = sound if kind == "audio" else ""
-            lines = _placed(project, slot=one, resolution=resolution, replace=replace, option=option, why=why, moves=moves, clips=clips, cut=cut, play="", **how, **which)
+            if (site := re.split(r"[:/]", which["asset_id"])[0]) in busy:
+                raise AssetError(f"{site} was asked too often for now. Place this one again in a few minutes.")
+            lines = _in_turn(site, busy, _placed, project, slot=one, resolution=resolution, replace=replace, option=option, why=why, moves=moves, clips=clips, cut=cut, play="", **how, **which)
         except AssetError as e:
             wrong.append(f"Slot {one} was NOT filled: {e}")
             continue
@@ -1077,7 +1105,7 @@ def asset_place(project: Project, asset_id: Annotated[str, _about("An id from as
             lines = lines[1 + len(files):]
         # What holds for all of them, like the license, is said once.
         # A heading comes with its list, and a size is this one's own, also when the one before is just as big.
-        out += [line for line in lines if line.startswith(("  ", "Size: ", "That is about ", "It brings ", "In a frame ")) or line.endswith(":") or line not in said]
+        out += [line for line in lines if line.startswith(("  ", "Size: ", "That is about ", "It brings ", "It lasts ", "In a frame ")) or line.endswith(":") or line not in said]
         said |= set(lines)
     out = [line for some in out for line in ([some] if isinstance(some, str) else
            [f"Placed {len(some)} files in slots {some[0][0]} to {some[-1][0]}:", *(f"  {f}" for f in games.rows([f for _, files in some for f in files]))])]
@@ -1086,6 +1114,24 @@ def asset_place(project: Project, asset_id: Annotated[str, _about("An id from as
     if wrong:
         out = [f"{asked - len(wrong)} of {asked} slots are filled. The others still need another try:", *(f"  {w}" for w in wrong), *out]
     return "\n".join(out)
+
+
+LONG_SOUND = 8  # seconds
+WAITS_FOR = (10, 30)  # seconds, when a site says it was asked too often
+
+
+def _in_turn(site, busy, fill, *args, **kwargs):
+    """fill(), again after a while when the site was asked too often. busy: the sites that still said so in the end, which are left alone for the rest of the call."""
+    for wait in (*WAITS_FOR, 0):
+        try:
+            return fill(*args, **kwargs)
+        except AssetError as e:
+            if "HTTP Error 429" not in str(e):
+                raise
+            if not wait:
+                busy.add(site)
+                raise AssetError(f"{site} was asked too often for now. Place this one again in a few minutes.") from e
+            time.sleep(wait)
 
 
 def _placed(project, asset_id, slot, format, resolution, replace, option, why, moves, clips, cut, pieces, play, max_px, sound=""):
@@ -1125,6 +1171,12 @@ def _placed(project, asset_id, slot, format, resolution, replace, option, why, m
     own = [] if clips or moves or entry["kind"] != "model" else entry.get("clips", [])
     if sound:
         out.append(f"Sound: {entry.get('changed') or 'nothing to change, it is as loud as the others and has no silence around it'}.")
+    if format.lower() == smaller.CLEAR and "picture_format" not in entry:
+        out.append("No solid square was found behind it, so it was placed as it comes.")
+    if entry["kind"] in ("audio", "voice") and re.match(r"(sfx|sound|fx)([-_]|$)", slot):
+        for f in files:
+            if (long := smaller.seconds(games.inside(games.root_of(project), f).read_bytes()) or 0) > LONG_SOUND:
+                out.append(f"It lasts {long:.0f} seconds, long for a sound effect: stop it in code, or choose a shorter one.")
     if format.lower() == smaller.MP3 and "picture_format" not in entry:
         out.append("Kept as it comes: as an mp3 it would not be smaller.")
     if entry.get("picture_format") == smaller.MP3 or sound and "mp3" not in asset.formats and any(f.endswith(".mp3") for f in files):
@@ -1397,6 +1449,7 @@ def main():
     find.add_argument("--pack", default="", metavar="ID", help="only what is in the pack of this asset")
     find.add_argument("--no-ai", action="store_true")
     find.add_argument("--without", default="", help="kinds and sources to leave out, like 'audio, iconify'")
+    find.add_argument("--brief", action="store_true", help="one short line for each result")
     find.add_argument("--moves", default="", help="characters only: the moves the game needs, like 'walk, attack, die'")
     find.add_argument("--project", default="", help="the game's folder; its style decides the order")
     find.add_argument("--json", action="store_true", help="answer for programs: one JSON object")
@@ -1485,7 +1538,7 @@ def _command(args):
         keys.ask_and_save(args.site, args.clipboard)
     elif args.command == "search":
         updates.look()
-        text, found, problems = _search(args.query, kind=args.kind, source=args.source, look=args.look, like=args.like, picture=args.picture, color=args.color, limit=args.limit, page=args.page, credit=args.credit, no_ai=args.no_ai, pack=args.pack, without=args.without, moves=args.moves,
+        text, found, problems = _search(args.query, kind=args.kind, source=args.source, look=args.look, like=args.like, picture=args.picture, color=args.color, limit=args.limit, page=args.page, credit=args.credit, no_ai=args.no_ai, pack=args.pack, without=args.without, moves=args.moves, brief=args.brief,
                               project=str(Path(args.project).resolve()) if args.project else "")
         first, _, rest = text.partition("\n")
         notes = [line for line in rest.split("\n")[:1] if " read as " in line or " could not be read" in line]  # how another language was read

@@ -3113,6 +3113,11 @@ def relabeled(known, kind, source_name):
     return list({a.id: a for a in out if not is_kind(a, kind) and is_kind(labels.apply(a, known), kind)}.values()), failed
 
 
+def _same_sound(file):
+    """The name of a sound without its format. OpenGameArt puts _0 behind a name it has already."""
+    return re.sub(r"_\d$", "", file.rpartition(".")[0].lower())
+
+
 def only_one(source, asset):
     """-> (source, asset): a pack in which there is one thing to use is that thing, so it can be looked at and listened to at once."""
     if "entry" in asset.ref and "files" not in asset.ref and hasattr(source, "in_pack"):
@@ -3124,7 +3129,7 @@ def only_one(source, asset):
             return source, inside[0]
         if surface := _one_surface(asset, inside):
             return source, surface
-        if inside and all(a.kind == "audio" for a in inside) and len({a.title.rpartition(".")[0].lower() for a in inside}) == 1:  # one sound in several formats
+        if inside and all(a.kind == "audio" for a in inside) and len({_same_sound(a.title) for a in inside}) == 1 and len({a.formats[0] for a in inside}) == len(inside):  # one sound in several formats
             return source, min(inside, key=lambda a: [e in a.formats for e in ("ogg", "mp3", "wav")][::-1])
     return source, asset
 
