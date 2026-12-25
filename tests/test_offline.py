@@ -4794,7 +4794,7 @@ def test_a_sound_in_measured_words():
         return array("h", [0] * int(silence * 8000) + [int(high * 32767 * math.sin(2 * math.pi * hz * i / 8000)) for i in range(8000)])
     assert "almost silent" in preview._heard(tone(500, 0.01)) and "almost silent" in preview._heard(array("h"))
     assert preview._heard(tone(100, 0.05)) == ", very quiet, low pitch or dull"
-    assert preview._heard(tone(2500, 0.2, 0.5)) == ", quiet, starts after 0.5 s of silence, high pitch or bright"
+    assert preview._heard(tone(2500, 0.2, 0.5)) == ", quiet, starts after 0.5 s of silence (asset_place with sound=trim cuts it), high pitch or bright"
     assert preview._heard(tone(700, 0.9)) == ", medium pitch"
 
 
@@ -4818,6 +4818,47 @@ def test_a_long_wav_becomes_an_mp3(library, game):
     project.set_style(game, {"engine": "unity", "asset_dir": "public/assets"})
     with pytest.raises(AssetError, match="Unity packs its sounds itself"):
         project.place(game, "library:a:song.wav", "again", "mp3")
+
+
+def tone(loud, seconds=1.0, before=0.0, after=0.0, rate=44100):
+    out = io.BytesIO()
+    with wave.open(out, "wb") as w:
+        w.setnchannels(1), w.setsampwidth(2), w.setframerate(rate)
+        w.writeframes(bytes(2 * int(before * rate)) + b"".join(int(loud * 32767 * math.sin(i / 16)).to_bytes(2, "little", signed=True) for i in range(int(seconds * rate))) + bytes(2 * int(after * rate)))
+    return out.getvalue()
+
+
+def test_sounds_are_made_as_loud_as_each_other_and_lose_their_silence(library, game):
+    def loud(rel):
+        return smaller._loudness(smaller._decoded((game / rel).read_bytes(), "x"))
+    library("a", {"LICENSE": "CC0", "soft.wav": tone(0.02), "hard.wav": tone(0.9, before=1.5, after=1), "click.wav": tone(0.05, 0.02), "still.wav": tone(0), "tree.png": PNG})
+    said = server.asset_place(str(game), "library:a", sound="even, trim", slots={"soft": "soft.wav", "hard": "hard.wav", "tree": "tree.png"})
+    held = project.load(game)["assets"]
+    soft, hard = (next(iter(held[s]["files"])) for s in ("soft", "hard"))
+    assert abs(loud(soft) - 0.1) < 0.005 and abs(loud(hard) - 0.1) < 0.005 and "times louder" in said and "times quieter" in said and "1.5 s of silence cut" in said
+    with wave.open(str(game / hard)) as w:
+        assert w.getnchannels() == 1 and 1 < w.getnframes() / w.getframerate() < 1.1
+    before = (game / hard).read_bytes()
+    (game / hard).unlink()
+    assert project.restore(game)[0] == [hard] and (game / hard).read_bytes() == before
+    with pytest.raises(AssetError, match="silent"):
+        project.place(game, "library:a:still.wav", "still", sound="even")
+    with pytest.raises(AssetError, match="even, trim or both, not loud"):
+        project.place(game, "library:a:soft.wav", "x", sound="loud")
+    with pytest.raises(AssetError, match="is for sounds"):
+        project.place(game, "library:a:tree.png", "x", sound="even")
+    # What was no wav becomes an mp3, but not for Unreal, which can't read one.
+    library("b", {"LICENSE": "CC0", "song.mp3": smaller._mp3(smaller._decoded(tone(0.02, 2), "x")), "fine.wav": tone(0.1414)})
+    assert project.place(game, "library:b:song.mp3", "song", sound="even")[0][0].endswith(".mp3")
+    assert "nothing to change" in server.asset_place(str(game), "library:b:fine.wav", "fine", sound="even, trim")
+    project.set_style(game, {"engine": "unreal", "asset_dir": "public/assets"})
+    rel = project.place(game, "library:b:song.mp3", "song2", sound="even")[0][0]
+    assert rel.endswith(".wav") and abs(loud(rel) - 0.1) < 0.005
+
+
+def test_an_mp3_is_suggested_for_short_big_sounds_too(library, game):
+    library("a", {"LICENSE": "CC0", "door.wav": tone(0.5, 3), "tick.wav": tone(0.5, 0.2)})
+    assert "format=mp3" in server.asset_place(str(game), "library:a:door.wav", "door") and "format=mp3" not in server.asset_place(str(game), "library:a:tick.wav", "tick")
 
 
 def test_what_a_museum_finds_in_its_texts_comes_after_what_is_named_so():

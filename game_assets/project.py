@@ -634,9 +634,9 @@ def _own_clips(files, title, clips):
     return files | {model: glb.with_clips(files[model], took)}, [have[i] for i in took]
 
 
-def _fetch(source, asset, other, fmt, resolution, clips, cut, pieces, plays="", max_px=0, form="", tiles=True):
-    """The files of an asset the way the game gets them. tiles: whether cut=frames may go by the tiles of its pack. -> (files, names of the clips put on it, their names at the source, the cut with its frame size, the fingerprint of what was downloaded when the tool made something else of it)"""
-    files, added, took = source.fetch(asset, fmt, resolution), [], []
+def _fetch(source, asset, other, fmt, resolution, clips, cut, pieces, plays="", max_px=0, form="", tiles=True, sound=""):
+    """The files of an asset the way the game gets them. tiles: whether cut=frames may go by the tiles of its pack. -> (files, names of the clips put on it, their names at the source, the cut with its frame size, the fingerprint of what was downloaded when the tool made something else of it, what was done to a sound)"""
+    files, added, took, heard = source.fetch(asset, fmt, resolution), [], [], []
     if " ".join(cut.lower().split()) == "frames":  # the size and not "frames" is kept: final art in its place, and the same sheet fetched again, are cut the same way
         own = sheets.stated(files)
         cut = play.size_of(files, cut, own[0] if own else sheets.hint(asset) if tiles else asset.ref.get("frame"))
@@ -650,9 +650,11 @@ def _fetch(source, asset, other, fmt, resolution, clips, cut, pieces, plays="", 
         came.append(theirs)
     elif clips:
         files, took = _own_clips(files, asset.title, clips)
+    if sound:
+        files, heard = smaller.sound(files, asset.title, sound, form)
     if form == smaller.CLEAR:
         files = smaller.cleared(files, asset.title)
-    elif form == smaller.MP3:
+    elif form == smaller.MP3 and not heard:
         made = smaller.as_mp3(files, asset.title)
         if made == files:
             form = ""
@@ -662,10 +664,10 @@ def _fetch(source, asset, other, fmt, resolution, clips, cut, pieces, plays="", 
     elif mended := {f: new for f, c in files.items() if f.lower().endswith(labels.FONT_EXT) and (new := fonts.mended(c)) != c}:
         files = files | mended
     # The same pieces can be packed into other bytes on another computer, so those are known by what they were made from.
-    return files, added, took, cut, hashlib.sha256("".join(hashlib.sha256(c).hexdigest() for c in came).encode()).hexdigest() if cut or other or clips or max_px or form or files != came_as else ""
+    return files, added, took, cut, hashlib.sha256("".join(hashlib.sha256(c).hexdigest() for c in came).encode()).hexdigest() if cut or other or clips or max_px or form or files != came_as else "", heard
 
 
-def place(root, asset_id, slot, fmt="", resolution="1k", replace=False, why="", moves="", clips="", cut="", pieces="", plays="", max_px=0):
+def place(root, asset_id, slot, fmt="", resolution="1k", replace=False, why="", moves="", clips="", cut="", pieces="", plays="", max_px=0, sound=""):
     data = load(root)
     why = _reason(why)
     _check_free(root, data, slot, replace)
@@ -674,6 +676,13 @@ def place(root, asset_id, slot, fmt="", resolution="1k", replace=False, why="", 
     if clips and not moves and asset.kind != "model":
         raise AssetError(f"clips names animations of a 3D model, and this is a {asset.kind}.")
     form = fmt if fmt in (*smaller.FORMATS, smaller.CLEAR, smaller.MP3) else ""
+    if sound:
+        if unknown := {w for w in re.split(r"[,\s]+", sound.lower()) if w} - {smaller.EVEN, smaller.TRIM}:
+            raise AssetError(f"sound takes even, trim or both, not {', '.join(sorted(unknown))}.")
+        if asset.kind != "audio":
+            raise AssetError(f"sound is for sounds, and this is a {asset.kind}.")
+        # Unreal reads no mp3. This word is kept with the slot, so asset_restore makes the same file.
+        sound = ", ".join([w for w in (smaller.EVEN, smaller.TRIM) if w in sound.lower()] + ([smaller.WAV] if data["style"].get("engine") == "unreal" else []))
     if form == smaller.CLEAR:
         if "svg" not in asset.formats or cut or max_px:
             raise AssetError("format=clear takes the solid square out from behind an svg icon, by itself: not with cut or max_px.")
@@ -708,7 +717,7 @@ def place(root, asset_id, slot, fmt="", resolution="1k", replace=False, why="", 
         fmt = "fbx" if data["style"].get("engine") == "unity" and "fbx" in asset.formats and not clips and not max_px and not form else "glb"
     if (clips or max_px) and asset.kind == "model" and fmt != "glb":
         raise AssetError("clips and max_px work on a model as glb.")
-    files, added, took, cut, made_from = _fetch(source, asset, other, fmt, resolution, clips, cut, pieces, plays, max_px, form)
+    files, added, took, cut, made_from, heard = _fetch(source, asset, other, fmt, resolution, clips, cut, pieces, plays, max_px, form, sound=sound)
     if form == smaller.MP3 and not made_from:  # it was small enough
         form = ""
     changed = [f"turned from {'fbx' if 'fbx' in asset.formats else 'obj'} into glb with Blender"] if asset.kind == "model" and fmt == "glb" and asset.formats and "glb" not in asset.formats else []
@@ -723,6 +732,7 @@ def place(root, asset_id, slot, fmt="", resolution="1k", replace=False, why="", 
         changed.append("some of its animations left out")
     if max_px or form:
         changed.append("pictures made smaller" if max_px else "the square behind it taken out" if form == smaller.CLEAR else f"turned into {form}")
+    changed += heard
     if made_from and any(f.lower().endswith(labels.FONT_EXT) for f in files):
         changed.append("one wrong entry in its character table put right, so browsers open it")
     entry = {"status": "placeholder"} | _record(source, asset, proof, ", ".join(changed))
@@ -734,7 +744,7 @@ def place(root, asset_id, slot, fmt="", resolution="1k", replace=False, why="", 
         entry["play"] = plays
     if clips and not other:
         entry["kept_clips"] = took
-    entry |= {k: v for k, v in {"max_px": max_px, "picture_format": form}.items() if v}
+    entry |= {k: v for k, v in {"max_px": max_px, "picture_format": form, "sound": sound}.items() if v}
     if made_from:
         entry["made_from"] = made_from
     if why:
@@ -1038,8 +1048,8 @@ def _again(root, data, slot):
     moves, cut, had = entry.get("moves"), entry.get("cut", {}), entry["files"]
     other = _found(data, moves["asset_id"]) if moves else None
     fmt = next((e for e in ("fbx", "obj") if any(rel.endswith(f".{e}") for rel in had)), "glb") if asset.kind == "model" else ""
-    files, _, _, _, made_from = _fetch(source, asset, other, fmt, entry.get("resolution", "1k"), ", ".join(moves.get("asked") or moves["clips"]) if moves else ", ".join(entry.get("kept_clips", [])), cut.get("cut", ""), cut.get("pieces", ""), entry.get("play", ""),
-                                    entry.get("max_px", 0), entry.get("picture_format", ""),
+    files, _, _, _, made_from, _ = _fetch(source, asset, other, fmt, entry.get("resolution", "1k"), ", ".join(moves.get("asked") or moves["clips"]) if moves else ", ".join(entry.get("kept_clips", [])), cut.get("cut", ""), cut.get("pieces", ""), entry.get("play", ""),
+                                    entry.get("max_px", 0), entry.get("picture_format", ""), sound=entry.get("sound", ""),
                                     tiles=False)  # one that was placed as "frames" was cut before the tiles of its pack counted, or without them
     folder, metas, ours = _folder(data, option, entry["kind"]), {}, set()
     if f"{folder}/{name}/material.tres" in had and "material.tres" not in files:

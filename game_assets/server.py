@@ -868,6 +868,7 @@ def asset_place(project: Project, asset_id: Annotated[str, _about("An id from as
                 cut: Annotated[str, _about("Sprite sheets and tilesets: cut it into pieces. frames (the size it seems to have), a size like 32x32 or 16x16 gap 1 margin 1, or drawings (each one by itself, whatever its size), or around 10,20 90,140 (the drawing roughly in that box; more points make a line around it), or parts, or parts around 10,20 90,140 (a character's loose parts each by itself, so the game can move them; parts.json says where each one goes).")] = "",
                 pieces: Annotated[str, _about("With cut: only these, by their numbers in asset_preview with the same cut, like '1-4, 9'. 3+9 makes one picture of both, for a drawing in loose parts. Empty: all.")] = "",
                 play: Annotated[str, _about("With cut on a grid: which frames are which animation, like 'walk 1-6 at 12, die 7-10 once', by their numbers in asset_preview with the same cut. The sheet stays whole and gets what the engine plays: SpriteFrames for Godot, clips and an animator controller for Unity, a JSON file that Phaser and PixiJS read for others. at: pictures a second (10). once: it doesn't start over.")] = "",
+                sound: Annotated[str, _about("Sounds: 'even' makes them all about as loud as each other, 'trim' cuts the silence before and after, 'even, trim' does both. The file becomes an mp3 unless it was a wav.")] = "",
                 max_px: Annotated[int, _about("Make a picture, or the pictures on a model, at most this many pixels long, like 1024. For big paintings, textures and models; not for pixel art. 0: as it is.")] = 0,
                 slots: Annotated[dict[str, str] | None, _about("Instead of slot: several slots at once. With cut, the pieces of one sheet: {'floor': '272-279', 'chest': '573, 574'}. Without cut, a separate file for each: {'chest': 'chest.glb', 'coin': 'coin.glb'} with the pack as asset_id, or full asset ids. The end of a name is enough when one file fits, and {'walk': 'walk_000-018'} fills walk-000 to walk-018. format, max_px, why and the rest then go for all of them.")] = None) -> str:
     """Check an asset's license at its source, then download it into the game as a placeholder and record its source and license (game-assets.json, ASSET_CREDITS.md).
@@ -878,7 +879,7 @@ def asset_place(project: Project, asset_id: Annotated[str, _about("An id from as
     if not slots:
         if not asset_id:
             raise AssetError("Give asset_id, an id from asset_search.")
-        return "\n".join(_placed(project, asset_id, slot, format, resolution, replace, option, why, moves, clips, cut, pieces, play, max_px))
+        return "\n".join(_placed(project, asset_id, slot, format, resolution, replace, option, why, moves, clips, cut, pieces, play, max_px, sound))
     if pieces or play:
         raise AssetError("slots names the pieces or files itself, so leave pieces and play out.")
     if cut and (moves or clips):
@@ -911,12 +912,13 @@ def asset_place(project: Project, asset_id: Annotated[str, _about("An id from as
         which = {"asset_id": asset_id, "pieces": its} if cut else {"asset_id": its, "pieces": ""}
         try:
             how = {"format": format, "max_px": max_px}
-            if not cut and (format or max_px):  # one call for pictures and sounds together: each gets what is meant for it
+            if not cut and (format or max_px or sound):  # one call for pictures and sounds together: each gets what is meant for it
                 kind = sources.find(its)[1].kind
                 if kind in ("audio", "font"):
                     how = {"format": format if kind == "audio" and format.lower() == smaller.MP3 else "", "max_px": 0}
                 elif format.lower() == smaller.MP3:
                     how["format"] = ""
+                how["sound"] = sound if kind == "audio" else ""
             lines = _placed(project, slot=one, resolution=resolution, replace=replace, option=option, why=why, moves=moves, clips=clips, cut=cut, play="", **how, **which)
         except AssetError as e:
             wrong.append(f"Slot {one} was NOT filled: {e}")
@@ -941,9 +943,9 @@ def asset_place(project: Project, asset_id: Annotated[str, _about("An id from as
     return "\n".join(out)
 
 
-def _placed(project, asset_id, slot, format, resolution, replace, option, why, moves, clips, cut, pieces, play, max_px):
+def _placed(project, asset_id, slot, format, resolution, replace, option, why, moves, clips, cut, pieces, play, max_px, sound=""):
     """Fills one slot. -> what to say about it, line by line"""
-    files, gone, asset, proof = games.place(games.root_of(project), asset_id, f"{option}/{slot}" if option else slot, format.lower(), resolution, replace, why, moves, clips, cut, pieces, play, max_px)
+    files, gone, asset, proof = games.place(games.root_of(project), asset_id, f"{option}/{slot}" if option else slot, format.lower(), resolution, replace, why, moves, clips, cut, pieces, play, max_px, sound)
     entry = games.load(games.root_of(project))["assets"][f"{option}/{slot}" if option else slot]
     if not games.load(games.root_of(project))["style"].get("no_tastes"):
         tastes.used(games.root_of(project), asset)
@@ -960,13 +962,15 @@ def _placed(project, asset_id, slot, format, resolution, replace, option, why, m
     if proof["credit"] or entry.get("moves", {}).get("credit"):
         out.append("It asks for credit: the game must show the line in ASSET_CREDITS.md under 'Credits the game must show'. The user has to know that.")
     own = [] if clips or moves or entry["kind"] != "model" else entry.get("clips", [])
+    if sound:
+        out.append(f"Sound: {entry.get('changed') or 'nothing to change, it is as loud as the others and has no silence around it'}.")
     if format.lower() == smaller.MP3 and "picture_format" not in entry:
         out.append("Kept as it comes: as an mp3 it would not be smaller.")
-    if entry.get("picture_format") == smaller.MP3:
+    if entry.get("picture_format") == smaller.MP3 or sound and "mp3" not in asset.formats and any(f.endswith(".mp3") for f in files):
         out.append("An mp3 starts and ends with a moment of silence. For music that loops without a gap, let the code loop between the first and last sound (loopStart and loopEnd in Web Audio), or place it again without format.")
     if entry["kind"] in ("audio", "voice") and not format and games.load(games.root_of(project))["style"].get("engine") in ("web", "godot"):
         for f in files:
-            if f.endswith(".wav") and (heavy := games.inside(games.root_of(project), f).stat().st_size) > 2**20:
+            if f.endswith(".wav") and (heavy := games.inside(games.root_of(project), f).stat().st_size) > preview.HEAVY:
                 out.append(f"It is a wav of {heavy / 2**20:.1f} MB: place it again with format=mp3 and replace=true for a small download.")
     if own:
         out.append(f"It brings {len(own)} clip{'s' * (len(own) > 1)}: {preview.grouped(own)}." + (" For a smaller file, place it again with replace=true and only the clips the game plays in clips." if len(own) > 12 else ""))
@@ -1236,6 +1240,7 @@ def main():
     place.add_argument("--cut", default="", help='cut a sprite sheet or tileset into pieces: frames, drawings, 32x32 or "16x16 gap 1"')
     place.add_argument("--pieces", default="", help='with --cut: only these, like "1-4, 9", or "3+9" for one picture of both; preview --cut shows the numbers')
     place.add_argument("--play", default="", help='with --cut on a grid: ready-made animations for the engine, like "walk 1-6 at 12, die 7-10 once"')
+    place.add_argument("--sound", default="", help="even: as loud as the other sounds; trim: without silence before and after; or both, 'even, trim'")
     place.add_argument("--max-px", type=int, default=0, help="make big pictures, also those on a model, at most this many pixels long, like 1024")
     place.add_argument("--engine", default="", help="web, unity, godot, unreal, roblox or other; needed the first time in a game")
     place.add_argument("--credit", action="store_true", help="from now on, also allow art in this game that needs a credit line")
@@ -1331,6 +1336,6 @@ def _command(args):
             raise AssetError("First time in this game: add --engine web, unity, godot, unreal, roblox or other.")
         if args.engine or args.credit:
             project_style(game, engine=args.engine, credit=args.credit or None)
-        print(asset_place(game, args.id, args.slot, format=args.format, resolution=args.resolution, replace=args.replace, why=args.why, moves=args.moves, clips=args.clips, cut=args.cut, pieces=args.pieces, play=args.play, max_px=args.max_px))
+        print(asset_place(game, args.id, args.slot, format=args.format, resolution=args.resolution, replace=args.replace, why=args.why, moves=args.moves, clips=args.clips, cut=args.cut, pieces=args.pieces, play=args.play, max_px=args.max_px, sound=args.sound))
     else:
         print(asset_sources())

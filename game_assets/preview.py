@@ -152,7 +152,7 @@ def _heard(samples):
         said.append(f"{len(starts)} sounds with silence between, starting at {', '.join(f'{s:.1f}' for s in starts)} s: play a part of it, or they all play")
     said += ["very quiet"] if peak < 0.1 else ["quiet"] if peak < 0.3 else []
     if first > 1600:
-        said.append(f"starts after {first / 8000:.1f} s of silence")
+        said.append(f"starts after {first / 8000:.1f} s of silence (asset_place with sound=trim cuts it)")
     body = samples[first:min(last + 1, first + 80000)]  # ten seconds tell enough
     music = len(samples) > 64000  # over eight seconds
     if music:
@@ -184,6 +184,7 @@ def _seconds(seconds):
     return f"{int(seconds // 60)}:{int(seconds % 60):02} min" if seconds >= 60 else f"{seconds:.1f} s"
 
 
+HEAVY = 200_000  # bytes of a wav from which an mp3 is worth it: a second and more
 PIECES = 240  # of one cut sheet in one picture
 ONE_FRAME = "one frame of the sheet, enlarged"
 TO_DRAW = "still to be drawn by Blender"
@@ -220,7 +221,7 @@ def pictures(items, draw=True, seconds=None, whole=False):
             if data is not None:
                 if asset.kind == "audio":
                     im, length = _waveform(data)
-                    if data[:4] == b"RIFF" and len(data) > 2**20:
+                    if data[:4] == b"RIFF" and len(data) > HEAVY:
                         length += f", {len(data) / 2**20:.1f} MB: format=mp3 makes it much smaller for a web game"
                 else:
                     im, size = _font_sample(data) if {"ttf", "otf"} & set(asset.formats) else _open(data)

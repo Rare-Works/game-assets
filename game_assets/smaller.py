@@ -1,6 +1,10 @@
 """Smaller files for a game that has to load over the web: pictures no longer than so many pixels, as jpg or webp, also the pictures inside a .glb, and sounds as mp3."""
 import io
+import math
+import operator
 import re
+import wave
+from array import array
 
 import miniaudio
 from PIL import Image, ImageOps
@@ -11,30 +15,92 @@ from .sources import DATA_EXT
 KINDS = {"jpg": ("JPEG", "image/jpeg"), "jpeg": ("JPEG", "image/jpeg"), "png": ("PNG", "image/png"), "webp": ("WEBP", "image/webp")}
 FORMATS = ("jpg", "webp")  # what a picture can be turned into
 MP3 = "mp3"  # what a sound can be turned into
+EVEN, TRIM, WAV = "even", "trim", "wav"  # what else can be done to one
+RATE, LOUD = 44100, 0.1  # LOUD: where even brings them all, 20 dB under the loudest a file can be, so most have room for their peaks
 CLEAR = "clear"  # and an svg icon: without the solid square behind it
 
 
-def as_mp3(files, title):
-    """The sounds as mp3, 128 kbit a second in stereo and 80 in mono. One that would not get much smaller stays as it is."""
+def _mp3(both):
     try:
         import lameenc  # only here: everything else works without it
     except ImportError as e:
         raise AssetError("format=mp3 needs lameenc, which is not installed. On Linux the user adds it to the command that starts this tool: uvx --with lameenc game-assets@latest. Until then, place the sound as it is.") from e
+    left = both[::2]
+    mono = left == both[1::2]
+    coder = lameenc.Encoder()
+    coder.set_channels(1 if mono else 2)
+    coder.set_in_sample_rate(RATE)
+    coder.set_bit_rate(80 if mono else 128)
+    coder.set_quality(2)
+    coder.silence()  # it must not write to the output an MCP client reads
+    return bytes(coder.encode((left if mono else both).tobytes()) + coder.flush())
+
+
+def _wav(both):
+    left = both[::2]
+    mono = left == both[1::2]
+    with wave.open(out := io.BytesIO(), "wb") as w:
+        w.setnchannels(1 if mono else 2)
+        w.setsampwidth(2)
+        w.setframerate(RATE)
+        w.writeframes((left if mono else both).tobytes())
+    return out.getvalue()
+
+
+def _decoded(data, title):
+    """Left and right by turns, RATE of each a second."""
+    try:
+        return miniaudio.decode(data, sample_rate=RATE).samples
+    except miniaudio.MiniaudioError as e:
+        raise AssetError(f"{title} can't be read here, so it can't be changed. Place it as it is.") from e
+
+
+def _loudness(both):
+    """How loud the parts are in which something sounds, 0 to 1. Each tenth of a second counts, but not the silence between."""
+    step = RATE // 5
+    held = [sum(map(operator.mul, part, part)) / len(part) for part in (both[i:i + step] for i in range(0, len(both), step))]
+    held = [h for h in held if h > max(held) / 100]
+    return math.sqrt(sum(held) / len(held)) / 32768
+
+
+def sound(files, title, how, form=""):
+    """The sounds as loud as each other (EVEN), without the silence before and after (TRIM). A wav stays one, anything else becomes mp3, or wav when how says so.
+    -> (files, what was changed, in words)"""
+    words, out, said = how.split(", "), {}, []
+    for name, data in files.items():
+        both = _decoded(data, title)
+        peak = max(max(both, default=0), -min(both, default=0))
+        if peak < 33:  # a thousandth of what fits
+            raise AssetError(f"{title} is silent, so there is nothing to change. Choose another one.")
+        if TRIM in words:
+            step = RATE // 50  # a hundredth of a second of both sides
+            heard = [i for i in range(0, len(both), step) if max(max(part := both[i:i + step]), -min(part)) > peak * 0.01]
+            start, end = max(heard[0] - step, 0), min(heard[-1] + 5 * step, len(both))  # a little room, so nothing clicks
+            if (cut := start / RATE / 2) >= 0.05 or (len(both) - end) / RATE / 2 >= 0.05:
+                said.append(f"{cut:.1f} s of silence cut from its start and {(len(both) - end) / RATE / 2:.1f} s from its end")
+                both = both[start:end]
+        if EVEN in words:
+            much = min(LOUD / _loudness(both), 0.97 * 32768 / peak)  # never so loud that it cracks
+            if abs(much - 1) > 0.05:
+                said.append(f"made {much:.1f} times louder" if much > 1 else f"made {1 / much:.1f} times quieter")
+                # Every value it can have, negative ones from the end, as Python counts.
+                each = [round(v * much) for v in range(peak + 1)] + [0] * (65536 - 2 * peak - 1) + [round(v * much) for v in range(-peak, 0)]
+                both = array("h", map(each.__getitem__, both))
+        end = name.rpartition(".")[2].lower()
+        if not said:
+            out[name] = data
+        elif form == MP3 or end != "wav" and WAV not in words:
+            out[f"{name.rpartition('.')[0]}.mp3"] = _mp3(both)
+        else:
+            out[f"{name.rpartition('.')[0]}.wav"] = _wav(both)
+    return (out, said) if said else (files, [])
+
+
+def as_mp3(files, title):
+    """The sounds as mp3, 128 kbit a second in stereo and 80 in mono. One that would not get much smaller stays as it is."""
     out = {}
     for name, data in files.items():
-        try:
-            both = miniaudio.decode(data).samples  # left and right by turns, 44100 a second
-        except miniaudio.MiniaudioError as e:
-            raise AssetError(f"{title} can't be read here, so it can't become mp3. Place it as it is.") from e
-        left = both[::2]
-        mono = left == both[1::2]
-        coder = lameenc.Encoder()
-        coder.set_channels(1 if mono else 2)
-        coder.set_in_sample_rate(44100)
-        coder.set_bit_rate(80 if mono else 128)
-        coder.set_quality(2)
-        coder.silence()  # it must not write to the output an MCP client reads
-        made = bytes(coder.encode((left if mono else both).tobytes()) + coder.flush())
+        made = _mp3(_decoded(data, title))
         if len(made) > len(data) * 0.7:  # an ogg loses quality each time, so not for a little
             out[name] = data
         else:
