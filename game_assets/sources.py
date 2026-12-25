@@ -160,7 +160,7 @@ def match(query, name, context):
     text = f"{name} {context}".lower()
     if not any(spelled in text for spelled in possible):
         return 0
-    name, context, score = set(tokens(name)), set(tokens(context)), 0.0
+    called, name, context, score = name, set(tokens(name)), set(tokens(context)), 0.0
     # "0x72 dungeon tileset II": a number, a letter or a part two says nothing by itself.
     strong = [w for w in words if not (w.isdigit() or len(w) == 1 or w in _PARTS or w in _WEAK)]
     if strong and len(strong) < len(words) and not any(w in name or w in context or any(w in g and g & (name | context) for g in _SAME) for w in strong):
@@ -168,6 +168,9 @@ def match(query, name, context):
     for w in words:
         near = set().union(*(g for g in _SAME if w in g)) - {w}
         score += 3 if w in name else 1.5 if w in context else 1 if near & name else 0.4 if near & context else 0
+    # "Lenovo ThinkPad" for "lily pad": half of a joined name is all it has. A file called OakTree does mean tree, and is found by more, or has no spaces.
+    if len(strong) > 1 and " " in called.strip() and len(met := [w for w in strong if w in name or w in context]) == 1 and met[0] not in tokens(text):
+        score *= 0.3
     # "Barrel 01" before "Backyard Barrel Sauna".
     extra = sum(1 for w in name if w not in words and not w.isdigit())
     return score / len(words) - min(0.05 * extra, 0.3) if score else 0

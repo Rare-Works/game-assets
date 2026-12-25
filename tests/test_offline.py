@@ -5765,6 +5765,122 @@ def test_models_show_which_way_they_point_and_what_the_web_needs(library, game):
     assert "DRACOLoader" not in server.asset_place(str(game), "library:a:zombie", "zombie", replace=True)
 
 
+def with_clips_called(model, names):
+    """The same first clip once for each name."""
+    doc, blob = glb.split(model)
+    doc["animations"] = [doc["animations"][0] | {"name": n} for n in names]
+    return glb.rebuilt(doc, blob)
+
+
+def test_moves_without_clips_take_the_basics_and_own_ones_can_go(library, game):
+    turn = {"head": (0, 0, 0, 1)}
+    library("people", {"LICENSE": "CC0", "knight.glb": with_clips_called(person({}, clip=("x", turn)), ["Wave", "Bow", "Sit", "Cheer"])})
+    library("moves", {"LICENSE": "CC0", "lib.glb": with_clips_called(person({}, clip=("x", turn)), ["Walk_Formal_Loop", "Walk_Loop", "Idle", "Sword_Attack", "Dance"])})
+    said = server.asset_place(str(game), "library:people:knight", "knight", moves="library:moves:lib")
+    entry = project.load(game)["assets"]["knight"]
+    assert entry["moves"]["clips"] == ["Idle", "Walk_Loop", "Sword_Attack"] and "No clips were named" in said and "Neither has a clip for running, getting hit, dying" in said
+    assert "Of its own it keeps 4 clips: Wave, Bow, Sit, Cheer." in said and "goes on its bone hand.r" in said and "kept_clips" not in entry
+    said = server.asset_place(str(game), "library:people:knight", "knight", moves="library:moves:lib", clips="Dance, wave", replace=True)
+    entry = project.load(game)["assets"]["knight"]
+    assert entry["kept_clips"] == ["Wave"] and entry["clips"] == ["Wave", "Dance"] and "keeps 1 clip: Wave." in said
+    rel = next(iter(entry["files"]))
+    before = (game / rel).read_bytes()
+    (game / rel).unlink()
+    assert project.restore(game)[0] == [rel] and (game / rel).read_bytes() == before
+    with pytest.raises(AssetError, match="no clip called Fly"):
+        project.place(game, "library:people:knight", "k", moves="library:moves:lib", clips="Dance, Fly")
+    assert "Clips it kept: Bow." in server.asset_place(str(game), "library:people:knight", "alone", clips="Bow")
+
+
+def boxes_glb(*boxes, copies=1, extensions=(), names=()):
+    """A .glb of boxes, each (low corner, high corner), without bones."""
+    blob, views, accessors, meshes = b"", [], [], []
+    order = struct.pack("<36H", *[0, 1, 3, 0, 3, 2, 4, 6, 7, 4, 7, 5, 0, 4, 5, 0, 5, 1, 2, 3, 7, 2, 7, 6, 0, 2, 6, 0, 6, 4, 1, 5, 7, 1, 7, 3])
+    for low, high in boxes:
+        points = [(x, y, z) for x in (low[0], high[0]) for y in (low[1], high[1]) for z in (low[2], high[2])]
+        for data, more in ((b"".join(struct.pack("<3f", *p) for p in points), {"componentType": 5126, "count": 8, "type": "VEC3", "min": list(low), "max": list(high)}),
+                           (order, {"componentType": 5123, "count": 36, "type": "SCALAR"})):
+            views.append({"buffer": 0, "byteOffset": len(blob), "byteLength": len(data)})
+            accessors.append({"bufferView": len(views) - 1} | more)
+            blob += data
+        meshes.append({"primitives": [{"attributes": {"POSITION": len(accessors) - 2}, "indices": len(accessors) - 1}]})
+    nodes = [{"mesh": m} for m in range(len(meshes))] * copies
+    doc = {"asset": {"version": "2.0"}, "scenes": [{"nodes": list(range(len(nodes)))}], "nodes": nodes, "meshes": meshes, "accessors": accessors, "bufferViews": views,
+           "buffers": [{"byteLength": len(blob), "uri": "x.bin"}], "materials": [{"name": n} for n in names], "extensionsUsed": list(extensions)}
+    return glb.pack(json.dumps(doc).encode(), lambda rel: blob)
+
+
+def test_the_thin_end_of_a_gun_and_what_makes_a_model_slow(library, game):
+    stock, barrel = ((-0.1, -0.3, 0), (0.1, 0.1, 1)), ((-0.03, 0, 1), (0.03, 0.06, 2))
+    gun = boxes_glb(stock, barrel, names=["steel", "window glass"], extensions=["KHR_materials_transmission"])
+    assert glb.thin_end(gun) == "+z" and glb.thin_end(boxes_glb(stock)) is None and glb.thin_end(_boned()) is None
+    assert glb.drawn_apart(gun) == 2 and glb.costs(gun) == [] and "41 separate" not in str(glb.costs(boxes_glb(stock, copies=40))) and "41 separate" in glb.costs(boxes_glb(stock, copies=41))[0]
+    assert "one clip of 30 s" in glb.costs(rigged(["hip"], [("All", 30.0)]))[0] and glb.costs(rigged(["hip"], [("All", 30.0), ("Run", 1.0)])) == []
+    library("a", {"LICENSE": "CC0", "rifle.glb": gun})
+    text = server.asset_preview(["library:a:rifle"])[0]
+    assert "thinner end at +z" in text and "2 materials: steel, window glass" in text and "draws the whole scene twice" in text
+
+
+def test_a_heavy_model_is_told_what_weighs(library, game, monkeypatch):
+    noise = Image.frombytes("RGB", (1400, 1400), os.urandom(1400 * 1400 * 3))
+    model = json.loads(json.dumps({"asset": {"version": "2.0"}, "images": [{"uri": "a.png"}], "textures": [{"source": 0}], "nodes": [], "meshes": [{"primitives": []}],
+                                   "materials": [{"pbrMetallicRoughness": {"baseColorTexture": {"index": 0}}}]}))
+    library("a", {"LICENSE": "CC0", "hut.glb": glb.pack(json.dumps(model).encode(), lambda rel: png_of(noise))})
+    project.set_style(game, {"engine": "web"})
+    monkeypatch.setattr(project, "_reach", lambda root, entry: ((0, 0, 0), (1, 1, 1)))
+    said = server.asset_place(str(game), "library:a:hut", "hut")
+    assert "max_px=1024 and format=jpg" in said and "triangles" not in said
+    entry, model = project.load(game)["assets"]["hut"], game / next(iter(project.load(game)["assets"]["hut"]["files"]))
+    data = project.load(game)
+    data["assets"]["hut"]["max_px"] = 1024
+    project.save(game, data)
+    line = next(x for x in project.measures(game, "hut") if " MB" in x)
+    assert "max_px=1024" not in line and "format=jpg" in line and entry
+    monkeypatch.setattr(glb, "weighs", lambda data: 0)
+    assert "triangles" in next(x for x in project.measures(game, "hut") if " MB" in x) and model.exists()
+
+
+def test_what_is_named_after_a_known_game_says_so(library, game):
+    from game_assets import famous
+    some = lambda title, kind="model", tags="": famous.named(made(title, kind, tags=tags))
+    assert some("HL2 Beta Vending machine") == "HL2" and some("sponge_bob") == "sponge bob" and some("Old rifle", tags="pubg weapon") == "pubg" and some("Orc", tags="fan art") == "fan art"
+    assert not some("2D Metroid-like music", "audio") and not some("Bass", "audio", "final fantasy") and not some("Sonic boom") and not some("Stalker plant") and not some("Mario's cafe") and not some("Doom door")
+    library("a", {"LICENSE": "CC0", "pikachu.png": PNG, "tree.png": PNG})
+    found = server.asset_search("", pack="library:a")
+    assert "LOOK TWICE: named after pikachu" in found and found.count("someone else's") == 1 and "WATCH OUT: it is named after pikachu" in server.asset_place(str(game), "library:a:pikachu.png", "mouse")
+    assert "someone else's" not in server.asset_place(str(game), "library:a:tree.png", "tree")
+
+
+def test_half_of_a_joined_name_counts_for_little():
+    assert sources.match("lily pad", "Lenovo ThinkPad", "laptop") < 0.3 * sources.match("lily pad", "Lily pads", "") and sources.match("oak tree", "OakTree", "") > 2
+    assert sources.match("pad", "Lenovo ThinkPad", "") > 2
+
+
+def test_fonts_at_the_size_of_the_game(library, monkeypatch):
+    face = io.BytesIO()
+    shutil.copyfileobj(ImageFont.load_default(20).path, face)  # the font that comes with Pillow
+    library("a", {"LICENSE": "CC0", "one.ttf": face.getvalue()})
+    small, big = (Image.open(io.BytesIO(server.asset_preview(["library:a:one.ttf"], drawn_px=px)[1].data)).height for px in (16, 48))
+    assert big - small == math.ceil(48 * 1.3) * 2 - math.ceil(16 * 1.3) * 2
+    oga = sources.SOURCES["opengameart"]
+    pack = replace(oga._pack("medieval-sword"), kind="font")
+    fonts = [made("a.ttf", "font"), made("b.ttf", "font")]
+    monkeypatch.setattr(oga, "in_pack", lambda rest: [made("banner.png", "sprite"), *fonts])
+    assert server._letters(oga, pack) == (oga, fonts[0]) and server._letters(oga, fonts[1]) == (oga, fonts[1])
+
+
+def test_numbered_frames_count_as_their_slot(library, game):
+    library("a", {"LICENSE": "CC0", "grunt.png": PNG, **{f"g_{n:03}.png": PNG for n in range(3)}})
+    project.set_style(game, {"engine": "web"})
+    for look in ("ink", "neon"):
+        project.set_option(game, look, {"look": "pixel"})
+    server.asset_place(str(game), "library:a:grunt.png", "grunt", option="ink")
+    server.asset_place(str(game), "library:a", option="neon", slots={"grunt": "g_000-002"})
+    assert project.lacking(project.load(game)) == []
+    server.asset_place(str(game), "library:a:grunt.png", "wall", option="ink")
+    assert "without=[those slots]" in server.asset_audit(str(game))
+
+
 def test_a_sheet_with_a_plain_background_is_cut_into_its_drawings():
     for back, inside in (("#00ffff", "#00ffff"), ("white", "white")):
         im = Image.new("RGBA", (60, 30), back)

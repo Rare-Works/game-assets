@@ -1173,13 +1173,22 @@ def one_way_only(data, slot):
             "None there? Choose a hero that has them; for a small enemy one side can do."]
 
 
+def _row_name(slot, there):
+    """walk-000 is a frame of walk, when there are more of them."""
+    row = re.fullmatch(r"(.+)-(\d{3})", slot)
+    return row[1] if row and sum(bool(re.fullmatch(rf"{re.escape(row[1])}-\d{{3}}", s)) for s in there) > 1 else slot
+
+
 def lacking(data):
     """[line for each look that has nothing in a slot the others fill]. No problem by itself: walls of tiles need more slots than walls of models."""
-    looks = {o: {k.partition("/")[2] for k in data["assets"] if k.startswith(f"{o}/")} for o in data.get("options", {})}
+    def names(some):
+        return {_row_name(s, some) for s in some}
+    looks = {o: names({k.partition("/")[2] for k in data["assets"] if k.startswith(f"{o}/")}) for o in data.get("options", {})}
+    shared = names({k for k in data["assets"] if "/" not in k})
     filled = {o: slots for o, slots in looks.items() if slots}  # one that is still empty is not begun yet
     everything, out = set().union(*filled.values()), []
     for o, slots in filled.items():
-        if lacks := everything - slots - set(data["assets"]) - set(data["options"][o].get("without", [])):  # what all looks share fills it too
+        if lacks := everything - slots - shared - set(data["options"][o].get("without", [])):  # what all looks share fills it too
             alone = {s for s in lacks if sum(s in other for other in filled.values()) == 1}
             most = sorted(lacks - alone) if len(filled) > 2 else sorted(lacks)
             if most:

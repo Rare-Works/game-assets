@@ -88,6 +88,16 @@ def _font_sample(data):
     return im, im.size
 
 
+def _font_at(data, px):
+    """Digits and a line of words as the game would draw them, so many pixels high."""
+    font = ImageFont.truetype(io.BytesIO(data), px)
+    lines, step = ("0123456789 +25%", "HP 80 Level 3 Gold"), math.ceil(px * 1.3)
+    im = Image.new("RGBA", (max(math.ceil(font.getlength(t)) for t in lines) + 2, step * len(lines)))
+    for n, text in enumerate(lines):
+        ImageDraw.Draw(im).text((0, n * step), text, fill="white", font=font)
+    return im
+
+
 def _open(data):
     if isinstance(data, bytes) and (b"<svg" in data[:2000]):
         data = bytes(resvg_py.svg_to_bytes(svg_string=data.decode("utf-8"), width=CELL))
@@ -400,7 +410,12 @@ def sheet(items, references=(), drawn=0, made=None):
             except (AssetError, OSError, StopIteration) as e:
                 notes.append(f"{n}. {asset.title}: can't show its size in the game ({str(e) or 'no picture in it'})")
                 im = None
-        if drawn and im:
+        if drawn and im and {"ttf", "otf"} & set(asset.formats):
+            try:
+                small[len(cells) - 1] = _font_at(source.thumb(asset), drawn)
+            except (AssetError, OSError, ValueError) as e:
+                notes.append(f"{n}. {asset.title}: can't show it {drawn}px high ({e})")
+        elif drawn and im:
             small[len(cells) - 1], wrong = _as_drawn(labels.apply(sources.narrowed(asset), labeled), im, size, cut, drawn)
             if wrong:
                 notes.append(f"{n}. {asset.title}: {wrong}")
@@ -411,7 +426,7 @@ def sheet(items, references=(), drawn=0, made=None):
                 cells += [(im, f"{n}. {asset.title}"[:24] + where, "which way it points") for im, where in zip(_seen_from(asset, source), (", from above", ", from +x"), strict=False)]
     # A few sheets get twice the room: what is on them is small.
     cell, columns = (CELL * 2, 2) if len(cells) <= 4 and items and all(a.kind in ("sprite", "tileset", "ui") for _, a in items) else (CELL, COLUMNS)
-    rows, high = (len(cells) + columns - 1) // columns, cell + LABEL + (drawn + 8 if drawn else 0)
+    rows, high = (len(cells) + columns - 1) // columns, cell + LABEL + (max([drawn, *(t.height for t in small.values() if t)]) + 8 if drawn else 0)
     out = Image.new("RGB", (min(len(cells), columns) * (cell + 8), rows * (high + 8)), "#3a3d42")
     draw, font = ImageDraw.Draw(out), ImageFont.load_default(13)
     for i, (im, top, bottom) in enumerate(cells):
@@ -426,7 +441,7 @@ def sheet(items, references=(), drawn=0, made=None):
         draw.text((x, y + cell + 1), top[:36], fill="white", font=font)
         draw.text((x, y + cell + 16), bottom[:40], fill="#b8bec8", font=font)
         if tiny := small.get(i):
-            tiny = tiny.crop((0, 0, min(tiny.width, cell), drawn))
+            tiny = tiny.crop((0, 0, min(tiny.width, cell), tiny.height))
             out.paste(tiny, (x, y + cell + LABEL + 4), tiny)
     buffer = io.BytesIO()
     out.save(buffer, "PNG")

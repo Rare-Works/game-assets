@@ -23,7 +23,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import CallToolResult, TextContent, ToolAnnotations
 from pydantic import BaseModel, Field
 
-from . import CACHE, LIBRARY, AssetError, alike, browse, choices, glb, keys, labels, languages, licenses, net, preview, project as games, scene, sheets, smaller, sources, tastes, updates
+from . import CACHE, LIBRARY, AssetError, alike, browse, choices, famous, glb, keys, labels, languages, licenses, net, preview, project as games, scene, sheets, smaller, sources, tastes, updates
 from .play import for_code
 
 INSTRUCTIONS = """Free game art (CC0, and credit-only CC-BY when the user allows it), for any game project. Use it whenever a game needs tilesets, models, textures, skies, sprites, effects, UI, sounds, voices or animations,
@@ -125,7 +125,7 @@ def _check_labels(look, view, kind=""):
 
 
 def _facts(a, unsaid=()):
-    facts = [f"{a.narrow} ({a.kind})" if a.narrow else a.kind, a.look, a.view, f"{a.tile_px}px tiles" if a.tile_px else "", f"{a.triangles:,} triangles" if a.triangles else "", a.detail, f"faces {n} ways" if (n := sources.ways(a)) else "", f"{a.made}-made" if a.made == "AI" else a.made, f"asks for credit ({a.credit})" if a.credit else "", "/".join(a.formats) if a.kind == "model" else "",
+    facts = [f"LOOK TWICE: named after {known}" if (known := famous.named(a)) else "", f"{a.narrow} ({a.kind})" if a.narrow else a.kind, a.look, a.view, f"{a.tile_px}px tiles" if a.tile_px else "", f"{a.triangles:,} triangles" if a.triangles else "", a.detail, f"faces {n} ways" if (n := sources.ways(a)) else "", f"{a.made}-made" if a.made == "AI" else a.made, f"asks for credit ({a.credit})" if a.credit else "", "/".join(a.formats) if a.kind == "model" else "",
              f"NOT SURE: {', '.join(unsaid)}" if unsaid else ""]
     return [f for f in facts if f]
 
@@ -143,6 +143,8 @@ def _shared(shown, pack=False):
     out = [f"License stated by {next(iter(who))}."] if len(who) == 1 else ["License stated by " + "; ".join(f"{said}: {', '.join(names)}" for said, names in who.items()) + "."] if who else []
     if not pack and any("entry" in a.ref and "files" not in a.ref for a in shown):
         out.append("What is a pack is opened with asset_search(pack=<its id>).")
+    if any(famous.named(a) for a in shown):
+        out.append("LOOK TWICE: its name is that of a known game, film or brand. A free license from an uploader doesn't cover a design that is someone else's: choose another one, or ask the user.")
     return out
 
 
@@ -618,6 +620,11 @@ def _searched(query, kind="", project="", source="", limit=24, option="", pack="
     if tried:
         out.append("Little is named exactly that, so words that mean about the same were tried too, ranked lower: " + "; ".join(
             f"{word}: {', '.join(near for w, near, _ in tried if w == word)}" for word in dict.fromkeys(w for w, _, _ in tried)))
+    if kind == "font" and not pack:
+        if any(a.kind != "font" and "entry" not in a.ref for a in found):
+            out.append("What is not a font but NOT SURE is one picture with letters on it: a game can't load that as a font.")
+        if len(found) < 6 and query.strip():
+            out.append("Few fonts say in their name how they look. An empty query with kind=font lists them all; see them with asset_preview.")
     if unsaid:
         missing = {field for fields in unsaid.values() for field in fields}
         out.append(f"{len(unsaid)} of them are marked NOT SURE: they don't state what you filter by."
@@ -695,6 +702,17 @@ def _check_cut(ids, cut, pieces, joins=""):
         raise AssetError("pieces goes with cut.")
 
 
+def _letters(source, asset):
+    """A pack of fonts is seen by its first font, not by the banner its maker drew for it."""
+    if asset.kind != "font" or "entry" not in asset.ref or "files" in asset.ref:
+        return source, asset
+    try:
+        fonts = [a for a in source.in_pack(asset.id.partition(":")[2]) if a.kind == "font"]
+    except AssetError:
+        fonts = []
+    return source, fonts[0] if fonts else asset
+
+
 def _check_drawn(px):
     if px and not 8 <= px <= preview.CELL:
         raise AssetError(f"The size on screen must be 8 to {preview.CELL} pixels.")
@@ -703,7 +721,7 @@ def _check_drawn(px):
 @tool(read_only=True, online=True, page=GALLERY)
 def asset_preview(ids: Annotated[list[str], _about("1 to 16 asset ids from asset_search, in the order to number them. Or one pack: 16 of its files from all its folders.")],
                   project: Annotated[str, _about("Full path of the game's folder, to show its own reference pictures first. Empty: none.")] = "",
-                  drawn_px: Annotated[int, _about("How many pixels high the game shows this art on screen, like 48. Each sprite, icon and model is then also shown at that size. 0: not shown.")] = 0,
+                  drawn_px: Annotated[int, _about("How many pixels high the game shows this art on screen, like 48. Each sprite, icon, model and font is then also shown at that size. 0: not shown.")] = 0,
                   cut: Annotated[str, _about("Sprite sheets and tilesets: show one sheet cut into its pieces, numbered. frames (the size it seems to have), a size like 32x32 or 16x16 gap 1 margin 1 (gap 1x0 margin 4x2: across x down), or box 10,20,64,48 (exactly that: x,y,width,height, more after a space), or drawings (each one by itself, whatever its size), or around 10,20 90,140 (the drawing roughly in that box; more points make a line around it), or parts, or parts around 10,20 90,140 (a character's loose parts each by itself, so the game can move them; parts.json says where each one goes). Or only look closer: zoom 0,0 800,600 shows that part of a big picture.")] = "",
                   pieces: Annotated[str, _about("With cut: show only these, like '1-40'. Or rows of numbers to see them laid out as the game would, 0 for nothing there: '1 2 3 / 4 0 5 / 6 7 8'.")] = "",
                   joins: Annotated[str, _about("With cut and pieces: these are one set of walls, floors, roads or water edges that join up. sides says which piece goes where and builds sample rooms from them. swap: the same with the other color as the wall.")] = "", ctx: Context = None):
@@ -730,7 +748,7 @@ def asset_preview(ids: Annotated[list[str], _about("1 to 16 asset ids from asset
             ids = [a.id for a in some]
     for i in ids:
         try:
-            items.append((sources.one_sheet if cut else sources.only_one)(*sources.find(i)))
+            items.append(sources.one_sheet(*sources.find(i)) if cut else _letters(*sources.only_one(*sources.find(i))))
         except AssetError as e:
             if len(ids) == 1:
                 raise
@@ -951,6 +969,8 @@ def _placed(project, asset_id, slot, format, resolution, replace, option, why, m
         tastes.used(games.root_of(project), asset)
     out = [f"Placed {asset.title} by {asset.author} in slot {slot}:", *(f"  {f}" for f in games.rows(files)),
            f"License: {proof['license'] or proof['credit']}, checked at {proof['checked']}" + (f" (stated by {proof['stated_by']})" if proof["stated_by"] else "")]
+    if known := famous.named(asset):
+        out.append(f"WATCH OUT: it is named after {known}. A free license from an uploader doesn't cover a design that is someone else's. Tell the user, or choose another one before the game goes public.")
     if m := entry.get("moves"):
         out.append(f"Animations added: {', '.join(m['clips'])}, from {m['title']} by {m['author']} ({m['license']})." + ("" if clips or len(m["clips"]) < 2 else " No clips were named, so these are the plainest one for each thing a character mostly does; asset_preview of that library lists all.")
                    + " Look at them in the game: a very different body can need another clip.")
@@ -1063,7 +1083,7 @@ def asset_audit(project: Project, short: Annotated[bool, _about("Only what needs
     if (owed := games.credits(data)) and not short:
         out += [f"credits the game must show: {len(owed)}", *(f"  {line}" for line in owed)]
     if lacks := games.lacking(data):
-        out += ["slots that other looks fill and this one doesn't (fine when it needs none: style_option with without settles that; slots of one look alone are left out when there are three or more):", *(f"  {line}" for line in lacks)]
+        out += ["slots that other looks fill and this one doesn't (built another way there, like walls that are models and not a texture? Then style_option(option=..., without=[those slots]) settles it; slots of one look alone are left out when there are three or more):", *(f"  {line}" for line in lacks)]
     if idle := games.unused(games.root_of(project), data):
         out += [f"slots the game's code never names: {', '.join(idle)}. Not used after all? asset_remove takes them out. First make sure the code doesn't put such a name together from parts."]
     lost = any(p.startswith("missing: ") for p in problems)
