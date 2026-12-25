@@ -30,6 +30,7 @@ To try your branch in a client, point it at your copy: `claude mcp add game-asse
 | `game_assets/materials.py` | Turns the old kind of material in a model into today's |
 | `README.zh-CN.md` | The README in Chinese, shorter. Corrections are welcome |
 | `game_assets/net.py`, `keys.py` | Every download goes through `net.py`; API keys are read and saved in `keys.py` |
+| `game_assets/tidy.py` | Takes out old downloads, and lets go of memory when a session sits idle |
 | `game_assets/tastes.py`, `labels.py` | What the user likes, and labels for art that doesn't state its look |
 | `game_assets/scene.py`, `tools/` | Working in an open scene, and the add-ons for Unity, Godot, Unreal, Blender and VS Code |
 | `scripts/` | Maintainer scripts that rebuild the bundled indexes |

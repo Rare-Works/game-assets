@@ -34,7 +34,7 @@ from pathlib import Path
 import pytest
 from PIL import Image, ImageDraw, ImageFont
 
-from game_assets import AssetError, alike, browse, choices, convert, fonts, glb, joins, keys, labels, languages, licenses, materials, motion, net, packs, preview, project, scene, server, sheets, smaller, sources, swap, tastes, unity, updates
+from game_assets import AssetError, alike, browse, choices, convert, fonts, glb, joins, keys, labels, languages, licenses, materials, motion, net, packs, preview, project, scene, server, sheets, smaller, sources, swap, tastes, tidy, unity, updates
 
 KENNEY = "Tiny Town (1.1)\nCreated/distributed by Kenney (www.kenney.nl)\nLicense: (Creative Commons Zero, CC0)\nhttp://creativecommons.org/publicdomain/zero/1.0/"
 
@@ -123,6 +123,8 @@ def own_home(tmp_path, monkeypatch):
     monkeypatch.setattr(labels, "LABELS", tmp_path / "home" / "labels.json")
     monkeypatch.setattr(tastes, "TASTES", tmp_path / "home" / "tastes.json")
     monkeypatch.setattr(server, "_slow", {})
+    monkeypatch.setattr(server, "_resting", {})
+    monkeypatch.setattr(tidy, "_state", {"busy": 0, "last": 0.0, "holds": False, "watched": True})  # never tidies the real folder
     monkeypatch.setenv(updates.OFF, "1")
     monkeypatch.setattr(net, "_cached", lambda url, real=net._cached: tmp_path / "home" / "update" if url == updates.RELEASES else real(url))
     monkeypatch.setattr(updates, "_state", {"looked": None, "newest": "", "told": None, "thread": None})
@@ -6448,3 +6450,215 @@ def test_the_back_of_a_model_is_shown(library, monkeypatch):
     assert preview._seen_from(asset, source, back)[2][0] is back
     monkeypatch.setattr(glb, "MOST_DRAWN", 1)  # too heavy to draw here, but Blender did
     assert preview._seen_from(asset, source, back) == [(back, ", from behind", "its back")] and preview._seen_from(asset, source) == []
+
+
+def test_a_user_who_chooses_sees_one_set_at_a_time(library, game, monkeypatch):
+    Image.new("RGB", (32, 32), "red").save(red := io.BytesIO(), "PNG")
+    library("Kit", {"License.txt": KENNEY, "PNG/torch.png": red.getvalue()})
+    torch = ["library:Kit:PNG/torch.png"]
+    monkeypatch.setattr(server, "_last_set", [-100.0])
+    assert "can say slow down" in json.loads(server.project_style(str(game), look="pixel", view="side", engine="web"))["pace"]
+    assert "pace" not in json.loads(server.project_style(str(game)))  # said once
+    assert "wait for their answer" not in server.asset_preview(torch)[0] and server.asset_preview(torch)  # as many as the agent likes
+    assert "stop and wait for their answer" in server.user_tastes(one_by_one=True)
+    server.user_tastes(forget=["everything"])
+    assert "stop and wait" in json.loads(server.project_style(str(game)))["pace"]  # every game, and not a taste to forget
+    assert "stop and wait for their answer" in server.asset_preview(torch)[0]
+    with pytest.raises(AssetError, match="one set of cards at a time"):
+        server.asset_preview(torch)
+    assert server.asset_preview(torch, cut="16x16")  # the agent's own work on one sheet
+    server._last_set[0] -= server._SET_SECONDS  # the user has answered
+    assert server.asset_preview(torch)
+    assert "you pick and go on" in server.user_tastes(one_by_one=False)
+    assert server.asset_preview(torch) and server.asset_preview(torch)
+
+
+def test_a_site_that_refuses_is_left_alone(monkeypatch):
+    asked = []
+
+    class Site(sources.Source):
+        name, label, live = "site", "Site", True
+
+        def search(self, query, kind):
+            asked.append(query)
+            raise AssetError("HTTP Error 429: Too Many Requests")
+    monkeypatch.setattr(sources, "SOURCES", {"site": Site()})
+    for _ in range(3):
+        assert "asked too often for now" in server._search("barrel")[2][0]
+    assert len(asked) == 1
+    server._resting["site"] = time.monotonic() - 1
+    server._search("barrel")
+    assert len(asked) == 2
+
+
+def test_searches_share_what_a_site_can_take(monkeypatch):
+    now, most, lock = [0], [0], threading.Lock()
+
+    class Site(sources.Source):
+        name, label, live = "site", "Site", True
+
+        def search(self, query, kind):
+            with lock:
+                now[0] += 1
+                most[0] = max(most[0], now[0])
+            time.sleep(0.05)
+            with lock:
+                now[0] -= 1
+            return []
+    monkeypatch.setattr(sources, "SOURCES", {"site": Site()})
+    many = [threading.Thread(target=server._search, args=("bucket, barrel, jug, bottle, crate, chest",)) for _ in range(2)]
+    for t in many:
+        t.start()
+    for t in many:
+        t.join()
+    assert most[0] == 4
+
+
+def test_a_search_that_waited_for_others_says_so(monkeypatch):
+    monkeypatch.setattr(server, "_searched", lambda *a, **k: ("1 found", [], []))
+    assert server._search("barrel")[0] == "1 found"
+    clock = iter([0, 9])
+    monkeypatch.setattr(server.time, "monotonic", lambda: next(clock))
+    assert "waited 9 seconds" in server._search("barrel")[0]
+
+
+def test_poly_haven_and_ambientcg_are_asked_once_for_all_kinds(monkeypatch):
+    asked = []
+    lists = {"textures": {"wooden_barrel": {"type": 1}}, "models": {"barrel_03": {"type": 2}}, "hdris": {}}
+
+    def answer(url, *more, **how):
+        asked.append(url)
+        if "ambientcg" in url:
+            found = [{"assetId": "Wood01", "displayName": "Wood 01", "dataType": "Material", "tags": ["wood"]}] if "barrel" not in url or "id=" in url else []
+            return {"foundAssets": found}
+        if "/assets?" in url:
+            return {slug: d | {"name": slug, "authors": ["A"]} for slug, d in lists[url.rpartition("=")[2]].items()}
+        return {"results": [{"slug": "barrel_03", "score": 0.7}, {"slug": "wooden_barrel", "score": 0.6}, {"slug": "far_off", "score": 0.4}]}
+    monkeypatch.setattr(net, "get_json", answer)
+    haven, ambient = sources.PolyHaven(), sources.AmbientCG()
+    assert {a.kind for a in haven.search("barrel", "")} == {"model", "texture"}
+    assert [u for u in asked if "/search?" in u] == ["https://api.polyhaven.com/search?q=barrel"]
+    assert haven.search("barrel", "audio") == [] == ambient.search("barrel", "model")
+    asked.clear()
+    assert [a.id for a in ambient.search("barrel wood", "")] == ["ambientcg:Wood01"]
+    assert len(asked) == 2 and not any("downloadData" in u for u in asked)  # the whole phrase, then the last word
+    asked.clear()
+    with pytest.raises(KeyError):  # placing one from a search reads its files then
+        ambient.fetch(ambient.search("wood", "")[0], "", "1k")
+    assert "downloadData" in asked[-1]
+
+
+def test_a_game_that_takes_only_cc0_does_not_wait_for_sites_that_ask_for_credit(monkeypatch, game):
+    asked = []
+
+    class Site(sources.Source):
+        live = credit_only = True
+        name, label = "icosa", "Icosa"
+
+        def search(self, query, kind):
+            asked.append(query)
+            return []
+    monkeypatch.setattr(sources, "SOURCES", {"icosa": Site()})
+    assert "Not asked, as nearly all they have asks for credit: icosa" in server.asset_search("barrel") and not asked
+    server.asset_search("barrel", source="icosa")
+    assert "Not asked" not in server.asset_search("barrel", credit=True) and len(asked) == 2
+    server.project_style(str(game), engine="web", credit=True)
+    server.asset_search("barrel", project=str(game))
+    assert len(asked) == 3
+    assert sources.Icosa.credit_only and sources.Polyfork.credit_only and not sources.Sketchfab.credit_only
+
+
+def test_the_list_of_a_site_is_read_from_the_disk_once(monkeypatch, tmp_path):
+    monkeypatch.setattr(net, "CACHE", tmp_path)
+    monkeypatch.setattr(net, "_lists", {})
+    url, reads = "https://api.polyhaven.com/assets?type=models", []
+    monkeypatch.setattr(net, "get_json", lambda *a, read=net.get_json, **k: reads.append(1) or read(*a, **k))
+    net.write_atomic(net._cached(url), b'{"barrel": 1}')
+    assert net.get_list(url, 60) == net.get_list(url, 60) == {"barrel": 1} and len(reads) == 1
+    net.write_atomic(net._cached(url), b'{"barrel": 2}')
+    os.utime(net._cached(url), ns=(time.time_ns(), time.time_ns() - 10**9))
+    assert net.get_list(url, 60) == {"barrel": 2} and len(reads) == 2  # a new copy
+
+
+def test_a_source_can_be_switched_off_for_good(monkeypatch):
+    asked = []
+
+    class Site(sources.Source):
+        live = True
+
+        def __init__(self, name):
+            self.name, self.label = name, name.title()
+
+        def search(self, query, kind):
+            asked.append(self.name)
+            return []
+    monkeypatch.setattr(sources, "SOURCES", {n: Site(n) for n in ("one", "two")})
+    with pytest.raises(AssetError, match="No source is called three"):
+        server.user_tastes(sources_off=["three"])
+    assert "switched off: two" in server.user_tastes(sources_off=["Two"])
+    server.asset_search("barrel")
+    assert asked == ["one"]
+    server.asset_search("barrel", source="two")  # asked for by name
+    assert asked == ["one", "two"]
+    server.user_tastes(forget=["everything"])  # a taste, this is not
+    assert tastes.off() == {"two"}
+    assert "switched off: none" in server.user_tastes(sources_off=[])
+
+
+def test_old_copies_are_taken_out(monkeypatch, tmp_path):
+    monkeypatch.setattr(tidy, "CACHE", tmp_path / "cache")
+    now, art = time.time(), tmp_path / "library" / "mine.zip"
+
+    def kept(name, days, size=10):
+        path = tmp_path / "cache" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"x" * size)
+        os.utime(path, (now - days * 86400,) * 2)
+        return path
+    art.parent.mkdir()
+    art.write_bytes(b"x")
+    os.utime(art, (now - 900 * 86400,) * 2)
+    old, week, today = kept("http/a", 31), kept("http/b", 7), kept("renders/c", 0)
+    assert tidy.disk() == 10 and [p.exists() for p in (old, week, today, art)] == [False, True, True, True]
+    monkeypatch.setattr(tidy, "MOST", 40)
+    newer, big = kept("http/d", 3, 20), kept("http/e", 0, 100)
+    tidy.disk()
+    assert [p.exists() for p in (week, newer, today, big)] == [False, False, True, True]  # over the limit: the longest unused, never what today used
+    monkeypatch.setattr(tidy, "disk", lambda: pytest.fail("once a day"))
+    (tmp_path / "tidied").write_bytes(b"")
+    tidy._daily()
+
+
+def test_a_copy_that_is_used_counts_as_used(monkeypatch, tmp_path):
+    monkeypatch.setattr(net, "CACHE", tmp_path)
+    url = "https://api.polyhaven.com/files/x"
+    net.write_atomic(path := net._cached(url), b"1")
+    old = time.time() - 40 * 86400
+    os.utime(path, (old, old))
+    assert net.get(url) == b"1"
+    s = path.stat()
+    assert time.time() - s.st_atime < 60 and abs(s.st_mtime - old) < 1  # max_age still goes by when it was written
+
+
+def test_a_session_that_sits_idle_lets_go_of_its_lists(library, monkeypatch):
+    library("Kit", {"License.txt": KENNEY, "PNG/torch.png": b"x"})
+    assert "torch" in server.asset_search("torch")
+    packs_ = sources.SOURCES["quaternius"]
+    packs_.search("tree", "")
+    assert packs_._indexes and packs_._names and sources.tokens.cache_info().currsize
+    tidy.memory()
+    assert not packs_._indexes and not packs_._names and not sources.tokens.cache_info().currsize and not net._lists
+    assert "torch" in server.asset_search("torch")
+    naps = iter([None, None])
+    done = []
+    monkeypatch.setattr(tidy, "_daily", lambda: None)
+    monkeypatch.setattr(tidy, "memory", lambda: done.append(1))
+    monkeypatch.setattr(tidy, "time", types.SimpleNamespace(sleep=lambda s: next(naps), monotonic=time.monotonic))
+    monkeypatch.setattr(tidy, "_state", {"busy": 1, "last": time.monotonic() - 9999, "holds": True, "watched": True})
+    with pytest.raises(StopIteration):
+        tidy._watch()
+    assert not done  # a tool is at work
+    tidy._state["busy"], naps = 0, iter([None, None])
+    with pytest.raises(StopIteration):
+        tidy._watch()
+    assert done == [1]  # once, until a tool is used again

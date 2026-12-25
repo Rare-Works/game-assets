@@ -78,10 +78,15 @@ def evidence(result, url, stated_by=""):
 
 class Source:
     museum = False  # photos and scans of real objects
+    at_once = 4  # questions a live site gets at a time, from all searches together
+    credit_only = False  # all or nearly all it has asks for credit: a game that takes only CC0 needn't wait for it
     live = False  # a site that is asked for every search, not a catalog that is read once: a search waits only so long for it
 
     def ready(self, kind):
         """Reads what a live site needs once. The first time can take long, so it does not count as waiting for its search."""
+
+    def forget(self):
+        """Lets go of what it keeps in memory to search faster."""
 
     def now(self, rest):
         """The asset as its source states it right now, for a placement. Sources that keep a record per asset read it past the cache."""
@@ -593,7 +598,7 @@ class PolyHaven(Source):
                 self._all(k)
 
     def _all(self, kind):
-        return net.get_json(f"https://api.polyhaven.com/assets?type={self.TYPES[kind]}", DAY / 2)
+        return net.get_list(f"https://api.polyhaven.com/assets?type={self.TYPES[kind]}", DAY / 2)
 
     def _asset(self, slug, d, score=0.0):
         kind = self.CODE[d["type"]]
@@ -604,20 +609,15 @@ class PolyHaven(Source):
                      triangles=d.get("polycount") or 0, metres=metres, detail=size, score=score, ref={"slug": slug})
 
     def search(self, query, kind):
-        out = []
-        for k in [kind] if kind else self.TYPES:
-            if k not in self.TYPES:
-                continue
-            known = self._all(k)
-            if not query.strip():
-                top = sorted(known.items(), key=lambda x: -x[1].get("download_count", 0))
-                out += [self._asset(s, d, 1) for s, d in top]
-                continue
-            url = "https://api.polyhaven.com/search?" + urllib.parse.urlencode({"q": query, "t": self.TYPES[k]})
-            # Its search compares meaning and always fills the list; under 0.5 the hits have nothing to do with the words.
-            out += [self._asset(h["slug"], known[h["slug"]], h["score"] * 3) for h in net.get_json(url, DAY)["results"]
-                    if h["slug"] in known and h["score"] >= 0.5]
-        return out
+        if kind and kind not in self.TYPES:
+            return []
+        lists = [self._all(k) for k in ([kind] if kind else self.TYPES)]
+        if not query.strip():
+            return [self._asset(s, d, 1) for known in lists for s, d in sorted(known.items(), key=lambda x: -x[1].get("download_count", 0))]
+        known = {slug: d for some in lists for slug, d in some.items()}
+        url = "https://api.polyhaven.com/search?" + urllib.parse.urlencode({"q": query} | ({"t": self.TYPES[kind]} if kind else {}))  # without a type it looks through all
+        # Its search compares meaning and always fills the list; under 0.5 the hits have nothing to do with the words.
+        return [self._asset(h["slug"], known[h["slug"]], h["score"] * 3) for h in net.get_json(url, DAY)["results"] if h["slug"] in known and h["score"] >= 0.5]
 
     def get(self, rest):
         for k in self.TYPES:
@@ -679,8 +679,8 @@ class AmbientCG(Source):
     MAPS = {"Color": "color", "NormalGL": "normal", "Roughness": "roughness", "AmbientOcclusion": "ao", "Displacement": "height",
             "Metalness": "metalness", "Opacity": "opacity"}
 
-    def _find(self, **params):
-        params |= {"include": "downloadData,tagData,imageData,displayData", "limit": 100}
+    def _find(self, files=False, **params):
+        params |= {"include": ("downloadData," if files else "") + "tagData,imageData,displayData", "limit": 100}
         return net.get_json("https://ambientcg.com/api/v2/full_json?" + urllib.parse.urlencode(params), DAY)["foundAssets"]
 
     def _asset(self, d, score=0.0):
@@ -689,17 +689,16 @@ class AmbientCG(Source):
                      ref={"data": d})
 
     def search(self, query, kind):
-        out = []
-        for k, t in (("texture", "Material"), ("hdri", "HDRI")):
-            if kind in ("", k):
-                # ambientCG wants every word to match, so fall back to single words, the last (usually the noun) first.
-                tries = [query, *reversed(query.split())] if " " in query else [query]
-                for d in next((got for q in tries if (got := self._find(q=q, type=t))), []):
-                    out.append(self._asset(d, match(query, d["displayName"], " ".join(d.get("tags") or [])) * 0.8))
-        return out
+        types = [t for k, t in (("texture", "Material"), ("hdri", "HDRI")) if kind in ("", k)]
+        if not types:
+            return []
+        # ambientCG wants every word to match, so fall back to single words, the last (usually the noun) first.
+        tries = [query, *reversed(query.split())] if " " in query else [query]
+        found = next((got for q in tries if (got := self._find(q=q, type=",".join(types)))), [])
+        return [self._asset(d, match(query, d["displayName"], " ".join(d.get("tags") or [])) * 0.8) for d in found]
 
     def get(self, rest):
-        for d in self._find(id=rest):
+        for d in self._find(files=True, id=rest):
             if d["assetId"] == rest and d["dataType"] in ("Material", "HDRI"):
                 return self._asset(d)
         raise AssetError(f"ambientCG has no texture or HDRI called {rest}.")
@@ -714,7 +713,8 @@ class AmbientCG(Source):
         return net.get(asset.ref["data"]["previewImage"]["256-PNG"])
 
     def fetch(self, asset, fmt, resolution):
-        groups = asset.ref["data"]["downloadFolders"]["default"]["downloadFiletypeCategories"].values()
+        data = asset.ref["data"] if "downloadFolders" in asset.ref["data"] else self.get(asset.id.partition(":")[2]).ref["data"]  # a search leaves the files out
+        groups = data["downloadFolders"]["default"]["downloadFiletypeCategories"].values()
         files = {f["attribute"].upper(): f for g in groups for f in g["downloads"]}
         res = resolution.upper()
         pick = next((files[a] for a in (f"{res}-JPG", f"{res}-HDR", res) if a in files), None)
@@ -825,7 +825,10 @@ class GitPacks(Source):
         self.name, self._label, self.extra = name, label, extra
         packs = json.loads((Path(__file__).parent / "packs.json").read_text(encoding="utf-8"))
         self._bundled = [p for p in packs if p["source"] == name]
-        self._indexes = {}
+        self.forget()
+
+    def forget(self):
+        self._indexes, self._names = {}, {}
 
     @property
     def packs(self):
@@ -850,6 +853,15 @@ class GitPacks(Source):
             self._indexes[key] = {k: (kind if kind and kind not in NARROW and k_ == "sprite" else k_, files) for k, (k_, files) in index_files(paths).items()}
         return self._indexes[key]
 
+    def _named(self, p):
+        """[(key, the name, what else says something about it)] of a pack. A search reads all of them, so they are worked out once."""
+        index = self.index(p)
+        known = id(index), p['title'], p['tags']  # an index is kept for good, so its id stays its own
+        if known not in self._names:
+            self._names[known] = [(key, name_of(key), f"{p['title']} {p['tags']} {posixpath.dirname(key)} {_FONT_FEEL.get(re.split(r'[-!.]', posixpath.basename(key))[0], '')}")
+                                      for key in index]
+        return self._names[known]
+
     def _asset(self, p, key, score=0.0):
         kind, files = self.index(p)[key]
         view, guessed = view_in(kind, p["look"], p["view"])
@@ -864,11 +876,7 @@ class GitPacks(Source):
     def search(self, query, kind):
         out = []
         for p in self.packs:
-            for key in self.index(p):
-                feel = _FONT_FEEL.get(re.split(r"[-!.]", posixpath.basename(key))[0], "")
-                score = match(query, name_of(key), f"{p['title']} {p['tags']} {posixpath.dirname(key)} {feel}")
-                if score:
-                    out.append(self._asset(p, key, score))
+            out += [self._asset(p, key, score) for key, name, context in self._named(p) if (score := match(query, name, context))]
         return of_kind(out, kind)
 
     def get(self, full_id):
@@ -1682,6 +1690,9 @@ class Catalog(Source):
     MAX_AGE = DAY
 
     def __init__(self):
+        self.forget()
+
+    def forget(self):
         self._assets, self._loaded = {}, 0
 
     def all(self):
@@ -1725,6 +1736,9 @@ class OpenAssets(Catalog):
              "texture": "texture", "hdri": "hdri", "music": "audio", "sound": "audio", "ambience": "audio"}
     VIEWS = {"isometric": "isometric", "topdown": "topdown", "top-down": "topdown", "side-view": "side"}
 
+    def forget(self):
+        super().forget()
+        self._alone = {}
     def in_pack(self, rest):
         """One of its groups, like adventure-sounds, which every result names."""
         group = rest.partition("/")[0]
@@ -2081,7 +2095,7 @@ class LazyTextures(Source):
 
     def _rows(self, theirs):
         """The whole list of one kind; it is short, and its own search guesses at spelling."""
-        return net.get_json(f"{self.API}/previews{self.KINDS[theirs][0]}", DAY)["data"]
+        return net.get_list(f"{self.API}/previews{self.KINDS[theirs][0]}", DAY)["data"]
 
     def _asset(self, theirs, d, score=0.0):
         title = re.sub(r"(?<=[a-z])(?=[A-Z0-9])|_", " ", d["name"]).strip()
@@ -2228,6 +2242,7 @@ class TextureCan(Source):
 class Polyfork(Api):
     """Only the free models, and only their glb: the site gives those CC-BY 4.0. Its paid HD models and its code modules have their own license and are never read."""
     name, site = "polyfork", "Polyfork"
+    credit_only = True
     label = "Polyfork (polyfork.dev), its free low-poly models in real-world size, AI-made as code, ask for credit (CC-BY 4.0), live; the best 100 matches of a search"
     API = "https://polyfork.dev/api/assets"
     NAMES = re.compile(r"[a-z0-9-]+")
@@ -2600,8 +2615,8 @@ class Icosa(Api):
     """Icosa Gallery took over what people uploaded to Google Poly. Each upload names its own license, and the ones that allow no changes are left out.
     Only models with a GLB file: the others are mostly brush paintings that need Open Brush's own shaders."""
     name, site = "icosa", "Icosa Gallery"
-    few_searches = True  # it refuses after a handful in a row
-    label = "Icosa Gallery (icosa.gallery), over 100,000 models people uploaded, many from Google Poly, live; the best 100 matches of each word; nearly all ask for credit; anyone could upload, so look twice at what resembles a known game"
+    few_searches = credit_only = True  # it refuses after a handful in a row
+    label = "Icosa Gallery (icosa.gallery), over 100,000 models people uploaded, many from Google Poly, live; the best 50 matches of each word; nearly all ask for credit; anyone could upload, so look twice at what resembles a known game"
     API = "https://api.icosa.gallery/v1/assets"
     NAMES = re.compile(r"[A-Za-z0-9_-]{11}")
 
@@ -2610,7 +2625,7 @@ class Icosa(Api):
         if kind not in ("", "model"):
             return
         for word in [w for w in tokens(query) if w not in _STOP][-3:]:
-            ask = {"keywords": word, "license": "REMIXABLE", "orderBy": "BEST", "pageSize": 100}
+            ask = {"keywords": word, "license": "REMIXABLE", "orderBy": "BEST", "pageSize": 50}  # it holds back whoever asks for 90 and more: 12 times a minute
             yield from net.get_json(f"{self.API}?{urllib.parse.urlencode(ask)}", DAY)["assets"]
 
     def record_url(self, rest):

@@ -15,7 +15,9 @@ _AI = r"(?:ai|a\.i\.)(?:[ -](?:made|art|generated|images?|pictures?))*(?: art)?|
 
 
 def load():
-    """{likes, dislikes, never: words; games: {a game: {a pack it used: its name}}, the latest last; fresh: whether those count}"""
+    """{likes, dislikes, never: words; games: {a game: {a pack it used: its name}}, the latest last; fresh: whether those count;
+    one_by_one: whether the user looks at every set of cards before the next;
+    off: sources that are never searched}"""
     try:
         data = json.loads(TASTES.read_text(encoding="utf-8"))
     except FileNotFoundError:
@@ -23,8 +25,8 @@ def load():
     except (OSError, ValueError) as e:
         raise AssetError(f"The user's tastes can't be read: {TASTES}. Fix or delete that file. ({e})") from e
     if isinstance(data, dict):
-        data = {"likes": [], "dislikes": [], "never": [], "games": {}, "fresh": True} | data
-        if all(isinstance(data[k], list) and all(isinstance(w, str) for w in data[k]) for k in LISTS) and isinstance(data["fresh"], bool) and isinstance(data["games"], dict) \
+        data = {"likes": [], "dislikes": [], "never": [], "games": {}, "fresh": True, "one_by_one": False, "off": []} | data
+        if all(isinstance(data[k], list) and all(isinstance(w, str) for w in data[k]) for k in (*LISTS, "off")) and isinstance(data["fresh"], bool) and isinstance(data["one_by_one"], bool) and isinstance(data["games"], dict) \
                 and all(isinstance(packs, dict) and all(isinstance(name, str) for name in packs.values()) for packs in data["games"].values()):
             return data
     raise AssetError(f"The user's tastes can't be read: {TASTES}. Fix or delete that file.")
@@ -39,10 +41,20 @@ def _known():
     try:
         return load()
     except AssetError:
-        return dict.fromkeys(LISTS, []) | {"games": {}, "fresh": True}
+        return dict.fromkeys(LISTS, []) | {"games": {}, "fresh": True, "one_by_one": False, "off": []}
 
 
-def change(likes=(), dislikes=(), never=(), forget=(), fresh=None):
+def off():
+    """The sources the user never wants searched."""
+    return set(_known()["off"])
+
+
+def one_by_one():
+    """Whether the user looks at every set of cards before the next one comes."""
+    return _known()["one_by_one"]
+
+
+def change(likes=(), dislikes=(), never=(), forget=(), fresh=None, one_by_one=None, off=None):
     new = {k: [" ".join(w.split()) for w in words if w.strip()] for k, words in (("likes", likes), ("dislikes", dislikes), ("never", never))}
     gone = {" ".join(w.lower().split()) for w in forget}
     if long := [w for words in new.values() for w in words if len(w) > LONGEST]:
@@ -60,6 +72,10 @@ def change(likes=(), dislikes=(), never=(), forget=(), fresh=None):
                 raise AssetError(f"At most {MOST} {k}. Take some out with forget.")
         if fresh is not None:
             data["fresh"] = fresh
+        if off is not None:
+            data["off"] = off
+        if one_by_one is not None:
+            data["one_by_one"] = one_by_one
         _save(data)
     return data
 
