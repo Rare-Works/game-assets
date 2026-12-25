@@ -40,6 +40,7 @@ Don't leave grey boxes or build stand-in art in code when something here fits.
 3. asset_preview on the best 4 to 12. LOOK at the sheet beside the game's own pictures and pick what fits: same look, view, pixel size, colors, level of detail.
    Prefer several assets from one pack or author over a mix. If nothing fits, say so; don't settle for a clash.
    You know how big the game draws it? Pass drawn_px: art that looks alike when large can fall apart when small.
+   The game needs a character that moves? Search with moves="walk, attack, die": those that have them come first.
    A hero in a game seen from above walks four ways: choose one with frames that face up, down and sideways. One that only faces the player or the side feels wrong to steer.
 4. asset_place puts it in a slot: a fixed name and path. Point the game code at that path. Say in why what you matched it on.
    Several things from one sheet or one pack? One call with slots. A game that loads over the web? Keep it light: clips for only the animations it plays, max_px and format=webp for big pictures, format=mp3 for long wav sounds.
@@ -132,8 +133,18 @@ def _facts(a, unsaid=()):
     return [f for f in facts if f]
 
 
-def _line(a, unsaid=()):
-    return f"{a.id}\n    {a.title}" + (f" ({a.pack})" if a.pack else "") + f" by {a.author} | " + ", ".join(_facts(a, unsaid))
+def _line(a, unsaid=(), usual=()):
+    """usual: what most lines are not sure of, said once above them."""
+    in_id = a.pack and re.sub(r"[\W_]", "", a.pack.lower()) in re.sub(r"[\W_]", "", a.id.lower())
+    facts = [*_facts(a), "NOT SURE"] if unsaid and tuple(unsaid) == usual else _facts(a, unsaid)
+    return f"{a.id}\n    {a.title}" + (f" ({a.pack})" if a.pack and not in_id else "") + f" by {a.author} | " + ", ".join(facts)
+
+
+def _lines(shown, unsaid):
+    usual, times = next(iter(collections.Counter(tuple(unsaid[a.id]) for a in shown if a.id in unsaid).most_common(1)), ((), 0))
+    if times < 5:
+        usual = ()
+    return ([f"NOT SURE with nothing behind it means: {', '.join(usual)}."] if usual else []) + [_line(a, unsaid.get(a.id, ()), usual) for a in shown]
 
 
 def _shared(shown, pack=False):
@@ -211,7 +222,8 @@ def asset_search(query: Annotated[str, _about("Short plain words, like 'barrel' 
                  page: Annotated[int, _about("2 and up for the next results.")] = 1,
                  without: Annotated[str, _about("Kinds and sources to leave out, like 'audio, iconify'.")] = "",
                  picture: Annotated[str, _about("Full path of a picture of what is wanted: the best matches for the words are then sorted by how much they look like it.")] = "",
-                 color: Annotated[str, _about("A color, like 'red', 'dark green' or '#a0522d': the best matches for the words are then sorted by how much of it they show.")] = "") -> str:
+                 color: Annotated[str, _about("A color, like 'red', 'dark green' or '#a0522d': the best matches for the words are then sorted by how much of it they show.")] = "",
+                 moves: Annotated[str, _about("Characters only: the moves the game needs, like 'walk, attack, die'. Looks inside the best matches, and those that have most of them come first.")] = "") -> str:
     """Search free game assets (CC0; credit-only CC-BY too with credit=true): models, textures, skies (hdri), tilesets, sprites, backgrounds, ui, audio, fonts.
     A broad request like "water containers"? You know what that covers: list the things, "bucket, barrel, bottle, jug", up to 8. The results are mixed, some of each.
     kind: model, texture, hdri, tileset, sprite, background, ui, audio, font, effect (fire, smoke, sparks, explosions: sheets and particles) voice (spoken lines, grunts, shouts, announcers) or animation (clips for 3D characters: search a clip like "jump"); empty for all. An empty query lists everything of that kind.
@@ -221,6 +233,7 @@ def asset_search(query: Annotated[str, _about("Short plain words, like 'barrel' 
     like: more art that goes with one already picked: its pack first, then the same maker, look and weight. With a query, like "chair", chairs that go with it.
     picture: a screenshot, a sketch or a piece of the game. Look at it yourself, search for what it shows, and pass it to sort by its colors and shape.
     color: when the color matters, "red" with the query "barrel". Few titles say a color, so don't put it in the query.
+    moves: a character that can walk, attack and die: the clips inside the first models and the files beside the first sprites are read, so it takes a little longer.
     credit: also show art that asks for a credit line (CC-BY, OGA-BY). Placing it needs project_style(credit=true).
     They leave out only art that states something else. Art that doesn't state it stays in, marked NOT SURE: see asset_label. page: 2 and up for the rest.
     Use it first for any art a game needs; source_find only when nothing here fits. Next: asset_preview the good ones before choosing."""
@@ -244,6 +257,30 @@ def _mixed(found, thing, things, wrong=()):
         n = turn[thing[a.id]] = turn.get(thing[a.id], 0) + 1
         order[a.id] = (behind[a.id], n, thing[a.id])
     return sorted(found, key=lambda a: order[a.id])
+
+
+LOOKED_INSIDE = 12  # how many characters a search opens to see their moves
+
+
+def _by_moves(found, needed):
+    """-> (the same with the characters that have most of these moves first, a line on it)"""
+    some = [a for a in found if a.kind in ("model", "sprite") and a.narrow != "animation"][:LOOKED_INSIDE]
+
+    def look(a):
+        try:
+            return sources.moves_of(a)
+        except Exception:  # as in ask(): one that can't be read must not stop the others
+            return None
+    has = {a.id: sources.with_moves(names, needed) for a, names in zip(some, net.side_by_side(look, some, 6, 2 * LIVE_SECONDS), strict=True) if names is not None}
+    first = [replace(a, detail=", ".join(filter(None, [a.detail, f"HAS {', '.join(has[a.id]) or 'none of the moves'}"]))) for a in sorted((a for a in some if a.id in has), key=lambda a: -len(has[a.id]))]
+    useful = [a for a in first if has[a.id]]
+    late = {a.id for a in useful}
+    said = {a.id: a for a in first}
+    full = sum(len(h) == len(needed) for h in has.values())
+    return useful + [said.get(a.id, a) for a in found if a.id not in late], (
+        f"Moves ({', '.join(needed)}): {full} of the first {len(some)} characters have all of them, {len(useful) - full} have some"
+        + (f", {len(some) - len(has)} could not be read" if len(has) < len(some) else "") + ". Those further down were not looked at."
+        + ("" if full or all(a.kind != "model" for a in some) else " A model with a skeleton can get moves from an animation asset: asset_place(moves=...)."))
 
 
 PICTURED, COLORED = 48, 96  # how many of the best matches a picture sorts, or a color: each one's own picture has to be downloaded
@@ -350,7 +387,7 @@ def _search(*args, **kwargs):
 
 
 def _searched(query, kind="", project="", source="", limit=24, option="", pack="", look="", view="", tile_px=0, no_ai=False, max_triangles=0, credit=False, min_size_m=0, max_size_m=0,
-            like="", page=1, picture="", color="", without=""):
+            like="", page=1, picture="", color="", without="", moves=""):
     """-> (what asset_search says, the assets on this page, what went wrong at a source)"""
     _check_labels(look, view, kind)
     if picture and color:
@@ -580,7 +617,7 @@ def _searched(query, kind="", project="", source="", limit=24, option="", pack="
                     labeled.setdefault(a.id, replace(a, score=a.score - n / 1000))  # so the packs take turns
         labeled = {i: replace(a, score=sources.goes_with(picked, a, packs)) for i, a in labeled.items() if i != picked.id}
     labeled = [replace(a, score=a.score + sources.is_about(about, a)) if about else a for a in labeled.values() if left_in(a) and a.source not in left_sources and not {a.kind, a.narrow} & left_kinds]
-    if kind in ("model", "") and {"animated", "rigged"} & set(sources.tokens(query)):  # asked for: the ones whose source says so come first
+    if kind in ("model", "") and (moves or {"animated", "rigged"} & set(sources.tokens(query))):  # asked for: the ones whose source says so come first
         labeled = [replace(a, score=a.score + (1.5 if re.search(r"\b(?:animated|rigged|clips)\b", a.detail) else -1 if "no skeleton" in a.detail else 0)) if a.kind == "model" else a for a in labeled]
     if kind == "effect" and not pack:  # a pack called Particle Pack has flames and slashes that its name doesn't say
         labeled = [replace(a, score=a.score + (2.5 if "pack" in sources.tokens(a.title) else 1.5)) if "entry" in a.ref and "files" not in a.ref and {"particle", "vfx"} & set(sources.tokens(a.title)) else a for a in labeled]
@@ -620,6 +657,9 @@ def _searched(query, kind="", project="", source="", limit=24, option="", pack="
         found = sorted(found, key=lambda a: "kind" in unsaid.get(a.id, ()))
     found, sizes = sources.one_size(found) if pack else (found, [])
     found = sources.one_font(found)
+    can = ""
+    if needed := list(dict.fromkeys(m.strip() for m in moves.split(",") if sources.tokens(m))):
+        found, can = _by_moves(found, needed)
     compared, page = 0, max(page, 1)
     if wanted or tint:
         found, compared = _by_picture(wanted, tint, found, query, page)
@@ -656,6 +696,10 @@ def _searched(query, kind="", project="", source="", limit=24, option="", pack="
         looked = min(len(found), PICTURED if wanted else COLORED)
         out.append(f"Sorted by how much {f'they look like {Path(picture).name}' if wanted else f'of them is {color.strip()}'}: {compared} of the first {looked}"
                    + ("" if compared == looked else "; the others have no picture ready and come after them") + ".")
+    if len(things) > 2 and not covers and not pack and not like and (sets := sources.sets_of(found, thing, things)):
+        out.append(f"Made to go together, of the {len(things)}: " + "; ".join(f"{name} has {len(has)} ({', '.join(has)}): {ask}" for name, ask, has in sets) + ".")
+    if can:
+        out.append(can)
     if tried:
         out.append("Little is named exactly that, so words that mean about the same were tried too, ranked lower: " + "; ".join(
             f"{word}: {', '.join(near for w, near, _ in tried if w == word)}" for word in dict.fromkeys(w for w, _, _ in tried)))
@@ -680,7 +724,7 @@ def _searched(query, kind="", project="", source="", limit=24, option="", pack="
         out.append("By the same maker in the same style: " + ", ".join(f'pack="{shown[0].source}:{i}"' if not i.startswith(shown[0].source) else f'pack="{i}"' for i in more) + ".")
     out += sizes
     out += _shared(shown, bool(pack))
-    out += _pack_lines(shown, unsaid) if pack else [_line(a, unsaid.get(a.id, ())) for a in shown]
+    out += _pack_lines(shown, unsaid) if pack else _lines(shown, unsaid)
     out += problems
     if not found and pack and not filtered_out and (inside := sources.in_pack(pack)):
         kinds = collections.Counter(a.narrow or a.kind for a in inside)
@@ -1337,6 +1381,7 @@ def main():
     find.add_argument("--pack", default="", metavar="ID", help="only what is in the pack of this asset")
     find.add_argument("--no-ai", action="store_true")
     find.add_argument("--without", default="", help="kinds and sources to leave out, like 'audio, iconify'")
+    find.add_argument("--moves", default="", help="characters only: the moves the game needs, like 'walk, attack, die'")
     find.add_argument("--project", default="", help="the game's folder; its style decides the order")
     find.add_argument("--json", action="store_true", help="answer for programs: one JSON object")
     look = commands.add_parser("preview", help="make a picture of up to 16 assets side by side")
@@ -1424,7 +1469,7 @@ def _command(args):
         keys.ask_and_save(args.site, args.clipboard)
     elif args.command == "search":
         updates.look()
-        text, found, problems = _search(args.query, kind=args.kind, source=args.source, look=args.look, like=args.like, picture=args.picture, color=args.color, limit=args.limit, page=args.page, credit=args.credit, no_ai=args.no_ai, pack=args.pack, without=args.without,
+        text, found, problems = _search(args.query, kind=args.kind, source=args.source, look=args.look, like=args.like, picture=args.picture, color=args.color, limit=args.limit, page=args.page, credit=args.credit, no_ai=args.no_ai, pack=args.pack, without=args.without, moves=args.moves,
                               project=str(Path(args.project).resolve()) if args.project else "")
         first, _, rest = text.partition("\n")
         notes = [line for line in rest.split("\n")[:1] if " read as " in line or " could not be read" in line]  # how another language was read

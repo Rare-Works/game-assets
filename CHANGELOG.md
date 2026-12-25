@@ -1,6 +1,15 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## Unreleased
+### Added
+- Ask for a character by the moves the game needs: `moves="walk, attack, die"` in `asset_search` reads the clips inside the first models and the files beside the first sprites. Those that have most of them come first, and each says which it has (#215).
+- A search for a list of things says which pack has most of them: for barrel, crate, torch, chest and bed, the KayKit dungeon pack has all five (#215).
+
+### Changed
+- With look=pixel, art whose source suggests another look comes behind art that says nothing (#215).
+- Shorter answers: a pack that is in the id isn't named again, and what most results don't state is said once (#215).
+
 ## 0.67.0 - 2026-12-25
 ### Added
 - Slow down: say it, or click it on the cards, and the agent shows one set of art at a time and waits for your answer, in all your games. "Speed up" goes back (`user_tastes(one_by_one=...)`) (#211).

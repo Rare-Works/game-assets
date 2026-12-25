@@ -326,6 +326,57 @@ def clip_hits(query, source="", pack="", without=()):
     return out
 
 
+def moves_of(asset):
+    """The names of the moves a character comes with: the clips in a model, or the files beside a sprite. None: can't be told without more work."""
+    if motion := _animations().get(asset.id):
+        return [c[0] for c in motion["clips"]]
+    if asset.kind == "model":
+        heavy = re.search(r"([\d.,]+) MB", asset.detail)
+        if "no skeleton" in asset.detail:
+            return []
+        if "glb" not in asset.formats or "entry" in asset.ref and "files" not in asset.ref or heavy and float(heavy[1].replace(",", "")) > 25:
+            return None
+        files = SOURCES[asset.source].fetch(asset, "glb", "1k")
+        return next(([c[0] for c in glb.motion(data)["clips"]] for name, data in files.items() if name.endswith(".glb")), None)
+    if asset.kind != "sprite" or not hasattr(SOURCES[asset.source], "in_pack"):
+        return None
+    if "entry" in asset.ref and "files" not in asset.ref:
+        beside = in_pack(asset.id)
+    elif (head := asset.id.rpartition(":")[0]) != asset.source:
+        beside = [a for a in in_pack(head) if posixpath.dirname(a.id) == posixpath.dirname(asset.id)]
+    else:
+        return None
+    names = [a.title for a in beside] if len(beside) <= 300 else []  # a folder with everything in it says nothing about one character
+    return names if any(g & set(tokens(n)) for g in _MOVES for n in names) else None  # one sheet can hold every move without saying so
+
+
+def with_moves(names, wanted):
+    """Those of the wanted moves that one of the names says."""
+    return [w for w in wanted if any(_clip_match(w, n) > 2 for n in names)]
+
+
+def sets_of(found, thing_of, things):
+    """Which packs and which maker have most of a list of things. -> [(name, how to ask for it, [things])], the fullest first; only those with half of the list or more."""
+    packs, makers = {}, {}
+    for a in found:
+        t = things[thing_of[a.id]]
+        if not set(tokens(t)) <= set(tokens(a.title)):  # a tag can name what it only goes with
+            continue
+        head = a.id.rpartition(":")[0]
+        if head == a.source:
+            head = f"{a.source}:{a.pack}" if re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)+", a.pack) else ""
+        if a.pack and head and hasattr(SOURCES[a.source], "in_pack"):
+            packs.setdefault((a.pack, f'pack="{head}"'), {})[t] = 1
+        name = re.split(r"\s*[(,]", a.author)[0]
+        if maker := re.sub(r"[^\w-]", "", name):
+            makers.setdefault((name, f"by:{maker}"), {})[t] = 1
+
+    def fullest(sets, most):
+        return [(name, ask, [t for t in things if t in has]) for (name, ask), has in sorted(sets.items(), key=lambda s: -len(s[1])) if len(has) > 1 and len(has) * 2 >= len(things)][:most]
+    best = fullest(packs, 2)
+    return best + [m for m in fullest(makers, 1) if not best or len(m[2]) > len(best[0][2])]
+
+
 def ways(asset):
     """In how many directions its source says a character is drawn, or 0."""
     said = tokens(f"{asset.title} {asset.pack} {asset.tags} {asset.detail}") if asset.kind == "sprite" else ()
