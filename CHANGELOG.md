@@ -1,7 +1,7 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
-## Unreleased
+## 0.68.0 - 2026-12-25
 ### Added
 - Ask for a character by the moves the game needs: `moves="walk, attack, die"` in `asset_search` reads the clips inside the first models and the files beside the first sprites. Those that have most of them come first, and each says which it has (#215).
 - A search for a list of things says which pack has most of them: for barrel, crate, torch, chest and bed, the KayKit dungeon pack has all five (#215).
