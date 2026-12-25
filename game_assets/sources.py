@@ -171,7 +171,7 @@ def match(query, name, context):
     called, name, context, score = name, set(tokens(name)), set(tokens(context)), 0.0
     # "0x72 dungeon tileset II": a number, a letter or a part two says nothing by itself.
     strong = [w for w in words if not (w.isdigit() or len(w) == 1 or w in _PARTS or w in _WEAK)]
-    if strong and len(strong) < len(words) and not any(w in name or w in context or any(w in g and g & (name | context) for g in _SAME) for w in strong):
+    if strong and len(strong) < len(words) and not any(w in name or w in context or joined(w, name) or any(w in g and g & (name | context) for g in _SAME) for w in strong):
         return 0
     for w in words:
         near = set().union(*(g for g in _SAME if w in g)) - {w}

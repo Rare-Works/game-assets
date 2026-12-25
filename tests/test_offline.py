@@ -6131,6 +6131,7 @@ def test_broken_tastes_are_told_and_never_stop_a_placement(game):
 def test_a_joined_name_is_found_by_its_first_or_last_part():
     assert sources.match("golem", "neutral_golemstone", "") > 0 and sources.match("golem", "golem", "") > sources.match("golem", "golemstone", "")
     assert not sources.match("rock", "rocket", "") and not sources.match("rat", "pirate", "")
+    assert sources.match("animated golem", "neutral_golemstone", "") > 0
 
 
 def test_a_bone_that_rests_as_a_matrix_is_read_like_any_other():
@@ -6179,6 +6180,9 @@ def test_poly_pizza_asks_as_little_as_it_can(monkeypatch):
     assert len(pizza.search("barrel", "model")) == 1 and len(asked) == 1
     pizza.search("retro barrel", "model")
     assert len(asked) == 3 and "site=psx" in asked[-1]
+    asked.clear()
+    monkeypatch.setattr(sources.net, "get_json", lambda url, age=None: asked.append(url) or {"total": 40, "results": [row | {"ID": "b" if "License=1" in url else "a"}]})
+    assert {a.id for a in pizza.search("barrel", "model")} == {"polypizza:a", "polypizza:b"} and len(asked) == 2  # more than fit: the CC0 ones alone too
 
 
 def test_poly_pizza_says_when_its_key_is_refused_and_does_not_ask_again(monkeypatch):
@@ -6225,3 +6229,23 @@ def test_a_file_made_from_placed_art_has_a_record(tmp_path):
 
 def test_credit_without_a_version_says_what_is_missing():
     assert "with its version" in licenses.classify("License: CC-BY")["reason"] and licenses.classify("CC-BY 4.0")["credit"] == "CC-BY-4.0"
+
+
+def test_what_was_made_from_a_slot_keeps_its_credit_when_the_slot_changes(tmp_path):
+    line = '"Guard" by Ann (x), CC BY 4.0: https://creativecommons.org/licenses/by/4.0/'
+    data = {"version": 1, "style": {"asset_dir": "public/assets"}, "made_from": {"public/assets/models/guard-rigged.glb": "guard"},
+            "assets": {"guard": {"title": "Guard", "author": "Ann", "status": "placeholder", "files": {}, "license": "CC-BY-4.0", "source": "x", "credit": line}}}
+    (tmp_path / "game-assets.json").write_text(json.dumps(data))
+    data = project.load(tmp_path)
+    data["assets"]["guard"] = {"title": "Other", "author": "Bob", "status": "placeholder", "files": {}, "license": "CC0-1.0", "source": "y"}
+    project.save(tmp_path, data)
+    assert project.credits(project.load(tmp_path)) == [line] and "Ann" in (tmp_path / "ASSET_CREDITS.md").read_text(encoding="utf-8")
+
+
+def test_a_model_that_cannot_be_read_leaves_the_others_in_the_render(monkeypatch):
+    class Odd:
+        def fetch(self, asset, fmt, resolution):
+            raise KeyError("url")
+    monkeypatch.setattr(convert, "blender", lambda: "blender")
+    odd = sources.Asset("odd:bad", "odd", "bad", "model", "Ann", "", formats=["glb"])
+    assert "can't be read" in preview._render_models([(Odd(), odd)])["odd:bad"]

@@ -2,6 +2,8 @@
 
 An MCP server that lets an AI agent (Claude, Codex, Cursor and others) find free game art that fits your game (CC0, and CC-BY when you agree to credit the makers), show it to you, and put it in the project as a placeholder. When the final art is ready it goes in at the same path, so no code changes. The license and source of every file are checked and written down.
 
+**With Unity, Godot, Unreal or Blender open and our free add-on switched on, the agent can also place the art right in your scene, move it and turn it, with no second tool or dedicated engine MCP.**
+
 No art to download first and no account needed: it searches online sources and fetches only the files you place.
 
 It covers 3D models, sprites, tilesets, backgrounds, textures, skies, UI, icons, fonts, effects, animations, sounds, music and voices, from Poly Haven, ambientCG, Quaternius, KayKit, Smithsonian, Sketchfab, public copies of Kenney and OpenGameArt, and [many more](#sources). Some of the art is AI-made: it is marked when the maker says so, and you can tell the agent to leave marked art out.

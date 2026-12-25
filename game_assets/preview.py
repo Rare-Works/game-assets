@@ -41,6 +41,8 @@ def _render_models(todo):
             return asset, source.fetch(asset, fmt, "1k"), ""
         except AssetError as e:
             return asset, None, str(e)
+        except Exception as e:  # as in pictures(): one odd record must not take the others with it
+            return asset, None, f"it can't be read: {e!r}"
 
     with tempfile.TemporaryDirectory() as tmp, ThreadPoolExecutor(6) as pool:
         jobs = []
