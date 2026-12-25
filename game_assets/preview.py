@@ -336,6 +336,9 @@ def _inside(source, asset):
     return said + ([f"{len(clips)} clips: {grouped(clips)}"] if clips else [])
 
 
+_told = set()  # the assets whose long list of clips was given since this program started
+
+
 def sheet(items, references=(), drawn=0, made=None):
     """items: [(source, asset)]; references: image paths from the game; drawn: also show each one this many pixels high, 0: don't.
     made: what pictures(items) gave, when that is there already. -> (png bytes, notes)"""
@@ -369,6 +372,10 @@ def sheet(items, references=(), drawn=0, made=None):
             for line in _inside(source, asset):
                 if (first := clips.setdefault(line, n)) != n and " clips: " in line:
                     line = f"the same {line.partition(':')[0]} as {first}"
+                elif " clips: " in line and len(line) > 400:
+                    if len(items) > 1 and asset.id in _told:
+                        line = f"{line.partition(':')[0]}, listed when you looked before; look at this one alone to see them again"
+                    _told.add(asset.id)
                 notes.append(f"{n}. {asset.title}: {line}")
         if cut:
             notes.append(f"{n}. {asset.title}: looks like {cut[2]} x {cut[3]} frames of {cut[0]}x{cut[1]}px ({'a guess: check it' if isinstance(known, int) else 'its source states that size'})")

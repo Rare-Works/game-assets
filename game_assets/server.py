@@ -3,6 +3,7 @@
 import argparse
 import collections
 import hashlib
+import itertools
 import json
 import os
 import re
@@ -124,13 +125,25 @@ def _check_labels(look, view, kind=""):
 
 
 def _facts(a, unsaid=()):
-    facts = [f"{a.narrow} ({a.kind})" if a.narrow else a.kind, a.look, a.view, f"{a.tile_px}px tiles" if a.tile_px else "", f"{a.triangles:,} triangles" if a.triangles else "", a.detail, f"faces {n} ways" if (n := sources.ways(a)) else "", f"{a.made}-made" if a.made == "AI" else a.made, f"asks for credit ({a.credit})" if a.credit else "", f"license stated by {said}" if (said := sources.SAID_BY.get(a.source, "")) else "", "/".join(a.formats) if a.kind == "model" else "",
+    facts = [f"{a.narrow} ({a.kind})" if a.narrow else a.kind, a.look, a.view, f"{a.tile_px}px tiles" if a.tile_px else "", f"{a.triangles:,} triangles" if a.triangles else "", a.detail, f"faces {n} ways" if (n := sources.ways(a)) else "", f"{a.made}-made" if a.made == "AI" else a.made, f"asks for credit ({a.credit})" if a.credit else "", "/".join(a.formats) if a.kind == "model" else "",
              f"NOT SURE: {', '.join(unsaid)}" if unsaid else ""]
     return [f for f in facts if f]
 
 
 def _line(a, unsaid=()):
     return f"{a.id}\n    {a.title}" + (f" ({a.pack})" if a.pack else "") + f" by {a.author} | " + ", ".join(_facts(a, unsaid))
+
+
+def _shared(shown, pack=False):
+    """What counts for many of the assets on a page, said once: who states their license, and how to open what is a pack."""
+    who = {}
+    for a in shown:
+        if said := sources.SAID_BY.get(a.source, "").replace("a copy", "the copy it comes from"):
+            who.setdefault(said, dict())[a.source] = 1
+    out = [f"License stated by {next(iter(who))}."] if len(who) == 1 else ["License stated by " + "; ".join(f"{said}: {', '.join(names)}" for said, names in who.items()) + "."] if who else []
+    if not pack and any("entry" in a.ref and "files" not in a.ref for a in shown):
+        out.append("What is a pack is opened with asset_search(pack=<its id>).")
+    return out
 
 
 def _pack_lines(shown, unsaid):
@@ -618,6 +631,7 @@ def _searched(query, kind="", project="", source="", limit=24, option="", pack="
     if pack and page == 1 and shown and (more := sources.sisters(shown[0])):
         out.append("By the same maker in the same style: " + ", ".join(f'pack="{shown[0].source}:{i}"' if not i.startswith(shown[0].source) else f'pack="{i}"' for i in more) + ".")
     out += sizes
+    out += _shared(shown, bool(pack))
     out += _pack_lines(shown, unsaid) if pack else [_line(a, unsaid.get(a.id, ())) for a in shown]
     out += problems
     if not found and pack and not filtered_out and (inside := sources.in_pack(pack)):
@@ -716,7 +730,7 @@ def asset_preview(ids: Annotated[list[str], _about("1 to 16 asset ids from asset
             ids = [a.id for a in some]
     for i in ids:
         try:
-            items.append(sources.only_one(*sources.find(i)))
+            items.append((sources.one_sheet if cut else sources.only_one)(*sources.find(i)))
         except AssetError as e:
             if len(ids) == 1:
                 raise
@@ -873,7 +887,7 @@ def asset_place(project: Project, asset_id: Annotated[str, _about("An id from as
         raise AssetError("Give the sheet as asset_id.")
     if not asset_id and (short := [its for its in slots.values() if ":" not in its]):
         raise AssetError(f"Give the pack as asset_id, or full asset ids. Not one: {', '.join(short)}. Nothing was placed.")
-    out, said, wrong, inside = [], set(), [], []
+    out, said, wrong, inside, of_row, in_row = [], set(), [], [], {}, {}
     if not cut and asset_id:
         try:
             inside = sources.in_pack(asset_id)
@@ -881,9 +895,9 @@ def asset_place(project: Project, asset_id: Annotated[str, _about("An id from as
             inside = []
     each = {}
     for one, its in slots.items():
-        # A file in a pack can have a colon in no source, so what has one is a full id.
+        # A file in a pack can have a colon in no source, so what has one is a full id, or the end of one as a search in the pack lists it.
         try:
-            ids = [its] if cut or ":" in its else sources.named_in(asset_id, its, inside)
+            ids = [its] if cut or re.split(r"[:/]", its)[0] in sources.SOURCES or ":" in its and not inside else sources.named_in(asset_id, its, inside)
         except AssetError as e:
             wrong.append(f"Slot {one} was NOT filled: {e}")
             continue
@@ -891,6 +905,7 @@ def asset_place(project: Project, asset_id: Annotated[str, _about("An id from as
         if both := [name for name in row if name in each or name != one and name in slots]:
             raise AssetError(f"Two of these fill the same slot: {', '.join(both)}. Give the row {one} another name. Nothing was placed.")
         each |= row
+        of_row |= dict.fromkeys(row, one) if len(row) > 1 else {}
     asked = len(each) + len(wrong)
     for one, its in each.items():
         which = {"asset_id": asset_id, "pieces": its} if cut else {"asset_id": its, "pieces": ""}
@@ -906,10 +921,19 @@ def asset_place(project: Project, asset_id: Annotated[str, _about("An id from as
         except AssetError as e:
             wrong.append(f"Slot {one} was NOT filled: {e}")
             continue
+        if one in of_row:  # one line for the row, once all of it is in
+            some = in_row.setdefault(of_row[one], [])
+            if not some:
+                out.append(some)
+            files = [line[2:] for line in itertools.takewhile(lambda line: line.startswith("  "), lines[1:])]
+            some.append((one, files))
+            lines = lines[1 + len(files):]
         # What holds for all of them, like the license, is said once.
         # A heading comes with its list, and a size is this one's own, also when the one before is just as big.
         out += [line for line in lines if line.startswith(("  ", "Size: ", "That is about ", "It brings ", "In a frame ")) or line.endswith(":") or line not in said]
         said |= set(lines)
+    out = [line for some in out for line in ([some] if isinstance(some, str) else
+           [f"Placed {len(some)} files in slots {some[0][0]} to {some[-1][0]}:", *(f"  {f}" for f in games.rows([f for _, files in some for f in files]))])]
     if len(wrong) == asked:
         raise AssetError("\n".join(dict.fromkeys(wrong)))
     if wrong:
@@ -923,7 +947,7 @@ def _placed(project, asset_id, slot, format, resolution, replace, option, why, m
     entry = games.load(games.root_of(project))["assets"][f"{option}/{slot}" if option else slot]
     if not games.load(games.root_of(project))["style"].get("no_tastes"):
         tastes.used(games.root_of(project), asset)
-    out = [f"Placed {asset.title} by {asset.author} in slot {slot}:", *(f"  {f}" for f in files),
+    out = [f"Placed {asset.title} by {asset.author} in slot {slot}:", *(f"  {f}" for f in games.rows(files)),
            f"License: {proof['license'] or proof['credit']}, checked at {proof['checked']}" + (f" (stated by {proof['stated_by']})" if proof["stated_by"] else "")]
     if m := entry.get("moves"):
         out.append(f"Animations added: {', '.join(m['clips'])}, from {m['title']} by {m['author']} ({m['license']}). Look at them in the game: a very different body can need another clip.")
@@ -948,7 +972,7 @@ def _placed(project, asset_id, slot, format, resolution, replace, option, why, m
         out.append(f"It brings {len(own)} clip{'s' * (len(own) > 1)}: {preview.grouped(own)}." + (" For a smaller file, place it again with replace=true and only the clips the game plays in clips." if len(own) > 12 else ""))
     out += games.measures(games.root_of(project), f"{option}/{slot}" if option else slot)
     if gone:
-        out += ["Removed with the old placeholder (check the code for these paths):", *(f"  {f}" for f in gone)]
+        out += ["Removed with the old placeholder (check the code for these paths):", *(f"  {f}" for f in games.rows(gone))]
     out += games.fits(games.root_of(project), f"{option}/{slot}" if option else slot)
     out += games.for_roblox(games.root_of(project), f"{option}/{slot}" if option else slot)
     return out

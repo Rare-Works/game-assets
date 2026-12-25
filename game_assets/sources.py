@@ -1110,7 +1110,7 @@ class OpenGameArt(Source):
         return Asset(f"opengameart:{entry}", self.name, title, known_kind or guess(self.GUESS, "sprite"), author, f"https://opengameart.org/content/{entry}",
                      look=guess(self.LOOK), view="3d" if model else guess(self.VIEW), tile_px=int(size.group(1)) if size and not model else 0,
                      guessed=frozenset({"look", "tile_px"} | ({"view"} if not model else set()) | ({"kind"} if not known_kind else set())),
-                     detail=f"pack of {files} file{'s' * (files != 1)}: open it with asset_search(pack=...)", score=score, ref={"repo": f"opengameart-{repo}", "entry": entry})
+                     detail=f"pack of {files} file{'s' * (files != 1)}" + (f", {fonts} of them fonts" if fonts else ""), score=score, ref={"repo": f"opengameart-{repo}", "entry": entry})
 
     def search(self, query, kind):
         # A font made of pictures has no font file to count, but its name says what it is.
@@ -1243,7 +1243,7 @@ class OpenGameArtBy(OpenGameArt):
         return Asset(f"{self.name}:{entry}", self.name, title, known_kind or guess(self.GUESS, "sprite"), author, f"https://opengameart.org/content/{entry}",
                      look=guess(self.LOOK), view="3d" if model else guess(self.VIEW), tile_px=int(size.group(1)) if size and not model else 0,
                      guessed=frozenset({"look", "tile_px"} | ({"view"} if not model else set()) | ({"kind"} if not known_kind else set())),
-                     tags=tags, credit=licenses.classify(license)["credit"] or "", detail="pack: open it with asset_search(pack=...)", score=score,
+                     tags=tags, credit=licenses.classify(license)["credit"] or "", detail="pack", score=score,
                      ref={"entry": entry})
 
     @staticmethod
@@ -2283,7 +2283,7 @@ class GodotStore(OpenGameArt):
         return Asset(f"{self.name}:{entry}", self.name, title, kind, author, f"https://store.godotengine.org/asset/{entry}/", look=guess(self.LOOK),
                      view="3d" if kind == "model" else guess(self.VIEW), tile_px=int(size.group(1)) if size and kind != "model" else 0,
                      guessed=frozenset({"look", "tile_px"} | ({"view"} if kind != "model" else set()) | ({"kind"} if kind in labels.PICTURES else set())), tags=tags,
-                     detail="pack: open it with asset_search(pack=...)", score=score, ref={"entry": entry})
+                     detail="pack", score=score, ref={"entry": entry})
 
     def search(self, query, kind):
         found = [self._pack(e, score) for e, (title, author, _, tags) in self._entries().items() if (score := match(query, title, f"{author} {tags}"))]
@@ -2896,6 +2896,25 @@ def only_one(source, asset):
         if inside and all(a.kind == "audio" for a in inside) and len({a.title.rpartition(".")[0].lower() for a in inside}) == 1:  # one sound in several formats
             return source, min(inside, key=lambda a: [e in a.formats for e in ("ogg", "mp3", "wav")][::-1])
     return source, asset
+
+
+SHEETS = ("sprite", "tileset", "ui", "background")  # the kinds that can be cut
+
+
+def one_sheet(source, asset):
+    """only_one, to cut it: a pack with a single picture in it is that picture, whatever else it holds."""
+    got = only_one(source, asset)
+    if "entry" not in got[1].ref or "files" in got[1].ref:
+        return got
+    try:
+        seen, _ = one_size([a for a in source.in_pack(asset.id.partition(":")[2]) if a.kind in SHEETS])
+    except AssetError:
+        return got
+    if len(seen) == 1:
+        return source, seen[0]
+    if seen:
+        raise AssetError(f"{asset.title} is a pack with {len(seen)} pictures, and one can be cut at a time. Give the id of the picture: {', '.join(a.id for a in seen[:8])}{', ...' if len(seen) > 8 else ''}.")
+    return got
 
 
 def one_font(found):

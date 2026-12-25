@@ -257,11 +257,14 @@ def test_only_art_that_states_something_else_is_left_out(asset, want, result):
 
 
 def test_unlabeled_art_is_mixed_in_and_nothing_gets_lost():
-    fits, rest = [made(f"f{i}", look="pixel") for i in range(7)], [made(f"u{i}") for i in range(4)]
+    fits, rest = [made(f"f{i}", "sprite", look="pixel") for i in range(7)], [made(f"u{i}", "sprite") for i in range(4)]
     shown, unsaid, _ = project.sift([*fits, *rest], {"look": "pixel"}, {})
     assert [a.title for a in shown] == ["f0", "f1", "f2", "u0", "f3", "f4", "f5", "u1", "f6", "u2", "u3"] and len(unsaid) == 4
     assert [a.title for a in project.sift([rest[0], *fits], {"look": "pixel"}, {})[0]][:2] == ["u0", "f0"]       # the best match stays first
     assert [a.title for a in project.sift([*rest, *fits], {"look": "pixel"}, {})[0]][:4] == ["u0", "f0", "u1", "f1"]    # and matches don't end up behind the rest
+    scan = made("scan")
+    assert [a.title for a in project.sift([scan, *rest, *fits], {"look": "pixel"}, {})[0]][-1] == "scan"  # drawn art is asked for, and a model doesn't say it is
+    assert [a.title for a in project.sift([scan, *rest, *fits], {"look": "lowpoly"}, {})[0]][0] == "scan"
 
 
 @pytest.mark.parametrize("maker", ["AI", "AI-written code"])
@@ -517,7 +520,37 @@ def test_every_result_says_whose_word_the_license_is(library):
     library("kit", {"LICENSE": "CC0", "barrel.png": PNG})
     asset = sources.SOURCES["library"].search("barrel", "sprite")[0]
     assert "stated by" not in server._line(asset) and server._row(asset)["stated_by"] == ""  # not known before the pack is read
-    assert "license stated by the uploader" in server._line(replace(asset, source="opengameart")) and server._row(replace(asset, source="themet"))["stated_by"] == "the museum"
+    assert server._shared([replace(asset, source="opengameart")] * 2) == ["License stated by the uploader."]
+    assert server._shared([asset, replace(asset, source="opengameart"), replace(asset, source="themet")]) == ["License stated by the uploader: opengameart; the museum: themet."]
+    assert server._row(replace(asset, source="themet"))["stated_by"] == "the museum"
+
+
+def test_long_answers_are_kept_short(library, game, monkeypatch):
+    assert project.rows([f"a/walk-{n:03}.png" for n in range(7)] + ["a/x.png", "a/hit-1.png", "a/hit-2.png"]) == ["a/walk-000.png to walk-006.png, 7 files", "a/x.png", "a/hit-1.png", "a/hit-2.png"]
+    assert project.rows(["1.png", "2.png", "4.png", "5.png", "6.png"]) == ["1.png", "2.png", "4.png", "5.png", "6.png"]  # one is missing between
+    library("a", {"LICENSE": "CC0", "tree.png": PNG, **{f"walk_{n:03}.png": PNG for n in range(12)}})
+    said = server.asset_place(str(game), "library:a", slots={"walk": "walk_000-011", "tree": "a:tree.png"}).splitlines()  # an id without its first part, as a list of the pack shows it
+    assert "Placed 12 files in slots walk-000 to walk-011:" in said and any(line.endswith("walk-011.png, 12 files") for line in said) and len(said) < 9
+    assert any(line.endswith("/tree.png") for line in said)
+    # Many clips are listed once, and again only when the model is looked at alone.
+    source, clips = sources.SOURCES["library"], ["50 clips: " + ", ".join(f"Clip_Number_{n}" for n in range(50))]
+    library("m", {"LICENSE": "CC0", "a.glb": rigged(["hip"]), "b.glb": rigged(["hip"])})
+    a, b = sorted(source.in_pack("m"), key=lambda a: a.id)
+    monkeypatch.setattr(preview, "_inside", lambda s, asset: clips if asset is a else [])
+    monkeypatch.setattr(preview, "pictures", lambda items, **how: [(None, None, "", "x")] * len(items))
+    monkeypatch.setattr(preview, "_seen_from", lambda *a: [])
+    listed = ["Clip_Number_7," in " ".join(preview.sheet([(source, m) for m in some])[1]) for some in ((a, b), (a, b), (a,))]
+    assert listed == [True, False, True]
+
+
+def test_a_cut_takes_the_one_picture_of_a_pack(monkeypatch):
+    oga = sources.SOURCES["opengameart"]
+    pack, hero, song = oga._pack("medieval-sword"), made("hero", "sprite"), made("song", "audio")
+    monkeypatch.setattr(oga, "in_pack", lambda rest: [hero, song])
+    assert sources.one_sheet(oga, pack) == (oga, hero) and sources.only_one(oga, pack) == (oga, pack)
+    monkeypatch.setattr(oga, "in_pack", lambda rest: [hero, made("orc", "sprite")])
+    with pytest.raises(AssetError, match="2 pictures.*hero, .*orc"):
+        sources.one_sheet(oga, pack)
 
 
 def test_the_exact_clip_name_comes_first():
@@ -655,7 +688,7 @@ def test_the_labels_check_tells_gone_art_from_a_failed_request(monkeypatch):
               "opengameart:dead": AssetError("Download failed: https://x/y: HTTP Error 404: Not Found"),
               "opengameart:busy": AssetError("Download failed: https://x/y: HTTP Error 503: Service Unavailable"),
               "opengameart:slow": AssetError("https://x did not answer with data. Try again later.")}
-    pack = sources.Asset("opengameart:p", "opengameart", "p", "sprite", "x", "", detail="pack: open it with asset_search(pack=...)")
+    pack = sources.Asset("opengameart:p", "opengameart", "p", "sprite", "x", "", detail="pack", ref={"entry": "p"})
     inside = {"opengameart:p": [], "opengameart:q": [pack]}
 
     def labelable(i):
@@ -2449,7 +2482,7 @@ def test_a_surface_in_unity_comes_back_with_its_material(game, monkeypatch, gone
         origin = staticmethod(lambda a: {})
         fetch = staticmethod(lambda a, fmt, resolution: {"color.jpg": PNG, "roughness.png": out.getvalue()})
     proof = {"license": "CC0-1.0", "credit": "", "checked": "https://x/wall", "quote": "CC0", "stated_by": ""}
-    monkeypatch.setattr(project, "_found", lambda data, asset_id: (Source, asset, proof))
+    monkeypatch.setattr(project, "_found", lambda data, asset_id, cut="": (Source, asset, proof))
     project.place(game, "x:wall", "wall")
     entry = project.load(game)["assets"]["wall"]
     mat = game / entry["material"]
@@ -3514,7 +3547,7 @@ def test_like_puts_the_pack_first(monkeypatch):
             monkeypatch.setattr(source, "search", lambda query, kind: [])
     more = [line for line in server.asset_search("", like="kenney3d:pirate-kit:barrel").splitlines() if line.startswith(("kenney3d:", "quaternius"))]
     assert all(line.startswith("kenney3d:pirate-kit:") for line in more[:10]) and "kenney3d:pirate-kit:barrel" not in more
-    assert "kenney3d:pirate-kit:palm" in server.asset_search("tree", like="kenney3d:pirate-kit:barrel").splitlines()[1]
+    assert "kenney3d:pirate-kit:palm" in server.asset_search("tree", like="kenney3d:pirate-kit:barrel").splitlines()[2]
     with pytest.raises(AssetError, match="not both"):
         server.asset_search("", like="kenney3d:pirate-kit:barrel", pack="kenney3d:pirate-kit")
 
@@ -4970,7 +5003,7 @@ def test_fonts_by_feel_and_packs_without_files():
     assert all(row[3] for row in oga._entries().values()) and "15-vocal-male-strainhurtpainjump-sounds" not in oga._entries()
     assert not any("sword" in a.title.lower() for a in oga.search("medieval", "font")) and oga.search("font", "font")
     assert not [a for a in git.search("medieval", "font") if a.kind != "font"]
-    assert "pack of 3 files: open it" in oga._pack("medieval-sword").detail
+    assert oga._pack("medieval-sword").detail == "pack of 3 files"
     assert sources.SOURCES["iconify"].search("potion", "ui")
 
 

@@ -383,7 +383,7 @@ def sift(assets, want, style, spread=True):
     """-> (assets to show, in the order of rank, {id: what it does not state}, {why: how many were left out}); one asset can be left out for several reasons.
     Only art that states something else is left out. While there are both, at least every fourth one is unlabeled and never two in a row,
     so neither sort ends up behind hundreds of the other."""
-    fits, unlabeled, unsaid, left_out = deque(), deque(), {}, Counter()
+    fits, unlabeled, solid, unsaid, left_out = deque(), deque(), [], {}, Counter()
     kept = []
     for a in assets:
         wrong, missing = _unlike(a, want)
@@ -394,13 +394,16 @@ def sift(assets, want, style, spread=True):
         if missing:
             unsaid[a.id] = missing
     for place, a in enumerate(rank(kept, style, spread)):
-        (unlabeled if a.id in unsaid else fits).append((place, a))
+        if want.get("look") in ("pixel", "painted") and a.kind == "model" and "look" in unsaid.get(a.id, ()):
+            solid.append((place, a))  # drawn art is asked for: a 3D model that doesn't say it is like that hardly ever is
+        else:
+            (unlabeled if a.id in unsaid else fits).append((place, a))
     shown, in_a_row = [], 0
     while fits and unlabeled:
         fit_next = shown and not in_a_row or in_a_row < 3 and fits[0][0] < unlabeled[0][0]
         in_a_row = in_a_row + 1 if fit_next else 0
         shown.append((fits if in_a_row else unlabeled).popleft()[1])
-    return shown + [a for _, a in (*fits, *unlabeled)], unsaid, left_out
+    return shown + [a for _, a in (*fits, *unlabeled, *solid)], unsaid, left_out
 
 
 def filters_of(style):
@@ -558,9 +561,26 @@ def _check_allowed(data, asset, proof):
         raise AssetError(f"Blocked, nothing was added. {asset.title}: {proof['reason']}. Checked: {proof['checked']}.{ask}")
 
 
-def _found(data, asset_id):
+def rows(files):
+    """The paths, with the numbered files of one name, like the frames of a walk, on one line."""
+    out, some = [], []
+
+    def flush():
+        out.extend([f"{some[0][0]} to {some[-1][0].rpartition('/')[2]}, {len(some)} files"] if len(some) > 4 else [f for f, *_ in some])
+        some.clear()
+    for f in files:
+        m = re.fullmatch(r"(.*?)(\d+)(\.\w+)", f)
+        key = (m[1], len(m[2]), m[3]) if m else None
+        if some and (not key or key != some[-1][1] or int(m[2]) != some[-1][2] + 1):
+            flush()
+        some.append((f, key, int(m[2]) if m else 0))
+    flush()
+    return out
+
+
+def _found(data, asset_id, cut=""):
     """-> (source, asset, proof), or an error when it isn't allowed in this game"""
-    source, asset = sources.only_one(*sources.find(asset_id, now=True))
+    source, asset = (sources.one_sheet if cut else sources.only_one)(*sources.find(asset_id, now=True))
     _check_allowed(data, asset, None)
     proof = source.check_license(asset)
     _check_allowed(data, asset, proof)
@@ -649,7 +669,7 @@ def place(root, asset_id, slot, fmt="", resolution="1k", replace=False, why="", 
     data = load(root)
     why = _reason(why)
     _check_free(root, data, slot, replace)
-    source, asset, proof = _found(data, asset_id)
+    source, asset, proof = _found(data, asset_id, cut)
     other = _found(data, moves) if moves else None
     if clips and not moves and asset.kind != "model":
         raise AssetError(f"clips names animations of a 3D model, and this is a {asset.kind}.")
