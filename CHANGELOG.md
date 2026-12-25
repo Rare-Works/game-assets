@@ -1,6 +1,14 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## Unreleased
+### Added
+- Lower-detail copies of 3D models, for things seen from far away: `asset_lod(slot="tree-oak", ratio=0.5)` writes `tree-oak.lod1.glb` beside the original, which stays as it is. It says how many triangles were saved. For models that don't move, and it needs the free glTF Transform program (#30). Built by @DeBrie in #217, the first feature from outside the team. Thank you!
+- The README names the people who sent code (#220).
+
+### Changed
+- The guides are up to date again: lower-detail models, what the tool starts on your computer, what an artist's file names have to say, and the newer features in the Chinese README. A test now fails when a tool or a file is missing from them (#220).
+
 ## 0.68.0 - 2026-12-25
 ### Added
 - Ask for a character by the moves the game needs: `moves="walk, attack, die"` in `asset_search` reads the clips inside the first models and the files beside the first sprites. Those that have most of them come first, and each says which it has (#215).

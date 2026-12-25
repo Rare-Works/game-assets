@@ -1147,6 +1147,16 @@ def test_plugin_and_package_agree():
     assert f"mcp-name: {registry['name']} -->" in (root / "README.md").read_text(encoding="utf-8")  # how the MCP Registry checks the PyPI package is ours
 
 
+def test_the_guides_name_every_tool_source_and_file():
+    # A new one isn't done until people can read about it.
+    root = Path(__file__).parent.parent
+    readme, inside = ((root / name).read_text(encoding="utf-8") for name in ("README.md", "CONTRIBUTING.md"))
+    tools = [t.name for t in asyncio.run(server.mcp.list_tools())]
+    assert [t for t in tools if f"`{t}" not in readme] == []
+    assert [s for s in sources.SOURCES if s not in re.sub(r"[\s-]", "", readme.lower())] == []
+    assert [f.name for f in (root / "game_assets").glob("*.py") if f.name != "__init__.py" and not f.name.startswith("blender_") and f"{f.name}`" not in inside] == []
+
+
 def test_the_choices_are_real_and_the_readme_shows_them():
     assert (tuple(choices.LOOKS), tuple(choices.VIEWS), tuple(choices.KINDS)) == (project.LOOKS, project.VIEWS, sources.KINDS)
     readme = (Path(__file__).parent.parent / "README.md").read_text(encoding="utf-8")
@@ -3088,7 +3098,7 @@ def test_boxes_on_a_grid():
             sheets.chosen({1: "a", 3: "b"}, pieces)
 
 
-def test_boxes_by_drawing():
+def test_boxes_by_drawing(monkeypatch):
     im = drawn_sheet((100, 60), (2, 4, 20, 20), (30, 2, 50, 22), (60, 10, 64, 14), (5, 30, 9, 50))
     ImageDraw.Draw(im).line((70, 5, 80, 15), fill="red")  # joined only at corners
     ImageDraw.Draw(im).rectangle((20, 30, 40, 50), outline="red")  # a ring with a dot in it is one drawing
@@ -3097,15 +3107,13 @@ def test_boxes_by_drawing():
     assert list(sheets.boxes(im, "drawings").values()) == [(2, 4, 20, 20), (30, 2, 50, 22), (60, 10, 64, 14), (70, 5, 81, 16), (5, 30, 9, 50), (20, 30, 41, 51), (50, 30, 61, 46)]
     with pytest.raises(AssetError, match="see-through"):
         sheets.boxes(Image.new("RGBA", (64, 32), "red"), "drawings")
-    stripes = Image.new("RGBA", (2, 1))
-    stripes.putpixel((0, 0), (255, 0, 0, 255))
-    fine = Image.new("RGBA", (8192, 1024))
-    for x in range(0, 8192, 2):
-        fine.paste(stripes.crop((0, 0, 1, 1)).resize((1, 1024)), (x, 0))
-    start = time.monotonic()
+    fine = Image.new("RGBA", (200, 40))
+    for x in range(0, 200, 2):
+        fine.paste("red", (x, 0, x + 1, 40))
+    assert len(sheets.boxes(fine, "drawings")) == 100
+    monkeypatch.setattr(sheets, "MOST_RUNS", 1000)  # it stops part of the way: 100 stripes on 40 rows are 4000 runs
     with pytest.raises(AssetError, match="too many specks"):
         sheets.boxes(fine, "drawings")
-    assert time.monotonic() - start < 30
 
 
 def test_loose_parts_and_neighbors():

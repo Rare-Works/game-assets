@@ -27,6 +27,10 @@ To try your branch in a client, point it at your copy: `claude mcp add game-asse
 | `game_assets/glb.py`, `motion.py`, `blender_*.py` | Models: packing to .glb, putting animations on another character, renders |
 | `game_assets/sheets.py`, `joins.py`, `play.py` | Sprite sheets and tilesets: cutting them up, which piece goes where, animations for the engine |
 | `game_assets/smaller.py`, `feet.py`, `swap.py` | Smaller files for the web, and sprites and models that stay on the ground when the art is swapped |
+| `game_assets/lod.py` | Lower-detail copies of models that don't move, with glTF Transform |
+| `game_assets/convert.py`, `unity.py`, `fonts.py` | The user's own Blender, Unity's materials, and fonts that browsers refuse |
+| `game_assets/choices.py`, `languages.py`, `alike.py`, `famous.py` | What a user can ask for, searches in other languages, how alike two pictures are, and names of known games |
+| `game_assets/packs.py`, `updates.py` | Packs the user already has, and the word that a newer version is out |
 | `game_assets/materials.py` | Turns the old kind of material in a model into today's |
 | `README.zh-CN.md` | The README in Chinese, shorter. Corrections are welcome |
 | `game_assets/net.py`, `keys.py` | Every download goes through `net.py`; API keys are read and saved in `keys.py` |
@@ -46,9 +50,11 @@ To try your branch in a client, point it at your copy: `claude mcp add game-asse
 
 ## Pull requests
 - Add tests for what you change: offline tests for logic, a live test if you touch a source.
+- Update the README, and the guide in `docs/` it belongs to, in the same PR: a new tool, input or file isn't done until it is written down. A test checks that every tool and every file is named.
 - **Don't bump the version or edit CHANGELOG.md.** The maintainers do that when they release.
 - Tick "Allow edits by maintainers" so small fixes can go straight onto your branch.
 - Every PR gets an automatic review (Greptile) and the tests on Windows, macOS and Linux. Your first PR waits for a maintainer to start the checks.
+- You get the credit: the commit keeps your name, and the changelog, the release notes and the README name you. Rather not? Just say so.
 - We squash-merge, so the PR title becomes the commit message: say what changes for the user.
 
 ## Sharing your art

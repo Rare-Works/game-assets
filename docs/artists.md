@@ -23,7 +23,7 @@ People search with plain words, and the tool looks at the names of your files an
 | Do | Not | Why |
 |---|---|---|
 | `wooden-barrel-broken.png` | `brl_02_fin.png` | Someone types "barrel" |
-| `golem-stone.png` | `golemstone.png` | Words that are stuck together are missed |
+| `golem-stone.png` | `golemstone.png` | Words that are stuck together count for less, and short ones like `oak` in `oaktree` are missed |
 | `characters/knight/walk-down.png` | `new folder/2.png` | The folder's name counts too |
 | `forest-tileset.png` | `forest1.png` | `tileset`, `tilemap` or `tilesheet` in the name makes it a tileset |
 | `ui/button-red.png`, `backgrounds/hills.png` | `misc/hills.png` | Those folders say what is in them |
@@ -34,7 +34,8 @@ Files whose name starts with `preview`, `sample` or `mockup`, and folders called
 - **3D models:** GLB is best. glTF, FBX and OBJ work too. Not only a `.blend`. A picture beside the model with the same name and `_thumbnail`, like `barrel.glb` and `barrel_thumbnail.png`, is shown to people who choose.
 - **Pictures:** PNG, WebP, JPG or SVG, with a see-through background. Pixel art at its real size, not made 2 or 4 times bigger.
 - **Sprite sheets:** every frame the same size, without words or lines between them. Is there a frame list from your editor? Put it beside the sheet with the same name: `knight.png` and `knight.json`.
-- **Characters:** name the animations by what they do (`walk`, `attack`, `die`). For a game seen from above, include walking up, down and sideways.
+- **Surfaces:** say in each name which map it is: `oak_color.png`, `oak_normal.png`, `oak_roughness.png`, `oak_height.png`.
+- **Characters:** name the animations by what they do (`walk`, `attack`, `die`). People can ask for a character by its moves, and those names are what the tool reads. For a game seen from above, include walking up, down and sideways.
 - **Sounds:** OGG, WAV or MP3, one sound in each file.
 - **Fonts:** TTF or OTF.
 - Keep the files themselves in the repo: the tool doesn't open zips there, and can't read files kept in Git LFS.

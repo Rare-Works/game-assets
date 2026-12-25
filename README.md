@@ -139,7 +139,7 @@ Many 3D results are AI-made, for common things like cars and animals even most o
 - "Find music and sounds for a fantasy RPG: a town theme, a sword hit and footsteps."
 - "I don't know what look I want. Set up three different ones so I can switch between them in the game."
 
-Not sure? Ask your AI "what can I ask for?" and it shows you this list. Found too much of the wrong thing? Say what was wrong ("only low-poly", "only from above", "nothing AI-made") and it searches again.
+Not sure? Ask your AI "what can I ask for?" and it shows you this list (`asset_choices`). Found too much of the wrong thing? Say what was wrong ("only low-poly", "only from above", "nothing AI-made") and it searches again.
 
 **Nothing is left out for having no label.** A lot of free art doesn't say what look it has. It is shown anyway, marked NOT SURE. Your AI can look at it and label it, and every later search on your computer knows it. Labels shared through this repo count for everyone ([how to share yours](CONTRIBUTING.md#sharing-labels)).
 
@@ -153,6 +153,7 @@ Not sure? Ask your AI "what can I ask for?" and it shows you this list. Found to
    A character without the moves you need can take them from another asset: `moves` and `clips` put a walk or a sword attack from an animation library on it, fitted to its body, with both makers credited. No clips named? Then it gets one each for standing, walking, running, attacking, getting hit and dying, as far as the library has them. For characters with two arms and two legs.
    And it keeps downloads small: `clips` alone keeps only the animations your game plays, `max_px` and `format="webp"` shrink big pictures, `format="mp3"` long sounds (a 42 second track went from 7.7 MB to 0.64 MB; on Linux, start the tool with `uvx --with lameenc game-assets@latest` for that). A knight with 4 of its 76 clips takes 0.55 MB instead of 3.7.
    Sounds from different makers come out equally loud with `sound="even, trim"`, without the silence around them.
+   Models that also stand far away can get a lighter copy with `asset_lod` ([how](#optional-lower-detail-models)).
    Several files of a pack go in with one call, by short names, also a whole numbered row: `slots={"chest": "chest.png", "walk": "walk_000-018"}`.
 5. `asset_finalize`: puts the final art in the same slot. It says when a sprite's feet are not where the old ones were, so it would float or sink, and with your yes it moves the drawing inside its picture until they are. Your own file stays as it is. A shadow painted in solid color counts as the feet.
    For a 3D model (GLB) it says when the pivot or size is not what the old one had, when it faces another way, and which clips or bones it lacks. With your yes, pivot and size are put right in the game's copy.
@@ -177,7 +178,7 @@ A file is written only when it is the same as the one that was placed. Files tha
 ### Optional lower-detail models
 
 Install the optional [glTF Transform CLI](https://gltf-transform.dev/cli) with `npm install --global @gltf-transform/cli`
-and make sure `gltf-transform` is on the MCP server's PATH. Then call `asset_lod(project=..., slot="tree-oak", ratio=0.5)`
+and make sure `gltf-transform` is on the MCP server's PATH. Then ask your agent for a lighter copy of a model, or call `asset_lod(project=..., slot="tree-oak", ratio=0.5)`
 on an existing, license-checked static GLB placeholder. This generates one `tree-oak.lod1.glb` beside `tree-oak.glb`.
 Keep using the original up close and load the simplified file farther away. No decoder or engine changes are added.
 
@@ -249,14 +250,14 @@ Search everything or one site, turn models around, see surfaces in 3D, stand ins
 | [OpenGameArt](https://opengameart.org) | 13,200 packs its uploaders marked CC0, Kenney's 2D packs included: tilesets, sprites, music, sounds, models. Read from the [zuujis-cc0](https://github.com/zuujis-cc0/cc0-mirror) mirror on GitHub | the uploader's CC0 mark as the mirror recorded it; a text in the pack that names another license blocks it |
 | OpenGameArt CC-BY (`opengameart_by`) | about 9,600 entries under CC-BY 3.0, CC-BY 4.0 or OGA-BY 3.0: sprites, tilesets, music, sounds, models. Shown when you allow credit. Read from the [nyuuzyou copies](https://huggingface.co/nyuuzyou) on Hugging Face (April 2025), only the files you pick | the uploader's license as the copy recorded it; a text in the pack that refuses or names another license blocks it |
 | [Godot's Asset Store](https://store.godotengine.org) (`godotstore`) | 47 CC0 art packs, for any engine: Quaternius' MegaKits, rocks, food, furniture, swords, pixel effects, UI, icons, sounds. Code and tools are left out | the license the store states now; a pack whose own text says otherwise is refused |
-| Library | optional: packs you already have: zips, folders and Unity packages in `~/.game-assets/library`, or in a folder you add with `uvx game-assets folder D:/Art` (it is only read) | the license file in the pack |
+| Library | optional: packs you already have: zips, folders and Unity packages in `~/.game-assets/library`, or in a folder you add with `uvx game-assets folder D:/Art` (it is only read). `library_note` writes down a pack's look, author and license when its files don't say | the license file in the pack |
 
 `asset_sources` with a source name lists its packs. `source_find` searches GitHub for more CC0 repos, and `source_add` adds one for all your projects. It also suggests other sites with free art from the [Free Game Dev Assets](https://github.com/TMHSDigital/Free-Game-Dev-Assets) catalog (176 CC0 and CC-BY sites, with the license as the catalog read it): the tool can't download from those, so you download a pack in a browser and put it in the library folder. GitHub packs are pinned to a commit and every file is checked against its checksum.
 
 **Do you make art yourself?** It can be in this list: see [the guide for artists](https://github.com/Rare-Works/game-assets/blob/main/docs/artists.md).
 
 ## What it runs, fetches and writes
-- It runs on your computer, and starts Blender only to draw a model that has no picture, to draw one from behind, or to turn one into GLB.
+- It runs on your computer, and starts Blender only to draw a model that has no picture, to draw one from behind, or to turn one into GLB. If you installed glTF Transform, it starts that to make a [lower-detail copy](#optional-lower-detail-models).
 - It sends your search words to Poly Haven, ambientCG, Poly Pizza, the Smithsonian, the Cleveland Museum of Art, 3dassets.dev, Spritefetch, Free Game 3D Assets, Polyfork, Icosa Gallery, Sketchfab (when you saved a token), the Metropolitan Museum of Art and GitHub (`source_find`), and downloads lists, pictures and files from the sources above. Once a day it asks PyPI for its own newest version ([you can turn that off](#staying-up-to-date)). Nothing else leaves your computer: no tracking, no project files, no accounts. What your agent sees goes to the AI service you use it with, as always.
 - It writes to the asset folder and the two record files in your game, and to `~/.game-assets`.
 
@@ -284,6 +285,9 @@ Everything it keeps lives in `~/.game-assets` (move it with `GAME_ASSETS_HOME`).
 **You make art?** [How to get it into the tool](https://github.com/Rare-Works/game-assets/blob/main/docs/artists.md): how to name your files, which licenses work, and a short form to send the link. To suggest someone else's, open an issue with a link to the art and to the maker's CC0 statement. Want to change the code? See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Credits
+**People who sent code.** Thank you! [Yours is welcome too](https://github.com/Rare-Works/game-assets/blob/main/CONTRIBUTING.md).
+- [@DeBrie](https://github.com/DeBrie): optional lower-detail models, `asset_lod` ([#217](https://github.com/Rare-Works/game-assets/pull/217))
+
 All the artists above, who gave their work away. The related words for searching were made with [potion-base-8M](https://huggingface.co/minishlab/potion-base-8M) by Minish (MIT), and the names in other languages come from [Wikidata](https://www.wikidata.org) (CC0). The preview camera setup comes from [jbcom/game-asset-mcp](https://github.com/jbcom/game-asset-mcp) (MIT). The code here is under the [MIT license](LICENSE); the art it finds is CC0, or CC-BY and OGA-BY when you allow credit.
 
 The town in the demo is made of models by [Kenney](https://kenney.nl) (CC0), with ["Ferris wheel"](https://poly.pizza/m/cvRs_bHUF59) and ["Hot Air Balloon"](https://poly.pizza/m/ascrGCCFjFx) by jeremy, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), resized. The vehicles shown to choose from are by Kenney, Quaternius, GGBotNet and AliceCassie.
