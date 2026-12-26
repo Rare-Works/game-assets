@@ -96,6 +96,8 @@ def tool(read_only=False, destructive=False, idempotent=False, online=False, pag
                     answer = fn(*args, **kwargs)
             except AssetError as e:
                 raise ToolError(str(e)) from e
+            except OSError as e:  # a folder that can't be written to, a full disk, a file another program holds
+                raise ToolError(f"This computer didn't let it finish: {type(e).__name__}: {e}") from e
             except Exception as e:  # a mistake in here. Without its name the agent reads only that something went wrong
                 raise ToolError(f"This is a fault in game-assets itself, not in what you asked: {type(e).__name__}: {e}. With several ids, try them one by one to find the one it trips over. "
                                 "Tell the user they can report it at https://github.com/Rare-Works/game-assets/issues") from e

@@ -6495,6 +6495,20 @@ def test_a_fault_of_the_tool_itself_says_what_it_was(monkeypatch):
     with pytest.raises(Exception, match="fault in game-assets itself.*IndexError.*issues"):
         asyncio.run(server.mcp.call_tool("asset_preview", {"ids": ["polyhaven:x"]}))
 
+    def held(*a):
+        raise PermissionError(13, "Permission denied", "game-assets.json")
+    monkeypatch.setattr(sources, "some_of", held)
+    with pytest.raises(Exception, match="didn't let it finish: PermissionError.*game-assets.json") as said:
+        asyncio.run(server.mcp.call_tool("asset_preview", {"ids": ["polyhaven:x"]}))
+    assert "fault" not in str(said.value)
+
+
+def test_pictures_of_models_from_before_a_repair_are_drawn_again(monkeypatch):
+    asset = sources.Asset("polypizza:x", "polypizza", "Crab", "model", "Someone", "https://poly.pizza/m/x", ref={"url": "x"})
+    now = preview._model_key(asset)
+    monkeypatch.setattr(preview, "DRAWN", 1)
+    assert preview._model_key(asset) != now
+
 
 def test_a_character_is_as_big_as_its_bones_make_it():
     for scale in (1, 100):
