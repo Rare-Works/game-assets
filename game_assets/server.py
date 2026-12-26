@@ -1218,6 +1218,24 @@ def asset_lod(project: Project, slot: Slot,
 
 
 @tool(destructive=True)
+def asset_atlas(project: Project, slot: Slot, option: Option = "") -> str:
+    """Combine the base color pictures of one static GLB placeholder in a separate .atlas.glb.
+    Needs at least two embedded PNG or JPEG pictures, matching samplers and UVs within 0 to 1.
+    Joins compatible triangles. Writes the managed copy and its manifest entry only if estimated draws or file size decrease.
+    Reports both measurements. JPEG-only inputs are recompressed as JPEG. Stays offline."""
+    rel, info, credit = games.make_atlas(games.root_of(project), f"{option}/{slot}" if option else slot)
+    stats = (f"Estimated draw calls (one per primitive instance): {info['original_draws']:,} → {info['draws']:,}. "
+             f"GLB size: {info['original_bytes']:,} → {info['bytes']:,} bytes.")
+    if not rel:
+        return f"{stats} Neither improved. No files were written."
+    out = (f"Wrote {rel} with {info['pictures']} base color pictures in one {info['width']} × {info['height']} {info['format']}. "
+           f"{stats} The game still uses the original until you load the copy.")
+    if credit:
+        out += "\nKeep the existing credit and mention the texture atlas when distributing the copy."
+    return out
+
+
+@tool(destructive=True)
 def asset_remove(project: Project, slot: Annotated[str, _about("A placeholder slot that asset_place made.")], option: Option = "") -> str:
     """Take a placeholder out of the game: its files are deleted and its record and credit line are removed from game-assets.json and ASSET_CREDITS.md.
     Use it when the game no longer needs that art. To swap it for other free art use asset_place(replace=true); for final art, asset_finalize.
