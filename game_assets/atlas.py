@@ -1,4 +1,4 @@
-"""Pack a static GLB's base colors into one embedded picture and move their UVs with them."""
+"""Pack a static GLB's material maps into atlases that share one UV layout."""
 import io
 import struct
 
@@ -12,20 +12,20 @@ NEAREST, LINEAR = 9728, 9729
 DEFAULTS = {"wrapS": REPEAT, "wrapT": REPEAT, "magFilter": LINEAR, "minFilter": LINEAR}
 
 
-def _layout(images, block):
+def _layout(sizes, block):
     """Tallest first, in rows. Try several row widths and crop the empty space on the right."""
-    order = sorted(images, key=lambda n: images[n].height, reverse=True)
+    order = sorted(sizes, key=lambda n: sizes[n][1], reverse=True)
     best = None
     # Keep JPEG tiles on separate 8x8 compression blocks, including the filtering border.
     def span(n):
         return ((n + 2 + block - 1) // block) * block
 
-    width = max(span(im.width) for im in images.values())
+    width = max(span(w) for w, _ in sizes.values())
     while width <= LIMIT:
         x = y = right = bottom = 0
         boxes = {}
         for n in order:
-            w, h = images[n].size
+            w, h = sizes[n]
             if x + span(w) > width:
                 x, y = 0, bottom
             boxes[n] = (x + 1, y + 1, w, h)
@@ -41,28 +41,28 @@ def _layout(images, block):
     return best
 
 
-def _picture(doc, blob, sources, sampler):
-    images, area, jpeg = {}, 0, True
-    for n in sorted(sources):
-        if not 0 <= n < len(doc["images"]):
-            raise ValueError
-        view = doc["bufferViews"][doc["images"][n]["bufferView"]]
-        start = view.get("byteOffset", 0)
-        if start < 0 or view["byteLength"] <= 0 or start + view["byteLength"] > len(blob):
-            raise ValueError
-        data = blob[start:start + view["byteLength"]]
-        with Image.open(io.BytesIO(data), formats=("PNG", "JPEG")) as im:
-            area += (im.width + 2) * (im.height + 2)
-            if area > LIMIT ** 2 or max(im.size) + 2 > LIMIT:
-                raise AssetError(f"The textures are too large for a {LIMIT} by {LIMIT} atlas.")
-            if getattr(im, "n_frames", 1) != 1 or (im.format == "PNG" and data[24] == 16):
-                raise AssetError("An atlas needs still pictures with at most 8 bits per channel.")
-            jpeg = jpeg and im.format == "JPEG"
-            images[n] = im.convert("RGBA")
-    width, height, boxes = _layout(images, 8 if jpeg else 1)
+def _image(doc, blob, n):
+    if not 0 <= n < len(doc["images"]):
+        raise ValueError
+    view = doc["bufferViews"][doc["images"][n]["bufferView"]]
+    start = view.get("byteOffset", 0)
+    if start < 0 or view["byteLength"] <= 0 or start + view["byteLength"] > len(blob):
+        raise ValueError
+    data = blob[start:start + view["byteLength"]]
+    im = Image.open(io.BytesIO(data), formats=("PNG", "JPEG"))
+    if getattr(im, "n_frames", 1) != 1 or (im.format == "PNG" and data[24] == 16):
+        im.close()
+        raise AssetError("An atlas needs still pictures with at most 8 bits per channel.")
+    return im
+
+
+def _picture(doc, blob, layout, layer, sampler, jpeg):
+    """Make one sheet at a time. Every layer samples the same rectangle for a given material."""
+    width, height, boxes = layout
     sheet = Image.new("RGBA", (width, height))
-    for n, (x, y, w, h) in boxes.items():
-        im = images[n]
+    for tile, (x, y, w, h) in boxes.items():
+        with _image(doc, blob, tile[layer]) as source:
+            im = source.convert("RGBA")
         sheet.paste(im, (x, y))
         # One texel on all sides for bilinear filtering. At a repeating edge use the opposite side.
         left, right = (w - 1, 0) if sampler["wrapS"] == REPEAT else (0, w - 1)
@@ -77,7 +77,7 @@ def _picture(doc, blob, sources, sampler):
         sheet.convert("RGB").save(out, "JPEG", quality=90, subsampling=0, optimize=True)
     else:
         sheet.save(out, "PNG", optimize=True)
-    return out.getvalue(), "image/jpeg" if jpeg else "image/png", boxes, width, height
+    return out.getvalue(), "image/jpeg" if jpeg else "image/png"
 
 
 def _remap(doc, blob, plans, boxes, width, height):
@@ -89,7 +89,7 @@ def _remap(doc, blob, plans, boxes, width, height):
                 raise AssetError("An atlas doesn't support morph targets.")
             if part.get("material") not in plans:
                 continue
-            image, old, new = plans[part["material"]]
+            tile, old, new = plans[part["material"]]
             attrs = part["attributes"]
             if new != old and new in attrs:
                 raise AssetError("The material needs a separate set of UVs for its atlas, but both sets are taken.")
@@ -99,7 +99,7 @@ def _remap(doc, blob, plans, boxes, width, height):
             a = doc["accessors"][index]
             if a["count"] != doc["accessors"][attrs["POSITION"]]["count"]:
                 raise AssetError("Every vertex needs its own pair of UVs.")
-            key = index, image
+            key = index, tile
             if key not in made:
                 valid = a["componentType"] == 5126 or (a["componentType"] in (5121, 5123) and a.get("normalized"))
                 if not valid or a["type"] != "VEC2" or not 0 < a["count"] <= len(blob) // 2 or "sparse" in a:
@@ -107,7 +107,7 @@ def _remap(doc, blob, plans, boxes, width, height):
                 uv = glb._values(doc, blob, index)
                 if not uv or any(not (0 <= u <= 1 and 0 <= v <= 1) for u, v in uv):
                     raise AssetError("An atlas needs UVs in the range 0 to 1. Tiled textures cannot share an atlas.")
-                x, y, w, h = boxes[image]
+                x, y, w, h = boxes[tile]
                 data.extend(b"\0" * (-len(data) % 4))
                 start = len(data)
                 for u, v in uv:
@@ -119,6 +119,63 @@ def _remap(doc, blob, plans, boxes, width, height):
     return data
 
 
+def _maps(material):
+    pbr = material.get("pbrMetallicRoughness", {})
+    return {kind: info for kind, info in (("base color", pbr.get("baseColorTexture")), ("normal", material.get("normalTexture")),
+                                          ("metallic-roughness", pbr.get("metallicRoughnessTexture")),
+                                          ("occlusion", material.get("occlusionTexture")), ("emissive", material.get("emissiveTexture"))) if info}
+
+
+def _layers(doc, blob, active):
+    """Only combine a map kind if it fits every participating material without resizing or changing UV sets."""
+    layers, samplers, sizes, formats = {}, {}, {}, {}
+    first = next(iter(active.values()))  # _maps always lists the base color first
+    for kind in first:
+        color = kind == "base color"
+        if any(kind not in maps or maps[kind].get("texCoord", 0) != maps["base color"].get("texCoord", 0) for maps in active.values()):
+            continue
+        sources, settings = [], []
+        for maps in active.values():
+            info = maps[kind]
+            if info.get("extensions"):
+                raise AssetError("A material uses a texture extension that the atlas cannot keep.")
+            texture = doc["textures"][info["index"]]
+            sampler = doc["samplers"][texture["sampler"]] if "sampler" in texture else {}
+            settings.append({k: sampler.get(k, default) for k, default in DEFAULTS.items()})
+            sources.append(texture["source"])
+        if any(s != settings[0] for s in settings):
+            if color:
+                raise AssetError("The base color textures need matching samplers for one atlas.")
+            continue
+        for n in sources:
+            if n not in sizes:
+                with _image(doc, blob, n) as im:
+                    sizes[n], formats[n] = im.size, im.format
+        if not color and any(sizes[n] != sizes[base] for n, base in zip(sources, layers["base color"], strict=True)):
+            continue
+        layers[kind], samplers[kind] = sources, settings[0]
+
+    # A packed ORM picture already stores occlusion, roughness and metallic in separate channels.
+    # Preserve that sharing if the two slots use exactly the same images and sampler.
+    shared = ("occlusion" in layers and layers["occlusion"] == layers.get("metallic-roughness")
+              and samplers["occlusion"] == samplers["metallic-roughness"])
+    if shared:
+        del layers["occlusion"], samplers["occlusion"]
+    indices = {kind: i for i, kind in enumerate(layers)}
+    if shared:
+        indices["occlusion"] = indices["metallic-roughness"]
+
+    # The same base color with two different normal maps needs two distinct tiles.
+    tiles = {i: tuple(sources[n] for sources in layers.values()) for n, i in enumerate(active)}
+    unique = {tile: sizes[tile[0]] for tile in tiles.values()}
+    if len(unique) < 2:
+        raise AssetError("An atlas needs at least two different sets of material pictures in use.")
+    if sum((w + 2) * (h + 2) for w, h in unique.values()) > LIMIT ** 2 or any(max(size) + 2 > LIMIT for size in unique.values()):
+        raise AssetError(f"The textures are too large for a {LIMIT} by {LIMIT} atlas.")
+    jpeg = all(formats[n] == "JPEG" for n in layers["base color"])
+    return tiles, indices, samplers, _layout(unique, 8 if jpeg else 1), jpeg
+
+
 def _pack(doc, blob):
     if doc.get("animations") or doc.get("skins"):
         raise AssetError("Texture atlasing needs a static GLB.")
@@ -127,55 +184,50 @@ def _pack(doc, blob):
     if any("uri" in item for key in ("buffers", "images") for item in doc.get(key, [])):
         raise AssetError("Texture atlasing needs a self-contained GLB with embedded pictures.")
     used = {p.get("material") for mesh in doc["meshes"] for p in mesh["primitives"]}
-    plans, others, samplers = {}, [], []
-    for i, material in enumerate(doc.get("materials", [])):
-        pbr = material.get("pbrMetallicRoughness", {})
-        color = pbr.get("baseColorTexture")
-        maps = [t for t in (pbr.get("metallicRoughnessTexture"), material.get("normalTexture"),
-                            material.get("occlusionTexture"), material.get("emissiveTexture")) if t]
-        others.extend(maps)
-        if not color or i not in used:
-            if color:
-                others.append(color)
+    materials = {i: _maps(m) for i, m in enumerate(doc.get("materials", []))}
+    active = {i: maps for i, maps in materials.items() if i in used and "base color" in maps}
+    if len(active) < 2:
+        raise AssetError("An atlas needs at least two different sets of material pictures in use.")
+    tiles, indices, samplers, layout, jpeg = _layers(doc, blob, active)
+    width, height, boxes = layout
+    plans, others = {}, []
+    for i, maps in materials.items():
+        if i not in active:
+            others.extend(maps.values())
             continue
-        if color.get("extensions"):
-            raise AssetError("A base color uses a texture extension that the atlas cannot keep.")
-        texture = doc["textures"][color["index"]]
-        sampler = doc["samplers"][texture["sampler"]] if "sampler" in texture else {}
-        samplers.append({k: sampler.get(k, default) for k, default in DEFAULTS.items()})
-        old = color.get("texCoord", 0)
+        kept = [info for kind, info in maps.items() if kind not in indices]
+        others.extend(kept)
+        old = maps["base color"].get("texCoord", 0)
         new = old
-        if any(t.get("texCoord", 0) == old for t in maps):
+        if any(t.get("texCoord", 0) == old for t in kept):
             if old != 0:
                 raise AssetError("The material needs a free second set of UVs for its atlas.")
-            new = 1  # keep TEXCOORD_0 for normals and other maps
-        plans[i] = texture["source"], f"TEXCOORD_{old}", f"TEXCOORD_{new}"
-        color.update(index=0, texCoord=new)
-    sources = {image for image, _, _ in plans.values()}
-    if len(sources) < 2:
-        raise AssetError("An atlas needs at least two different base color pictures in use.")
-    sampler = samplers[0]
-    if any(s != sampler for s in samplers):
-        raise AssetError("The base color textures need matching samplers for one atlas.")
-    picture, mime, boxes, width, height = _picture(doc, blob, sources, sampler)
+            new = 1  # preserve the original UVs for maps that could not be packed
+        plans[i] = tiles[i], f"TEXCOORD_{old}", f"TEXCOORD_{new}"
+        for kind, index in indices.items():
+            maps[kind].update(index=index, texCoord=new)
     data = _remap(doc, blob, plans, boxes, width, height)
-
-    _textures(doc, others, sampler, min(sources))
+    pictures = {i: _picture(doc, blob, layout, i, sampler, jpeg and i == 0) for i, sampler in enumerate(samplers.values())}
+    _textures(doc, others, samplers, next(iter(tiles.values())))
     before = primitives.draws(doc)
     primitives.merge(doc, data, plans)
-    result = glb.rebuilt(doc, data, {0: (picture, mime)})
-    return result, {"pictures": len(sources), "width": width, "height": height, "format": mime.split("/")[1].upper(),
-                    "original_draws": before, "draws": primitives.draws(doc)}
+    result = glb.rebuilt(doc, data, pictures)
+    return result, {"pictures": len(boxes), "width": width, "height": height, "format": "JPEG" if jpeg else "PNG",
+                    "maps": list(indices), "original_draws": before, "draws": primitives.draws(doc)}
 
 
-def _textures(doc, others, sampler, first):
-    """Put the atlas first, then reindex the textures still used by other maps."""
-    # A mipmap of the whole atlas would mix neighboring pictures. Keep the within-level filter.
-    sample = {"wrapS": CLAMP, "wrapT": CLAMP, "magFilter": sampler["magFilter"],
-              "minFilter": NEAREST if sampler["minFilter"] in (NEAREST, 9984, 9986) else LINEAR}
-    images = [{"bufferView": doc["images"][first]["bufferView"]}]  # rebuilt sets the atlas MIME type
-    textures, kept, indices = [{"source": 0, "sampler": 0}], {}, {}
-    samples, sampler_ids = [sample], {}
+def _textures(doc, others, samplers, first):
+    """Put the atlases first, then reindex the textures still used by other maps."""
+    images, textures, samples = [], [], []
+    for source, sampler in zip(first, samplers.values(), strict=True):
+        # A mipmap of the whole atlas would mix neighboring pictures. Keep the within-level filter.
+        sample = {"wrapS": CLAMP, "wrapT": CLAMP, "magFilter": sampler["magFilter"],
+                  "minFilter": NEAREST if sampler["minFilter"] in (NEAREST, 9984, 9986) else LINEAR}
+        if sample not in samples:
+            samples.append(sample)
+        textures.append({"source": len(images), "sampler": samples.index(sample)})
+        images.append({"bufferView": doc["images"][source]["bufferView"]})  # rebuilt sets the atlas MIME type
+    kept, indices, sampler_ids = {}, {}, {}
     for info in others:
         old = info["index"]
         if old not in indices:

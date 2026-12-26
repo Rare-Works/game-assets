@@ -898,12 +898,12 @@ def make_lod(root, slot, ratio=0.5):
 
 
 def make_atlas(root, slot):
-    """Make a copy of the slot's model with one shared base color image."""
+    """Pack compatible material maps into a copy of the slot's model."""
     def build(data):
         result, details = atlas.pack(data)
         if details["draws"] >= details["original_draws"] and details["bytes"] >= details["original_bytes"]:
             return None, details
-        return result, details | {"modified": "Base color textures packed into an atlas"}
+        return result, details | {"modified": "Textures packed into atlases: " + ", ".join(details["maps"])}
 
     return _model_copy(root, slot, "atlas", ".atlas.glb", build)
 

@@ -1224,17 +1224,20 @@ def asset_lod(project: Project, slot: Slot,
 
 @tool(destructive=True)
 def asset_atlas(project: Project, slot: Slot, option: Option = "") -> str:
-    """Combine the base color pictures of one static GLB placeholder in a separate .atlas.glb.
-    Needs at least two embedded PNG or JPEG pictures, matching samplers and UVs within 0 to 1.
+    """Pack a static GLB placeholder's base color, normal, metallic-roughness, occlusion and emissive maps in a separate .atlas.glb.
+    Needs two distinct sets of embedded PNG or JPEG pictures with UVs within 0 to 1. Maps with matching dimensions,
+    UV sets and compatible samplers share a layout. Other maps keep their original UVs.
     Joins compatible triangles. Writes the managed copy and its manifest entry only if estimated draws or file size decrease.
-    Reports both measurements. JPEG-only inputs are recompressed as JPEG. Stays offline."""
+    Reports both measurements. Only the base color atlas can use JPEG. All other atlases are lossless PNG. Stays offline."""
     rel, info, credit = games.make_atlas(games.root_of(project), f"{option}/{slot}" if option else slot)
     stats = (f"Estimated draw calls (one per primitive instance): {info['original_draws']:,} → {info['draws']:,}. "
              f"GLB size: {info['original_bytes']:,} → {info['bytes']:,} bytes.")
+    layout = f"{info['pictures']} tiles, {info['width']} × {info['height']}. Base color ({info['format']})."
+    if other := info["maps"][1:]:
+        layout += f" Shared layout (PNG): {', '.join(other)}."
     if not rel:
-        return f"{stats} Neither improved. No files were written."
-    out = (f"Wrote {rel} with {info['pictures']} base color pictures in one {info['width']} × {info['height']} {info['format']}. "
-           f"{stats} The game still uses the original until you load the copy.")
+        return f"{layout} {stats} Neither improved. No files were written."
+    out = f"Wrote {rel}. {layout} {stats} The game still uses the original until you load the copy."
     if credit:
         out += "\nKeep the existing credit and mention the texture atlas when distributing the copy."
     return out

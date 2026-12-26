@@ -30,6 +30,10 @@ def _appearance(material):
     """Treat omitted glTF defaults like explicit ones, without changing the material kept in the file."""
     key = {"alphaMode": "OPAQUE", "doubleSided": False, "emissiveFactor": [0, 0, 0]} | material
     key.pop("name", None)
+    if "normalTexture" in key:
+        key["normalTexture"] = {"scale": 1} | key["normalTexture"]
+    if "occlusionTexture" in key:
+        key["occlusionTexture"] = {"strength": 1} | key["occlusionTexture"]
     if key["alphaMode"] == "MASK":
         key.setdefault("alphaCutoff", 0.5)
     key["pbrMetallicRoughness"] = {"baseColorFactor": [1, 1, 1, 1], "metallicFactor": 1, "roughnessFactor": 1} | key["pbrMetallicRoughness"]

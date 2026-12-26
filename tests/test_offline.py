@@ -2475,6 +2475,136 @@ def _atlas_model(tiled=False, extra_map=False, **changes):
     return glb.pack(json.dumps(doc).encode(), (files | {"mesh.bin": blob}).__getitem__)
 
 
+def _mapped_model(shared_color=False, jpeg=False, orm=False):
+    """Two textured triangles. Both materials have all five core glTF maps."""
+    doc, blob = glb.split(_atlas_model())
+    pictures = {}
+    for name, vector in (("NORMAL", (0, 0, 1)), ("TANGENT", (1, 0, 0, 1))):
+        for part in doc["meshes"][0]["primitives"]:
+            part["attributes"][name] = len(doc["accessors"])
+        doc["accessors"].append({"bufferView": len(doc["bufferViews"]), "type": f"VEC{len(vector)}", "componentType": 5126, "count": 3})
+        raw = struct.pack(f"<{len(vector)}f", *vector) * 3
+        doc["bufferViews"].append({"buffer": 0, "byteOffset": len(blob), "byteLength": len(raw), "target": 34962})
+        blob += raw
+
+    for i, material in enumerate(doc["materials"]):
+        size = (16 if shared_color else 16 + 8*i, 16)
+        pbr = material["pbrMetallicRoughness"]
+        pbr["baseColorTexture"]["index"] = 0 if shared_color else i
+        material["emissiveFactor"] = [0.2, 0.3, 0.4]
+        for kind, color in (("baseColorTexture", (127, 20, 40)), ("normalTexture", (128, 128, 255)),
+                            ("metallicRoughnessTexture", (61, 110, 75)), ("occlusionTexture", (200, 15, 20)), ("emissiveTexture", (192, 56, 32))):
+            if kind == "occlusionTexture" and orm:
+                material[kind] = pbr["metallicRoughnessTexture"].copy()
+                continue
+            n = i
+            if kind != "baseColorTexture":
+                n = len(doc["images"])
+                doc["images"].append(doc["images"][i].copy())
+                doc["textures"].append({"source": n})
+                parent = pbr if kind == "metallicRoughnessTexture" else material
+                parent[kind] = {"index": n}
+            im = Image.new("RGB", size, (color[0] + i*20, *color[1:]))
+            im.putpixel((1, 2), (125, 134, 253))
+            im.save(buf := io.BytesIO(), "JPEG" if jpeg else "PNG")
+            pictures[n] = (buf.getvalue(), "image/jpeg" if jpeg else "image/png")
+    return glb.rebuilt(doc, blob, pictures)
+
+
+@pytest.mark.parametrize("shared_color, jpeg, orm", [(False, False, False), (True, False, False), (False, True, True)])
+def test_atlas_uses_one_layout_for_all_maps(shared_color, jpeg, orm):
+    original = _mapped_model(shared_color, jpeg, orm)
+    before, source = glb.split(original)
+    result, info = atlas.pack(original)
+    after, blob = glb.split(result)
+    assert (info["original_draws"], info["draws"]) == (2, 1)
+    assert info["pictures"] == 2 and len(info["maps"]) == 5
+    assert len(after["images"]) == len(after["textures"]) == (4 if orm else 5)
+    [material] = after["materials"]
+    [part] = after["meshes"][0]["primitives"]
+    assert material["emissiveFactor"] == [0.2, 0.3, 0.4]
+    assert "TEXCOORD_1" not in part["attributes"]
+    uv = glb._values(after, blob, part["attributes"]["TEXCOORD_0"])
+    for kind in ("baseColorTexture", "normalTexture", "metallicRoughnessTexture", "occlusionTexture", "emissiveTexture"):
+        pbr = kind in ("baseColorTexture", "metallicRoughnessTexture")
+        slot = (material["pbrMetallicRoughness"] if pbr else material)[kind]
+        assert slot["texCoord"] == 0
+        _, sheet = materials._picture(after, blob, slot)
+        assert sheet.size == (info["width"], info["height"])
+        assert sheet.format == ("JPEG" if jpeg and kind == "baseColorTexture" else "PNG")
+        for i, old in enumerate(before["materials"]):
+            old_slot = (old["pbrMetallicRoughness"] if pbr else old)[kind]
+            _, image = materials._picture(before, source, old_slot)
+            (x, y), (right, _), (_, bottom) = [(round(u * sheet.width), round(v * sheet.height)) for u, v in uv[i*3:i*3+3]]
+            tile = sheet.crop((x, y, right, bottom))
+            assert tile.size == image.size
+            if sheet.format == "PNG":
+                assert tile.tobytes() == image.convert("RGBA").tobytes()
+                assert sheet.getpixel((x-1, y-1)) == tile.getpixel((tile.width-1, tile.height-1))
+    assert glb.bounds(result) == glb.bounds(original)
+
+
+@pytest.mark.parametrize("reason", ["size", "missing", "sampler", "uv"])
+def test_atlas_preserves_incompatible_maps_and_still_packs_the_rest(reason):
+    doc, blob = glb.split(_mapped_model())
+    first, second = doc["materials"]
+    pictures = {}
+    if reason == "size":
+        image = doc["textures"][second["normalTexture"]["index"]]["source"]
+        pictures[image] = (png_of(Image.new("RGB", (4, 8), (128, 128, 255))), "image/png")
+    elif reason == "missing":
+        del second["normalTexture"]
+    elif reason == "sampler":
+        doc["samplers"] = [{"magFilter": 9728}]
+        doc["textures"][second["normalTexture"]["index"]]["sampler"] = 0
+    else:
+        for i, part in enumerate(doc["meshes"][0]["primitives"]):
+            doc["materials"][i]["normalTexture"]["texCoord"] = 1
+            part["attributes"]["TEXCOORD_1"] = part["attributes"]["TEXCOORD_0"]
+    original = glb.rebuilt(doc, blob, pictures)
+    result, info = atlas.pack(original)
+    assert "normal" not in info["maps"] and len(info["maps"]) == 4
+    before, source = glb.split(original)
+    after, data = glb.split(result)
+    for i, part in enumerate(after["meshes"][0]["primitives"]):
+        mat = after["materials"][part["material"]]
+        old = before["materials"][i]
+        if "normalTexture" not in old:
+            assert "normalTexture" not in mat
+            continue
+        normal = mat["normalTexture"]
+        original_uv = normal.get("texCoord", 0)
+        assert original_uv != mat["pbrMetallicRoughness"]["baseColorTexture"]["texCoord"]
+        assert glb._values(after, data, part["attributes"][f"TEXCOORD_{original_uv}"]) == [(0, 0), (1, 0), (0, 1)]
+        _, old_image = materials._picture(before, source, old["normalTexture"])
+        _, kept = materials._picture(after, data, normal)
+        assert old_image.tobytes() == kept.tobytes()
+
+
+@pytest.mark.parametrize("kind, key", [("normalTexture", "scale"), ("occlusionTexture", "strength")])
+def test_atlas_respects_material_map_settings(kind, key):
+    doc, blob = glb.split(_mapped_model())
+    doc["materials"][0][kind][key] = 0.5
+    result, info = atlas.pack(glb.rebuilt(doc, blob))
+    assert info["draws"] == 2 and glb.document(result)["materials"][0][kind][key] == 0.5
+    doc["materials"][0][kind][key] = 1.0
+    assert atlas.pack(glb.rebuilt(doc, blob))[1]["draws"] == 1
+
+
+def test_atlas_reports_packed_maps_and_keeps_source(game, library):
+    original = _mapped_model()
+    library("multi-test", {"LICENSE": "CC0", "awning.glb": original})
+    [asset] = sources.SOURCES["library"].search("awning", "model")
+    [base], *_ = project.place(game, asset.id, "awning")
+    credits = (game / project.CREDITS).read_bytes()
+    said = server.asset_atlas(str(game), "awning")
+    assert "normal, metallic-roughness, occlusion, emissive" in said and "2 → 1" in said
+    entry = project.load(game)["assets"]["awning"]
+    assert len(entry["atlas"]["maps"]) == 5 and project.original_files(entry) == [base]
+    assert (game / base).read_bytes() == original and (game / project.CREDITS).read_bytes() == credits
+    assert project.audit(game)[1] == []
+
+
 def test_atlas_moves_shared_uvs_separately_and_preserves_pixels():
     original = _atlas_model()
     result, info = atlas.pack(original)
@@ -2542,7 +2672,7 @@ def test_atlas_keeps_one_shared_sampler_for_other_maps():
     doc, blob = glb.split(_atlas_model(extra_map=True))
     doc["samplers"] = [{"magFilter": 9728}]
     doc["textures"][2]["sampler"] = 0
-    doc["textures"].append({"source": 1, "sampler": 0})
+    doc["textures"].append({"source": 0, "sampler": 0})  # wrong size for the second tile, so both maps stay separate
     doc["materials"][1]["emissiveTexture"] = {"index": 3}
     result, _ = atlas.pack(glb.rebuilt(doc, blob))
     model = glb.document(result)

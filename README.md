@@ -153,7 +153,7 @@ Not sure? Ask your AI "what can I ask for?" and it shows you this list (`asset_c
    A character without the moves you need can take them from another asset: `moves` and `clips` put a walk or a sword attack from an animation library on it, fitted to its body, with both makers credited. No clips named? Then it gets one each for standing, walking, running, attacking, getting hit and dying, as far as the library has them. For characters with two arms and two legs.
    And it keeps downloads small: `clips` alone keeps only the animations your game plays, `max_px` and `format="webp"` shrink big pictures, `format="mp3"` long sounds (a 42 second track went from 7.7 MB to 0.64 MB; on Linux, start the tool with `uvx --with lameenc game-assets@latest` for that). A knight with 4 of its 76 clips takes 0.55 MB instead of 3.7.
    Sounds from different makers come out equally loud with `sound="even, trim"`, without the silence around them.
-   Models that also stand far away can get a lighter copy with `asset_lod` ([how](#optional-lower-detail-models)), and one with several pictures a copy with a single one, `asset_atlas` ([how](#optional-texture-atlases)).
+   Models that also stand far away can get a lighter copy with `asset_lod` ([how](#optional-lower-detail-models)). For models with several textures, `asset_atlas` ([how](#optional-texture-atlases)) packs compatible maps by type into a copy that can take fewer draws or less space.
    Several files of a pack go in with one call, by short names, also a whole numbered row: `slots={"chest": "chest.png", "walk": "walk_000-018"}`. When a site says it was asked too often, it waits and goes on.
 5. `asset_finalize`: puts the final art in the same slot. It says when a sprite's feet are not where the old ones were, so it would float or sink, and with your yes it moves the drawing inside its picture until they are. Your own file stays as it is. A shadow painted in solid color counts as the feet.
    For a 3D model (GLB) it says when the pivot or size is not what the old one had, when it faces another way, and which clips or bones it lacks. With your yes, pivot and size are put right in the game's copy.
@@ -190,16 +190,24 @@ Keep the original attribution where required, and note the mesh simplification w
 
 ### Optional texture atlases
 
-Call `asset_atlas(project=..., slot="market-stall")` to combine the base color textures in a static GLB placeholder.
+Call `asset_atlas(project=..., slot="market-stall")` to pack the textures of a static GLB placeholder.
 It reports the GLB size in bytes and estimated draw calls before and after. If either improves, it writes
 `market-stall.atlas.glb` beside `market-stall.glb`. Otherwise it leaves any previous copy in place and writes nothing.
 Load the copy to try it. The original, its credits and
 the paths the game uses stay the same. You can make both an atlas and a lower-detail copy from the original.
 
-The model needs at least two embedded PNG or JPEG base color pictures with matching samplers and UVs between 0 and 1.
-The atlas is up to 4096 × 4096. JPEG-only inputs are recompressed as JPEG, which can lose some detail.
-If any picture is PNG, the atlas is lossless PNG. Other maps keep their own UVs. The atlas uses a one-pixel
-border and disables mipmaps to keep neighboring colors apart. Check the result at a distance.
+The model needs at least two different sets of embedded PNG or JPEG pictures, each with a base color.
+The tool packs base color, normal, metallic-roughness, occlusion and emissive maps into separate pictures
+with the same layout. If two materials share a base color but have different normal maps, each gets its own tile.
+Occlusion can still share a picture with metallic-roughness when they already use the same pictures and sampler.
+
+UVs must be between 0 and 1. Each kind of map needs matching samplers across materials. Within each material,
+the map must use the same UV set and dimensions as its base color. If a secondary map is missing or incompatible,
+that kind of map keeps its original pictures and UVs. If there is no free UV set to do this safely, the tool stops.
+
+Each atlas is up to 4096 × 4096. When all base colors are JPEG, the base color atlas is recompressed as JPEG,
+which can lose some detail. All other atlases use lossless PNG. A one-pixel border and a filter without mipmaps
+keep neighboring colors apart. Check the result at a distance.
 
 Materials that become identical apart from their names share the first name. Within a mesh, compatible triangle
 primitives using the same atlas material are joined. Blended primitives stay separate. The estimate counts one draw
