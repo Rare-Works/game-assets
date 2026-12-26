@@ -1,6 +1,18 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.72.0 - 2026-12-26
+### Added
+- `asset_lod` also makes a lighter copy of your final art, shows both side by side with `compare=true` when Blender is there, and web games find the copy in `asset-paths.json` (#30). Built by @DeBrie in #232. Thank you!
+
+### Fixed
+- Unreal: a character with a bone that rests squashed, like an eye in the middle of a blink, no longer comes in with that part stretched into a long bar (#233).
+- Unreal: a character made of two skins of different sizes comes in as one, not with one part many times too big (#233).
+- Unreal: the sky no longer blocks characters once the game starts (#233).
+- Unreal: still models get collision that follows their shape, so you can walk through a door frame or an arch (#233).
+- Unreal: music, wind and other sounds that go on are set to loop, going by the name of their slot (#233).
+- A slot name with a slash says what the slash means, instead of an error about looks (#233).
+
 ## 0.71.0 - 2026-12-26
 ### Added
 - `asset_atlas` with `join_meshes=true` also joins the parts of a model that share a picture, so a book set of 40 draws becomes 2. Off unless you ask for it (#30). Built by @DeBrie in #229. Thank you!

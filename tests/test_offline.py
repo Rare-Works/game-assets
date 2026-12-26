@@ -5633,6 +5633,56 @@ def test_what_a_character_holds_becomes_part_of_it(monkeypatch):
         assert held.held(broken) == broken  # and it comes back
 
 
+def test_unreal_gets_bones_as_the_skin_was_made(monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(__file__).parent.parent / "tools/unreal/GameAssets/Content/Python"))
+    held = importlib.import_module("game_assets_held")
+
+    def robot(rests, second, clip_scales=False):
+        """Two skins on the same two bones. The eye rests with this size, and the second skin was made this many times bigger."""
+        eye = held.local({"translation": [0, 1, 0]})
+        bigger = held.local({"scale": [1 / second] * 3})
+        floats = [0, 0, 0, 1, 0, 0, 0, 1, 0, *held.ONE, *held.back(eye), *bigger, *held.times(held.back(eye), bigger), 0, *rests]
+        body = bytearray(struct.pack(f"<{len(floats)}f", *floats) + struct.pack("<12H", *[1, 0, 0, 0] * 3) + struct.pack("<12f", *[1, 0, 0, 0] * 3))
+        views = [(0, 36), (36, 128), (164, 128), (292, 4), (296, 12), (308, 24), (332, 48)]
+        kinds = [(5126, 3, "VEC3"), (5126, 2, "MAT4"), (5126, 2, "MAT4"), (5126, 1, "SCALAR"), (5126, 1, "VEC3"), (5123, 3, "VEC4"), (5126, 3, "VEC4")]
+        has = {"POSITION": 0, "JOINTS_0": 5, "WEIGHTS_0": 6}
+        channels = [{"sampler": 0, "target": {"node": 1, "path": "scale" if clip_scales else "translation"}}]
+        return held._join({"asset": {"version": "2.0"}, "scene": 0, "scenes": [{"nodes": [0, 2, 3]}], "buffers": [{"byteLength": len(body)}],
+                           "nodes": [{"name": "body", "children": [1]}, {"name": "eye", "translation": [0, 1, 0], "scale": rests}, {"mesh": 0, "skin": 0}, {"mesh": 0, "skin": 1}],
+                           "meshes": [{"primitives": [{"attributes": has}]}], "skins": [{"joints": [0, 1], "inverseBindMatrices": 1}, {"joints": [0, 1], "inverseBindMatrices": 2}],
+                           "animations": [{"name": "Idle", "samplers": [{"input": 3, "output": 4}], "channels": channels}],
+                           "bufferViews": [{"buffer": 0, "byteOffset": a, "byteLength": n} for a, n in views],
+                           "accessors": [{"bufferView": i, "componentType": c, "count": n, "type": k} for i, (c, n, k) in enumerate(kinds)]}, body)
+
+    def opened(data):
+        size = struct.unpack_from("<I", data, 12)[0]
+        return json.loads(data[20:20 + size]), data[28 + size:]
+
+    def floats(got, raw, accessor, n):
+        return struct.unpack_from(f"<{n}f", raw, got["bufferViews"][got["accessors"][accessor]["bufferView"]]["byteOffset"])
+    fine = robot([1, 1, 1], 1)
+    assert held.held(fine) == fine
+    blink = robot([1, 0.02, 1], 1)
+    got, raw = opened(held.held(blink))
+    assert got["nodes"][1]["scale"] == pytest.approx([1, 1, 1])
+    clip = got["animations"][0]
+    added = clip["channels"][1]
+    assert added["target"] == {"node": 1, "path": "scale"} and floats(got, raw, clip["samplers"][added["sampler"]]["output"], 3) == pytest.approx((1, 0.02, 1))
+    assert len(opened(held.held(robot([1, 0.02, 1], 1, clip_scales=True)))[0]["animations"][0]["channels"]) == 1  # the clip says it itself
+    big = held.held(robot([1, 1, 1], 100))
+    got, raw = opened(big)
+    assert [n.get("skin") for n in got["nodes"][2:]] == [0, 0] and got["nodes"][2]["mesh"] == 0
+    spots = floats(got, raw, got["meshes"][got["nodes"][3]["mesh"]]["primitives"][0]["attributes"]["POSITION"], 9)
+    assert spots == pytest.approx((0, 0, 0, 0.01, 0, 0, 0, 0.01, 0), abs=1e-6)
+    assert held.held(big) == big
+
+
+def test_a_slash_in_a_slot_name_says_what_it_means(tmp_path):
+    project.set_style(tmp_path, {"engine": "web", "look": "lowpoly", "view": "3d"})
+    with pytest.raises(project.AssetError, match="Write enemies-robot for a plain slot name"):
+        project.place(tmp_path, "kenney3d:any:robot", "enemies/robot")
+
+
 def test_loose_words_do_not_fill_a_search():
     assert sources.match("0x72 dungeon tileset II", "Moulding 72 II", "") == 0 and sources.match("0x72 dungeon tileset II", "Dungeon II", "") > 0
     assert sources.match("16x16", "Tiles 16x16", "") > 0  # nothing but numbers: then they count
