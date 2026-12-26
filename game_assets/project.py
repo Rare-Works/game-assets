@@ -897,13 +897,16 @@ def make_lod(root, slot, ratio=0.5):
     return rel, details["original_triangles"], details["triangles"], credit
 
 
-def make_atlas(root, slot):
+def make_atlas(root, slot, *, join_meshes=False):
     """Pack compatible material maps into a copy of the slot's model."""
     def build(data):
-        result, details = atlas.pack(data)
+        result, details = atlas.pack(data, join_meshes=join_meshes)
         if details["draws"] >= details["original_draws"] and details["bytes"] >= details["original_bytes"]:
             return None, details
-        return result, details | {"modified": "Textures packed into atlases: " + ", ".join(details["maps"])}
+        modified = "Textures packed into atlases: " + ", ".join(details["maps"])
+        if join_meshes and details["mesh_draw_savings"]:
+            modified += ". Joined meshes"
+        return result, details | {"modified": modified}
 
     return _model_copy(root, slot, "atlas", ".atlas.glb", build)
 
@@ -1289,7 +1292,8 @@ def restore(root):
         if (derived := entry.get("lod")) and not inside(root, derived["path"]).exists():
             hints.append(f"Run asset_lod with ratio={derived['ratio']} to regenerate {derived['path']}.")
         if (derived := entry.get("atlas")) and not inside(root, derived["path"]).exists():
-            hints.append(f"Run asset_atlas to regenerate {derived['path']}.")
+            option = " with join_meshes=true" if derived.get("join_meshes") else ""
+            hints.append(f"Run asset_atlas{option} to regenerate {derived['path']}.")
         if hints:
             failed[slot] = " ".join(hints)
     return back, failed

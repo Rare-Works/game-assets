@@ -2656,6 +2656,128 @@ def test_atlas_offsets_indices_and_keeps_interleaved_vertex_colors():
     assert glb.bounds(result) == glb.bounds(original)
 
 
+def _separate_meshes(model):
+    doc, blob = glb.split(model)
+    doc["meshes"] = [{"primitives": [p]} for p in doc["meshes"][0]["primitives"]]
+    doc["nodes"] = [{"mesh": 0}, {"mesh": 1}]
+    doc["scenes"] = [{"nodes": [0, 1]}]
+    return doc, blob
+
+
+def test_atlas_previews_cross_mesh_savings_and_bakes_world_transforms_only_on_request():
+    doc, blob = _separate_meshes(_mapped_model())
+    doc["nodes"] = [{"mesh": 0, "rotation": [0, math.sin(math.pi/8), 0, math.cos(math.pi/8)]},
+                    {"mesh": 1, "matrix": [-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 5, 0, 0, 1]},
+                    {"children": [0], "translation": [1, 2, 3], "scale": [2, 3, 1]}]
+    doc["scenes"] = [{"nodes": [2, 1]}]
+    original = glb.rebuilt(doc, blob)
+    preview, info = atlas.pack(original)
+    assert info["draws"] == info["original_draws"] == 2 and info["mesh_draw_savings"] == 1
+    assert glb.document(preview)["nodes"] == doc["nodes"] and not info["join_meshes"]
+    result, info = atlas.pack(original, join_meshes=True)
+    assert (info["original_draws"], info["draws"], info["mesh_draw_savings"]) == (2, 1, 1)
+    assert atlas.pack(original, join_meshes=True)[0] == result
+    model, data = glb.split(result)
+    assert model["nodes"][-1] == {"mesh": 0} and model["scenes"][0]["nodes"] == [0, 1]
+    assert "mesh" not in model["nodes"][0] and "children" not in model["nodes"][0]
+    [mesh] = model["meshes"]
+    [part] = mesh["primitives"]
+    attrs = part["attributes"]
+    points = glb._values(model, data, attrs["POSITION"])
+    assert points[0] == pytest.approx((1 - math.sqrt(2), 2, 3 + math.sqrt(0.5)))
+    assert points[1] == (1, 2, 3) and points[3:] == [(5, 0, 0), (4, 0, 0), (5, 1, 0)]
+    position = model["accessors"][attrs["POSITION"]]
+    assert position["min"] == list(map(min, zip(*points))) and position["max"] == list(map(max, zip(*points)))
+    normals = glb._values(model, data, attrs["NORMAL"])
+    tangents = glb._values(model, data, attrs["TANGENT"])
+    assert normals[0] == pytest.approx((1/math.sqrt(5), 0, 2/math.sqrt(5)))
+    assert tangents[0] == pytest.approx((2/math.sqrt(5), 0, -1/math.sqrt(5), 1))
+    assert normals[-1] == (0, 0, 1) and tangents[-1] == (-1, 0, 0, -1)
+    assert glb._values(model, data, part["indices"]) == [(i,) for i in (0, 1, 2, 3, 5, 4)]
+    before, raw = glb.split(preview)
+    uv = [uv for mesh in before["meshes"] for uv in glb._values(before, raw, mesh["primitives"][0]["attributes"]["TEXCOORD_0"])]
+    assert glb._values(model, data, attrs["TEXCOORD_0"]) == uv
+
+
+def test_atlas_joins_indexed_mirrors_and_leaves_unmatched_children_in_place():
+    doc, blob = _separate_meshes(_indexed_atlas_model())
+    doc["nodes"][0].update(translation=[3, 0, 0], children=[2])
+    doc["nodes"][1]["scale"] = [-1, 1, 1]
+    doc["nodes"].append({"mesh": 2, "translation": [1, 2, 3]})
+    doc["meshes"].append({"primitives": [{"attributes": {"POSITION": 0}}]})
+    original = glb.rebuilt(doc, blob)
+    result, info = atlas.pack(original, join_meshes=True)
+    assert info["original_draws"] == 3 and info["draws"] == 2
+    model, data = glb.split(result)
+    assert model["nodes"][1]["mesh"] == 0 and model["nodes"][0]["children"] == [1]
+    assert glb.bounds(result) == glb.bounds(original)
+    [part] = model["meshes"][1]["primitives"]
+    assert glb._values(model, data, part["indices"]) == [(i,) for i in (0, 1, 2, 5, 4, 3)]
+    assert glb._values(model, data, part["attributes"]["COLOR_0"]) == [(1, 0, 0)] * 3 + [(0, 1, 0)] * 3
+
+
+@pytest.mark.parametrize("reason", ["blend", "different", "custom", "instance", "singular", "scenes", "metadata", "no_scene"])
+def test_atlas_skips_unsafe_cross_mesh_joins(reason):
+    doc, blob = _separate_meshes(_atlas_model())
+    if reason == "blend":
+        for material in doc["materials"]:
+            material["alphaMode"] = "BLEND"
+    elif reason == "different":
+        doc["materials"][0]["doubleSided"] = True
+    elif reason == "custom":
+        for mesh in doc["meshes"]:
+            mesh["primitives"][0]["attributes"]["_DIRECTION"] = 0
+    elif reason == "instance":
+        doc["nodes"].append({"mesh": 1})
+        doc["scenes"][0]["nodes"].append(2)
+    elif reason == "singular":
+        doc["nodes"][0]["scale"] = [1, 0, 1]
+    elif reason == "scenes":
+        doc["scenes"].append({"nodes": [1]})
+    elif reason == "metadata":
+        doc["meshes"][0]["extras"] = {"part": "door"}
+    else:
+        del doc["scene"], doc["scenes"]
+    original = glb.rebuilt(doc, blob)
+    result, info = atlas.pack(original, join_meshes=True)
+    assert result == atlas.pack(original)[0]
+    assert info["draws"] == info["original_draws"] and info["mesh_draw_savings"] == 0
+
+
+def test_atlas_keeps_named_anchors_and_cameras_and_counts_only_extra_savings():
+    doc, blob = _separate_meshes(_atlas_model())
+    doc["nodes"][0]["name"] = "anchor"
+    doc["nodes"][1]["camera"] = 0
+    doc["cameras"] = [{"type": "perspective", "perspective": {"yfov": 1, "znear": 0.1}}]
+    doc["meshes"][0]["primitives"].append({"attributes": {"POSITION": 1, "TEXCOORD_0": 2}, "material": 1})
+    original = glb.rebuilt(doc, blob)
+    preview, stats = atlas.pack(original)
+    assert stats["original_draws"] == 3 and stats["draws"] == 2 and stats["mesh_draw_savings"] == 1
+    assert glb.document(preview)["nodes"] == doc["nodes"]
+    result, info = atlas.pack(original, join_meshes=True)
+    assert info["draws"] == 1 and info["mesh_draw_savings"] == 1
+    assert glb.document(result)["nodes"] == [{"name": "anchor"}, {"camera": 0}, {"mesh": 0}]
+    assert glb.triangles(result) == [3]
+
+
+def test_atlas_explains_optional_join_and_restores_its_settings(game, library):
+    original = glb.rebuilt(*_separate_meshes(_mapped_model()))
+    library("join-test", {"LICENSE": "CC0", "gate.glb": original})
+    [asset] = sources.SOURCES["library"].search("gate", "model")
+    [base], *_ = project.place(game, asset.id, "gate")
+    credits = (game / project.CREDITS).read_bytes()
+    said = server.asset_atlas(str(game), "gate")
+    assert "2 → 2" in said and "join_meshes=true" in said and "1 extra draw" in said
+    said = server.asset_atlas(str(game), "gate", join_meshes=True)
+    assert "2 → 1" in said and "saved 1 extra draw" in said and "no longer move separately" in said
+    entry = project.load(game)["assets"]["gate"]["atlas"]
+    assert entry["join_meshes"] and entry["mesh_draw_savings"] == 1
+    assert (game / base).read_bytes() == original and (game / project.CREDITS).read_bytes() == credits
+    assert project.audit(game)[1] == []
+    (game / entry["path"]).unlink()
+    assert "join_meshes=true" in project.restore(game)[1]["gate"]
+
+
 def test_atlas_keeps_opaque_geometry_on_each_side_of_a_blended_surface():
     doc, blob = glb.split(_atlas_model())
     doc["materials"].append({"alphaMode": "BLEND", "name": "glass"})
@@ -2790,7 +2912,7 @@ def test_atlas_needs_one_strict_improvement(game, atlas_model, monkeypatch, draw
     previous = (game / path).read_bytes()
     manifest = (game / project.MANIFEST).read_bytes()
     candidate = bytes(len(original) + delta)
-    monkeypatch.setattr(atlas, "pack", lambda data: (candidate, info | {"bytes": len(candidate), "draws": draws}))
+    monkeypatch.setattr(atlas, "pack", lambda data, **kwargs: (candidate, info | {"bytes": len(candidate), "draws": draws}))
     said = server.asset_atlas(str(game), "shop")
     assert f"2 → {draws}" in said and f"{len(original):,} → {len(candidate):,} bytes" in said
     assert (game / path).read_bytes() == (candidate if write else previous)

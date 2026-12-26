@@ -214,7 +214,16 @@ primitives using the same atlas material are joined. Blended primitives stay sep
 per primitive per mesh instance in the default scene (or the first scene), before engine batching or extra passes.
 With no scenes, each mesh is counted once. Tiled UVs, skins, animation, morph targets and texture transforms are unsupported.
 
-If the copy goes missing, run `asset_atlas` again. Replacing, finalizing or removing the placeholder removes the copy.
+By default each mesh stays on its own node. When joining meshes could save more draws, the tool reports how many,
+even if it skips writing the copy. For a fixed prop, try `asset_atlas(project=..., slot="market-stall", join_meshes=True)`.
+This applies the node transforms and combines compatible triangles at the scene root. **Joined parts can no longer
+move separately in the copy.** Leave this off for a door that opens or any part the game moves, hides or replaces.
+A copy with fewer draws can still be larger.
+
+Cross-mesh joining needs a single scene. It skips meshes used by multiple nodes, meshes with incompatible or blended
+primitives, custom vertex attributes, and transforms that collapse an axis. Unmatched geometry stays on its own nodes.
+
+If the copy goes missing, run `asset_atlas` again with the same settings. Replacing, finalizing or removing the placeholder removes the copy.
 Keep any required credit and mention the texture atlas when you distribute the copy.
 
 ## In the scene you have open

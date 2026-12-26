@@ -1,7 +1,10 @@
 """Combine compatible triangle primitives after their materials share an atlas."""
+import math
 import struct
+from collections import Counter
+from itertools import batched
 
-from . import AssetError
+from . import AssetError, glb
 
 _COMPONENT = {5120: 1, 5121: 1, 5122: 2, 5123: 2, 5125: 4, 5126: 4}
 _WIDTH = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
@@ -114,12 +117,43 @@ def _append(doc, data, raw, spec, stride=None):
     return len(doc["accessors"]) - 1
 
 
-def _join(doc, data, parts):
-    """Concatenate each vertex stream and offset indices into the new stream. No welding or rounding."""
+def _cross(a, b):
+    return (a[1]*b[2] - a[2]*b[1], a[2]*b[0] - a[0]*b[2], a[0]*b[1] - a[1]*b[0])
+
+
+class _Transform:
+    """Bake a column-major world matrix into positions and tangent frames."""
+    def __init__(self, matrix):
+        self.offset = matrix[12:15]
+        a, b, c = self.axes = matrix[:3], matrix[4:7], matrix[8:11]
+        self.cofactors = _cross(b, c), _cross(c, a), _cross(a, b)
+        self.det = sum(x*y for x, y in zip(a, self.cofactors[0], strict=True))
+        self.mirrored = self.det < 0
+
+    def apply(self, name, row):
+        x, y, z = struct.unpack_from("<3f", row)
+        a, b, c = self.cofactors if name == "NORMAL" else self.axes
+        v = [x*a[i] + y*b[i] + z*c[i] for i in range(3)]
+        if name == "POSITION":
+            return struct.pack("<3f", *(v[i] + self.offset[i] for i in range(3)))
+        length = math.hypot(*v)
+        if not length or not math.isfinite(length):
+            raise AssetError("A normal or tangent cannot be transformed safely.")
+        if name == "NORMAL":
+            # The inverse transpose is the cofactor matrix divided by the determinant.
+            # Normalization cancels its magnitude, but a reflection still needs its sign.
+            length = math.copysign(length, self.det)
+            return struct.pack("<3f", *(n / length for n in v))
+        w, = struct.unpack_from("<f", row, 12)
+        return struct.pack("<4f", *(n / length for n in v), -w if self.mirrored else w)
+
+
+def _join(doc, data, parts, transforms=None):
+    """Concatenate vertex streams and offset indices. Only cross-mesh joins change vertex space."""
     attrs = [p["attributes"] for p in parts]
     counts = [doc["accessors"][a["POSITION"]]["count"] for a in attrs]
     joined = {"material": parts[0]["material"], "attributes": {}}
-    indexed = any("indices" in p for p in parts)
+    indexed = any("indices" in p for p in parts) or (transforms and any(t.mirrored for t in transforms))
     for name in attrs[0]:
         sources = [doc["accessors"][a[name]] for a in attrs]
         first = sources[0]
@@ -127,15 +161,25 @@ def _join(doc, data, parts):
         stride = (size + 3) & ~3
         padding = bytes(stride - size)
         raw = bytearray()
-        for a, count in zip(sources, counts, strict=True):
+        bake = transforms and name in ("POSITION", "NORMAL", "TANGENT")
+        for index, (a, count) in enumerate(zip(sources, counts, strict=True)):
             if a["count"] != count:
                 raise AssetError("The vertex attributes have different counts.")
             for row in _rows(doc, data, a, size):
-                raw.extend(row)
+                raw.extend(transforms[index].apply(name, row) if bake else row)
                 raw.extend(padding)
         spec = {k: first[k] for k in ("componentType", "type", "normalized") if k in first}
         spec["count"] = sum(counts)
-        if name == "POSITION":
+        if name == "POSITION" and bake:
+            # Bounds must match the rounded float32 vertices, including after rotations.
+            low, high = [math.inf] * 3, [-math.inf] * 3
+            for point in struct.iter_unpack("<3f", raw):
+                for i, value in enumerate(point):
+                    if not math.isfinite(value):
+                        raise AssetError("A transformed vertex is outside the supported range.")
+                    low[i], high[i] = min(low[i], value), max(high[i], value)
+            spec.update(min=low, max=high)
+        elif name == "POSITION":
             for key, op in (("min", min), ("max", max)):
                 spec[key] = [op(a[key][axis] for a in sources) for axis in range(3)]
         joined["attributes"][name] = _append(doc, data, raw, spec, stride)
@@ -145,13 +189,16 @@ def _join(doc, data, parts):
         kind, form = (5123, "<H") if sum(counts) <= 65535 else (5125, "<I")
         pack = struct.Struct(form)
         raw, base = bytearray(), 0
-        for part, count in zip(parts, counts, strict=True):
+        for index, (part, count) in enumerate(zip(parts, counts, strict=True)):
             if "indices" in part:
                 a = doc["accessors"][part["indices"]]
                 size = _COMPONENT[a["componentType"]]
                 indices = (int.from_bytes(row, "little") for row in _rows(doc, data, a, size))
             else:
                 indices = range(count)
+            if transforms and transforms[index].mirrored:
+                # The new root has a positive determinant, so reverse each reflected triangle.
+                indices = (i for a, b, c in batched(indices, 3) for i in (a, c, b))
             for i in indices:
                 if i >= count:
                     raise AssetError("A triangle refers to a vertex outside its primitive.")
@@ -161,8 +208,82 @@ def _join(doc, data, parts):
     return joined
 
 
-def merge(doc, data, packed):
-    """Stay within each mesh so that node transforms and instances remain independent."""
+def _groups(doc, packed):
+    """Find matching primitives on independent meshes in one scene, without copying vertices."""
+    if len(doc["meshes"]) < 2 or len(doc.get("scenes", [])) != 1:
+        return []
+    uses = Counter(node["mesh"] for node in doc.get("nodes", []) if "mesh" in node)
+    groups = {}
+    for n, matrix in sorted(glb._places(doc, {}).items()):
+        node = doc["nodes"][n]
+        index = node.get("mesh")
+        if index is None or uses[index] != 1 or "extras" in node or "extensions" in node:
+            continue
+        mesh = doc["meshes"][index]
+        if "extras" in mesh or "extensions" in mesh or "weights" in mesh:
+            continue
+        frame = _Transform(matrix)
+        if not frame.det or not math.isfinite(frame.det) or not all(map(math.isfinite, matrix)):
+            continue
+        # Keep a mixed mesh intact if it contains a draw-order barrier or custom vertex data.
+        parts = mesh["primitives"]
+        keys = [_layout(doc, p, packed) for p in parts]
+        if None in keys or any(not _can_bake(p, doc) for p in parts):
+            continue
+        for key, part in zip(keys, parts, strict=True):
+            groups.setdefault(key, []).append((part, frame))
+    return [group for group in groups.values() if len(group) > 1]
+
+
+def _can_bake(part, doc):
+    for name, number in part["attributes"].items():
+        if name.startswith(("TEXCOORD_", "COLOR_")):
+            continue
+        a = doc["accessors"][number]
+        if name not in ("POSITION", "NORMAL", "TANGENT") or a["componentType"] != 5126:
+            return False
+        if a["type"] != ("VEC4" if name == "TANGENT" else "VEC3"):
+            return False
+    return True
+
+
+def _across(doc, data, groups):
+    """Move only matched triangles to an identity root. Keep the node tree for children and cameras."""
+    joined, moved = [], set()
+    for group in groups:
+        parts, transforms = zip(*group, strict=True)
+        joined.append(_join(doc, data, parts, transforms))
+        moved.update(id(part) for part in parts)
+    remaining, remap = [], {}
+    for i, mesh in enumerate(doc["meshes"]):
+        mesh["primitives"] = [p for p in mesh["primitives"] if id(p) not in moved]
+        if mesh["primitives"]:
+            remap[i] = len(remaining)
+            remaining.append(mesh)
+    # Drop only newly empty, unnamed leaves. Retain anchors, cameras and parents.
+    nodes, kept = [], {}
+    for i, node in enumerate(doc["nodes"]):
+        if "mesh" in node:
+            old = node.pop("mesh")
+            if old in remap:
+                node["mesh"] = remap[old]
+            elif node.keys() <= {"matrix", "translation", "rotation", "scale"}:
+                continue
+        kept[i] = len(nodes)
+        nodes.append(node)
+    for node in nodes:
+        if "children" in node:
+            children = [kept[i] for i in node.pop("children") if i in kept]
+            if children:
+                node["children"] = children
+    scene = doc["scenes"][0]
+    scene["nodes"] = [kept[i] for i in scene["nodes"] if i in kept] + [len(nodes)]
+    doc["nodes"] = nodes + [{"mesh": len(remaining)}]
+    doc["meshes"] = remaining + [{"primitives": joined}]
+
+
+def merge(doc, data, packed, join_meshes=False):
+    """Join within meshes first. Estimate the additional saving before optionally baking transforms."""
     packed = _materials(doc, packed)
     for mesh in doc["meshes"]:
         groups, section = {}, 0
@@ -175,3 +296,7 @@ def merge(doc, data, packed):
             else:
                 groups.setdefault((section, key), []).append(part)
         mesh["primitives"] = [parts[0] if len(parts) == 1 else _join(doc, data, parts) for parts in groups.values()]
+    candidates = _groups(doc, packed)
+    if join_meshes and candidates:
+        _across(doc, data, candidates)
+    return sum(len(group) - 1 for group in candidates)

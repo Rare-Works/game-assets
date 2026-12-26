@@ -176,7 +176,7 @@ def _layers(doc, blob, active):
     return tiles, indices, samplers, _layout(unique, 8 if jpeg else 1), jpeg
 
 
-def _pack(doc, blob):
+def _pack(doc, blob, join_meshes):
     if doc.get("animations") or doc.get("skins"):
         raise AssetError("Texture atlasing needs a static GLB.")
     if set(doc.get("extensionsUsed", [])) - {"KHR_materials_unlit"} or doc.get("extensionsRequired"):
@@ -210,10 +210,11 @@ def _pack(doc, blob):
     pictures = {i: _picture(doc, blob, layout, i, sampler, jpeg and i == 0) for i, sampler in enumerate(samplers.values())}
     _textures(doc, others, samplers, next(iter(tiles.values())))
     before = primitives.draws(doc)
-    primitives.merge(doc, data, plans)
+    savings = primitives.merge(doc, data, plans, join_meshes)
     result = glb.rebuilt(doc, data, pictures)
     return result, {"pictures": len(boxes), "width": width, "height": height, "format": "JPEG" if jpeg else "PNG",
-                    "maps": list(indices), "original_draws": before, "draws": primitives.draws(doc)}
+                    "maps": list(indices), "original_draws": before, "draws": primitives.draws(doc),
+                    "join_meshes": join_meshes, "mesh_draw_savings": savings}
 
 
 def _textures(doc, others, samplers, first):
@@ -249,12 +250,12 @@ def _textures(doc, others, samplers, first):
     doc.update(images=images, textures=textures, samplers=samples)
 
 
-def pack(data):
+def pack(data, *, join_meshes=False):
     """Build the candidate in memory so the caller can skip it when neither metric improves."""
     try:
         if len(data) < 20 or struct.unpack_from("<I", data, 8)[0] != len(data):
             raise ValueError
-        result, details = _pack(*glb.split(data))
+        result, details = _pack(*glb.split(data), join_meshes)
         return result, details | {"original_bytes": len(data), "bytes": len(result)}
     except (AttributeError, IndexError, KeyError, OSError, OverflowError, TypeError, ValueError, struct.error, Image.DecompressionBombError) as e:
         raise AssetError("Could not read the GLB's embedded PNG or JPEG textures and UVs.") from e

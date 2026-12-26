@@ -1226,15 +1226,26 @@ def asset_lod(project: Project, slot: Slot,
 
 
 @tool(destructive=True)
-def asset_atlas(project: Project, slot: Slot, option: Option = "") -> str:
+def asset_atlas(project: Project, slot: Slot, option: Option = "",
+                join_meshes: Annotated[bool, _about("Join compatible meshes in the copy. Only enable if their parts never need to move separately.")] = False) -> str:
     """Pack a static GLB placeholder's base color, normal, metallic-roughness, occlusion and emissive maps in a separate .atlas.glb.
     Needs two distinct sets of embedded PNG or JPEG pictures with UVs within 0 to 1. Maps with matching dimensions,
     UV sets and compatible samplers share a layout. Other maps keep their original UVs.
-    Joins compatible triangles. Writes the managed copy and its manifest entry only if estimated draws or file size decrease.
+    Joins compatible triangles within meshes and estimates extra savings from join_meshes. Leave it off for moving parts.
+    Writes the managed copy and its manifest entry only if estimated draws or file size decrease.
     Reports both measurements. Only the base color atlas can use JPEG. All other atlases are lossless PNG. Stays offline."""
-    rel, info, credit = games.make_atlas(games.root_of(project), f"{option}/{slot}" if option else slot)
+    rel, info, credit = games.make_atlas(games.root_of(project), f"{option}/{slot}" if option else slot, join_meshes=join_meshes)
     stats = (f"Estimated draw calls (one per primitive instance): {info['original_draws']:,} → {info['draws']:,}. "
              f"GLB size: {info['original_bytes']:,} → {info['bytes']:,} bytes.")
+    saved = info["mesh_draw_savings"]
+    if saved:
+        draws = "draw" if saved == 1 else "draws"
+        if join_meshes:
+            stats += f" Joining meshes saved {saved:,} extra {draws}. Joined parts can no longer move separately in the copy."
+        else:
+            stats += f" With join_meshes=true you could save {saved:,} extra {draws} if those parts never move separately."
+    elif join_meshes:
+        stats += " No compatible meshes to join."
     layout = f"{info['pictures']} tiles, {info['width']} × {info['height']}. Base color ({info['format']})."
     if other := info["maps"][1:]:
         layout += f" Shared layout (PNG): {', '.join(other)}."
