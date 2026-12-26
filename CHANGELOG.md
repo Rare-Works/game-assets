@@ -1,6 +1,14 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.71.0 - not released yet
+### Changed
+- `asset_atlas` also packs normal, metallic-roughness, occlusion and emissive maps, all in one layout, so parts with different maps can share a draw (#30). Built by @DeBrie in #227. Thank you!
+
+### Fixed
+- Pictures that carry a small SVG in their notes about who made them have a preview again, instead of "'utf-8' codec can't decode byte 0x89" (#228).
+- `look="undecided"` and `view="undecided"` in a search mean the same as leaving them out, instead of being refused (#228).
+
 ## 0.70.0 - 2026-12-26
 ### Added
 - `asset_atlas` puts a model's pictures together into one, so a game has less to draw at a time. It writes `crate.atlas.glb` beside the original, which stays as it is, and only when that saves something. Off unless you ask for it (#30). Built by @DeBrie in #219. Thank you!

@@ -32,7 +32,7 @@ from functools import partial
 from pathlib import Path
 
 import pytest
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFont, PngImagePlugin
 
 from game_assets import AssetError, alike, atlas, browse, choices, convert, famous, fonts, glb, joins, keys, labels, languages, licenses, lod, materials, motion, net, packs, preview, project, scene, server, sheets, smaller, sources, swap, tastes, tidy, unity, updates
 
@@ -3550,6 +3550,26 @@ def drawn_sheet(size, *rectangles):
 def png_of(im):
     im.save(data := io.BytesIO(), "PNG")
     return data.getvalue()
+
+
+def test_a_png_that_carries_an_svg_in_its_notes_is_shown():
+    notes = PngImagePlugin.PngInfo()
+    notes.add_text("made", '<svg xmlns="http://www.w3.org/2000/svg"></svg>')
+    Image.new("RGB", (30, 20), "red").save(data := io.BytesIO(), "PNG", pnginfo=notes)
+    assert b"<svg" in data.getvalue()[:2000]
+    assert preview._open(data.getvalue())[1] == (30, 20)
+    svg = b'<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8"/></svg>'
+    for start in (b"", b"\xef\xbb\xbf", b"\n  ", b'<?xml version="1.0"?>\n'):
+        assert preview._open(start + svg)[0].mode == "RGBA"
+
+
+def test_undecided_is_the_same_as_not_given(library, game):
+    library("forest", {"LICENSE": "CC0", "barrel.png": png_of(Image.new("RGBA", (16, 16), "brown"))})
+    assert server.asset_search("barrel", source="library", look="undecided", view="undecided") == server.asset_search("barrel", source="library")
+    with pytest.raises(AssetError, match="look must be one of"):
+        server.asset_search("barrel", look="nice")
+    with pytest.raises(AssetError, match="Give ids"):
+        server.asset_label(["library:forest:barrel"], look="undecided")
 
 
 def test_boxes_on_a_grid():

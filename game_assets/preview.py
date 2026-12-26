@@ -111,7 +111,8 @@ def _font_at(data, px):
 
 
 def _open(data):
-    if isinstance(data, bytes) and (b"<svg" in data[:2000]):
+    # A PNG can carry an <svg in its notes about who made it, so look at how the file starts.
+    if isinstance(data, bytes) and data.removeprefix(b"\xef\xbb\xbf").lstrip()[:1] == b"<" and b"<svg" in data[:2000]:
         data = bytes(resvg_py.svg_to_bytes(svg_string=data.decode("utf-8"), width=CELL))
     im = Image.open(io.BytesIO(data) if isinstance(data, bytes) else data)
     return im.convert("RGBA"), im.size

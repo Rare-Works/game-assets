@@ -127,10 +127,13 @@ Editor = Annotated[str, _about("unity, godot, unreal or blender. Empty: the one 
 Tags = Annotated[str, _about("Words that help the search find it, comma separated, like 'dungeon, stone'.")]
 
 
-def _check_labels(look, view, kind=""):
+def _labels(look, view, kind=""):
+    """-> (look, view), with undecided as not given"""
+    look, view = ("" if value == games.UNDECIDED else value for value in (look, view))
     for name, value, allowed in (("look", look, games.LOOKS), ("view", view, games.VIEWS), ("kind", kind, sources.KINDS)):
         if value and value not in allowed:
             raise AssetError(f"{name} must be one of: {', '.join(allowed)}")
+    return look, view
 
 
 def _facts(a, unsaid=()):
@@ -409,7 +412,7 @@ def _search(*args, **kwargs):
 def _searched(query, kind="", project="", source="", limit=24, option="", pack="", look="", view="", tile_px=0, no_ai=False, max_triangles=0, credit=False, min_size_m=0, max_size_m=0,
             like="", page=1, picture="", color="", without="", moves="", brief=False):
     """-> (what asset_search says, the assets on this page, what went wrong at a source)"""
-    _check_labels(look, view, kind)
+    look, view = _labels(look, view, kind)
     if picture and color:
         raise AssetError("Give a picture or a color, not both: a picture brings its own colors.")
     wanted, tint = alike.opened(picture) if picture else None, alike.color_of(color) if color else None
@@ -764,7 +767,7 @@ def asset_label(ids: Annotated[list[str], _about("Asset ids from asset_search, o
     Use it after asset_preview, for results marked NOT SURE or labeled wrong. Only label what you saw; leave out what you can't tell.
     It writes only to this computer's label file, never to the art. Labels other users shared through the game-assets repo also count; the user's own win.
     For packs the user already has, library_note says more."""
-    _check_labels(look, view, kind)
+    look, view = _labels(look, view, kind)
     changes = {k: v for k, v in {"look": look, "view": view, "tile_px": tile_px, "kind": kind}.items() if v}
     if not ids or bool(changes) == clear:
         raise AssetError("Give ids, and either at least one of look, view, tile_px and kind, or clear=true.")
@@ -1430,7 +1433,7 @@ def source_add(repo: Annotated[str, _about("owner/name of a GitHub repo, like on
                only: Annotated[str, _about("A regular expression for the paths to use, to leave out screenshots and the like.")] = "") -> str:
     """Add a GitHub repo to this user's sources, for every project: asset_search then finds its art. Only with a CC0 license file in the repo.
     Read its README first: the art must be the owner's own, not collected from other sites. Adding a repo again updates it to its newest commit."""
-    _check_labels(look, view, kind)
+    look, view = _labels(look, view, kind)
     pack, counts = sources.add_repo(repo, look, view, tile_px, tags, kind, only)
     return f"Added {pack['id']}: " + ", ".join(f"{n} {k}" for k, n in counts.items()) + ". The owner's license file says CC0."
 
@@ -1450,7 +1453,7 @@ def library_note(zip_name: Annotated[str, _about("The pack's name as asset_sourc
     path = library.zips().get(zip_name)
     if not path:
         raise AssetError(f"No pack called {zip_name}. There are: {', '.join(library.zips()) or 'none yet'}.")
-    _check_labels(look, view)
+    look, view = _labels(look, view)
     if license:
         if not (page.startswith("https://") and stated_by.strip()):
             raise AssetError("A license needs the page it was read on (https link) and who read it (stated_by).")
