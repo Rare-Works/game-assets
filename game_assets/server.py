@@ -137,7 +137,7 @@ def _labels(look, view, kind=""):
 
 
 def _facts(a, unsaid=()):
-    facts = [f"LOOK TWICE: named after {known}" if (known := famous.named(a)) else "", f"{a.narrow} ({a.kind})" if a.narrow else a.kind, a.look, a.view, f"{a.tile_px}px tiles" if a.tile_px else "", f"{a.triangles:,} triangles" if a.triangles else "", a.detail, f"faces {n} ways" if (n := sources.ways(a)) else "", f"FROM A GAME: made for {game}" if (game := famous.released(a)) else "", f"{a.made}-made" if a.made == "AI" else a.made, f"asks for credit ({a.credit})" if a.credit else "", "/".join(a.formats) if a.kind == "model" else "",
+    facts = [f"LOOK TWICE: named after {known}" if (known := famous.named(a)) else "", "A COVER: the tune can be someone else's" if famous.cover(a) else "", f"{a.narrow} ({a.kind})" if a.narrow else a.kind, a.look, a.view, f"{a.tile_px}px tiles" if a.tile_px else "", f"{a.triangles:,} triangles" if a.triangles else "", a.detail, f"faces {n} ways" if (n := sources.ways(a)) else "", f"FROM A GAME: made for {game}" if (game := famous.released(a)) else "", f"{a.made}-made" if a.made == "AI" else a.made, f"asks for credit ({a.credit})" if a.credit else "", "/".join(a.formats) if a.kind == "model" else "",
              f"NOT SURE: {', '.join(unsaid)}" if unsaid else ""]
     return [f for f in facts if f]
 
@@ -167,6 +167,8 @@ def _shared(shown, pack=False):
         out.append("What is a pack is opened with asset_search(pack=<its id>).")
     if any(famous.named(a) for a in shown):
         out.append("LOOK TWICE: its name is that of a known game, film or brand. A free license from an uploader doesn't cover a design that is someone else's: choose another one, or ask the user.")
+    if any(famous.cover(a) for a in shown):
+        out.append("A COVER: whoever plays it can only give away the recording. Is the tune old enough to be free, like a folk song? If not, choose other music, or ask the user.")
     if any(famous.released(a) for a in shown):
         out.append("FROM A GAME: its makers gave this art away, so using it is fine. But players can know it from that game: leave it out when the user wants a look of their own.")
     return out
@@ -176,7 +178,7 @@ def _short(shown, unsaid):
     """One line for each: the id, the name when the id doesn't say it, and only what could rule it out."""
     out = []
     for a in shown:
-        said = [f for f in _facts(a, unsaid.get(a.id, ())) if f.startswith(("NOT SURE", "LOOK TWICE", "FROM A GAME", "AI-made", "asks for credit"))]
+        said = [f for f in _facts(a, unsaid.get(a.id, ())) if f.startswith(("NOT SURE", "LOOK TWICE", "A COVER", "FROM A GAME", "AI-made", "asks for credit"))]
         named = [] if re.sub(r"[\W_]", "", a.title.lower()) in re.sub(r"[\W_]", "", a.id.lower()) else [a.title]
         out.append(" | ".join([a.id, *named, a.narrow or a.kind, *said]))
     return out
@@ -1156,6 +1158,8 @@ def _placed(project, asset_id, slot, format, resolution, replace, option, why, m
         tastes.used(games.root_of(project), asset)
     out = [f"Placed {asset.title} by {asset.author} in slot {slot}:", *(f"  {f}" for f in games.rows(files)),
            f"License: {proof['license'] or proof['credit']}, checked at {proof['checked']}" + (f" (stated by {proof['stated_by']})" if proof["stated_by"] else "")]
+    if famous.cover(asset):
+        out.append("WATCH OUT: it says it is a cover or a tribute, so the tune can be someone else's. Unless that is old enough to be free, tell the user, or choose other music before the game goes public.")
     if known := famous.named(asset):
         out.append(f"WATCH OUT: it is named after {known}. A free license from an uploader doesn't cover a design that is someone else's. Tell the user, or choose another one before the game goes public.")
     if m := entry.get("moves"):

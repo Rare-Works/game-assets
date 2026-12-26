@@ -305,7 +305,11 @@ def off_paper(im, inside=None):
     soft = im.convert("RGB").filter(ImageFilter.BoxBlur(1))  # jpg leaves specks around every line
     few = (max(8, im.width * 600 // max(600, *im.size)), max(8, im.height * 600 // max(600, *im.size)))  # enough to see what lies along the edge
     small, within = soft.resize(few), inside.resize(few, Image.NEAREST)
+    if not within.getbbox():  # what counts is smaller than the steps this looks in
+        small, within = (some.crop(inside.getbbox()) for some in (soft, inside))
+        few = small.size
     rim = ImageChops.subtract(within, ImageOps.expand(within, 1).filter(ImageFilter.MinFilter(3)).crop((1, 1, few[0] + 1, few[1] + 1)))
+    rim = rim if rim.getbbox() else within
     edge = [c for c, on in zip(small.get_flattened_data(), rim.get_flattened_data(), strict=True) if on]
     paper = tuple(sorted(c[k] for c in edge)[len(edge) // 2] for k in range(3))
     if sum(max(abs(a - b) for a, b in zip(c, paper, strict=True)) < NEAR_PAPER for c in edge) < 0.85 * len(edge):

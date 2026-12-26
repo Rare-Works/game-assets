@@ -7779,6 +7779,8 @@ def test_plain_colors_saved_as_screens_show_them_are_put_right():
     kit, other = sources.SOURCES["kenney3d"].get("nature-kit:tree_default"), made("tree")
     red, flat = glb.document(materials.fixed(kit, model))["materials"]
     assert red["pbrMetallicRoughness"] == {"baseColorFactor": [1, 0.21404, 0, 0.4], "metallicFactor": 0} and flat["pbrMetallicRoughness"]["baseColorFactor"][0] == 0.5
+    kit.formats, source = ["glb"], types.SimpleNamespace(fetch=lambda *_: {"model.glb": model})
+    assert (said := " ".join(preview._inside(source, kit))) and "old kind" not in said  # other colors are no old materials
     assert materials.fixed(other, model) == model and not glb.needs(materials.fixed(kit, model)) and materials.recolored(b"no model") == b"no model"
     assert not sources.SOURCES["kenney3d"].get("castle-kit:" + next(k for k in sources.SOURCES["kenney3d"]._models() if k.startswith("castle-kit/")).split("/")[1]).ref.get("screen_colors")
 
@@ -7811,6 +7813,16 @@ def test_a_figure_in_a_full_print_is_cut_along_the_line():
         sheets.pieces_of({"sprite.jpg": out.getvalue()}, "drawings")
 
 
+def test_a_tiny_outline_on_a_big_scan_is_cut():
+    page = Image.new("RGB", (3000, 2000), "white")
+    ImageDraw.Draw(page).rectangle((100, 100, 101, 101), fill="black")
+    page.info[sheets.SCAN] = True
+    for size in (1, 2, 20):
+        area = Image.new("L", page.size)
+        ImageDraw.Draw(area).rectangle((100, 100, 100 + size, 100 + size), fill=255)
+        assert sheets.off_paper(page.convert("RGBA"), area).size == page.size
+
+
 def test_a_museum_search_keeps_a_name_as_typed():
     read = lambda query, names: server.languages.read(query, sources.is_english, names=names)[0].split(", ")
     assert read("posada", True)[0] == "posada" and read("calavera, posada", True)[::2] == ["calavera", "posada"] and "posada" not in read("calavera, posada", False)
@@ -7818,6 +7830,8 @@ def test_a_museum_search_keeps_a_name_as_typed():
 
 def test_a_cover_says_the_tune_is_someone_elses():
     from game_assets import famous
-    some = lambda title, kind="audio": famous.named(made(title, kind))
-    assert "tune" in some("Old march (NES Cover)") and "tune" in some("StarControl 2 Tribute")
+    some = lambda title, kind="audio": famous.cover(made(title, kind))
+    old = made("Greensleeves (Piano Cover)", "audio")
+    assert some("Old march (NES Cover)") and some("StarControl 2 Tribute") and not famous.named(old)
+    assert "A COVER" in server._short([old], {})[0] and "folk song" in "".join(server._shared([old])) and "LOOK TWICE" not in "".join(server._shared([old]))
     assert not some("Bloody Tribute") and not some("Forest theme (remix)") and not some("Drain cover", "texture") and not some("Take cover") and not some("Under cover")

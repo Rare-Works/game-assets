@@ -389,7 +389,7 @@ def _inside(source, asset):
         first.append(f"{len(names)} materials: {', '.join(names[:12])}{', ...' if len(names) > 12 else ''}")
     if whole != came:
         first.append("some of its points are broken, and a game would not draw it; asset_place puts them right")
-    if data != whole:
+    if materials.mended(whole) != whole:
         first.append("its materials are of an old kind that three.js no longer reads; asset_place turns them into today's")
     first += glb.needs(data) + glb.costs(data)
     said = first + ([f"{len(parts)} parts: {', '.join(parts[:30])}{', ...' if len(parts) > 30 else ''}"] if len(parts) > 1 else [])
