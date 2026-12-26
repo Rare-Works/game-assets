@@ -1,6 +1,18 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.70.0 - 2026-12-26
+### Added
+- `asset_atlas` puts a model's pictures together into one, so a game has less to draw at a time. It writes `crate.atlas.glb` beside the original, which stays as it is, and only when that saves something. Off unless you ask for it (#30). Built by @DeBrie in #219. Thank you!
+
+### Changed
+- OpenAssets has grown to over 200,000 files. An animation that comes as a file per frame is now one result that names its first and last frame, instead of up to 16 results (#224).
+- When the tool itself trips over something, the answer says what it was, instead of only that a tool failed (#224).
+
+### Fixed
+- OpenAssets can be searched and placed again. It split its list into a file per pack on 2026-12-25, and 0.69.0 can't read that. Art your games already use keeps its id (#224).
+- Models with points that are no number are put right when they are previewed or placed. A few such points are enough for a game to draw nothing at all, like the crab that went missing in two of our test games (#224).
+
 ## 0.69.0 - 2026-12-25
 ### Added
 - Lower-detail copies of 3D models, for things seen from far away: `asset_lod(slot="tree-oak", ratio=0.5)` writes `tree-oak.lod1.glb` beside the original, which stays as it is. It says how many triangles were saved. For models that don't move, and it needs the free glTF Transform program (#30). Built by @DeBrie in #217, the first feature from outside the team. Thank you!

@@ -1,5 +1,6 @@
 """Packs a .gltf and the files it points at into one .glb, so a model is always one file at one path."""
 import base64
+import bisect
 import json
 import math
 import re
@@ -218,6 +219,46 @@ def _values(doc, blob, n, step=1, most=None):
     full = _FULL.get(a["componentType"], 1) if a.get("normalized") else 1
     rows = (struct.unpack_from(form, blob, start + i * apart) for i in range(0, min(a["count"], most or a["count"]), step))
     return [tuple(v / full for v in row) for row in rows] if full != 1 else list(rows)
+
+
+def healed(data):
+    """The .glb without points that are no number: one of them is enough for a game to work out that the whole model is nowhere, and never draw it.
+    Such a point takes its values from the nearest one in the file that is whole. The same bytes when nothing is wrong, or it can't be read here."""
+    try:
+        doc, blob = split(data)
+        out, done = None, set()
+        for part in (p for mesh in doc.get("meshes", []) for p in mesh["primitives"]):
+            for name, n in part["attributes"].items():
+                a = doc["accessors"][n]
+                if n in done or a["componentType"] != 5126 or not (rows := _values(doc, blob, n)):
+                    continue
+                done.add(n)
+                if math.isfinite(sum(map(sum, rows))):  # quick, and true for nearly every file
+                    continue
+                whole = [i for i, row in enumerate(rows) if all(map(math.isfinite, row))]
+                if not whole or len(whole) == len(rows):
+                    continue
+                out = out or bytearray(blob)
+                # The bones belong to the weights: weights of another point on its own bones would pull it elsewhere.
+                along = [n] + ([part["attributes"][f"JOINTS_{name[8:]}"]] if name.startswith("WEIGHTS_") else [])
+                for i in sorted(set(range(len(rows))) - set(whole)):
+                    at = bisect.bisect(whole, i)
+                    near = min(whole[max(0, at - 1):at + 1], key=lambda k: abs(k - i))
+                    for which in along:
+                        b = doc["accessors"][which]
+                        view, size = doc["bufferViews"][b["bufferView"]], struct.calcsize(f"<{_WIDE[b['type']]}{_KIND[b['componentType']]}")
+                        start, apart = view.get("byteOffset", 0) + b.get("byteOffset", 0), view.get("byteStride") or size
+                        out[start + i * apart:start + i * apart + size] = out[start + near * apart:start + near * apart + size]
+                if name == "POSITION" and not all(map(math.isfinite, a.get("min", []) + a.get("max", []))):
+                    good = [rows[i] for i in whole]
+                    a["min"], a["max"] = [min(p[k] for p in good) for k in range(3)], [max(p[k] for p in good) for k in range(3)]
+        if out is None:
+            return data
+        text = json.dumps(doc, separators=(",", ":")).encode()
+        text += b" " * (-len(text) % 4)
+        return struct.pack("<4sII", b"glTF", 2, 28 + len(text) + len(out)) + struct.pack("<II", len(text), 0x4E4F534A) + text + struct.pack("<II", len(out), 0x004E4942) + bytes(out)
+    except (AssetError, KeyError, IndexError, TypeError, ValueError, struct.error):
+        return data
 
 
 def _places(doc, own):
