@@ -6458,6 +6458,58 @@ def _boned(turn=(0, 0, 0, 1), scale=1, extensions=()):
     return struct.pack("<4sII", b"glTF", 2, 28 + len(text) + len(raw)) + struct.pack("<I4s", len(text), b"JSON") + text + struct.pack("<I4s", len(raw), b"BIN\0") + raw
 
 
+def _broken(points=(), weights=()):
+    """The same box with points whose place or weights are no number."""
+    doc, blob = glb.split(_boned())
+    blob = bytearray(blob)
+    for n, wide, which in ((0, 12, points), (2, 16, weights)):
+        for i in which:
+            struct.pack_into(f"<{wide // 4}f", blob, doc["bufferViews"][n]["byteOffset"] + i * wide, *[math.nan] * (wide // 4))
+    data = _boned()
+    return data[:-len(blob)] + bytes(blob)
+
+
+def test_a_model_with_points_that_are_no_number_is_put_right(library, game, monkeypatch):
+    good = _boned()
+    assert glb.healed(good) == good and glb.healed(b"no model") == b"no model"
+    assert glb.healed(_broken(points=range(8))) == _broken(points=range(8))  # nothing whole to go by
+    for broken in (_broken(weights=(0, 7)), _broken(points=(3,)), _broken(points=(0,), weights=(1, 2))):
+        whole = glb.healed(broken)
+        assert whole != broken and glb.healed(whole) == whole
+        assert all(math.isfinite(v) for corner in glb.bounds(whole) for v in corner) and glb.solid(whole)
+        doc, blob = glb.split(whole)
+        assert all(math.isfinite(v) for n in (0, 2) for p in glb._values(doc, blob, n) for v in p)
+    doc, blob = glb.split(glb.healed(_broken(weights=(4,))))  # its left neighbour hangs on the other bone: the bone comes with the weights
+    assert glb._values(doc, blob, 1)[4] == glb._values(doc, blob, 1)[3]
+
+    library("kenney_crabs", {"License.txt": KENNEY, "crab.glb": _broken(weights=(0, 7))})
+    files, *_ = project.place(game, "library:kenney_crabs:crab", "crab")
+    entry = json.loads((game / project.MANIFEST).read_text())["assets"]["crab"]
+    assert (game / files[0]).read_bytes() == glb.healed(_broken(weights=(0, 7))) and entry["changed"] == "some broken points put right, so games draw it"
+    source, asset = sources.SOURCES["library"], sources.SOURCES["library"].get("kenney_crabs:crab")
+    assert any("asset_place puts them right" in line for line in preview._inside(source, asset)) and preview._seen_from(asset, source)
+
+
+def test_a_fault_of_the_tool_itself_says_what_it_was(monkeypatch):
+    monkeypatch.setattr(sources, "some_of", lambda *a: [][1])
+    with pytest.raises(Exception, match="fault in game-assets itself.*IndexError.*issues"):
+        asyncio.run(server.mcp.call_tool("asset_preview", {"ids": ["polyhaven:x"]}))
+
+    def held(*a):
+        raise PermissionError(13, "Permission denied", "game-assets.json")
+    monkeypatch.setattr(sources, "some_of", held)
+    with pytest.raises(Exception, match="didn't let it finish: PermissionError.*game-assets.json") as said:
+        asyncio.run(server.mcp.call_tool("asset_preview", {"ids": ["polyhaven:x"]}))
+    assert "fault" not in str(said.value)
+
+
+def test_pictures_of_models_from_before_a_repair_are_drawn_again(monkeypatch):
+    asset = sources.Asset("polypizza:x", "polypizza", "Crab", "model", "Someone", "https://poly.pizza/m/x", ref={"url": "x"})
+    now = preview._model_key(asset)
+    monkeypatch.setattr(preview, "DRAWN", 1)
+    assert preview._model_key(asset) != now
+
+
 def test_a_character_is_as_big_as_its_bones_make_it():
     for scale in (1, 100):
         low, high = glb.bounds(_boned(scale=scale))
@@ -7113,20 +7165,51 @@ def test_a_model_on_its_side_does_not_replace_how_the_old_one_stood(library, gam
     assert "Not as the old one" not in swapped() and "stood" not in project.load(game)["assets"]["box"]
 
 
+def _openassets_list(packs, licenses=("CC0 1.0 Universal",), folder="catalog"):
+    """Its repository as one packed file, with a file per pack."""
+    library = {"licenses": {str(n): {"name": name} for n, name in enumerate(licenses)}, "library": "https://openvfx.ai/assets/"}
+    files = {f"{folder}/_library.json": library, f"{folder}/_taxonomy.json": {"version": 1}, "tools/x.json": [], "catalog/deep/x.json": []}
+    files |= {f"{folder}/{name}.json": {"id": name, "genre": "Adventure", "type": kind, "assets": rows} for name, (kind, rows) in packs.items()}
+    with tarfile.open(fileobj=(out := io.BytesIO()), mode="w:gz") as tar:
+        for name, content in files.items():
+            info = tarfile.TarInfo(f"OpenAssets-main/{name}")
+            info.size = len(data := json.dumps(content).encode())
+            tar.addfile(info, io.BytesIO(data))
+    return out.getvalue()
+
+
+def test_openassets_reads_a_file_per_pack_and_shows_moving_things_once(monkeypatch):
+    def row(name, form="png", **more):
+        return {"id": f"{more.pop('pack', 'fire')}/{name}", "format": form, "name": name, "description": "", "tags": [], "sha256": "0" * 64, "localPath": "generated/x"} | more
+    frames = [row(f"burst-{n}", group="burst", groupName="Big burst", part=f"frame {n}", order=n, width=64, height=64) for n in (2, 1, 3)]
+    packs = {"fire": ("sprite", [*frames, row("alone", group="alone", part="frame 1", order=1), row("walk-1", group="hero", part="walk 1", order=1), row("walk-2", group="hero", part="walk 2", order=2)]),
+             "toys": ("model", [row("fox", "glb", pack="toys", style="low-poly"), row("bear", "glb", pack="toys", preview="https://openassets.antgames.ai/previews/toys/bear.webp")])}
+    monkeypatch.setattr(net, "get", lambda url, *a: _openassets_list(packs) if url == sources.OpenAssets.LIST else pytest.fail(url))
+    source = sources.OpenAssets()
+    found = {a.id.partition("/")[2]: a for a in source.all().values()}
+    assert set(found) == {"burst-1", "alone", "walk-1", "walk-2", "fox", "bear"}
+    assert found["burst-1"].title == "Big burst" and found["burst-1"].detail == "64x64px, frame 1 of 3, a file each: the last is openassets:fire/burst-3"
+    assert source.get("fire/burst-2").ref["url"] == "https://openvfx.ai/assets/files/fire/burst-2.png"  # placed by an older version, or asked for by its own id
+    assert found["fox"].page == "https://openvfx.ai/assets/toys/#fox" and found["fox"].ref["thumb"] == "" and found["bear"].ref["thumb"].endswith("bear.webp")
+    for wrong, why in ((_openassets_list(packs, folder="lists"), "isn't where it was"), (_openassets_list(packs, ("CC0 1.0 Universal", "CC BY 4.0")), "more than one license"), (b"<html>", "can't be read"), (_openassets_list(packs)[:300], "can't be read")):
+        monkeypatch.setattr(net, "get", lambda *a, wrong=wrong: wrong)
+        with pytest.raises(AssetError, match=why):
+            sources.OpenAssets().all()
+
+
 def test_openassets_surfaces_looks_and_what_ai_made(monkeypatch):
     def row(name, kind, tags, **more):
         return {"id": f"pack/{name}", "genre": "Adventure", "type": kind, "format": "png", "name": name, "description": "", "tags": tags, "sha256": hashlib.sha256(name.encode()).hexdigest(),
                 "url": f"https://openvfx.ai/assets/files/pack/{name}.png", "page": "https://openvfx.ai/assets/pack/", "license": "CC0 1.0 Universal", "localPath": f"generated/wave1/{name}.png"} | more
     maps = [f"mat-rust-{m}" for m in ("albedo", "normal", "roughness", "orm")]
     rows = [row(m, "texture", ["realistic"], related=[f"pack/{o}" for o in maps if o != m]) for m in maps]
-    rows[0]["name"] = "Marble carrara albedo"
+    rows[0]["name"] = "Marble carrara, albedo map"
     rows += [row("knight", "sprite", ["pixel", "isometric"]), row("noise", "texture", [], localPath="generated/procedural/noise.png"), row("fox", "sprite", [], localPath=None), row("odd", "sprite", [], license="All rights reserved")]
     del rows[-2]["localPath"]
-    monkeypatch.setattr(net, "get_json", lambda *a: {"assets": rows})
     orm = io.BytesIO()
     Image.new("RGB", (2, 2), (255, 90, 200)).save(orm, "PNG")
     rows[3]["sha256"] = hashlib.sha256(orm.getvalue()).hexdigest()
-    monkeypatch.setattr(net, "get", lambda url, *a: orm.getvalue() if "-orm" in url else url.rpartition("/")[2].removesuffix(".png").encode())
+    monkeypatch.setattr(net, "get", lambda url, *a: _openassets_list({"pack": ("texture", rows)}) if url == sources.OpenAssets.LIST else orm.getvalue() if "-orm" in url else url.rpartition("/")[2].removesuffix(".png").encode())
     source = sources.OpenAssets()
     found = {a.title: a for a in source.all().values()}
     assert set(found) == {"Marble carrara", "knight", "noise", "fox"}

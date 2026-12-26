@@ -20,10 +20,13 @@ from .project import inside
 CELL, LABEL, COLUMNS = 256, 34, 4
 
 
+DRAWN = 2  # goes up when models are drawn or put right in another way, so no old picture of them is shown
+
+
 def _model_key(asset, behind=False):
     """ref names the exact files (a commit, checksums, a link); a zip can be replaced in place, so its date counts too."""
     changed = packs.changed(Path(asset.ref["zip"])) if "zip" in asset.ref else ""
-    path = CACHE / "renders" / (hashlib.sha256(f"{asset.id}|{asset.ref}|{changed}{'|behind' if behind else ''}".encode()).hexdigest() + ".png")
+    path = CACHE / "renders" / (hashlib.sha256(f"{DRAWN}|{asset.id}|{asset.ref}|{changed}{'|behind' if behind else ''}".encode()).hexdigest() + ".png")
     net.used(path)
     return path
 
@@ -40,7 +43,7 @@ def _render_models(todo, behind=False):
         if not fmt:
             return asset, None, f"only comes as {', '.join(asset.formats)}" if asset.formats else "a pack with no picture; open it to see its models"
         try:
-            return asset, {f: materials.mended(c) if f.endswith(".glb") else c for f, c in source.fetch(asset, fmt, "1k").items()}, ""
+            return asset, {f: materials.mended(glb.healed(c)) if f.endswith(".glb") else c for f, c in source.fetch(asset, fmt, "1k").items()}, ""
         except AssetError as e:
             return asset, None, str(e)
         except Exception as e:  # as in pictures(): one odd record must not take the others with it
@@ -314,7 +317,7 @@ def _seen_from(asset, source, back=None):
     """Drawings of a model that show which way it points: from above and from its side, then its back: the picture given, or one in gray. A list of (picture, where it is seen from, what it shows)."""
     try:
         data = next(c for f, c in source.fetch(asset, "glb", "1k").items() if f.endswith(".glb"))
-        faces = glb.solid(data)
+        faces = glb.solid(glb.healed(data))
     except (AssetError, OSError, StopIteration, ValueError, LookupError, TypeError, struct.error):
         faces = []
     behind = ", from behind", "its back"
@@ -361,7 +364,8 @@ def _inside(source, asset):
         return []
     try:
         came = next(c for f, c in source.fetch(asset, "glb", "1k").items() if f.endswith(".glb"))
-        data = materials.mended(came)
+        whole = glb.healed(came)
+        data = materials.mended(whole)
         parts, clips = glb.parts(data), [f"{name} ({seconds:g} s)" for name, seconds in glb.motion(data)["clips"]]
     except (AssetError, OSError, StopIteration, ValueError, LookupError, TypeError, struct.error):
         return []  # only extra: the picture is there
@@ -380,7 +384,9 @@ def _inside(source, asset):
         first.append(f"{'stands upright' if thin[1] == 'y' else f'long along {thin[1]}'}, with its thinner end at {thin}: on a gun that is mostly the muzzle, but check the drawings")
     if len(names := glb.materials(data)) > 1:
         first.append(f"{len(names)} materials: {', '.join(names[:12])}{', ...' if len(names) > 12 else ''}")
-    if data != came:
+    if whole != came:
+        first.append("some of its points are broken, and a game would not draw it; asset_place puts them right")
+    if data != whole:
         first.append("its materials are of an old kind that three.js no longer reads; asset_place turns them into today's")
     first += glb.needs(data) + glb.costs(data)
     said = first + ([f"{len(parts)} parts: {', '.join(parts[:30])}{', ...' if len(parts) > 30 else ''}"] if len(parts) > 1 else [])

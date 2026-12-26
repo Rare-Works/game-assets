@@ -700,8 +700,9 @@ def _fetch(source, asset, other, fmt, resolution, clips, cut, pieces, plays="", 
         own = sheets.stated(files)
         cut = play.size_of(files, cut, own[0] if own else sheets.hint(asset) if tiles else asset.ref.get("frame"))
     came, came_as = [c for _, c in sorted(files.items())], files
-    files = {f: materials.mended(c) if f.lower().endswith(".glb") else c for f, c in files.items()}
-    more["mended"] = files != came_as
+    whole = {f: glb.healed(c) if f.lower().endswith(".glb") else c for f, c in files.items()}
+    files = {f: materials.mended(c) if f.lower().endswith(".glb") else c for f, c in whole.items()}
+    more["healed"], more["mended"] = whole != came_as, files != whole
     if plays:
         play.sheet_of(files, cut, plays)  # says what is wrong before anything is written
     elif cut:
@@ -796,6 +797,8 @@ def place(root, asset_id, slot, fmt="", resolution="1k", replace=False, why="", 
         changed.append("some of its animations left out")
     if max_px or form:
         changed.append("pictures made smaller" if max_px else "the square behind it taken out" if form == smaller.CLEAR else f"turned into {form}")
+    if more["healed"]:
+        changed.append("some broken points put right, so games draw it")
     if more["mended"]:
         changed.append("its materials of an old kind turned into today's")
     changed += more["heard"]

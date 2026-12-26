@@ -27,7 +27,7 @@ USER_AGENT = "game-assets-mcp (MCP server that finds CC0 game assets, used by AI
 ALLOWED = {
     "api.polyhaven.com", "dl.polyhaven.org", "cdn.polyhaven.com", "polyhaven.com",
     "ambientcg.com", "docs.ambientcg.com", "acg-media.struffelproductions.com", "acg-download.struffelproductions.com",
-    "api.github.com", "raw.githubusercontent.com", "media.githubusercontent.com", "quaternius.com", "api.poly.pizza", "static.poly.pizza",
+    "api.github.com", "codeload.github.com", "raw.githubusercontent.com", "media.githubusercontent.com", "quaternius.com", "api.poly.pizza", "static.poly.pizza",
     "openassets.antgames.ai", "openvfx.ai", "mint.gg", "cdn.mint.gg", "api.si.edu", "3d-api.si.edu", "ids.si.edu",
     "arweave.net", "dweb.link", "gateway.pinata.cloud", "huggingface.co",
     "openaccess-api.clevelandart.org", "openaccess-cdn.clevelandart.org",

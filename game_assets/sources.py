@@ -7,6 +7,7 @@ import json
 import math
 import posixpath
 import re
+import tarfile
 import time
 import urllib.parse
 import zipfile
@@ -1800,6 +1801,7 @@ class OpenAssets(Catalog):
     name = "openassets"
     label = "OpenAssets by Ant Games (openvfx.ai/assets), whole catalog: sprites, icons, UI, backgrounds, textures, models, music and sounds, most of it AI-made"
     REPO = "https://raw.githubusercontent.com/open-era/OpenAssets/main"
+    LIST = "https://codeload.github.com/open-era/OpenAssets/tar.gz/refs/heads/main"  # a file per pack, over 2,900 of them: in one download
     LICENSE = f"{REPO}/NOTICE.txt"  # the page their catalog names is gone
     TYPES = {"sprite": "sprite", "portrait": "sprite", "icon": "ui", "ui": "ui", "background": "background", "tileset": "tileset", "model": "model",
              "texture": "texture", "hdri": "hdri", "music": "audio", "sound": "audio", "ambience": "audio"}
@@ -1808,6 +1810,7 @@ class OpenAssets(Catalog):
     def forget(self):
         super().forget()
         self._alone = {}
+
     def in_pack(self, rest):
         """One of its groups, like adventure-sounds, which every result names."""
         group = rest.partition("/")[0]
@@ -1815,10 +1818,45 @@ class OpenAssets(Catalog):
             raise AssetError(f"Unknown pack: openassets:{group}. The group is the first part of an asset's id.")
         return inside
 
+    def rows(self):
+        """Every file in its list, with what the list leaves out because it follows from the pack or the id."""
+        packs, library = [], None
+        try:
+            with tarfile.open(fileobj=io.BytesIO(net.get(self.LIST, DAY)), mode="r|gz") as tar:
+                for member in tar:
+                    folder, _, name = member.name.partition("/")[2].rpartition("/")
+                    if folder != "catalog" or not member.isfile() or not name.endswith(".json") or member.size > net.MAX_BYTES:
+                        continue
+                    if name == "_library.json":
+                        library = json.load(tar.extractfile(member))
+                    elif not name.startswith("_"):
+                        packs.append(json.load(tar.extractfile(member)))
+        except (tarfile.TarError, EOFError, OSError, ValueError, zlib.error) as e:
+            raise AssetError(f"The list of {self.name} can't be read: {e}. Try again later.") from e
+        if not packs or not library:
+            raise AssetError(f"The list of {self.name} isn't where it was. Look for a newer version of game-assets.")
+        if len(library["licenses"]) != 1:  # which art the second one is for would be a guess
+            raise AssetError(f"{self.name} has art under more than one license now, and doesn't say which. Look for a newer version of game-assets.")
+        [free] = library["licenses"].values()
+        for pack in packs:
+            for d in pack["assets"]:
+                item = d["id"].partition("/")[2]
+                yield {"genre": pack["genre"], "type": pack["type"], "url": f"{library['library']}files/{d['id']}.{d['format']}", "page": f"{library['library']}{pack['id']}/#{item}",
+                       "license": free["name"]} | d
+
     def load(self):
-        rows = [d for d in net.get_json(f"{self.REPO}/catalog.json", DAY)["assets"] if d["type"] in self.TYPES]
+        rows = [d for d in self.rows() if d["type"] in self.TYPES]
         free = {text: bool(licenses.classify(text)["license"]) for text in {d["license"] for d in rows}}
         rows = {d["id"]: d for d in rows if free[d["license"]]}
+        moving = {}  # {(pack, set): its frames}: a file each
+        for d in rows.values():
+            if d.get("group") and re.match(r"frame \d", d.get("part") or ""):
+                moving.setdefault((d["id"].partition("/")[0], d["group"]), []).append(d)
+        first = {}
+        for frames in moving.values():
+            if len(frames) > 1:
+                frames.sort(key=lambda d: d["order"])
+                first |= {d["id"]: frames for d in frames}
         out, alone = [], {}
         for d in rows.values():
             kind, maps, title = self.TYPES[d["type"]], {}, d["name"]
@@ -1826,7 +1864,7 @@ class OpenAssets(Catalog):
             surface = kind == "texture" and d.get("related") and f"{stem}-albedo" in rows
             if surface and last == "albedo":
                 maps = {what: rows[i] for i in d["related"] if i in rows and i.startswith(f"{stem}-") and (what := "orm" if i == f"{stem}-orm" else map_of(i.rpartition("-")[2]))}
-            tags = set(d["tags"])
+            tags = {*d["tags"], d.get("style")}
             look = "" if kind in ("model", "audio") else "pixel" if "pixel" in tags else "realistic" if kind == "texture" and "realistic" in tags else "painted"
             size = f"{d['width']}x{d['height']}px" if d.get("width") else ""
             # They don't say how each was made. All but the first 1,242 are filed under generated/, and what code drew or played under generated/procedural/.
@@ -1834,13 +1872,18 @@ class OpenAssets(Catalog):
             asset = Asset(f"openassets:{d['id']}", self.name, title, kind, "Ant Games", d["page"], look=look,
                           view="3d" if kind == "model" else next((v for t, v in self.VIEWS.items() if t in tags), ""), guessed=frozenset({"look", "view"}), pack=d["id"].split("/")[0],
                           tags=" ".join([d["type"], d["genre"], *d["tags"], d["description"]]), formats=[d["format"]], triangles=d.get("triangles") or 0, made=made,
-                          detail=size, ref={"url": d["url"], "ext": d["format"], "sha256": d["sha256"], "thumb": "" if kind == "audio" else d.get("preview") or d["url"]})
+                          detail=size, ref={"url": d["url"], "ext": d["format"], "sha256": d["sha256"], "thumb": d.get("preview") or ("" if kind in ("audio", "model") else d["url"])})
+            if frames := first.get(d["id"]):  # shown once, by its first frame. The others keep their own ids
+                if frames[0] is not d:
+                    alone[asset.id] = asset
+                    continue
+                asset = replace(asset, title=d.get("groupName") or title, detail=", ".join(filter(None, [size, f"frame 1 of {len(frames)}, a file each: the last is openassets:{frames[-1]['id']}"])))
             if surface:
                 alone[asset.id] = asset
             else:
                 out.append(asset)
             if maps:
-                out.append(replace(asset, id=f"openassets:{stem}", title=re.sub(r"\s+albedo$", "", title, flags=re.I), detail=f"{size}, with {', '.join(sorted(set(maps) - {'orm'}))}",
+                out.append(replace(asset, id=f"openassets:{stem}", title=re.sub(r",?\s+albedo( map)?$", "", title, flags=re.I), detail=f"{size}, with {', '.join(sorted(set(maps) - {'orm'}))}",
                                    ref=asset.ref | {"maps": {what: {"url": m["url"], "ext": m["format"], "sha256": m["sha256"]} for what, m in maps.items()}}))
         self._alone = alone
         return out

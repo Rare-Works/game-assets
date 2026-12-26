@@ -153,7 +153,7 @@ Not sure? Ask your AI "what can I ask for?" and it shows you this list (`asset_c
    A character without the moves you need can take them from another asset: `moves` and `clips` put a walk or a sword attack from an animation library on it, fitted to its body, with both makers credited. No clips named? Then it gets one each for standing, walking, running, attacking, getting hit and dying, as far as the library has them. For characters with two arms and two legs.
    And it keeps downloads small: `clips` alone keeps only the animations your game plays, `max_px` and `format="webp"` shrink big pictures, `format="mp3"` long sounds (a 42 second track went from 7.7 MB to 0.64 MB; on Linux, start the tool with `uvx --with lameenc game-assets@latest` for that). A knight with 4 of its 76 clips takes 0.55 MB instead of 3.7.
    Sounds from different makers come out equally loud with `sound="even, trim"`, without the silence around them.
-   Models that also stand far away can get a lighter copy with `asset_lod` ([how](#optional-lower-detail-models)).
+   Models that also stand far away can get a lighter copy with `asset_lod` ([how](#optional-lower-detail-models)), and one with several pictures a copy with a single one, `asset_atlas` ([how](#optional-texture-atlases)).
    Several files of a pack go in with one call, by short names, also a whole numbered row: `slots={"chest": "chest.png", "walk": "walk_000-018"}`. When a site says it was asked too often, it waits and goes on.
 5. `asset_finalize`: puts the final art in the same slot. It says when a sprite's feet are not where the old ones were, so it would float or sink, and with your yes it moves the drawing inside its picture until they are. Your own file stays as it is. A shadow painted in solid color counts as the feet.
    For a 3D model (GLB) it says when the pivot or size is not what the old one had, when it faces another way, and which clips or bones it lacks. With your yes, pivot and size are put right in the game's copy.
@@ -240,7 +240,7 @@ Search everything or one site, turn models around, see surfaces in 3D, stand ins
 | [LazyTextures](https://www.lazytextures.com) | 390 materials, 62 overlays (dust, grunge, window light, sci-fi panels), 9 skies and 297 models (buildings, rooms, streets, nature). Its maps start at 4k and are scaled down to the size you ask for; the models come as FBX, or as GLB when Blender is installed | its license statement, read on every placement |
 | [TextureCan](https://www.texturecan.com) | 643 materials: walls, tiles, wood, fabric, metal, ground, food | its terms page, read on every placement |
 | [Poly Pizza](https://poly.pizza), PSX Pizza | low-poly models, and PS1-style ones when you ask for psx, ps1 or retro; CC0 and CC-BY (needs a key) | the model's own record |
-| [OpenAssets](https://openvfx.ai/assets/) | over 27,000 sprites, icons, UI, backgrounds, textures, models, music and sounds, most of it AI-made | the notice in its repository |
+| [OpenAssets](https://openvfx.ai/assets/) | over 200,000 files: sprites, icons, UI, backgrounds, textures, models, music and sounds, most of it AI-made | the notice in its repository |
 | [Mint](https://mint.gg/free-3d-models) | over 8,500 models, AI-made | the catalog's license file |
 | [Open Source Avatars](https://www.opensourceavatars.com) | rigged characters; the CC0 collections | the collection's record |
 | [Smithsonian](https://3d.si.edu) | 3D scans of museum objects; the CC0 ones | the object's record |
@@ -307,7 +307,7 @@ Everything it keeps lives in `~/.game-assets` (move it with `GAME_ASSETS_HOME`).
 
 ## Credits
 **People who sent code.** Thank you! [Yours is welcome too](https://github.com/Rare-Works/game-assets/blob/main/CONTRIBUTING.md).
-- [@DeBrie](https://github.com/DeBrie): optional lower-detail models, `asset_lod` ([#217](https://github.com/Rare-Works/game-assets/pull/217))
+- [@DeBrie](https://github.com/DeBrie): optional lower-detail models, `asset_lod` ([#217](https://github.com/Rare-Works/game-assets/pull/217)), and texture atlases, `asset_atlas` ([#219](https://github.com/Rare-Works/game-assets/pull/219))
 
 All the artists above, who gave their work away. The related words for searching were made with [potion-base-8M](https://huggingface.co/minishlab/potion-base-8M) by Minish (MIT), and the names in other languages come from [Wikidata](https://www.wikidata.org) (CC0). The preview camera setup comes from [jbcom/game-asset-mcp](https://github.com/jbcom/game-asset-mcp) (MIT). The code here is under the [MIT license](LICENSE); the art it finds is CC0, or CC-BY and OGA-BY when you allow credit.
 
