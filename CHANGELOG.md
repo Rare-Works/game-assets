@@ -1,13 +1,21 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
-## 0.71.0 - not released yet
+## 0.71.0 - 2026-12-26
+### Added
+- `asset_atlas` with `join_meshes=true` also joins the parts of a model that share a picture, so a book set of 40 draws becomes 2. Off unless you ask for it (#30). Built by @DeBrie in #229. Thank you!
+- Pictures from museums can be cut: draw a line around one figure in an old print, or take a drawing off its paper (#228).
+- A model with metal parts in a web game says that three.js draws metal nearly black without an environment, and what to do about it (#228).
+
 ### Changed
 - `asset_atlas` also packs normal, metallic-roughness, occlusion and emissive maps, all in one layout, so parts with different maps can share a draw (#30). Built by @DeBrie in #227. Thank you!
 
 ### Fixed
 - Pictures that carry a small SVG in their notes about who made them have a preview again, instead of "'utf-8' codec can't decode byte 0x89" (#228).
 - `look="undecided"` and `view="undecided"` in a search mean the same as leaving them out, instead of being refused (#228).
+- Models from Kenney's furniture, nature, racing and space kits have their real colors, in previews and in the game. The copy they come from stores them so that a game shows them pale (#228).
+- A museum search keeps a name as you typed it: "Posada" finds the artist and not only inns (#228).
+- Music that says it is a cover or a tribute gets the warning that the tune can be someone else's (#228).
 
 ## 0.70.0 - 2026-12-26
 ### Added

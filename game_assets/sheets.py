@@ -5,7 +5,7 @@ import json
 import re
 from array import array
 
-from PIL import Image, ImageChops, ImageDraw
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageOps
 
 from . import AssetError
 
@@ -185,7 +185,7 @@ def _shadow(solid, axis):
     return [any(data[x::size[0]]) for x in range(size[0])]
 
 
-def _parts(im):
+def _parts(im, most=MOST_PIECES * 2):
     """Everything drawn that stands free of the rest. -> ({part: box}, every run of drawn pixels as y, start, end, part, what each part belongs to, a function that looks that up)"""
     solid = im.getchannel("A").point(lambda a: 255 if a > 8 else 0).tobytes()
     width, boxes, above = im.width, [], []  # above: the runs of the row before, as (start, end, number of its box)
@@ -220,7 +220,7 @@ def _parts(im):
         if runs > MOST_RUNS:
             raise AssetError(TOO_FINE)
     parts = [n for n in range(len(boxes)) if joined[n] == n]
-    if len(parts) > MOST_PIECES * 2:
+    if most and len(parts) > most:
         raise AssetError(TOO_FINE)
     return {n: boxes[n] for n in parts}, drawn, joined, top
 
@@ -270,6 +270,10 @@ def _around(im, points):
         points = [(a, b), (c, b), (c, d), (a, d)]
     area = Image.new("L", im.size)
     ImageDraw.Draw(area).polygon(points, fill=255, outline=255)
+    if im.info.get(SCAN):  # the paper goes on under everything, so the line itself is where the drawing ends
+        out = Image.new("RGBA", im.size)
+        out.paste(off_paper(im, area), mask=area)
+        return out, out.getchannel("A").getbbox()
     _, drawn, _, top = _parts(im)
     inside, size, within = area.tobytes(), {}, {}
     runs = [(drawn[i] * im.width + drawn[i + 1], drawn[i] * im.width + drawn[i + 2], top(drawn[i + 3])) for i in range(0, len(drawn), 4)]
@@ -289,9 +293,49 @@ def _around(im, points):
     return out, keep.getbbox()
 
 
+SCAN = "scan"  # a photo or a scanned print: never see-through, and its paper is no one color
+
+
+def off_paper(im, inside=None):
+    """A drawing on a scanned page without the paper around it: what is about the color of the paper and joined to the edge goes, and paper inside the drawing stays.
+    inside: a mask of the part that counts, all of it by itself. The same picture when that edge isn't nearly all one plain color."""
+    inside = inside or Image.new("L", im.size, 255)
+    if min(im.size) < 8 or not inside.getbbox():
+        return im
+    soft = im.convert("RGB").filter(ImageFilter.BoxBlur(1))  # jpg leaves specks around every line
+    few = (max(8, im.width * 600 // max(600, *im.size)), max(8, im.height * 600 // max(600, *im.size)))  # enough to see what lies along the edge
+    small, within = soft.resize(few), inside.resize(few, Image.NEAREST)
+    rim = ImageChops.subtract(within, ImageOps.expand(within, 1).filter(ImageFilter.MinFilter(3)).crop((1, 1, few[0] + 1, few[1] + 1)))
+    edge = [c for c, on in zip(small.get_flattened_data(), rim.get_flattened_data(), strict=True) if on]
+    paper = tuple(sorted(c[k] for c in edge)[len(edge) // 2] for k in range(3))
+    if sum(max(abs(a - b) for a, b in zip(c, paper, strict=True)) < NEAR_PAPER for c in edge) < 0.85 * len(edge):
+        return im
+    away = ImageChops.difference(soft, Image.new("RGB", im.size, paper)).split()
+    same = ImageChops.lighter(ImageChops.lighter(away[0], away[1]), away[2]).point(lambda d: 255 if d < NEAR_PAPER else 0)
+    same.paste(255, mask=ImageChops.invert(inside))
+    room = ImageOps.expand(same, 1, 255)  # a frame around it joins all of the edge
+    _, runs, _, top = _parts(Image.merge("RGBA", [room] * 4), most=0)  # much faster than a flood fill on a big scan
+    gone, outside = bytearray(room.width * room.height), top(runs[3])
+    for i in range(0, len(runs), 4):
+        if top(runs[i + 3]) == outside:
+            start, end = runs[i] * room.width + runs[i + 1], runs[i] * room.width + runs[i + 2]
+            gone[start:end] = b"\xff" * (end - start)
+    gone = Image.frombytes("L", room.size, bytes(gone)).crop((1, 1, im.width + 1, im.height + 1)).filter(ImageFilter.MedianFilter(5))  # and no specks of the paper
+    if gone.getextrema()[0]:
+        return im  # nothing but paper
+    out = im.copy()
+    out.paste((0, 0, 0, 0), mask=gone)
+    return out
+
+
+NEAR_PAPER = 45
+
+
 def keyed(im):
     """The picture with its plain background color taken out, as old sheets have one, cyan or white, in place of see-through. The same picture when it has none.
     The color must be in at least three corners and along most of the border, and only what is joined to the border goes: a white eye stays."""
+    if im.info.get(SCAN):
+        return off_paper(im)
     if im.getchannel("A").getextrema()[0] <= 8 or min(im.size) < 3:
         return im
     w, h = im.size
@@ -345,6 +389,8 @@ def cut_up(im, cut, known=None):
                 found[n] = (x, y, x + w, y + h)
     elif words == "drawings" or apart:
         im = keyed(im)
+        if im.getchannel("A").getextrema()[0] > 8 and im.info.get(SCAN):
+            raise AssetError("What is around the drawings here isn't one plain color, so they can't be told apart. Say where the one you want is: cut='around 120,40 300,60 310,400 100,380', a line around it with as many points as it needs.")
         if im.getchannel("A").getextrema()[0] > 8:
             raise AssetError("Nothing in this picture is see-through and it has no plain background color, so its drawings can't be told apart. Give the frame size, like 32x32.")
         drawings, drawn, top = _drawings(im, apart)
@@ -458,14 +504,16 @@ def chosen(found, pieces):
 
 def picture_in(files):
     """The one picture among an asset's files that can be cut, as RGBA."""
-    names = [f for f in files if f.lower().endswith((".png", ".webp", ".gif", ".bmp", ".tga"))]
+    names = [f for f in files if f.lower().endswith((".png", ".webp", ".gif", ".bmp", ".tga", ".jpg", ".jpeg"))]
     if len(names) != 1:
         raise AssetError("Only a single picture can be cut, like a sprite sheet or a tileset.")
     try:
         im = Image.open(io.BytesIO(files[names[0]]))
         if im.width * im.height > 8192 * 8192:
             raise AssetError("This picture is too big to cut.")
-        return im.convert("RGBA")
+        out = im.convert("RGBA")
+        out.info[SCAN] = im.format == "JPEG"
+        return out
     except (OSError, ValueError) as e:
         raise AssetError(f"Can't read {names[0]}: {e}") from e
 

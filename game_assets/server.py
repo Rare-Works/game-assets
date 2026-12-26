@@ -425,7 +425,7 @@ def _searched(query, kind="", project="", source="", limit=24, option="", pack="
         typed = list(dict.fromkeys(part.strip() for part in re.split("[,、，،]", query) if part.strip() in listed))
         left = [part.strip() for part in re.split("[,、，،]", query) if part.strip() and part.strip() not in listed]  # like -water
         query, later = ", ".join(typed[:THINGS] + left), typed[THINGS:]
-    query, read_as, unread = languages.read(query, sources.is_english)
+    query, read_as, unread = languages.read(query, sources.is_english, names=getattr(sources.SOURCES.get(source), "museum", False))
     if unread and not query:
         raise AssetError(f"Could not read {', '.join(unread)}. Use plain English words; the names of the assets are in English.")
     minus = r"(?<!\S)-([A-Za-z][\w'-]*)"

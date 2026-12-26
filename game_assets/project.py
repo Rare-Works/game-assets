@@ -701,11 +701,13 @@ def _fetch(source, asset, other, fmt, resolution, clips, cut, pieces, plays="", 
         cut = play.size_of(files, cut, own[0] if own else sheets.hint(asset) if tiles else asset.ref.get("frame"))
     came, came_as = [c for _, c in sorted(files.items())], files
     whole = {f: glb.healed(c) if f.lower().endswith(".glb") else c for f, c in files.items()}
-    files = {f: materials.mended(c) if f.lower().endswith(".glb") else c for f, c in whole.items()}
+    files = {f: materials.fixed(asset, c) if f.lower().endswith(".glb") else c for f, c in whole.items()}
     more["healed"], more["mended"] = whole != came_as, files != whole
     if plays:
         play.sheet_of(files, cut, plays)  # says what is wrong before anything is written
     elif cut:
+        if resolution != "1k" and any(f.lower().endswith((".jpg", ".jpeg")) for f in files):
+            raise AssetError("A cut goes by the 1k size of a picture, the one asset_preview shows: leave resolution out.")
         files = sheets.pieces_of(files, cut, pieces)
     if other:
         files, added, took, theirs, more["kept"], more["lacks"] = _with_moves(files, other[0], other[1], clips)
@@ -800,7 +802,7 @@ def place(root, asset_id, slot, fmt="", resolution="1k", replace=False, why="", 
     if more["healed"]:
         changed.append("some broken points put right, so games draw it")
     if more["mended"]:
-        changed.append("its materials of an old kind turned into today's")
+        changed.append("its colors and materials put right, so games show them as they were made" if asset.ref.get("screen_colors") else "its materials of an old kind turned into today's")
     changed += more["heard"]
     if made_from and any(f.lower().endswith(labels.FONT_EXT) for f in files):
         changed.append("one wrong entry in its character table put right, so browsers open it")

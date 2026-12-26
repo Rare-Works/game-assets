@@ -477,6 +477,11 @@ def needs(data):
     said = []
     if "KHR_materials_pbrSpecularGlossiness" in used:  # materials.mended could not change it
         said.append("Its materials are of an old kind (KHR_materials_pbrSpecularGlossiness) that three.js no longer reads: it loads without its colors and pictures, unless the game puts them on in code. Another model is less work.")
+    metal = [m.get("name") or f"material {n}" for n, m in enumerate(doc.get("materials", []), 1) if "KHR_materials_unlit" not in m.get("extensions", {})
+             and "metallicRoughnessTexture" not in (have := m.get("pbrMetallicRoughness", {})) and have.get("metallicFactor", 1) >= 0.5 and "KHR_materials_pbrSpecularGlossiness" not in m.get("extensions", {})]
+    if metal:
+        said.append(f"It has metal ({', '.join(metal[:4])}{', ...' if len(metal) > 4 else ''}), which three.js draws nearly black when it has nothing to mirror: give the scene an environment "
+                    "(RoomEnvironment with PMREMGenerator is enough), or set metalness = 0 where it shouldn't be metal.")
     if "KHR_materials_transmission" in used:
         said.append("It has real glass (KHR_materials_transmission): while it is in view, three.js draws the whole scene twice. For a game, set transmission = 0, transparent = true and opacity = 0.3 on that material.")
     for name, tool in {"KHR_draco_mesh_compression": "DRACOLoader", "EXT_meshopt_compression": "MeshoptDecoder", "KHR_texture_basisu": "KTX2Loader"}.items():

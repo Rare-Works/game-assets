@@ -1481,6 +1481,7 @@ class Kenney3D(HubCopy):
     """Every model of Kenney's 3D kits, from the copy codepawl keeps as a dataset on Hugging Face: plain GLB that needs no decoder.
     kenney.nl itself blocks AI agents and is never contacted. A kit is a pack, kenney3d:<kit>, and a model is kenney3d:<kit>:<model>."""
     name = "kenney3d"
+    SCREEN_COLORS = {"furniture-kit", "nature-kit", "racing-kit", "space-kit"}  # kits without a picture: this copy holds their plain colors as screens show them (see materials.recolored)
 
     @property
     def label(self):
@@ -1515,7 +1516,8 @@ class Kenney3D(HubCopy):
         title, kit, author, triangles, animated, rigged, glb_path, size, *_ = self._models()[key]
         return Asset(f"{self.name}:{key.replace('/', ':', 1)}", self.name, title, "model", author, f"https://kenney.nl/assets/{key.split('/')[0]}", look="lowpoly", view="3d",
                      guessed=frozenset({"look"}), pack=kit, formats=["glb"], triangles=triangles, score=score,
-                     detail=", ".join(x for x in ("animated" if animated else "", "rigged" if rigged else "", f"{size // 1024} KB") if x), ref={"key": key})
+                     detail=", ".join(x for x in ("animated" if animated else "", "rigged" if rigged else "", f"{size // 1024} KB") if x),
+                     ref={"key": key} | ({"screen_colors": True} if key.split("/")[0] in self.SCREEN_COLORS else {}))
 
     def search(self, query, kind):
         if kind not in ("", "model"):

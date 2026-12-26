@@ -79,8 +79,9 @@ def _pieces(word):
     return out, [rest for rest in left if set(rest) - _PARTICLES and re.search(r"\w", rest)]
 
 
-def read(query, english):
-    """english: tells whether a word is one the assets are named with. -> (the query in English, [(what was said, how it was read)], [words that could not be read])"""
+def read(query, english, names=False):
+    """names: the pictures searched carry names and titles as they were given, like those of a museum, so a word is also looked for as it was typed.
+    english: tells whether a word is one the assets are named with. -> (the query in English, [(what was said, how it was read)], [words that could not be read])"""
     done, read_as, unread = [], [], []
     for part in re.split("[,、，،]", query):
         words, out, small = part.split(), [], []
@@ -113,8 +114,8 @@ def read(query, english):
             out = [o for n, o in enumerate(out) if n not in small]
         if len(out) == 1 and told and not out[0][0]:
             done += [word.replace("_", " ") for word in out[0][2].split()]  # two meanings: search both
-            if out[0][1].isascii() and not re.search("[,、，،]", query):
-                done.append(out[0][1])  # it could be a rare English word after all
+            if out[0][1].isascii() and (names or not re.search("[,、，،]", query)):
+                done.insert(len(done) - len(out[0][2].split()) if names else len(done), out[0][1])  # it could be a rare English word after all, or a name
         else:
             done.append(" ".join(minus + (found.split()[0].replace("_", "-" if minus else " ") if said else found) for minus, said, found in out))
     if not read_as and not unread:

@@ -80,6 +80,40 @@ def _today(doc, blob, was, see_through, uses, made):
     return out
 
 
+def _linear(v):
+    """A color as screens show it, as the light glTF counts in."""
+    return v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4
+
+
+def pale(doc):
+    """The plain colors in a model, those that no picture and no unlit material goes with."""
+    return [m for m in doc.get("materials", []) if "baseColorTexture" not in (have := m.get("pbrMetallicRoughness", {})) and have.get("baseColorFactor", [1, 1, 1])[:3] != [1, 1, 1]
+            and "KHR_materials_unlit" not in m.get("extensions", {})]
+
+
+def recolored(data):
+    """A .glb whose plain colors were saved as screens show them, with the ones glTF wants. As they were, a game shows them pale.
+    One that doesn't say it isn't metal counts as metal, which three.js draws nearly black: that is said too."""
+    try:
+        doc, blob = glb.split(data)
+        if not (todo := pale(doc)):
+            return data
+        for m in todo:
+            have = m["pbrMetallicRoughness"]
+            have["baseColorFactor"] = [round(_linear(v), 5) for v in have["baseColorFactor"][:3]] + have["baseColorFactor"][3:]
+        for m in doc["materials"]:
+            if "KHR_materials_unlit" not in m.get("extensions", {}) and "metallicRoughnessTexture" not in (have := m.setdefault("pbrMetallicRoughness", {})):
+                have.setdefault("metallicFactor", 0)
+        return glb.rebuilt(doc, blob)
+    except (AssetError, KeyError, IndexError, TypeError, ValueError, AttributeError, struct.error, json.JSONDecodeError):
+        return data
+
+
+def fixed(asset, data):
+    """The .glb of an asset with materials a game shows right."""
+    return recolored(mended(data)) if asset.ref.get("screen_colors") else mended(data)
+
+
 def mended(data):
     """The .glb with today's kind of material, the same bytes when it has no old ones or is packed in a way the tool can't change."""
     try:

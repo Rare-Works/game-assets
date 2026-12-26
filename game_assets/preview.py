@@ -20,7 +20,7 @@ from .project import inside
 CELL, LABEL, COLUMNS = 256, 34, 4
 
 
-DRAWN = 2  # goes up when models are drawn or put right in another way, so no old picture of them is shown
+DRAWN = 3  # goes up when models are drawn or put right in another way, so no old picture of them is shown
 
 
 def _model_key(asset, behind=False):
@@ -43,7 +43,7 @@ def _render_models(todo, behind=False):
         if not fmt:
             return asset, None, f"only comes as {', '.join(asset.formats)}" if asset.formats else "a pack with no picture; open it to see its models"
         try:
-            return asset, {f: materials.mended(glb.healed(c)) if f.endswith(".glb") else c for f, c in source.fetch(asset, fmt, "1k").items()}, ""
+            return asset, {f: materials.fixed(asset, glb.healed(c)) if f.endswith(".glb") else c for f, c in source.fetch(asset, fmt, "1k").items()}, ""
         except AssetError as e:
             return asset, None, str(e)
         except Exception as e:  # as in pictures(): one odd record must not take the others with it
@@ -229,6 +229,8 @@ def pictures(items, draw=True, seconds=None, whole=False):
                     return next(data for name, data in source.fetch(asset, "", "1k").items() if name.endswith(".png")), ""
                 except (AssetError, StopIteration):
                     pass  # then its one frame
+            if asset.ref.get("screen_colors") and convert.blender():
+                return None, ""  # its own picture is as pale as the file
             return source.thumb(asset), ONE_FRAME if asset.ref.get("zoomed") else ""
         except AssetError as e:
             return None, str(e)
@@ -366,7 +368,7 @@ def _inside(source, asset):
     try:
         came = next(c for f, c in source.fetch(asset, "glb", "1k").items() if f.endswith(".glb"))
         whole = glb.healed(came)
-        data = materials.mended(whole)
+        data = materials.fixed(asset, whole)
         parts, clips = glb.parts(data), [f"{name} ({seconds:g} s)" for name, seconds in glb.motion(data)["clips"]]
     except (AssetError, OSError, StopIteration, ValueError, LookupError, TypeError, struct.error):
         return []  # only extra: the picture is there
