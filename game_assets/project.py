@@ -587,7 +587,7 @@ def _place(root, data, slot, kind, files, entry):
 
 def _check_free(root, data, slot, replace):
     option, _, name = slot.rpartition("/")
-    if option and option not in data.get("options", {}):
+    if _SLOT.fullmatch(option) and _SLOT.fullmatch(name) and option not in data.get("options", {}):
         raise AssetError(f"No option called {option}. What stands before a slash is a look made with style_option. Write {option}-{name} for a plain slot name.")
     if slot in data["assets"]:
         if not replace:
