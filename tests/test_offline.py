@@ -2530,7 +2530,7 @@ def test_a_repo_that_states_its_models_sizes(monkeypatch):
     assert others and all(a.triangles == 0 and a.metres == () and a.detail == "" for a in others)
 
 
-def test_an_animation_with_a_file_for_each_frame_is_one_result():
+def test_an_animation_with_a_file_for_each_frame_is_one_result(monkeypatch):
     source = sources.SOURCES["github"]
     pack = "github/psy88620/game-assets"
     found = [a for a in source.search("archer walk", "sprite") if a.id.startswith(f"{pack}:")]
@@ -2546,6 +2546,8 @@ def test_an_animation_with_a_file_for_each_frame_is_one_result():
     assert any(a.id.endswith("icon_94.png") for a in sources.in_pack("github/SpriteCook/spritecook-free-game-assets", "ice shield", shown=True))  # found by what it shows
     some, files = sources.some_of(pack, 16)
     assert files == len(inside) and not {a.id for a in some} & source.rows(source.pack(pack))[1]  # every file counts, but only the first of an animation is shown
+    monkeypatch.setattr(server.preview, "pictures", lambda items, **_: [(None, None, "", "not drawn here") for _ in items])
+    assert f"of the {files} files in this pack, from each of its folders. asset_search with this pack lists all of them, the frames of an animation as one result." in server.asset_preview([pack])[0]
     nothing, listed = server.asset_search("zeppelin", pack=pack), {a.title for a in sources.in_pack(pack, shown=True)}
     assert set(nothing.partition(", like ")[2].partition(". An empty query")[0].split(", ")) <= listed  # what it names is what an empty query shows
     assert [a.title for a in source.search("golem.png", "sprite") if a.id == f"{pack}:characters/monsters_2/golem.png"]  # a single picture stays one
