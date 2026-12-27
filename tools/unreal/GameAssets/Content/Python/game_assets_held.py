@@ -107,8 +107,8 @@ def _true_size(scene, body):
             if seen <= half <= seen + much:
                 middle.append(v)
             seen += much
-        # As much of two sizes: the bone nearest the top decides, then the one that isn't squashed or stretched itself.
-        size = min(middle, key=lambda v: min((above(bone), own(bone)) for bone in moves if any(abs(w - v) <= v * 0.02 for w in each[bone])))
+        # As much of two sizes: the bone nearest the top decides, then a size that is right already, then the bone that isn't squashed or stretched itself.
+        size = min(middle, key=lambda v: min((above(bone), not 0.98 < v < 1.02, own(bone)) for bone in moves if any(abs(w - v) <= v * 0.02 for w in each[bone])))
         if 0.98 < size < 1.02 or size < 1e-6:
             continue
         grow, shrink = ([v, 0, 0, 0, 0, v, 0, 0, 0, 0, v, 0, 0, 0, 0, 1] for v in (size, 1 / size))

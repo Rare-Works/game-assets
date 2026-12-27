@@ -6175,7 +6175,7 @@ def test_unreal_sizes_a_character_by_most_of_its_skin(monkeypatch):
     monkeypatch.syspath_prepend(str(Path(__file__).parent.parent / "tools/unreal/GameAssets/Content/Python"))
     held = importlib.import_module("game_assets_held")
 
-    def person(size, squash=1.0, spare=False, eyes=2, beside=False):
+    def person(size, squash=1.0, spare=False, eyes=2, beside=False, body_scale=1.0):
         """A body bone and two eye bones, which move the last corners. The smile moves only the last corner, written the short way."""
         body, views, kinds = bytearray(), [], []
 
@@ -6201,7 +6201,7 @@ def test_unreal_sizes_a_character_by_most_of_its_skin(monkeypatch):
                  "nodes": [{"children": [1, 2]}, dict(eye), dict(eye), {"mesh": 0, "skin": len(skins) - 1}],
                  "meshes": [{"primitives": [piece]}], "skins": skins, "bufferViews": views, "accessors": kinds}
         if beside:  # the eyes hang next to the body, not on it
-            scene["nodes"][0], scene["scenes"] = {}, [{"nodes": [0, 1, 2, 3]}]
+            scene["nodes"][0], scene["scenes"] = {"scale": [body_scale] * 3}, [{"nodes": [0, 1, 2, 3]}]
         return held._join(scene, body)
 
     def opened(data):
@@ -6214,6 +6214,8 @@ def test_unreal_sizes_a_character_by_most_of_its_skin(monkeypatch):
         scene, spots, _ = opened(held.held(person(size, squash=squash, eyes=eyes, beside=beside)))
         assert spots[5] == pytest.approx((1 / size, 2 / size, 0))
         assert beside or scene["nodes"][1]["scale"] == pytest.approx([1, 1, 1])  # only a bone on another bone gets its size back
+    # Body and eyes both made small, the body rests at the size it was made: nothing to resize.
+    assert opened(held.held(person(0.01, squash=0.02, eyes=3, beside=True, body_scale=0.01)))[1][5] == (1, 2, 0)
     for spare in (False, True):  # also with a skin that nobody wears in front of it
         scene, spots, (smile, turned) = opened(held.held(person(100, spare=spare)))
         assert spots[5] == pytest.approx((0.01, 0.02, 0)) and smile[5] == pytest.approx((0, 0, 0.04)) and smile[4] == (0, 0, 0)
