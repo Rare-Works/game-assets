@@ -76,7 +76,7 @@ Optional: install [Blender](https://www.blender.org/download/) to get pictures o
 | `uvx game-assets@latest` | by itself, each time your client starts it. Without `@latest` it stays on the version it first got |
 | Claude Code plugin | turn it on once: `/plugin`, **Marketplaces**, pick `rare-works`, turn on auto-update. By hand: **Update marketplace** in the same place, then `/reload-plugins` |
 | Claude Desktop file | download [game-assets.mcpb](https://github.com/Rare-Works/game-assets/releases/latest/download/game-assets.mcpb) again and open it |
-| Blender, Godot, Unity, Unreal and VS Code add-ons | download the file again from [Set up](#set-up) and install it over the old one. In Unity, a git URL is updated with **Update** in the Package Manager |
+| Blender, Godot, Unity, Unreal and VS Code add-ons | download the file again from [Set up](#set-up) and install it over the old one. In Unity, a git URL is updated with **Update** in the Package Manager. In Unreal, ask your agent to add your art to the level again: what an older version brought in is then imported anew, with the fixes. What you changed in Unreal yourself stays |
 
 From 0.56.0 on, your agent tells you once per session when a newer version is out, and how to get it. The tool never updates itself. The add-ons don't tell you yet: press **Watch > Custom > Releases** on this page to get a mail from GitHub.
 
@@ -192,7 +192,8 @@ Use the original when the extra key is absent. The game decides when to switch.
 
 With Blender installed, pass `compare=True` to see the original and simplified models side by side,
 with their triangle counts. Both use the same camera and scale. Look for changes to the silhouette or
-missing parts before switching. This picture is returned in the reply. If Blender is missing or cannot
+missing parts before switching. Colors painted on the model can smear when many triangles go, like dark
+trousers running into a red shirt: keep more of them, with `ratio=0.75`. This picture is returned in the reply. If Blender is missing or cannot
 render the pair, you still get the simplified GLB.
 
 The glTF Transform error limit is `0.01` for static models and `0.015` for models with skins or
@@ -263,6 +264,8 @@ Keep any required credit and mention the texture atlas when you distribute the c
 2. Ask. `scene_look` shows the agent what is in the open scene, where and how big, with a picture. `scene_add` puts placed art at the spots it picks, as many copies as you want, a surface on the things it names, or a sky around it all. `scene_change` moves, turns, scales or takes out what it added.
 
 Your view turns to what it added, and the editor says what that was, where and how big, whatever tab you have open. Everything it does is a step that undo takes back, and it never saves your scene. It adds only art that is in your game already and never moves or removes what you made yourself. Only a surface or a sky you ask for replaces the one that was there. It can't run code in your editor. The panel and the agent pass each other small files in `~/.game-assets/editors`, so nothing listens on the network. While the switch is on, your agent, and so the AI service behind it, can see the names of the things in the open scene and a picture of it.
+
+In Unreal, still models get collision that follows their shape, so you can walk through a door frame. A sound loops when the name of its slot says it goes on: `ambient`, `ambience`, `music`, `loop`, `wind`, `rain`, `hum`, `drone`, `campfire`, `river` or `waterfall`. Not when it is a short tune, like `music-victory`. The switch is **Looping** on the sound itself.
 
 ## Without an agent
 The same tool works in a terminal:
