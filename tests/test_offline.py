@@ -5755,7 +5755,7 @@ def test_a_drawn_sprite_is_shown_by_one_frame_and_says_how_it_plays(monkeypatch,
     assert "cut='72x72' play='loop 1-2 at 12'" in fox.detail and fox.made == "AI" and Image.open(io.BytesIO(source.thumb(fox))).size == (72, 72)
     assert "the first of 2 frames, which are one loop" in server.asset_preview([fox.id])[0]
     server.asset_place(str(game), fox.id, "fox", cut="72x72", play="loop 1-2 at 12")
-    entry = project.load(game)["fox"]
+    entry = project.load(game)["assets"]["fox"]
     assert entry["license"] == "CC0-1.0" and "goemon-labs/pixel-grove" in json.dumps(entry)
     with pytest.raises(AssetError, match="checksum differs"):
         source.fetch(source.get("fox-iso"), "", "1k")
