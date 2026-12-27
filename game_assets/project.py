@@ -54,7 +54,17 @@ def load(root):
         if isinstance(slot, str) and (a := data["assets"].get(slot)):
             theirs = {k: a[k] for k in ("title", "author", "license", "source", "credit", "changed") if a.get(k)}
             data["made_from"][rel] = {"slot": slot} | theirs | ({"moves": a["moves"]} if a.get("moves") else {})
+    for a in data["assets"].values():  # final art put in up to 0.72 has no credit line, whatever its license asks for
+        said = [a.get(k) for k in ("title", "author", "license", "source")]
+        if a.get("status") == "final" and not a.get("credit") and all(said):
+            a |= _owed(*said)
     return data
+
+
+def _owed(title, author, license, source):
+    """The credit line of final art, from what the user said about it, when its license asks for one."""
+    by = licenses.classify(license)["credit"]
+    return {"credit": licenses.credit_line(title, author, source, by)} if by else {}
 
 
 def _save_manifest(root, data):
@@ -1014,6 +1024,19 @@ def make_atlas(root, slot, *, join_meshes=False):
     return copies[0]["path"] if copies else None, details, credit
 
 
+def _credit_kept(old, title, author, license, source):
+    """What the record of final art says about credit. A changed copy of the work that was there still owes that work its line."""
+    said = _owed(title, author, license, source)
+    if said and not old.get("license_check"):  # the old line was only what the user said too: the newest word counts
+        return said
+    if old.get("credit") and re.search(re.escape(old["source"].rstrip("/")) + r"(?![\w-])", source, re.I):
+        before = old.get("changed", "")
+        changed = ", ".join(dict.fromkeys([*filter(None, before.split(", ")), "changed for this game"]))
+        out = {k: old[k] for k in ("made", "license_check", "moves") if old.get(k)}
+        return out | {"changed": changed, "credit": old["credit"].removesuffix(f" ({before})") + f" ({changed})"}
+    return said
+
+
 @exclusive
 def finalize(root, slot, path, author, license, source, title="", same_feet=False):
     """Swaps a placeholder for the real art, in the same place. same_feet: moves the drawing in its picture, or the model on its pivot, so it stands where the old one stood.
@@ -1079,6 +1102,11 @@ def finalize(root, slot, path, author, license, source, title="", same_feet=Fals
                          f"Missing from the new art: {', '.join(sorted(before - after))}")
     entry = {"status": "final", "title": title or new.stem, "pack": "", "author": author, "license": license, "source": source,
              "replaced": old.get("replaced") or {"title": old["title"], "asset_id": old.get("asset_id", "")} | ({"why": old["why"]} if old.get("why") else {})} | ({"animation": True} if old.get("animation") else {}) | more
+    entry |= _credit_kept(old, entry["title"], author, license, source)
+    if entry.get("credit"):
+        said = [*said, f"It asks for credit: the game must show the line in {CREDITS} under 'Credits the game must show'. The user has to know that."]
+    elif "credit" in (why := licenses.classify(license)["reason"]):
+        said = [*said, f"No credit line was written, look at its license with the user: {why}. For a credit license, give its full name, like CC-BY-4.0."]
     return _place(root, data, slot, old["kind"], files, entry)[0], said
 
 

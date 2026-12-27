@@ -1556,6 +1556,38 @@ def test_credit_art_needs_the_projects_yes_and_its_line_is_written(library, game
     assert project.filters_of(project.load(game)["style"]) == {}
 
 
+def test_final_art_keeps_the_credit_it_owes(library, game, monkeypatch):
+    credit_art(library, monkeypatch)
+    server.project_style(str(game), credit=True)
+    project.place(game, f"library:a:{SHEET}", "oak")
+    checked = project.load(game)["assets"]["oak"]["license_check"]
+    art, page = game / "new.png", "https://example.org/oak"
+    base = f'"Oak" by Sam Lee ({page}), CC BY 4.0: https://creativecommons.org/licenses/by/4.0/'
+    shown = lambda: (game / project.CREDITS).read_text().partition("## Credits the game must show")[2]
+    # a lighter copy of the same work, twice: one line, which says once that it was changed
+    for i in range(2):
+        art.write_bytes(b"lighter %d" % i)
+        out = server.asset_finalize(str(game), "oak", str(art), "Sam Lee", "CC-BY-4.0", f"made smaller from {page}/", "Oak, lighter")
+        assert "asks for credit" in out and shown().count("\n- ") == 1 and f"- {base} (changed for this game)\n" in shown()
+    assert project.load(game)["assets"]["oak"]["license_check"] == checked
+    # another work, whose address only begins the same
+    art.write_bytes(b"other")
+    server.asset_finalize(str(game), "oak", str(art), "Ann", "CC BY 3.0", page + "-2", "Elm")
+    line = f'- "Elm" by Ann ({page}-2), CC BY 3.0: https://creativecommons.org/licenses/by/3.0/\n'
+    assert line in shown() and "Sam Lee" not in shown()
+    # a game whose line was lost by an older version gets it back
+    data = json.loads((game / project.MANIFEST).read_text())
+    del data["assets"]["oak"]["credit"]
+    (game / project.MANIFEST).write_text(json.dumps(data))
+    assert line[2:-1] in server.asset_audit(str(game))
+    # a license that can't be written as a line is told, and art that owes nothing says nothing
+    server.asset_finalize(str(game), "oak", str(art), "Ann", "CC BY 4.0", page + "-2", "Elm")  # the user got it wrong before
+    assert "CC BY 4.0" in shown() and "CC BY 3.0" not in shown()
+    assert "No credit line was written" in server.asset_finalize(str(game), "oak", str(art), "Bo", "CC-BY", page + "-3")
+    assert "credit" not in server.asset_finalize(str(game), "oak", str(art), "Ann", "owned by the studio", "drawn by hand")
+    assert not shown()
+
+
 @pytest.mark.parametrize("author, page", [("", "https://example.org/oak"), ("unknown", "https://example.org/oak"), ("Sam Lee", "")])
 def test_credit_art_with_no_author_or_page_is_refused(library, game, monkeypatch, author, page):
     credit_art(library, monkeypatch, author, page)

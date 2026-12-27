@@ -1,6 +1,15 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.73.0 - 2026-12-27
+### Added
+- `asset_lod` with `ratios=[0.75, 0.5, 0.25]` makes several lighter copies of a model in one call, each from the original, and shows them side by side with `compare=true` when Blender is there (#244). Built by @DeBrie in #248. Thank you!
+
+### Fixed
+- `asset_finalize` keeps the credit line when the final art is a changed copy of CC-BY or OGA-BY art, and says that it was changed. Before, the line was lost, so the maker was missing under "Credits the game must show" (#249).
+- Other final art whose license asks for credit gets its line in `ASSET_CREDITS.md` too, and the answer says so (#249).
+- Games that lost credit lines this way get them back: `asset_audit` shows them right away, and `ASSET_CREDITS.md` has them again after the next change to the art (#249).
+
 ## 0.72.0 - 2026-12-26
 ### Added
 - `asset_lod` also makes a lighter copy of your final art, shows both side by side with `compare=true` when Blender is there, and web games find the copy in `asset-paths.json` (#30). Built by @DeBrie in #232. Thank you!
