@@ -440,6 +440,9 @@ def museum_last(found, query, kind):
 
 
 def is_kind(asset, kind):
+    """A character whose source has read many clips in it stays a model, and is found as an animation too."""
+    if kind == "animation" and asset.kind == "model" and not asset.narrow and "clips" in asset.ref:
+        return is_animation({"clips": asset.ref["clips"], "mesh": True})
     return asset.narrow == kind if kind in NARROW else asset.kind == kind
 
 
@@ -462,7 +465,7 @@ def can_have(source, kind, related=False):
 def may_be(asset, kind):
     """A kind that was only read from a title or file name does not rule out another kind of picture."""
     if kind in NARROW:
-        return asset.narrow == kind
+        return is_kind(asset, kind)
     if kind == "font" and asset.kind != "font" and "entry" not in asset.ref and "font" not in tokens(asset.title):
         return False  # one picture is only a font when it says so; a pack can hold some
     # An animation's guessed kind is animation or model, never a picture.
@@ -1713,9 +1716,8 @@ class Set3D(Source):
         title, words, triangles, size, file, _, picture, clips, rigged, look, real, *full = self._set()["models"][key]
         said = [_metres(size) if real else f"not in real size, {size[1]:.3g} high in the file: scale it", f"rigged, clips: {', '.join(clips[:8])}{', ...' if len(clips) > 8 else ''}" if clips else "rigged" if rigged else "",
                 f"the full one has {full[2]:,} triangles (resolution=2k)" if full else ""]
-        moves = is_animation({"clips": clips, "mesh": True})
         return Asset(f"{self.name}:{key}", self.name, title, "model", self.author, self.page, look=look, view="3d", triangles=triangles, metres=tuple(size) if real else (),
-                     narrow="animation" if moves else "", tags=" ".join([words, *clips]), formats=["glb"], made=self.made, credit=self.credit, score=score, detail=", ".join(x for x in said if x), ref={"key": key, "file": file, "clips": clips, "picture": picture})
+                     tags=" ".join([words, *clips]), formats=["glb"], made=self.made, credit=self.credit, score=score, detail=", ".join(x for x in said if x), ref={"key": key, "file": file, "clips": clips, "picture": picture})
 
     def search(self, query, kind):
         if kind not in ("", "model"):
