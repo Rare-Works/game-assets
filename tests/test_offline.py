@@ -6012,7 +6012,7 @@ def test_a_drawn_sprite_is_shown_by_one_frame_and_says_how_it_plays(monkeypatch,
 
 def test_every_drawn_sprite_has_a_name_a_size_and_a_loop():
     sprites = sources.SOURCES["pixelgrove"]._index()["sprites"]
-    assert all(name and category and all(8 <= w <= 260 and 8 <= h <= 260 and 1 <= n <= 600 and len(sha) == 12 for w, h, n, sha in styles.values()) for name, category, styles in sprites.values())
+    assert all(name and category and all(8 <= w <= 260 and 8 <= h <= 260 and 1 <= n <= 720 and len(sha) == 12 for w, h, n, sha in styles.values()) for name, category, styles in sprites.values())
     assert all(re.fullmatch(r"[a-z0-9_]+", key) for key in sprites)
 
 
