@@ -3504,10 +3504,10 @@ def one_size(found):
 
 
 def some_of(pack_id, most):
-    """-> (up to so many assets that show what is in a pack, from each of its folders in turn; how many it holds), or ([], 0) for what is no pack.
+    """-> (up to so many assets that show what is in a pack, from each of its folders in turn, an animation of many files by its first; how many files it holds), or ([], 0) for what is no pack.
     Sounds and fonts only when there is nothing to see."""
     try:
-        inside = in_pack(pack_id, shown=True)
+        inside, files = in_pack(pack_id, shown=True), len(in_pack(pack_id))
     except AssetError:
         return [], 0
     if not all(a.id.startswith((f"{pack_id}:", f"{pack_id}/")) for a in inside):  # the id of one file: some sources open its pack for that too
@@ -3517,7 +3517,7 @@ def some_of(pack_id, most):
     for a in seen:
         folders.setdefault(a.id.rpartition("/")[0], []).append(a)
     turns = [a for row in itertools.zip_longest(*map(_spread, folders.values())) for a in row if a]
-    return sorted(turns[:most], key=lambda a: a.id), len(inside)
+    return sorted(turns[:most], key=lambda a: a.id), files
 
 
 def _spread(row):
