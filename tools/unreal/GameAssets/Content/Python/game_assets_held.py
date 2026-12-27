@@ -97,7 +97,7 @@ def _true_size(scene, body):
         sizes, half = sorted((v, much) for bone, much in moves.items() for v in each[bone]), 0
         for size, much in sizes:
             half += much
-            if half * 2 >= sum(moves.values()) * 3:
+            if half * 2 > sum(moves.values()) * 3:  # as much of each: the bigger one, for bones rest squashed and not stretched
                 break
         if 0.98 < size < 1.02 or size < 1e-6:
             continue
