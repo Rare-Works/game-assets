@@ -14,6 +14,7 @@ Version numbers follow [Semantic Versioning](https://semver.org): while it start
 - Unreal: the sky no longer blocks characters once the game starts (#233).
 - Unreal: still models get collision that follows their shape, so you can walk through a door frame or an arch (#233).
 - Unreal: music, wind and other sounds that go on are set to loop, going by the name of their slot (#233).
+- Unreal: art that an older add-on brought in is imported again, with these fixes, when your agent adds it to the level again. What you changed in Unreal yourself stays as it is (#233).
 - A slot name with a slash says what the slash means, instead of an error about looks (#233).
 
 ## 0.71.0 - 2026-12-26
