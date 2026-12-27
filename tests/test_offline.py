@@ -2344,6 +2344,18 @@ def test_scenario_and_khronos_state_their_makers():
     assert "Duck" not in {p["title"] for p in packs}  # Sony's own license
 
 
+def test_a_repo_that_states_its_models_sizes(monkeypatch):
+    source = sources.SOURCES["github"]
+    plants = source.in_pack("github/naurunnahansa/horrd-garden")
+    assert len(plants) == 20 and all(a.made == "AI" and a.triangles > 30_000 and len(a.metres) == 3 and " m" in a.detail and a.author == "Horrd" for a in plants)
+    lemon = next(a for a in plants if a.id.endswith(":lemon-tree"))
+    seen = []
+    monkeypatch.setattr(source, "_read", lambda p, path: seen.append(p["root"] + path) or b"picture")
+    assert source.thumb(lemon) == b"picture" and seen == ["previews/lemon-tree.webp"]
+    others = [a for a in source.search("bench", "model") if "horrd" not in a.id]
+    assert others and all(a.triangles == 0 and a.metres == () and a.detail == "" for a in others)
+
+
 def test_repo_pictures_and_lfs_stubs(monkeypatch):
     source = sources.SOURCES["github"]
     asset = next(a for a in source.search("bench", "model") if "Polygonal" in a.author)

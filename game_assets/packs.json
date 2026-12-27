@@ -4362,5 +4362,184 @@
   "only": "\\.gltf$",
   "skip": "^(PFP|Avatar|IOU Pirates|Events|Pirate Skins|Lore Characters|Achievements |ship_shards)/|blueprint|achievement|depr[ei]c|ds_store|template|raffle|/old|test|\\(\\d\\)\\.",
   "tags": "voxel pirate ship boat sea ocean island monster fantasy"
+ },
+ {
+  "id": "github/naurunnahansa/horrd-garden",
+  "source": "github",
+  "author": "Horrd",
+  "repo": "naurunnahansa/horrd-garden",
+  "ref": "9d7f24afe832e022d3cb3eccc06c09a304d7b2f5",
+  "root": "models/",
+  "license_file": "LICENSE",
+  "page": "https://horrd.com/models/garden/",
+  "look": "realistic",
+  "view": "3d",
+  "tile_px": 0,
+  "title": "Horrd Garden",
+  "made": "AI",
+  "pictures": "previews/",
+  "models": {
+   "japanese-maple": [
+    63827,
+    [
+     0.768,
+     0.673,
+     0.362
+    ]
+   ],
+   "lemon-tree": [
+    39901,
+    [
+     0.994,
+     1.151,
+     0.703
+    ]
+   ],
+   "fig-tree": [
+    57106,
+    [
+     1.071,
+     1.218,
+     0.79
+    ]
+   ],
+   "cypress": [
+    77953,
+    [
+     1.065,
+     4.161,
+     1.027
+    ]
+   ],
+   "birch": [
+    67241,
+    [
+     2.466,
+     3.647,
+     2.045
+    ]
+   ],
+   "boxwood-ball": [
+    53811,
+    [
+     0.477,
+     0.855,
+     0.475
+    ]
+   ],
+   "clipped-hedge": [
+    80121,
+    [
+     1.473,
+     0.858,
+     0.466
+    ]
+   ],
+   "bamboo-screen": [
+    94202,
+    [
+     2.39,
+     2.204,
+     1.281
+    ]
+   ],
+   "lavender": [
+    81241,
+    [
+     0.33,
+     0.44,
+     0.321
+    ]
+   ],
+   "hydrangea-shrub": [
+    65285,
+    [
+     0.908,
+     0.793,
+     0.848
+    ]
+   ],
+   "rose-bush": [
+    69751,
+    [
+     0.706,
+     0.688,
+     0.52
+    ]
+   ],
+   "climbing-ivy": [
+    33799,
+    [
+     1.457,
+     1.898,
+     0.484
+    ]
+   ],
+   "wisteria": [
+    75764,
+    [
+     2.051,
+     2.129,
+     0.762
+    ]
+   ],
+   "flowering-jasmine": [
+    39386,
+    [
+     0.376,
+     0.564,
+     0.172
+    ]
+   ],
+   "fountain-grass": [
+    77819,
+    [
+     1.399,
+     0.945,
+     1.434
+    ]
+   ],
+   "agave": [
+    35118,
+    [
+     0.958,
+     0.62,
+     0.929
+    ]
+   ],
+   "hosta": [
+    69726,
+    [
+     0.597,
+     0.395,
+     0.597
+    ]
+   ],
+   "bird-nest-fern": [
+    54635,
+    [
+     0.55,
+     0.461,
+     0.403
+    ]
+   ],
+   "yucca": [
+    50946,
+    [
+     0.71,
+     1.463,
+     0.691
+    ]
+   ],
+   "banana-plant": [
+    35914,
+    [
+     0.976,
+     1.119,
+     0.727
+    ]
+   ]
+  },
+  "tags": "plant garden balcony"
  }
 ]

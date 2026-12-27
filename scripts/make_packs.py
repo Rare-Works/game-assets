@@ -39,6 +39,13 @@ ZUUJIS = {"author": "Zuujis", "made": "AI"}
 KENNEY = {"author": "Kenney", "license_file": "README.md", "only": r"^(models|sprites|sounds|audio)/", "tags": "cartoon kenney"}
 # Repos kept by the people who made the art, each one looked at on 2026-12-19. Left out: repos that re-upload art from other sites under a CC0 label
 # they can't back up, and copies of kenney.nl and opengameart.org. Kenney's own repos are his: there his README gives the art to CC0, his code is MIT.
+def horrd_garden(repo, ref):
+    """{model: [triangles, [width, height, depth] in metres]}, as their list states them."""
+    with urllib.request.urlopen(f"https://raw.githubusercontent.com/{repo}/{ref}/garden.json", timeout=30) as r:
+        plants = json.load(r)["models"]
+    return {p["slug"]: [p["compact"]["triangles"], [round(p["compact"]["sizeMm"][k] / 1000, 3) for k in ("width", "height", "depth")]] for p in plants}
+
+
 REPOS = {
     "proofofplay/piratenation-art": {"title": "Pirate Nation", "author": "Proof of Play", "look": "lowpoly", "view": "3d", "root": "Voxel Game Assets/", "lfs": True, "once": True,
                                      "only": r"\.gltf$",  # without the numbered NFT characters, badges, puzzle pieces and work files
@@ -102,6 +109,9 @@ REPOS = {
     "zuujis-cc0/free-game-assets-game-pieces": ZUUJIS | {"title": "Zuujis Game Pieces", "look": "pixel", "tags": "board piece card chess dice"},
     "zuujis-cc0/free-game-assets-cars": ZUUJIS | {"title": "Zuujis Cars", "tags": "car vehicle"},
     "zuujis-cc0/free-game-assets-aircraft": ZUUJIS | {"title": "Zuujis Aircraft", "view": "3d", "tags": "plane jet helicopter aircraft"},
+    # Offered by its makers in #243. Pinned to their art-only branch: the default one also holds a script under another license.
+    "naurunnahansa/horrd-garden": {"title": "Horrd Garden", "author": "Horrd", "made": "AI", "ref": "9d7f24afe832e022d3cb3eccc06c09a304d7b2f5", "root": "models/", "look": "realistic", "view": "3d",
+                                   "page": "https://horrd.com/models/garden/", "pictures": "previews/", "models": horrd_garden, "tags": "plant garden balcony"},
     "zuujis-cc0/free-game-assets-sounds": ZUUJIS | {"title": "Zuujis Sounds", "tags": "laser explosion arcade space sound effect"},
     # Looked at on 2026-12-21. Left out: gophers (their design asks for credit), Minecraft look-alikes, repos with only Blender or voxel files, repos that keep their files in Git LFS, and collections of other people's work.
     "ToxSam/cc0-models-Polygonal-Mind": {"title": "Polygonal Mind worlds", "author": "Polygonal Mind (glb by ToxSam)", "look": "lowpoly", "view": "3d",
@@ -161,7 +171,7 @@ def github(path):
 def useful(pack, path, tree=()):
     """Files the tool can need: the pack's art, what belongs to it, and every text that can name a license.
     A .txt is frame data only beside a picture of the same name, like spritesheet.txt beside spritesheet.png. tree: every path, in lower case."""
-    if path in (pack.get("license_file"), pack.get("picture")) or path.startswith(pack["root"]) and sources.license_files([path]):
+    if path in (pack.get("license_file"), pack.get("picture")) or pack.get("pictures") and path.startswith(pack["pictures"]) or path.startswith(pack["root"]) and sources.license_files([path]):
         return True
     stem, _, ends = path.rpartition(".")
     ends = ends.lower()
@@ -321,7 +331,9 @@ def main():
     def repo_pack(item):
         key, about = item
         repo = key.partition("#")[0]  # "repo#folder": one of several packs in a repo
-        ref = head(repo)
+        ref = about.get("ref") or head(repo)
+        if "models" in about:
+            about = about | {"models": about["models"](repo, ref)}
         files = [f["path"] for f in github(f"repos/{repo}/git/trees/{ref}")["tree"]]
         license_file = next((f for f in files if re.fullmatch(r"(licen[cs]e|copying)(\.\w+)?", f, re.I)), "")
         return {"id": f"github/{key.replace('#', '/')}", "source": "github", "author": repo.split("/")[0], "repo": repo, "ref": ref, "root": "", "license_file": license_file,
