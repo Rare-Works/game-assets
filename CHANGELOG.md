@@ -1,6 +1,16 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.76.0 - 2026-12-27
+### Added
+- More than 4,000 new free pictures and sprites, all CC0 and marked as AI-made (#258):
+  - Pixel RPG by psy88620: 47 heroes, villagers and monsters, 7 animals and 3 bosses that walk four ways, 73 effects, items, tiles, buildings, portraits, interface and sounds, in one set of 32 colors.
+  - OpenKit: 2,000 outlined props, characters, icons and ground tiles, from a blacksmith's forge to a moon crater.
+  - SpriteCook: animated pixel characters and 179 painted spell icons, each one labeled with what it shows.
+  - Sticker Library, Clay Icons and Human Avatars: 375 stickers, 200 soft 3D icons, 200 portraits of people who don't exist.
+  - SpriteAI kits: a seaside farm, a forge outpost and a Christmas village.
+- An animation that comes as a file for each frame shows once in a search, with its rows named: "archer_down_1-4, archer_left_1-4". A row goes in one slot by that name (#258). Only in packs that say so.
+
 ## 0.75.0 - 2026-12-27
 ### Added
 - Four new sources of 3D models, 3,071 together (#256). Every file was measured, so triangle counts and clips are what the file really has, and a size only counts as real where it is:

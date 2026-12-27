@@ -46,6 +46,45 @@ def horrd_garden(repo, ref):
     return {p["slug"]: [p["compact"]["triangles"], [round(p["compact"]["sizeMm"][k] / 1000, 3) for k in ("width", "height", "depth")]] for p in plants}
 
 
+# What the 179 numbered spell icons of SpriteCook show, looked at one by one.
+SPELLS = {f"spell-icon-set/icon_{n}.png": f"{what} spell skill ability" for n, what in enumerate(" ".join("""
+fire fireball|ice snowflake|lightning|arcane shard|nature hand|wind swirl|shadow meteor|meteor rock|ice snowflake|lightning bolt|speed run haste|roots entangle|holy
+shield|shadow figure|fire flames|ice block freeze|storm cloud lightning|arcane portal summon|tree treant nature|holy cross hands heal|broken heart curse|fire phoenix|ice
+crystals|lightning strike|arcane burst|poison cloud|fire sword slash|scream fear banshee|fire flame|water orb bubble|lightning|wind swirl|leather armor|nature figure
+blessing|shadow bird|meteor rock|ice snowflake|sun burst light|spell book|acid poison spill|holy hand light|arcane burst|fire fireball|ice snowflake|crystal
+lightning|rune stone|leaf nature|lightning holy|shadow lord figure|arcane comet|ice comet|fire comet|ice sword|arcane orb|poison comet|sword slash|poison blade|blood
+axe|shadow sword|fire bow arrow|shadow spear|poison spear|poison blade|lightning|ice crystals|poison skull fire|arcane portal|fire sword|wind sword|sword slash|blood
+sword|ice sword|fire claw|arrows volley|ice arrows|poison snake|ice comet|fire comet|ice shard|blood ice clash|ice shards|ice spear|fire slash spin|fire burst|earth
+explosion rocks|arcane magic circle|water magic circle|nature magic circle|fire magic circle|arcane crystal summon|nature crystal summon|water figure shield meditate|ice
+eruption|ice shield|blood sword|poison snakes|fire sword|poison arrows rain|arcane crystal lightning|poison claw|shadow sword|fire sword|holy sword|ice comet|shadow
+blade|blood sword|poison lightning claw|water hammer|fire arrows rain|fire arrow|ice arrows rain|fire sword ground|ice shield|holy crystal summon|fire arrow comet|ice
+arrow|fire fireball|nature shield|nature beast figure|water shield|fire explosion rocks|fire hammer|earth explosion rocks|water beam|fire comet|fire explosion|holy
+beam|poison splash|water comet|fire arrow|fire sword|healing hand cross|arcane swirl|holy winged shield sword|winged shield lightning|lightning|arcane staff|water orb
+staff|ice orb|fire staff|holy shield lightning|ice crystals|potion green|love potion|fire sword|healing hand cross|arcane swirl|water rune|potion purple|wind swirl|heart
+love heal|ice comet|nature fist|arcane winged shield|water vortex|meteor rock|water beam|poison sword|ice wolf|thorns vines|water orb bubble|meteor rock|moon staff|shadow
+sword|holy hourglass time|ice comet|flower nature|potion pink|fire sword|meteor rock|shadow dagger|nature totem|fire sword|thorns vines|arcane swirl|meteor rock|moon
+staff|shadow dagger|holy totem""".split()).split("|"), 1)}
+
+
+def at_commit(repo, ref, path):
+    with urllib.request.urlopen(f"https://raw.githubusercontent.com/{repo}/{ref}/{path}", timeout=30) as r:
+        return r.read().decode("utf-8")
+
+
+def sticker_words(repo, ref):
+    return {s["file"].removeprefix("sprites/"): " ".join(s["tags"]) for s in json.loads(at_commit(repo, ref, "sprites.json"))["sprites"]}
+
+
+def clay_words(repo, ref):
+    """Its README has a table: picture, name, file, category, tags."""
+    rows = re.findall(r"^\| !.*?\| .*? \| `(.+?)` \| (.+?) \| (.+?) \|", at_commit(repo, ref, "README.md"), re.M)
+    return {file: f"{category} {tags}".lower().replace(",", "") for file, category, tags in rows}
+
+
+def avatar_words(repo, ref):
+    return {f"{a['id']}.webp": f"{a['collection']} {a['tone']} {a['light']} light {a['setting']}" for a in json.loads(at_commit(repo, ref, "manifest.json"))["avatars"]}
+
+
 REPOS = {
     "proofofplay/piratenation-art": {"title": "Pirate Nation", "author": "Proof of Play", "look": "lowpoly", "view": "3d", "root": "Voxel Game Assets/", "lfs": True, "once": True,
                                      "only": r"\.gltf$",  # without the numbered NFT characters, badges, puzzle pieces and work files
@@ -112,6 +151,34 @@ REPOS = {
     # Offered by its makers in #243. Pinned to their art-only branch: the default one also holds a script under another license.
     "naurunnahansa/horrd-garden": {"title": "Horrd Garden", "author": "Horrd", "made": "AI", "ref": "9d7f24afe832e022d3cb3eccc06c09a304d7b2f5", "root": "models/", "look": "realistic", "view": "3d",
                                    "page": "https://horrd.com/models/garden/", "pictures": "previews/", "models": horrd_garden, "tags": "plant garden balcony"},
+    # Looked at on 2026-12-27. Their makers say they are made with AI (the clay icons give the prompt they come from). Left out: logos and splash pictures, a second copy of the same sprites, a hunter that looks like a known game's hero,
+    # and OpenKit's separate zip of tabletop monsters (their designs belong to a game).
+    "psy88620/game-assets": {"title": "Pixel RPG", "author": "psy88620", "made": "AI", "look": "pixel", "view": "topdown", "root": "packs/", "skip": r"(^|/)_|^(backgrounds|tiles|icons|ui|effects)/",
+                             "frames": True, "tags": "rpg fantasy 32x32"},
+    "psy88620/game-assets#effects": {"title": "Pixel RPG effects", "author": "psy88620", "made": "AI", "look": "pixel", "root": "packs/effects/", "kind": "effect", "skip": r"(^|/)_", "frames": True,
+                                     "tags": "rpg effect animated 32x32"},
+    "psy88620/game-assets#tiles": {"title": "Pixel RPG tiles", "author": "psy88620", "made": "AI", "look": "pixel", "view": "topdown", "root": "packs/tiles/", "kind": "tileset", "tile_px": 16,
+                                   "skip": r"(^|/)_", "frames": True, "tags": "rpg tile 16x16"},
+    "psy88620/game-assets#icons": {"title": "Pixel RPG icons", "author": "psy88620", "made": "AI", "look": "pixel", "root": "packs/icons/", "skip": r"(^|/)_", "frames": True,
+                                   "tags": "rpg item inventory icon 32x32"},
+    "psy88620/game-assets#ui": {"title": "Pixel RPG interface", "author": "psy88620", "made": "AI", "look": "pixel", "root": "packs/ui/", "kind": "ui", "skip": r"(^|/)_", "tags": "rpg hud 9-slice"},
+    "psy88620/game-assets#backgrounds": {"title": "Pixel RPG backgrounds", "author": "psy88620", "made": "AI", "look": "pixel", "view": "side", "root": "packs/backgrounds/", "kind": "background",
+                                         "skip": r"(^|/)_", "tags": "parallax background layer"},
+    "psy88620/game-assets#sounds": {"title": "Pixel RPG sounds", "author": "psy88620", "made": "AI-written code", "only": r"^(sounds|music)/[^/]+$", "tags": "retro rpg game sound effect"},
+    "GrokCodeReliant/OpenKit": {"title": "OpenKit", "author": "GrokCodeReliant", "made": "AI", "look": "painted", "view": "side", "root": "packs/", "only": r"^openkit-sprites-.*/sprites/.*\.png$",
+                                "tags": "outlined cartoon"},
+    "GrokCodeReliant/OpenKit#icons": {"title": "OpenKit icons", "author": "GrokCodeReliant", "made": "AI", "look": "painted", "root": "packs/", "kind": "ui",
+                                      "only": r"^openkit-(.*icons.*/icons|ui-.*)/.*\.png$", "skip": r"sheet", "tags": "outlined cartoon icon"},
+    "GrokCodeReliant/OpenKit#tiles": {"title": "OpenKit tiles", "author": "GrokCodeReliant", "made": "AI", "look": "painted", "view": "topdown", "root": "packs/", "kind": "tileset",
+                                      "only": r"^openkit-tiles-.*\.png$", "skip": r"sheet", "tags": "tile"},
+    "SpriteCook/spritecook-free-game-assets": {"title": "SpriteCook", "author": "SpriteCook", "made": "AI", "root": "examples/", "named_by": "folder", "words": lambda repo, ref: SPELLS,
+                                               "skip": r"\.webp$|^(detailed-splash-art|logo-names-art|pixel-art-characters)/|monster_hunter", "tags": "fantasy game"},
+    "SabrinaBedjera/sticker-library": {"title": "Sticker Library", "author": "Sabrina Bedjera", "made": "AI", "root": "sprites/", "words": sticker_words, "tags": "sticker"},
+    "tuki0918/clay-icons": {"title": "Clay Icons", "author": "tuki0918", "made": "AI", "words": clay_words, "root": "icons/", "kind": "ui", "look": "painted", "tags": "clay 3d icon soft"},
+    "oreo-design/human-avatar": {"title": "Human Avatars", "author": "Oreo Design", "made": "AI", "root": "avatars/512/", "only": r"\.webp$", "look": "realistic", "view": "front", "words": avatar_words,
+                                 "tags": "portrait person face avatar character npc photo"},
+    "spriteai-org/free-cc0-pixel-game-kits": {"title": "SpriteAI kits", "author": "SpriteAI", "made": "AI", "look": "pixel", "root": "kits/", "named_by": "folder", "frames": True,
+                                              "skip": r"/(engines|godot-4-template|previews)/|(^|/)_|preview", "tags": "kit"},
     "zuujis-cc0/free-game-assets-sounds": ZUUJIS | {"title": "Zuujis Sounds", "tags": "laser explosion arcade space sound effect"},
     # Looked at on 2026-12-21. Left out: gophers (their design asks for credit), Minecraft look-alikes, repos with only Blender or voxel files, repos that keep their files in Git LFS, and collections of other people's work.
     "ToxSam/cc0-models-Polygonal-Mind": {"title": "Polygonal Mind worlds", "author": "Polygonal Mind (glb by ToxSam)", "look": "lowpoly", "view": "3d",
@@ -332,8 +399,7 @@ def main():
         key, about = item
         repo = key.partition("#")[0]  # "repo#folder": one of several packs in a repo
         ref = about.get("ref") or head(repo)
-        if "models" in about:
-            about = about | {"models": about["models"](repo, ref)}
+        about = about | {k: about[k](repo, ref) for k in ("models", "words") if k in about}
         files = [f["path"] for f in github(f"repos/{repo}/git/trees/{ref}")["tree"]]
         license_file = next((f for f in files if re.fullmatch(r"(licen[cs]e|copying)(\.\w+)?", f, re.I)), "")
         return {"id": f"github/{key.replace('#', '/')}", "source": "github", "author": repo.split("/")[0], "repo": repo, "ref": ref, "root": "", "license_file": license_file,

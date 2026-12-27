@@ -2511,6 +2511,33 @@ def test_a_repo_that_states_its_models_sizes(monkeypatch):
     assert others and all(a.triangles == 0 and a.metres == () and a.detail == "" for a in others)
 
 
+def test_an_animation_with_a_file_for_each_frame_is_one_result():
+    source = sources.SOURCES["github"]
+    pack = "github/psy88620/game-assets"
+    found = [a for a in source.search("archer walk", "sprite") if a.id.startswith(f"{pack}:")]
+    walk = max(found, key=lambda a: a.score)
+    assert len([a for a in found if a.score == walk.score]) == 1
+    assert walk.title == "archer_walk4" and "archer_down_1-4, archer_left_1-4" in walk.detail and walk.made == "AI"
+    inside = source.in_pack(pack)
+    assert len([a for a in inside if "/archer_walk4/" in a.id]) == 16  # each frame keeps its own id
+    assert sources.named_in(pack, "archer_left_1-4", inside) == [f"{pack}:characters/archer_walk4/archer_left_{n}.png" for n in range(1, 5)]
+    assert [a.title for a in source.search("golem.png", "sprite") if a.id == f"{pack}:characters/monsters_2/golem.png"]  # a single picture stays one
+    first, hidden = source.rows({"id": "x", "ref": "x", "root": "", "repo": "naurunnahansa/horrd-garden", "ref": source.pack("github/naurunnahansa/horrd-garden")["ref"], "title": "", "tags": ""})
+    assert not first and not hidden
+
+
+def test_what_a_maker_or_we_say_about_one_file_is_searched():
+    source = sources.SOURCES["github"]
+    pack = "github/SpriteCook/spritecook-free-game-assets"
+    score = {a.id: a.score for a in source.search("ice shield spell", "")}
+    assert score[f"{pack}:spell-icon-set/icon_94.png"] > score[f"{pack}:spell-icon-set/icon_1.png"]  # 1 is a fireball
+    assert "wheelchair" in source.get("github/tuki0918/clay-icons:accessibility.png").tags
+    penguin = source.get(f"{pack}:pixel-art-cute-penguin/walk_sheet.png")
+    assert penguin.title == "pixel-art-cute-penguin walk_sheet.png"  # its file name alone says nothing
+    jump = source.get("github/spriteai-org/free-cc0-pixel-game-kits:christmas-village/characters/candy-cane-elf/audio/jump.wav")
+    assert jump.title == "candy-cane-elf jump.wav"
+
+
 def test_repo_pictures_and_lfs_stubs(monkeypatch):
     source = sources.SOURCES["github"]
     asset = next(a for a in source.search("bench", "model") if "Polygonal" in a.author)

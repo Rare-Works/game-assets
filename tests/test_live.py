@@ -78,6 +78,9 @@ def test_protocol(game):
     ("github/Nieobie/game-icon-pack:svg/no-padding/1-game/heart.svg", ["ui/x.svg"]),
     ("github/wwwriks/wrad-arms:arms", ["models/x.glb"]),
     ("opengameart:tiny-town:kenney_tiny-town/Tilemap/tilemap_packed.png", ["tilesets/x.png"]),
+    ("github/psy88620/game-assets/effects:fireball/fireball_1.png", ["effects/x.png"]),
+    ("github/GrokCodeReliant/OpenKit:openkit-sprites-creatures-b1/sprites/sprite-bat.png", ["sprites/x.png"]),
+    ("github/SpriteCook/spritecook-free-game-assets:pixel-art-cute-penguin/walk_sheet.png", ["sprites/x.png"]),
     ("github/zuujis-cc0/free-game-assets-effects:elements/ember_whirl/spritesheet.png", ["effects/x/sprite.png", "effects/x/sprite.txt"]),
 ])
 def test_place(game, asset_id, files):
