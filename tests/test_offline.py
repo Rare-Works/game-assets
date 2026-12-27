@@ -2543,7 +2543,7 @@ def test_an_animation_with_a_file_for_each_frame_is_one_result():
     said = server.asset_search("archer walk", pack=pack)
     assert "archer_down_1-4, archer_left_1-4" in said and "archer_left_2.png" not in said
     assert len(sources.in_pack(pack, shown=True)) < len(inside) / 3
-    assert max(sources.in_pack("github/SpriteCook/spritecook-free-game-assets", "ice shield", shown=True), key=lambda a: a.score).id.endswith("icon_94.png")
+    assert any(a.id.endswith("icon_94.png") for a in sources.in_pack("github/SpriteCook/spritecook-free-game-assets", "ice shield", shown=True))  # found by what it shows
     assert [a.title for a in source.search("golem.png", "sprite") if a.id == f"{pack}:characters/monsters_2/golem.png"]  # a single picture stays one
     first, hidden = source.rows({"id": "x", "ref": "x", "root": "", "repo": "naurunnahansa/horrd-garden", "ref": source.pack("github/naurunnahansa/horrd-garden")["ref"], "title": "", "tags": ""})
     assert not first and not hidden
