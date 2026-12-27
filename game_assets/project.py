@@ -874,6 +874,11 @@ def _model_copy(root, slot, kind, suffix, build):
         raise AssetError(f"Slot {slot} does not hold a license-checked placeholder.")
     originals = original_files(entry)
     if entry["kind"] != "model" or entry.get("animation") or len(originals) != 1 or not originals[0].endswith(".glb"):
+        if kind == "lod":
+            if any(path.lower().endswith(".fbx") for path in originals):
+                raise AssetError("LOD generation cannot convert FBX in place. Place a GLB in a separate slot "
+                                 'with format="glb" and check its textures and animations first.')
+            raise AssetError(f"Slot {slot} needs a single GLB model with a mesh.")
         raise AssetError(f"Slot {slot} needs a single static GLB model.")
     original = originals[0]
     source = inside(root, original)

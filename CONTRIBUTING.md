@@ -27,7 +27,7 @@ To try your branch in a client, point it at your copy: `claude mcp add game-asse
 | `game_assets/glb.py`, `motion.py`, `blender_*.py` | Models: packing to .glb, putting animations on another character, renders |
 | `game_assets/sheets.py`, `joins.py`, `play.py` | Sprite sheets and tilesets: cutting them up, which piece goes where, animations for the engine |
 | `game_assets/smaller.py`, `feet.py`, `swap.py` | Smaller files for the web, and sprites and models that stay on the ground when the art is swapped |
-| `game_assets/lod.py` | Lower-detail copies of models that don't move, with glTF Transform |
+| `game_assets/lod.py`, `rig_lod.py` | Lower-detail GLBs with glTF Transform and checks for skinned and animated meshes |
 | `game_assets/atlas.py` | Packing material maps into atlases with a shared UV layout |
 | `game_assets/primitives.py` | Joining compatible atlas triangles, applying node transforms for optional cross-mesh joins and estimating draw calls |
 | `game_assets/convert.py`, `unity.py`, `fonts.py` | The user's own Blender, Unity's materials, and fonts that browsers refuse |

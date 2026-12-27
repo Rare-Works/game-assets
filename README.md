@@ -177,13 +177,13 @@ A file is written only when it is the same as the one that was placed. Files tha
 
 ### Optional lower-detail models
 
-Use this for heavy static models seen at a distance, especially in web games. Skip it when the engine already
+Use this for heavy models seen at a distance, especially in web games. Skip it when the engine already
 handles LODs. At 5,000 triangles or fewer the tool gives a hint about the likely benefit. It still tries to
 simplify the model, since a game might show many copies at once.
 
 Install the optional [glTF Transform CLI](https://gltf-transform.dev/cli) with `npm install --global @gltf-transform/cli`
 and make sure `gltf-transform` is on the MCP server's PATH. Then ask your agent for a lighter copy of a model, or call `asset_lod(project=..., slot="tree-oak", ratio=0.5)`
-on a static GLB placeholder or a final model recorded by `asset_finalize`. This generates one `tree-oak.lod1.glb` beside `tree-oak.glb`.
+on a GLB placeholder or a final model recorded by `asset_finalize`. This generates one `tree-oak.lod1.glb` beside `tree-oak.glb`.
 Keep using the original up close and load the simplified file farther away. No decoder or engine changes are added.
 
 In web games, `asset-paths.json` keeps `"tree-oak": ["models/tree-oak.glb"]` and adds
@@ -195,8 +195,24 @@ with their triangle counts. Both use the same camera and scale. Look for changes
 missing parts before switching. This picture is returned in the reply. If Blender is missing or cannot
 render the pair, you still get the simplified GLB.
 
-The error limit can leave more triangles than the requested ratio. The tool reports the actual
-count and writes nothing if it cannot simplify the mesh. Rigging, animation, morph targets and external data are unsupported.
+The glTF Transform error limit is `0.01` for static models and `0.015` for models with skins or
+animation clips. This limit can leave more triangles than the requested ratio. The tool reports the
+actual count and writes nothing if it cannot simplify the mesh. Morph targets and external data are unsupported.
+
+For animated GLBs, the copy keeps the original skeleton, clips and materials. Each retained vertex
+must match a source vertex in the same part, including its UVs, joints and weights. Skins need a
+single set of up to four influences per vertex. The tool skips a result that loses a weighted joint.
+The triangles between vertices can still change. Play the clips in your engine and check bending
+joints, faces and clothing at the intended distance. The optional comparison shows one pose.
+
+For FBX, place a GLB in a separate slot with `asset_place(format="glb", ...)` and check its textures
+and clips before making an LOD. Converting FBX can lose texture links. The game must be able to
+load the new slot's `.lod1.glb` path. The original FBX and its path stay as they are.
+
+`KHR_texture_transform` is fine, whether optional or required. Before saving, the tool checks
+each transformed map's offset, rotation, scale and UV sets against the original. If the simplifier changes
+or drops a transform, it leaves any previous copy in place. Texture atlasing still skips this extension.
+
 The copy shares the original's license record. Replacing, finalizing or removing a slot removes its old copy.
 After finalizing, run `asset_lod` again to simplify the new model. The tool leaves your source file and credits alone.
 If the copy goes missing, run `asset_lod` again after restoring the original.

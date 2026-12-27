@@ -3322,11 +3322,494 @@ def test_lod_comparison_failure_keeps_the_copy(game, lod_model, monkeypatch, rea
     assert (game / "public/assets/models/mesh.lod1.glb").read_bytes() == low and project.audit(game)[1] == []
 
 
+def _moving_grid(*, low=False, skinned=True, animated=True):
+    """Two bones, byte weights and a bending grid. The small copy keeps every other row and column."""
+    doc, data = glb.split(_lod_grid(4 if low else 8))
+    blob = bytearray(data)
+
+    def add(rows, fmt, component, shape, **extra):
+        raw = b"".join(struct.pack("<" + fmt, *row) for row in rows)
+        blob.extend(b"\0" * (-len(blob) % 4))
+        doc["bufferViews"].append({"buffer": 0, "byteOffset": len(blob), "byteLength": len(raw)})
+        blob.extend(raw)
+        doc["accessors"].append({"bufferView": len(doc["bufferViews"]) - 1, "componentType": component,
+                                 "type": shape, "count": len(rows), **extra})
+        return len(doc["accessors"]) - 1
+
+    steps = range(0, 9, 2 if low else 1)
+    points = [(x, y, 0) for y in steps for x in steps]
+    attrs = doc["meshes"][0]["primitives"][0]["attributes"]
+    attrs["POSITION"] = add(points, "3f", 5126, "VEC3", min=[0, 0, 0], max=[8, 8, 0])
+    attrs["TEXCOORD_0"] = add([(x / 8, y / 8) for x, y, _ in points], "2f", 5126, "VEC2")
+    if skinned:
+        doc["nodes"] = [{"mesh": 0, "skin": 0}, {"name": "Root", "children": [2]}, {"name": "Tip"}]
+        doc["scenes"][0]["nodes"].append(1)
+        bind = add([glb._own({})] * 2, "16f", 5126, "MAT4")
+        doc["skins"] = [{"joints": [1, 2], "skeleton": 1, "inverseBindMatrices": bind}]
+        attrs["JOINTS_0"] = add([(0, 1 if y else 0, 0, 0) for _, y, _ in points], "4B", 5121, "VEC4")
+        attrs["WEIGHTS_0"] = add([(255 - y * 30, y * 30, 0, 0) for _, y, _ in points],
+                                 "4B", 5121, "VEC4", normalized=True)
+    if animated:
+        seconds = add([(0,), (1,)], "f", 5126, "SCALAR", min=[0], max=[1])
+        moves = add([(0, 0, 0), (0, 0, 2)], "3f", 5126, "VEC3")
+        doc["animations"] = [{"name": "Lift", "samplers": [{"input": seconds, "output": moves}],
+                              "channels": [{"sampler": 0, "target": {"node": 2 if skinned else 0, "path": "translation"}}]}]
+    return glb.rebuilt(doc, blob)
+
+
+_TRANSFORM = "KHR_texture_transform"
+
+
+def _transformed_grid(n=16, *, required=False, override=False):
+    doc, blob = glb.split(_lod_grid(n))
+    doc["extensionsUsed"] = [_TRANSFORM]
+    if required:
+        doc["extensionsRequired"] = [_TRANSFORM]
+    transform = {"offset": [0.125, 0.25], "rotation": 0.2, "scale": [0.5, 0.375]}
+    if override:
+        transform["texCoord"] = 1
+    for i in range(2 if override else 1):
+        uv = b"".join(struct.pack("<ff", (n - x if i else x) / n, y / n) for y in range(n + 1) for x in range(n + 1))
+        doc["meshes"][0]["primitives"][0]["attributes"][f"TEXCOORD_{i}"] = len(doc["accessors"])
+        doc["accessors"].append({"bufferView": len(doc["bufferViews"]), "componentType": 5126, "type": "VEC2", "count": (n + 1)**2})
+        doc["bufferViews"].append({"buffer": 0, "target": 34962, "byteOffset": len(blob), "byteLength": len(uv)})
+        blob += uv
+    doc["buffers"] = [{"uri": "grid.bin", "byteLength": len(blob)}]
+    doc["images"] = [{"uri": "paint.png"}]
+    doc["textures"] = [{"source": 0}]
+    doc["materials"][0]["pbrMetallicRoughness"] = {"baseColorTexture": {"index": 0, "extensions": {_TRANSFORM: transform}}}
+    paint = Image.new("RGB", (8, 8), "blue")
+    paint.paste("orange", (0, 0, 3, 5))
+    return glb.pack(json.dumps(doc).encode(), {"paint.png": png_of(paint), "grid.bin": blob}.__getitem__)
+
+
+def _return_lod(monkeypatch, result):
+    monkeypatch.setattr(lod, "_command", lambda: ["gltf-transform"])
+    monkeypatch.setattr(lod.subprocess, "run", lambda command, **kwargs: Path(command[3]).write_bytes(result))
+
+
+@pytest.mark.parametrize("skinned, animated, limit", [
+    (False, False, "0.01"),
+    (False, True, "0.015"),
+    (True, False, "0.015"),
+    (True, True, "0.015"),
+])
+def test_lod_error_limit_depends_on_the_source(monkeypatch, skinned, animated, limit):
+    source = _moving_grid(skinned=skinned, animated=animated)
+    low = _moving_grid(low=True, skinned=skinned, animated=animated)
+
+    def simplify(command, **kwargs):
+        assert command[command.index("--error") + 1] == limit
+        assert command[command.index("--ratio") + 1] == "0.2"
+        Path(command[3]).write_bytes(low)
+
+    monkeypatch.setattr(lod, "_command", lambda: ["gltf-transform"])
+    monkeypatch.setattr(lod.subprocess, "run", simplify)
+    _, before, after = lod.simplify(source, 0.2)
+    assert (before, after) == (128, 32)
+
+
+def test_lod_takes_only_geometry_from_the_export(game, library, monkeypatch):
+    original = _moving_grid()
+    library("moving-test", {"LICENSE": "CC0", "bending.glb": original})
+    [asset] = sources.SOURCES["library"].search("bending", "model")
+    [base], *_ = project.place(game, asset.id, "hero")
+    credits = (game / project.CREDITS).read_bytes()
+    entry = project.load(game)["assets"]["hero"]
+    doc, blob = glb.split(_moving_grid(low=True))
+    doc["nodes"][2]["translation"] = [900, 0, 0]
+    doc["materials"][0]["name"] = "Wrong"
+    sampler = doc["animations"][0]["samplers"][0]
+    data = bytearray(blob)
+    view = doc["bufferViews"][doc["accessors"][sampler["output"]]["bufferView"]]
+    struct.pack_into("<f", data, view["byteOffset"], 123)
+    _return_lod(monkeypatch, glb.rebuilt(doc, data))
+    low, before, after, _ = project.make_lod(game, "hero")
+    assert (before, after) == (128, 32)
+    assert (game / base).read_bytes() == original and (game / project.CREDITS).read_bytes() == credits
+    assert project.load(game)["assets"]["hero"]["license_check"] == entry["license_check"]
+    saved = (game / low).read_bytes()
+    copy, binary = glb.split(saved)
+    source = glb.document(original)
+    assert copy["nodes"] == source["nodes"] and copy["materials"] == source["materials"]
+    out = copy["animations"][0]["samplers"][0]["output"]
+    assert glb._values(copy, binary, out) == [(0, 0, 0), (0, 0, 2)]
+    assert glb._values(copy, binary, copy["skins"][0]["inverseBindMatrices"]) == [tuple(glb._own({}))] * 2
+    assert sum(glb.triangles(saved)) == 32
+    assert project.audit(game)[1] == []
+
+    def fail(command, **kwargs):
+        Path(command[3]).write_bytes(b"partial")
+        raise subprocess.CalledProcessError(1, command)
+
+    snapshot = project.load(game)
+    monkeypatch.setattr(lod.subprocess, "run", fail)
+    with pytest.raises(AssetError, match="could not write"):
+        project.make_lod(game, "hero")
+    assert (game / low).read_bytes() == saved and project.load(game) == snapshot
+
+
+@pytest.mark.parametrize("field, value", [("WEIGHTS_0", bytes([120, 135, 0, 0])), ("JOINTS_0", bytes([1, 0, 0, 0])),
+                                          ("TEXCOORD_0", struct.pack("<ff", 0.25, 0))])
+def test_lod_rejects_reassigned_vertex_data(monkeypatch, field, value):
+    doc, blob = glb.split(_moving_grid(low=True))
+    data = bytearray(blob)
+    a = doc["accessors"][doc["meshes"][0]["primitives"][0]["attributes"][field]]
+    start = doc["bufferViews"][a["bufferView"]]["byteOffset"]
+    data[start:start + len(value)] = value
+    _return_lod(monkeypatch, glb.rebuilt(doc, data))
+    with pytest.raises(AssetError, match="vertex attributes"):
+        lod.simplify(_moving_grid(), 0.5)
+
+
+def test_lod_rejects_bad_skeleton_before_cli_and_missing_clips(monkeypatch):
+    doc, blob = glb.split(_moving_grid())
+    doc["skins"][0]["skeleton"] = 2
+    monkeypatch.setattr(lod.shutil, "which", lambda name: None)
+    with pytest.raises(AssetError, match="skeleton root"):
+        lod.simplify(glb.rebuilt(doc, blob), 0.5)
+    with pytest.raises(AssetError, match="optional glTF Transform CLI"):
+        lod.simplify(_moving_grid(), 0.5)
+    _return_lod(monkeypatch, _moving_grid(low=True, animated=False))
+    with pytest.raises(AssetError, match="animations"):
+        lod.simplify(_moving_grid(), 0.5)
+
+
+@pytest.mark.skipif(not shutil.which("gltf-transform"), reason="optional glTF Transform CLI is not on PATH")
+@pytest.mark.parametrize("skinned, animated", [(True, True), (True, False), (False, True)])
+def test_lod_real_simplifier_keeps_motion(skinned, animated):
+    source = _moving_grid(skinned=skinned, animated=animated)
+    result, before, after = lod.simplify(source, 0.5)
+    assert 0 < after < before == 128
+    doc, blob = glb.split(result)
+    assert doc["nodes"] == glb.document(source)["nodes"]
+    if animated:
+        sampler = doc["animations"][0]["samplers"][0]
+        assert glb._values(doc, blob, sampler["input"]) == [(0,), (1,)]
+        assert glb._values(doc, blob, sampler["output"]) == [(0, 0, 0), (0, 0, 2)]
+    if skinned:
+        part = doc["meshes"][0]["primitives"][0]
+        poses = {1: glb._own({}), 2: glb._own({"translation": [0, 0, 2]})}
+        points = glb._skinned(doc, blob, part, doc["skins"][0], poses, every=True)
+        assert points and max(p[2] for p in points) > 1
+        assert all(z == pytest.approx(2 * y * 30 / 255) for x, y, z in points)
+
+
+def test_lod_rejects_fbx_without_changing_the_slot(game, library, monkeypatch):
+    library("fbx-test", {"LICENSE": "CC0", "oak.fbx": b"Kaydara FBX Binary"})
+    [asset] = sources.SOURCES["library"].search("oak", "model")
+    [path], *_ = project.place(game, asset.id, "oak", fmt="fbx")
+    snapshot = project.load(game)
+    monkeypatch.setattr(convert, "blender", lambda: None)
+    with pytest.raises(AssetError, match="separate slot"):
+        project.make_lod(game, "oak")
+    assert project.load(game) == snapshot and (game / path).read_bytes() == b"Kaydara FBX Binary"
+
+
+def test_lod_takes_weights_that_an_exporter_rounded(monkeypatch):
+    def rounded(low, off):
+        doc, blob = glb.split(_moving_grid(low=low))
+        attrs = doc["meshes"][0]["primitives"][0]["attributes"]
+        rows = [(w[0] - off, *w[1:]) for w in glb._values(doc, blob, attrs["WEIGHTS_0"])]
+        attrs["WEIGHTS_0"] = len(doc["accessors"])
+        doc["accessors"].append({"bufferView": len(doc["bufferViews"]), "componentType": 5126, "type": "VEC4", "count": len(rows)})
+        doc["bufferViews"].append({"buffer": 0, "byteOffset": len(blob), "byteLength": 16 * len(rows)})
+        return glb.rebuilt(doc, blob + b"".join(struct.pack("<4f", *row) for row in rows))
+    _return_lod(monkeypatch, rounded(True, 0.0002))
+    assert lod.simplify(rounded(False, 0.0002), 0.5)[1:] == (128, 32)
+    with pytest.raises(AssetError, match="invalid joints or weights"):
+        lod.simplify(rounded(False, 0.01), 0.5)
+
+
+@pytest.mark.parametrize("damage, reason", [("joint", "invalid joints"), ("sparse", "dense accessors"),
+                                            ("index", "out-of-range"), ("lost", "joint coverage")])
+def test_lod_rejects_unsafe_skinned_geometry(monkeypatch, damage, reason):
+    doc, blob = glb.split(_moving_grid(low=True))
+    part = doc["meshes"][0]["primitives"][0]
+    a = doc["accessors"][part["attributes"]["JOINTS_0"] if damage == "joint" else part["indices"]]
+    data = bytearray(blob)
+    start = doc["bufferViews"][a["bufferView"]]["byteOffset"]
+    if damage == "joint":
+        data[start] = 2
+    elif damage == "sparse":
+        a["sparse"] = {"count": 1}
+    elif damage == "index":
+        struct.pack_into("<H", data, start, 25)
+    else:
+        # The second joint has weights in the buffer, but no remaining face uses them.
+        a["count"] = 3
+        struct.pack_into("<3H", data, start, 0, 1, 2)
+    _return_lod(monkeypatch, glb.rebuilt(doc, data))
+    with pytest.raises(AssetError, match=reason):
+        lod.simplify(_moving_grid(), 0.5)
+
+
+def _split_moving_grid(*, low=False):
+    """Two skinned meshes draw opposite halves of one interleaved vertex stream."""
+    doc, blob = glb.split(_moving_grid(low=low))
+    [part] = doc["meshes"][0]["primitives"]
+    attrs = part["attributes"]
+    positions, uvs = (glb._values(doc, blob, attrs[k]) for k in ("POSITION", "TEXCOORD_0"))
+    vertices = b"".join(struct.pack("<5f", *p, *uv) for p, uv in zip(positions, uvs, strict=True))
+    for name, offset in (("POSITION", 0), ("TEXCOORD_0", 12)):
+        doc["accessors"][attrs[name]].update(bufferView=len(doc["bufferViews"]), byteOffset=offset)
+    doc["bufferViews"].append({"buffer": 0, "byteOffset": len(blob), "byteLength": len(vertices),
+                               "byteStride": 20, "target": 34962})
+
+    # Both index accessors use the same view. The second starts halfway through the uint16 indices.
+    indices = doc["accessors"][part["indices"]]
+    indices["count"] //= 2
+    other = {"attributes": attrs.copy(), "indices": len(doc["accessors"]), "material": 1}
+    doc["accessors"].append(indices | {"byteOffset": 2 * indices["count"]})
+    doc["materials"].append({"name": "Blue", "pbrMetallicRoughness": {"baseColorFactor": [0, 0, 1, 1]}})
+    doc["meshes"].append({"primitives": [other]})
+    doc["scenes"][0]["nodes"].append(len(doc["nodes"]))
+    doc["nodes"].append({"mesh": 1, "skin": 0})
+    return glb.rebuilt(doc, blob + vertices)
+
+
+@pytest.fixture
+def shared_lod(game, library, monkeypatch):
+    library("split-grid", {"LICENSE": "CC0", "bending.glb": _split_moving_grid()})
+    [asset] = sources.SOURCES["library"].search("bending", "model")
+    project.place(game, asset.id, "hero")
+    _return_lod(monkeypatch, _split_moving_grid(low=True))
+    path, before, after, _ = project.make_lod(game, "hero")
+    assert (before, after) == (128, 32)
+    return (game / path).read_bytes()
+
+
+def test_lod_preserves_shared_interleaved_meshes(shared_lod):
+    doc, blob = glb.split(shared_lod)
+    source = glb.document(_split_moving_grid())
+    assert doc["scenes"] == source["scenes"] and doc["nodes"] == source["nodes"]
+    assert doc["materials"] == source["materials"]
+    first, second = [mesh["primitives"][0] for mesh in doc["meshes"]]
+    assert [first["material"], second["material"]] == [0, 1]
+    attrs = first["attributes"]
+    assert attrs == second["attributes"]
+    pos, uv = (doc["accessors"][attrs[k]] for k in ("POSITION", "TEXCOORD_0"))
+    assert pos["bufferView"] == uv["bufferView"]
+    assert doc["bufferViews"][pos["bufferView"]]["byteStride"] == 20
+    left, right = (doc["accessors"][p["indices"]] for p in (first, second))
+    assert left["bufferView"] == right["bufferView"]
+
+    # Compare every decoded stream against the simple grid with separate attributes and one index list.
+    ref, data = glb.split(_moving_grid(low=True))
+    [grid] = ref["meshes"][0]["primitives"]
+    for name, index in grid["attributes"].items():
+        assert glb._values(doc, blob, attrs[name]) == glb._values(ref, data, index)
+    indices = glb._values(ref, data, grid["indices"])
+    assert glb._values(doc, blob, first["indices"]) == indices[:len(indices) // 2]
+    assert glb._values(doc, blob, second["indices"]) == indices[len(indices) // 2:]
+
+
+def test_lod_rejects_one_mesh_drawing_the_other_half(game, shared_lod, monkeypatch):
+    # All indices remain in range and the vertex buffer is untouched. Only the second draw is wrong.
+    doc, blob = glb.split(shared_lod)
+    [second] = doc["meshes"][1]["primitives"]
+    doc["accessors"][second["indices"]]["byteOffset"] = 0
+    _return_lod(monkeypatch, glb.rebuilt(doc, blob))
+    before = {p: p.read_bytes() for p in game.rglob("*") if p.is_file()}
+    with pytest.raises(AssetError, match="vertex attributes"):
+        project.make_lod(game, "hero")
+    assert {p: p.read_bytes() for p in game.rglob("*") if p.is_file()} == before
+
+
+@pytest.mark.parametrize("required", [False, True])
+def test_lod_keeps_transform_when_materials_are_renumbered(monkeypatch, required):
+    original = _transformed_grid(required=required, override=True)
+    doc, blob = glb.split(_transformed_grid(8, required=required, override=True))
+    doc["materials"].insert(0, {})
+    doc["meshes"][0]["primitives"][0]["material"] = 1
+    doc["materials"][1]["pbrMetallicRoughness"]["baseColorTexture"]["texCoord"] = 0  # implicit default in original
+    result = glb.rebuilt(doc, blob)
+    _return_lod(monkeypatch, result)
+    assert lod.simplify(original, 0.5) == (result, 512, 128)
+    with pytest.raises(AssetError, match="extensions"):
+        atlas.pack(original)
+
+
+def test_lod_accepts_omitted_defaults_and_an_override_of_zero(monkeypatch):
+    def model(n, explicit):
+        doc, blob = glb.split(_transformed_grid(n, override=True))
+        info = doc["materials"][0]["pbrMetallicRoughness"]["baseColorTexture"]
+        info["texCoord"] = 1
+        transform = {"texCoord": 0}
+        if explicit:
+            transform.update(offset=[0, 0], rotation=0, scale=[1, 1])
+        info["extensions"][_TRANSFORM] = transform
+        return glb.rebuilt(doc, blob)
+
+    _return_lod(monkeypatch, model(8, False))
+    assert lod.simplify(model(16, True), 0.5)[1:] == (512, 128)
+
+
+@pytest.mark.parametrize("invalid", ["undeclared", "size", "coordinate", "texture", "offset"])
+def test_lod_checks_transformed_inputs_before_running_cli(monkeypatch, invalid):
+    doc, blob = glb.split(_transformed_grid(override=True))
+    info = doc["materials"][0]["pbrMetallicRoughness"]["baseColorTexture"]
+    if invalid == "undeclared":
+        del doc["extensionsUsed"]
+    elif invalid == "size":
+        doc["accessors"][-1]["count"] -= 1
+    elif invalid == "coordinate":
+        info["extensions"][_TRANSFORM]["texCoord"] = -1
+    elif invalid == "texture":
+        del info["index"]
+    else:
+        info["extensions"][_TRANSFORM]["offset"] = [0]
+    monkeypatch.setattr(lod, "_command", lambda: pytest.fail("Invalid input reached the CLI"))
+    with pytest.raises(AssetError, match=_TRANSFORM):
+        lod.simplify(glb.rebuilt(doc, blob), 0.5)
+
+
+@pytest.mark.parametrize("change", ["offset", "rotation", "scale", "override", "fallback", "missing_uv", "required", "removed"])
+def test_lod_rejects_changed_texture_placement(monkeypatch, change):
+    original = _transformed_grid(required=True, override=True)
+    doc, blob = glb.split(_transformed_grid(8, required=True, override=True))
+    info = doc["materials"][0]["pbrMetallicRoughness"]["baseColorTexture"]
+    transform = info["extensions"][_TRANSFORM]
+    if change == "fallback":
+        info["texCoord"] = 1  # effective set unchanged, fallback lost
+    elif change == "override":
+        del transform["texCoord"]
+    elif change == "missing_uv":
+        del doc["meshes"][0]["primitives"][0]["attributes"]["TEXCOORD_1"]
+    elif change == "required":
+        del doc["extensionsRequired"]
+    elif change == "removed":
+        del info["extensions"], doc["extensionsRequired"], doc["extensionsUsed"]
+    else:
+        del transform[change]
+    _return_lod(monkeypatch, glb.rebuilt(doc, blob))
+    with pytest.raises(AssetError, match=_TRANSFORM):
+        lod.simplify(original, 0.5)
+
+
+@pytest.mark.parametrize("slot", ["metallicRoughnessTexture", "normalTexture", "occlusionTexture", "emissiveTexture"])
+def test_lod_checks_transforms_on_each_map_and_primitive(monkeypatch, slot):
+    def model(n, swap):
+        doc, blob = glb.split(_transformed_grid(n))
+        parts = doc["meshes"][0]["primitives"]
+        parts.append(parts[0] | {"material": 1})
+        mat = json.loads(json.dumps(doc["materials"][0]))
+        doc["materials"].append(mat)
+        owner = mat["pbrMetallicRoughness"] if slot == "metallicRoughnessTexture" else mat
+        owner[slot] = {"index": 0, "extensions": {_TRANSFORM: {"scale": [0.25, 0.75]}}}
+        if swap:
+            parts[0]["material"], parts[1]["material"] = 1, 0
+        return glb.rebuilt(doc, blob)
+
+    _return_lod(monkeypatch, model(8, True))
+    with pytest.raises(AssetError, match=_TRANSFORM):
+        lod.simplify(model(16, False), 0.5)
+
+
+@pytest.mark.parametrize("other", ["KHR_draco_mesh_compression", "KHR_materials_unlit"])
+def test_lod_transform_does_not_relax_other_extension_checks(monkeypatch, other):
+    doc, blob = glb.split(_transformed_grid(required=True))
+    doc["extensionsUsed"].append(other)
+    if other == "KHR_materials_unlit":
+        doc["extensionsRequired"].append(other)
+    monkeypatch.setattr(lod, "_command", lambda: pytest.fail("Unsupported input reached the CLI"))
+    with pytest.raises(AssetError, match="extensions"):
+        lod.simplify(glb.rebuilt(doc, blob), 0.5)
+
+
+def test_lod_dropped_transform_preserves_previous_copy_and_records(game, library, monkeypatch):
+    original = _transformed_grid()
+    library("uv-test", {"LICENSE": "CC0", "painted.glb": original})
+    [asset] = sources.SOURCES["library"].search("painted", "model")
+    [base], *_ = project.place(game, asset.id, "painted")
+    _return_lod(monkeypatch, _transformed_grid(8))
+    low, *_ = project.make_lod(game, "painted")
+    assert (game / base).read_bytes() == original and (game / low).exists()
+    previous = {p: p.read_bytes() for p in game.rglob("*") if p.is_file()}
+    doc, blob = glb.split(_transformed_grid(4))
+    del doc["materials"][0]["pbrMetallicRoughness"]["baseColorTexture"]["extensions"]
+    _return_lod(monkeypatch, glb.rebuilt(doc, blob))
+    with pytest.raises(AssetError, match=_TRANSFORM):
+        project.make_lod(game, "painted", 0.25)
+    assert previous == {p: p.read_bytes() for p in game.rglob("*") if p.is_file()}
+
+
+@pytest.mark.parametrize("change", ["required", "missing_fallback", "unnormalized"])
+def test_lod_rejects_broken_optional_transform_fallback(monkeypatch, change):
+    original = _transformed_grid(override=True)
+    doc, blob = glb.split(_transformed_grid(8, override=True))
+    attrs = doc["meshes"][0]["primitives"][0]["attributes"]
+    if change == "required":
+        doc["extensionsRequired"] = [_TRANSFORM]
+    elif change == "missing_fallback":
+        del attrs["TEXCOORD_0"]  # the selected TEXCOORD_1 still works
+    else:
+        doc["accessors"][attrs["TEXCOORD_0"]]["componentType"] = 5123
+    _return_lod(monkeypatch, glb.rebuilt(doc, blob))
+    with pytest.raises(AssetError, match=_TRANSFORM):
+        lod.simplify(original, 0.5)
+
+
+@pytest.mark.skipif(not shutil.which("gltf-transform"), reason="optional glTF Transform CLI is not on PATH")
+@pytest.mark.parametrize("required", [False, True])
+@pytest.mark.parametrize("override", [False, True])
+def test_lod_with_real_texture_transform(required, override):
+    original = _transformed_grid(required=required, override=override)
+    result, before, after = lod.simplify(original, 0.5)
+    assert 0 < after < before == 512
+    doc, blob = glb.split(result)
+    assert (_TRANSFORM in doc.get("extensionsRequired", [])) == required
+    pbr = doc["materials"][0]["pbrMetallicRoughness"]
+    expected = glb.document(original)["materials"][0]["pbrMetallicRoughness"]
+    assert pbr["baseColorTexture"]["extensions"] == expected["baseColorTexture"]["extensions"]
+    # Vertices can be reordered. Check the UVs against each surviving position, including the mirrored second set.
+    attrs = doc["meshes"][0]["primitives"][0]["attributes"]
+    positions = glb._values(doc, blob, attrs["POSITION"])
+    for i in range(2 if override else 1):
+        coords = glb._values(doc, blob, attrs[f"TEXCOORD_{i}"])
+        for (x, y, _), uv in zip(positions, coords, strict=True):
+            assert uv == pytest.approx(((16 - x if i else x) / 16, y / 16))
+
+
+def _shared_transform_grid(n=16):
+    doc, blob = glb.split(_transformed_grid(n, override=True))
+    material = doc["materials"][0]
+    material["emissiveFactor"] = [0.25, 0.25, 0.25]
+    material["emissiveTexture"] = {"index": 0, "texCoord": 1, "extensions": {
+        _TRANSFORM: {"texCoord": 0, "offset": [0.875, 0.25], "scale": [-0.5, 0.5], "rotation": -0.125}}}
+    return glb.rebuilt(doc, blob)
+
+
+@pytest.mark.skipif(not shutil.which("gltf-transform"), reason="optional glTF Transform CLI is not on PATH")
+def test_lod_keeps_distinct_transforms_on_a_shared_image():
+    original = _shared_transform_grid()
+    result, before, after = lod.simplify(original, 0.5)
+    assert 0 < after < before
+    src = glb.document(original)["materials"][0]
+    doc = glb.document(result)
+    dst = doc["materials"][0]
+    base = dst["pbrMetallicRoughness"]["baseColorTexture"]
+    glow = dst["emissiveTexture"]
+    assert doc["textures"][base["index"]]["source"] == doc["textures"][glow["index"]]["source"]
+    assert base["extensions"] == src["pbrMetallicRoughness"]["baseColorTexture"]["extensions"]
+    assert glow["texCoord"] == 1 and glow["extensions"] == src["emissiveTexture"]["extensions"]
+
+
+def test_lod_rejects_copying_the_base_transform_to_another_map(monkeypatch):
+    original = _shared_transform_grid()
+    doc, blob = glb.split(_shared_transform_grid(8))
+    material = doc["materials"][0]
+    material["emissiveTexture"]["extensions"] = material["pbrMetallicRoughness"]["baseColorTexture"]["extensions"]
+    _return_lod(monkeypatch, glb.rebuilt(doc, blob))
+    with pytest.raises(AssetError, match=_TRANSFORM):
+        lod.simplify(original, 0.5)
+
+
 def test_lod_rejects_bad_inputs_before_running_external_program(monkeypatch):
     def missing():
         raise AssetError("optional CLI missing")
     monkeypatch.setattr(lod, "_command", missing)
-    with pytest.raises(AssetError, match="static GLB"):
+    with pytest.raises(AssetError, match="animation data"):
         lod.simplify(_lod_grid(animations=[{"name": "walk"}]), 0.5)
     external = b'{"asset":{"version":"2.0"},"images":[{"uri":"file.png"}]}'
     external += b" " * (-len(external) % 4)
