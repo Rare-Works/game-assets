@@ -1906,7 +1906,8 @@ class PixelGrove(Source):
         words = re.sub(r"\b(\d+)[- ]bit\b", r"\1bit", query, flags=re.IGNORECASE).split()
         asked = {self.ASKED[w.lower()] for w in words if w.lower() in self.ASKED}
         plain = " ".join(w for w in words if w.lower() not in self.ASKED) if asked else query
-        return of_kind([self._asset(key, style, score) for key, (title, category, styles) in self._index()["sprites"].items() if (score := match(plain, title, f"{category} {key}"))
+        written = dict.fromkeys((plain, plain.lower()))  # capitals split a name: right for CapybaraPlain, wrong for WiFi
+        return of_kind([self._asset(key, style, score) for key, (title, category, styles) in self._index()["sprites"].items() if (score := max(match(w, title, f"{category} {key}") for w in written))
                         for style in (asked or ("16bit", "iso")) if style in styles], kind)
 
     def get(self, rest):
