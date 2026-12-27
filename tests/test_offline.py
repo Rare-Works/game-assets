@@ -3856,6 +3856,17 @@ def test_lod_lightweight_hint_is_only_advisory(game, lod_model, monkeypatch, tri
     assert "Wrote" in said and (game / "public/assets/models/mesh.lod1.glb").is_file()
 
 
+@pytest.mark.parametrize("engine,guide", [("web", "web-lod.md"), ("godot", "godot-lod.md"), ("unity", "unity-lods.md"), ("unreal", None)])
+def test_lod_says_how_the_game_switches(game, lod_model, monkeypatch, engine, guide):
+    project.set_style(game, {"engine": engine})
+    project.place(game, lod_model[0], "mesh")
+    monkeypatch.setattr(lod, "simplify", lambda data, ratio: (_lod_grid(4), 9000, 32))
+    said = server.asset_lod(str(game), "mesh")
+    assert ("To switch between them" in said) == bool(guide)
+    if guide:
+        assert f"docs/{guide}" in said and (Path(__file__).parent.parent / "docs" / guide).is_file()
+
+
 def test_light_model_with_no_gain_keeps_the_existing_copy(game, lod_model, monkeypatch):
     project.place(game, lod_model[0], "mesh")
     monkeypatch.setattr(lod, "_command", lambda: ["gltf-transform"])

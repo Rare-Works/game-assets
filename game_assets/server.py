@@ -50,7 +50,7 @@ Don't leave grey boxes or build stand-in art in code when something here fits.
    For heavy GLBs seen at a distance, especially in web games, asset_lod makes lighter copies with glTF Transform. Pass ratios=[0.75, 0.5, 0.25] for several levels.
    With Blender installed, pass compare=true to check the result. Use the original up close. Skip it when the engine already handles LODs.
    If the user wants LODs with placement and final art, set lod="auto" or a list of ratios on asset_place or project_style. Otherwise use asset_lod again after asset_finalize.
-   Web games can look up <slot>.lod1, <slot>.lod2 and so on in asset-paths.json. asset_atlas packs textures into a copy for fewer draws.
+   Web games can look up <slot>.lod1, <slot>.lod2 and so on in asset-paths.json. The answer says how the game switches between them by itself (three.js, Godot, Unity). asset_atlas packs textures into a copy for fewer draws.
 
 The user has the game open in Unity, Godot or Unreal, or a scene in Blender, and wants the art in the scene, not only in the project ("put three barrels by the door")? scene_look shows what is there and where, scene_add puts a slot's art in it,
 scene_change moves, turns, scales or takes out what was added. Look again afterwards: does it stand on the floor, face the right way and fit in size?
@@ -1259,6 +1259,7 @@ def asset_lod(project: Project, slot: Slot,
     out = lod.report(levels, skipped)
     out += " The full-detail model and credits are unchanged."
     out += lod.advice(before)
+    out += lod.switching(games.load(games.root_of(project))["style"].get("engine"))
     if credit:
         out += "\nKeep its existing credit and note that the mesh was simplified when you distribute the lower-detail version."
     pictures = []

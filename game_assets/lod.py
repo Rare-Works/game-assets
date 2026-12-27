@@ -156,6 +156,19 @@ def advice(triangles):
     return ""
 
 
+_DOCS = "https://github.com/Rare-Works/game-assets/blob/main/docs/"
+_SWITCH = {
+    "web": f"With three.js, copy tools/web/lod.mjs from our repo: it switches by itself and keeps the character's animation. How: {_DOCS}web-lod.md",
+    "godot": f"Select the model in the scene and press Set up LODs for selection in the Game Assets dock. How: {_DOCS}godot-lod.md",
+    "unity": f"Select the model in the scene, then Tools > Game Assets > Configure or refresh LODs. It needs our Unity package. How: {_DOCS}unity-lods.md",
+}
+
+
+def switching(engine):
+    """How a game goes from one copy to the next without code of its own, where we have a way."""
+    return f"\nTo switch between them in the game: {_SWITCH[engine]}" if engine in _SWITCH else ""
+
+
 class NoReduction(AssetError):
     """A tighter target may still help, unlike a failed or unsafe export."""
 

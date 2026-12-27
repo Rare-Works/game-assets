@@ -1,6 +1,16 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.80.0 - 2026-12-27
+### Added
+- Games switch to the lighter copies of `asset_lod` by themselves, and back when the model is close again (#247). All three built by @DeBrie. Thank you!
+  - Web: a helper for three.js, by size on screen or by distance ([how](docs/web-lod.md), #270).
+  - Godot: a button in the dock, for the model you selected ([how](docs/godot-lod.md), #272).
+  - Unity: a menu that makes a normal LOD Group, which you can adjust and undo ([how](docs/unity-lods.md), #271).
+
+  A character keeps its animation going, and taking it out again puts the model back as it was.
+- `asset_lod` says how to set that up for the project's engine (#274).
+
 ## 0.79.0 - 2026-12-27
 ### Added
 - `fsd50k` finds sounds by what the people who recorded them wrote, and shows it in the results: 27,600 of the 43,361 clips have a line like "A heavy metal gate, slowly closing" (#268). An agent can't hear a sound, but it can read that. Words in it count less than the name and the labels.
