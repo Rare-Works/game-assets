@@ -1058,6 +1058,17 @@ class GitPacks(Source):
             raise AssetError(f"Unknown pack: {pack_id}. asset_sources with the source's name lists them.")
         return [self._asset(p, key) for key in self.index(p)]
 
+    def as_shown(self, found):
+        """What in_pack gave as a search shows it, the frames of an animation as one. -> [(asset, what else is known of it)]"""
+        out = []
+        for a in found:
+            p, key = a.ref["pack"], a.id.partition(":")[2]
+            first, hidden = self.rows(p) if p.get("frames") else ({}, ())
+            if key not in hidden:
+                title, detail = first.get(key, (a.title, a.detail))
+                out.append((replace(a, title=title, detail=detail), f"{detail if key in first else ''} {p.get('words', {}).get(key, '')}"))
+        return out
+
 
 _NAME = rb"(?<![\w.-])%s(?![\w.-])"  # a file name inside frame data, not the end of a longer one
 
@@ -3521,8 +3532,11 @@ def _spread(row):
     return out
 
 
-def in_pack(pack_id, query=""):
+def in_pack(pack_id, query="", shown=False):
+    """shown: as a search shows it, an animation of many files as one result."""
     source, inner = _split(pack_id)
     if not hasattr(source, "in_pack"):
         raise AssetError(f"{source.name} has no packs to open, so not a pack: {pack_id}. Search there with source=\"{source.name}\".")
-    return [replace(a, score=score) for a in source.in_pack(inner) if (score := match(query, a.title, a.id.partition(":")[2]))]
+    found = source.in_pack(inner)
+    known = source.as_shown(found) if shown and hasattr(source, "as_shown") else [(a, "") for a in found]
+    return [replace(a, score=score) for a, more in known if (score := match(query, a.title, f"{a.id.partition(':')[2]} {more}"))]
