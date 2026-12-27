@@ -6206,9 +6206,10 @@ def test_unreal_sizes_a_character_by_most_of_its_skin(monkeypatch):
         scene, body = json.loads(data[20:20 + size]), data[28 + size:]
         piece = scene["meshes"][scene["nodes"][3]["mesh"]]["primitives"][0]
         return scene, held._numbers(scene, body, piece["attributes"]["POSITION"], 3), [held._numbers(scene, body, piece["targets"][0][k], 3) for k in ("POSITION", "NORMAL")]
-    for eyes, squash in ((2, 0.02), (3, 0.02), (3, 2)):  # two squashed or stretched eyes, one body: the body counts, also when both move as much
-        scene, spots, _ = opened(held.held(person(1, squash=squash, eyes=eyes)))
-        assert spots[5] == (1, 2, 0) and scene["nodes"][1]["scale"] == pytest.approx([1, 1, 1])
+    # Two squashed or stretched eyes, one body: the body counts, also when both move as much, and when the body has the wrong size too.
+    for size, eyes, squash in ((1, 2, 0.02), (1, 3, 0.02), (1, 3, 2), (0.01, 3, 0.02), (100, 3, 2)):
+        scene, spots, _ = opened(held.held(person(size, squash=squash, eyes=eyes)))
+        assert spots[5] == pytest.approx((1 / size, 2 / size, 0)) and scene["nodes"][1]["scale"] == pytest.approx([1, 1, 1])
     for spare in (False, True):  # also with a skin that nobody wears in front of it
         scene, spots, (smile, turned) = opened(held.held(person(100, spare=spare)))
         assert spots[5] == pytest.approx((0.01, 0.02, 0)) and smile[5] == pytest.approx((0, 0, 0.04)) and smile[4] == (0, 0, 0)
