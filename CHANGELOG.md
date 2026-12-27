@@ -4,6 +4,7 @@ Version numbers follow [Semantic Versioning](https://semver.org): while it start
 ## 0.79.0 - 2026-12-27
 ### Added
 - `fsd50k` finds sounds by what the people who recorded them wrote, and shows it in the results: 27,600 of the 43,361 clips have a line like "A heavy metal gate, slowly closing" (#268). An agent can't hear a sound, but it can read that. Words in it count less than the name and the labels.
+- `asset_lod` can check its own work: `quality_check=true` draws the original and the lighter copy side by side in Blender, in several poses and from several sides, and says where they differ most. `retry=true` makes a flagged copy again with more triangles (#246). Optional, and off unless you ask. Built by @DeBrie in #266. Thank you!
 - A link for tips, for who wants to: they go to testing and to the services the tool is built with and runs on.
 
 ### Fixed
