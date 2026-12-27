@@ -132,8 +132,9 @@ def is_real(name, words):
 
 
 def kept_copy(folder, name, url):
+    """The file at url, kept for the next run when its address names a commit. Gobkit's don't: a file there can change, so it is fetched each time."""
     path = folder / name / hashlib.sha256(url.encode()).hexdigest()[:24]
-    if not path.exists():
+    if name == "gobkit" or not path.exists():
         net.write_atomic(path, patiently(url))
     return path.read_bytes()
 

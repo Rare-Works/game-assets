@@ -2487,6 +2487,20 @@ def test_sint_reads_the_license_of_its_models_not_of_its_code(monkeypatch):
     assert not proof["license"] and not proof["credit"]
 
 
+def test_a_measured_character_with_moves_is_an_animation_too():
+    knight = sources.SOURCES["gobkit"].search("knight captain", "model")[0]
+    assert sources.is_kind(knight, "animation") and sources.is_kind(knight, "model") and "Attack" in knight.tags
+    assert not any(sources.is_kind(a, "animation") for a in sources.SOURCES["scandihome"].search("", "model"))
+
+
+def test_a_kept_copy_of_another_file_is_fetched_again(monkeypatch):
+    source, asked = sources.SOURCES["gobkit"], []
+    row = ["Knight", "people", 10, [1, 1, 1], "a/knight.glb", hashlib.sha256(b"glTF right").hexdigest(), "", [], True, "lowpoly", False]
+    monkeypatch.setattr(source, "_set", lambda: {"base": "https://gobkit.com/", "models": {"knight": row}})
+    monkeypatch.setattr(net, "get", lambda url, max_age=None: asked.append(max_age) or (b"glTF right" if max_age == 0 else b"glTF kept from before"))
+    assert source.fetch(source.get("knight"), "glb", "1k") == {"model.glb": b"glTF right"} and asked == [None, 0]
+
+
 def test_gobkit_reads_the_license_of_the_model_itself(monkeypatch):
     source = sources.SOURCES["gobkit"]
     asset = source.search("knight captain", "model")[0]

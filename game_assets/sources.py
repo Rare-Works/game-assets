@@ -1713,13 +1713,14 @@ class Set3D(Source):
         title, words, triangles, size, file, _, picture, clips, rigged, look, real, *full = self._set()["models"][key]
         said = [_metres(size) if real else f"not in real size, {size[1]:.3g} high in the file: scale it", f"rigged, clips: {', '.join(clips[:8])}{', ...' if len(clips) > 8 else ''}" if clips else "rigged" if rigged else "",
                 f"the full one has {full[2]:,} triangles (resolution=2k)" if full else ""]
+        moves = is_animation({"clips": clips, "mesh": True})
         return Asset(f"{self.name}:{key}", self.name, title, "model", self.author, self.page, look=look, view="3d", triangles=triangles, metres=tuple(size) if real else (),
-                     tags=words, formats=["glb"], made=self.made, credit=self.credit, score=score, detail=", ".join(x for x in said if x), ref={"key": key, "file": file, "clips": clips, "picture": picture})
+                     narrow="animation" if moves else "", tags=" ".join([words, *clips]), formats=["glb"], made=self.made, credit=self.credit, score=score, detail=", ".join(x for x in said if x), ref={"key": key, "file": file, "clips": clips, "picture": picture})
 
     def search(self, query, kind):
         if kind not in ("", "model"):
             return []
-        return [self._asset(k, score) for k, m in self._set()["models"].items() if (score := match(query, m[0], m[1]))]
+        return [self._asset(k, score) for k, m in self._set()["models"].items() if (score := match(query, m[0], " ".join([m[1], *m[7]])))]
 
     def get(self, rest):
         if rest not in self._set()["models"]:
@@ -1751,8 +1752,9 @@ class Set3D(Source):
         if full and resolution != "1k":
             file, expected, _ = full
             asset.ref["file"] = file
-        data = net.get(self._set()["base"] + urllib.parse.quote(file))
-        if hashlib.sha256(data).hexdigest() != expected:
+        url = self._set()["base"] + urllib.parse.quote(file)
+        # Once more from the site when it is another file: Gobkit has no versions, so a kept copy can be of a day when it held something else.
+        if hashlib.sha256(data := net.get(url)).hexdigest() != expected and hashlib.sha256(data := net.get(url, 0)).hexdigest() != expected:
             raise AssetError(f"{asset.id} is not the file it was when this list was made: {file}")
         return {"model.glb": data}
 
