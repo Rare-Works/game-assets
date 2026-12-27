@@ -6120,12 +6120,13 @@ def test_unreal_gets_bones_as_the_skin_was_made(monkeypatch):
     monkeypatch.syspath_prepend(str(Path(__file__).parent.parent / "tools/unreal/GameAssets/Content/Python"))
     held = importlib.import_module("game_assets_held")
 
-    def robot(rests, second, clip_scales=False):
-        """Two skins on the same two bones. The eye rests with this size, and the second skin was made this many times bigger."""
+    def robot(rests, second, clip_scales=False, first=1, extra=False):
+        """Two skins on the same two bones. The eye rests with this size, and the skins were made this many times bigger, the odd one half a meter off."""
         eye = held.local({"translation": [0, 1, 0]})
-        bigger = held.local({"scale": [1 / second] * 3})
-        floats = [0, 0, 0, 1, 0, 0, 0, 1, 0, *held.ONE, *held.back(eye), *bigger, *held.times(held.back(eye), bigger), 0, *rests]
-        body = bytearray(struct.pack(f"<{len(floats)}f", *floats) + struct.pack("<12H", *[1, 0, 0, 0] * 3) + struct.pack("<12f", *[1, 0, 0, 0] * 3))
+        bigger = held.local({"scale": [1 / second] * 3, "translation": [0, 0, 0 if second == first else 0.5]})
+        made = held.local({"scale": [1 / first] * 3})
+        floats = [0, 0, 0, 1, 0, 0, 0, 1, 0, *(held.ONE if extra else made), *held.times(held.back(eye), made), *bigger, *held.times(held.back(eye), bigger), 0, *rests]
+        body = bytearray(struct.pack(f"<{len(floats)}f", *floats) + struct.pack("<12H", *[int(extra), 0, 0, 0] * 3) + struct.pack("<12f", *[1, 0, 0, 0] * 3))
         views = [(0, 36), (36, 128), (164, 128), (292, 4), (296, 12), (308, 24), (332, 48)]
         kinds = [(5126, 3, "VEC3"), (5126, 2, "MAT4"), (5126, 2, "MAT4"), (5126, 1, "SCALAR"), (5126, 1, "VEC3"), (5123, 3, "VEC4"), (5126, 3, "VEC4")]
         has = {"POSITION": 0, "JOINTS_0": 5, "WEIGHTS_0": 6}
@@ -6156,8 +6157,17 @@ def test_unreal_gets_bones_as_the_skin_was_made(monkeypatch):
     got, raw = opened(big)
     assert [n.get("skin") for n in got["nodes"][2:]] == [0, 0] and got["nodes"][2]["mesh"] == 0
     spots = floats(got, raw, got["meshes"][got["nodes"][3]["mesh"]]["primitives"][0]["attributes"]["POSITION"], 9)
-    assert spots == pytest.approx((0, 0, 0, 0.01, 0, 0, 0, 0.01, 0), abs=1e-6)
+    assert spots == pytest.approx((0, 0, 0.5, 0.01, 0, 0.5, 0, 0.01, 0.5), abs=1e-6)
     assert held.held(big) == big
+    giant = held.held(robot([1, 1, 1], 100, first=100))  # all of it, while the bones have their real size
+    got, raw = opened(giant)
+    spots = floats(got, raw, got["meshes"][got["nodes"][2]["mesh"]]["primitives"][0]["attributes"]["POSITION"], 9)
+    assert spots == pytest.approx((0, 0, 0, 0.01, 0, 0, 0, 0.01, 0), abs=1e-6)
+    assert floats(got, raw, got["skins"][0]["inverseBindMatrices"], 16) == pytest.approx(held.ONE)
+    assert held.held(giant) == giant
+    got, raw = opened(held.held(robot([1, 1, 1], 100, first=100, extra=True)))  # the bone on top moves nothing and has its real size
+    assert floats(got, raw, got["skins"][0]["inverseBindMatrices"], 32) == pytest.approx((*held.ONE, *held.back(held.local({"translation": [0, 1, 0]}))))
+    assert got["nodes"][1]["scale"] == [1, 1, 1] and len(got["animations"][0]["channels"]) == 1
 
 
 def test_a_slash_in_a_slot_name_says_what_it_means(tmp_path):

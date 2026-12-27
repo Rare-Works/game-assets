@@ -80,7 +80,9 @@ def _true_size(scene, body):
             if bone not in stands:
                 stands[bone] = times(stand(parent[bone]), local(nodes[bone])) if parent.get(bone) in binds else local(nodes[bone])
             return stands[bone]
-        sizes = sorted(math.hypot(*m[k * 4:k * 4 + 3]) for m in (times(stand(bone), binds[bone]) for bone in binds) for k in range(3))
+        each = {bone: [math.hypot(*m[k * 4:k * 4 + 3]) for k in range(3)] for bone in binds for m in [times(stand(bone), binds[bone])]}
+        moves = _in_use(scene, body, s)
+        sizes = sorted(v for bone in moves for v in each[bone])
         size = sizes[len(sizes) // 2]
         if 0.98 < size < 1.02 or size < 1e-6:
             continue
@@ -92,8 +94,24 @@ def _true_size(scene, body):
                     _moved(scene, body, piece, grow)
                 scene["meshes"].append(mesh)
                 node["mesh"] = len(scene["meshes"]) - 1
-        skin["inverseBindMatrices"], done = _keep(scene, body, [times(binds[bone], shrink) for bone in skin["joints"]], "<16f", "MAT4", 5126), True
+        # A bone that moves no part of the skin, like the extra one some files have on top, can have its real size already.
+        fits = {bone for bone in each if bone not in moves and all(0.98 < v < 1.02 for v in each[bone])}
+        skin["inverseBindMatrices"], done = _keep(scene, body, [binds[bone] if bone in fits else times(binds[bone], shrink) for bone in skin["joints"]], "<16f", "MAT4", 5126), True
     return done
+
+
+def _in_use(scene, body, skin):
+    """The bones that move some part of this skin."""
+    found = set()
+    for node in scene["nodes"]:
+        if node.get("skin") == skin and "mesh" in node:
+            for piece in scene["meshes"][node["mesh"]]["primitives"]:
+                for n in range(2):
+                    if f"JOINTS_{n}" in piece["attributes"]:
+                        weights = piece["attributes"][f"WEIGHTS_{n}"]
+                        weights = _numbers(scene, body, weights, 4) if scene["accessors"][weights]["componentType"] == 5126 else _joints(scene, body, weights)
+                        found.update(j for row, much in zip(_joints(scene, body, piece["attributes"][f"JOINTS_{n}"]), weights) for j, w in zip(row, much) if w)
+    return {scene["skins"][skin]["joints"][j] for j in found}
 
 
 def _one_size(scene, body):
