@@ -282,6 +282,55 @@ Search everything or one site, turn models around, see surfaces in 3D, stand ins
 
 `uvx game-assets sources` lists the sources, and `--help` after any command shows what else it takes.
 
+## Common questions
+### Claude Code makes my game with plain colored boxes. How do I get real art in it?
+[Add game-assets to Claude Code](#set-up) and ask it to swap the boxes. It searches free models, sprites, textures and sounds, looks at pictures of them next to your game, and puts the ones that fit in your project.
+
+### How do I get Cursor to add free 3D models to my game?
+Add game-assets to Cursor with its [install link](#set-up), then ask for what you need in plain words, like "add three barrels and a crate". Cursor finds models that match, and the license is checked before a file goes in.
+
+### I'm making a game with AI but I can't draw. Where do I get the art?
+Your AI agent can find it for you. There is a lot of good art that people share for free. Say what your game is about and what look you like, and the agent picks pieces that go together.
+
+### Can Claude Code find free sprites and sounds for my game by itself?
+Yes, once game-assets is added. It finds sprites, tilesets, 3D models, music, sound effects, fonts and more, and saves them in your game's folder. There is nothing to download by hand first.
+
+### Can AI put models right in my Unity, Godot or Unreal scene?
+Yes. With our free add-on [switched on](#in-the-scene-you-have-open), your agent can place, move and turn art in the scene you have open. It works in Blender too. You don't need a second tool or an engine MCP.
+
+### Why does the art in my AI-made game not match?
+Usually because each piece was picked on its own, from a different artist. game-assets remembers the look, the view and the size your game uses, puts art that fits first, and shows the choices next to your game so the agent can compare them.
+
+### Can I sell a game that uses this free art?
+Yes. By default it only uses art that is free for any use (CC0). If you say credit is fine, it can also use art that only asks you to name the maker, and it writes those credit lines for you. This is not legal advice, so look twice at anything that resembles a known brand or game.
+
+### How do I know if a free asset is really free to use?
+Look for the license where the maker published it. game-assets does that for every file and writes down the source and the license. If the license is unclear, or doesn't allow normal use in games, the file is refused.
+
+### Do I have to use AI-made art?
+No. game-assets finds art, it doesn't make any. Some of the art people share was made with AI. It is marked when the maker says so, and you can tell your agent to leave marked art out.
+
+### How do I get a character that walks and attacks?
+Ask for one by its moves, like "a knight that can walk, attack and die". Characters that have those moves come first. If a 3D character with two arms and two legs doesn't have them, it can take them from a free animation library.
+
+### Where do I find free music and sound effects for my game?
+Ask your agent for them the same way as for art, like "a calm town song, footsteps and a sword hit". It can also make sounds from different makers equally loud.
+
+### Can I use free art now and put in my own art later?
+Yes, that is what it was made for. Every piece gets a fixed place in your project. When your own art is ready it goes in at the same place, so the code stays the same. It also lists what is still a stand-in.
+
+### Does it work for browser games, like Three.js or Phaser?
+Yes. It can make files smaller so the game loads faster, and it writes a list of the art that your game's code can read. The test games on [ga.rare-works.com](https://ga.rare-works.com/) were made with it, and most of them run in the browser.
+
+### Can I use it without an AI agent?
+Yes. There are [panels](#set-up) for Unity, Godot, Blender and VS Code where you search and click, and a page that opens in your browser. It also works [from the command line](#without-an-agent).
+
+### I don't know what an MCP is. Can I still use this?
+Yes. An MCP server is an add-on that gives an AI app new abilities. You add it once, with one line in Claude Code or a link for Cursor and VS Code. After that you just ask for what your game needs.
+
+### Does it cost anything?
+No. game-assets is free and open source, and you don't need an account. Two of the places it can search, Poly Pizza and Sketchfab, ask for a [free key](#api-keys) of your own. Everything else works without one.
+
 ## Sources
 | Source | What | License proof, checked at every placement |
 |---|---|---|
