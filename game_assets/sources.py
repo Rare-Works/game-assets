@@ -1778,7 +1778,7 @@ class Fsd50k(HubCopy):
     @staticmethod
     @lru_cache(maxsize=1)
     def _index():
-        """{"dataset": "name@commit", "clips": {id: [title, words, maker, credit license or "", split, half the sha256, seconds]}}"""
+        """{"dataset": "name@commit", "clips": {id: [title, words, maker, credit license or "", split, half the sha256, seconds, what its maker wrote about it or ""]}}"""
         return json.loads((Path(__file__).parent / "fsd50k-index.json").read_text(encoding="utf-8"))
 
     @property
@@ -1786,18 +1786,25 @@ class Fsd50k(HubCopy):
         return f"FSD50K on Hugging Face, {len(self._index()['clips']):,} recorded sounds (effects, animals, nature, machines, instruments, voices), CC0, or CC-BY that asks for credit"
 
     def _asset(self, key, score=0.0):
-        title, words, maker, credit, _, _, seconds = self._index()["clips"][key]
-        return Asset(f"{self.name}:{key}", self.name, title, "audio", maker, f"https://freesound.org/s/{key}/", tags=words, formats=["wav"], credit=credit,
-                     detail=f"{seconds:g} s, recorded", score=score, ref={"key": key})
+        title, words, maker, credit, _, _, seconds, about = self._index()["clips"][key]
+        return Asset(f"{self.name}:{key}", self.name, title, "audio", maker, f"https://freesound.org/s/{key}/", tags=f"{words} {about}".strip(), formats=["wav"], credit=credit,
+                     detail=f"{seconds:g} s, recorded" + (f', its maker wrote: "{about}"' if about else ""), score=score, ref={"key": key})
+
+    @staticmethod
+    def _score(query, telling, clip):
+        """Its name and labels first. A word that only stands in what its maker wrote counts less: "recorded while a dog slept" is no dog."""
+        called = match(query, clip[0], clip[1])
+        return called + 0.4 * max(match(telling, clip[0], f"{clip[1]} {clip[7]}") - called, 0) if clip[7] and telling else called
 
     def _file(self, asset):
-        *_, split, half, _ = self._index()["clips"][asset.ref["key"]]
+        split, half = self._index()["clips"][asset.ref["key"]][4:6]
         return f"clips/{split}/{asset.ref['key']}.wav", "half of sha256", half
 
     def search(self, query, kind):
         if kind not in ("", "audio"):
             return []
-        return [self._asset(k, score) for k, c in self._index()["clips"].items() if (score := match(query, c[0], c[1]))]
+        telling = " ".join(w for w in query.split() if w.lower() not in _FILLER)  # every sentence has an "in" or an "on"
+        return [self._asset(k, score) for k, c in self._index()["clips"].items() if (score := self._score(query, telling, c))]
 
     def get(self, rest):
         if rest not in self._index()["clips"]:

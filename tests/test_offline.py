@@ -1,6 +1,7 @@
 """No network. The license gate, the slots, and the library."""
 import asyncio
 import base64
+import collections
 import email.message
 import gzip
 import hashlib
@@ -6044,7 +6045,7 @@ def test_fsd50k_keeps_only_free_clips(monkeypatch, game):
     assert source.search("thunder", "model") == [] and any(a.credit for a in source.search("thunder", "audio"))
     free = next(a for a in source.search("thunder", "audio") if not a.credit)
     sound, terms = wav(1), {free.ref["key"]: {"license": "http://creativecommons.org/publicdomain/zero/1.0/"}}
-    monkeypatch.setitem(clips, free.ref["key"], [*clips[free.ref["key"]][:5], hashlib.sha256(sound).hexdigest()[:32], 1.0])
+    monkeypatch.setitem(clips, free.ref["key"], [*clips[free.ref["key"]][:5], hashlib.sha256(sound).hexdigest()[:32], 1.0, ""])
     monkeypatch.setattr(net, "get", lambda url: json.dumps(terms).encode() if "/metadata/" in url else sound)
     project.set_style(game, {"engine": "web"})
     placed, *_ = project.place(game, free.id, "thunder")
@@ -6056,6 +6057,33 @@ def test_fsd50k_keeps_only_free_clips(monkeypatch, game):
     monkeypatch.setattr(net, "get", lambda url: json.dumps(terms).encode() if "/metadata/" in url else sound + b"x")
     with pytest.raises(AssetError, match="Damaged"):
         project.place(game, free.id, "thunder3")
+
+
+def test_fsd50k_finds_sounds_by_what_their_maker_wrote(monkeypatch):
+    from scripts import make_fsd50k
+    source = sources.SOURCES["fsd50k"]
+    clips = source._index()["clips"]
+    assert sum(bool(c[7]) for c in clips.values()) > 25_000 and max(len(c[7]) for c in clips.values()) <= make_fsd50k.LONGEST + 3
+    assert not any("http" in c[7] or "<" in c[7] and ">" in c[7] or re.search(r"\S@\S|(?<!\S)@[a-z]{3}", c[7]) for c in clips.values()) and not make_fsd50k.MIXED & set(clips)
+    monkeypatch.setattr(source, "_index", lambda: {"clips": {
+        "1": ["REC 014", "domestic sounds", "a", "", "dev", "", 1.0, "A squeaky garden gate, blown shut by the wind"],
+        "2": ["Squeaky gate", "door", "a", "", "dev", "", 1.0, ""],
+        "3": ["REC 015", "speech", "a", "", "dev", "", 1.0, "Recorded in the kitchen"]}})
+    found = sorted(source.search("squeaky gate", "audio"), key=lambda a: -a.score)
+    assert [a.id for a in found] == ["fsd50k:2", "fsd50k:1"] and 'its maker wrote: "A squeaky garden gate' in found[1].detail
+    assert [a.id for a in source.search("gate in the wind", "audio")] == ["fsd50k:1", "fsd50k:2"]  # not the third, for its "in"
+    assert source.search("in", "audio") == []
+
+
+def test_fsd50k_keeps_what_tells_about_the_sound():
+    from scripts import make_fsd50k
+    text = 'A heavy door slides open.<br>Thanks for listening &amp; enjoy! See <a href="http://x.example">my site</a>. Recorded with a Zoom H4n. A heavy door slides open.\nWrite to me@x.example'
+    often = collections.Counter()
+    assert make_fsd50k.about_the_sound(make_fsd50k.sentences(text)[:4], "door 1", often) == "A heavy door slides open."
+    assert make_fsd50k.about_the_sound(["Door sound"], "door 1", often) == ""  # says no more than its name
+    assert make_fsd50k.about_the_sound(["One of my many recordings"], "door 1", collections.Counter({"one of my many recordings": 26})) == ""
+    assert len(make_fsd50k.about_the_sound(["rattling gate " * 40], "", often)) <= make_fsd50k.LONGEST + 3
+    assert make_fsd50k.LIMITS.search("For commercial use you always have to contact me") and not make_fsd50k.LIMITS.search("a door")
 
 
 def test_objaverse_reads_each_models_own_license(monkeypatch):

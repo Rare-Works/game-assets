@@ -1,6 +1,14 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.79.0 - 2026-12-27
+### Added
+- `fsd50k` finds sounds by what the people who recorded them wrote, and shows it in the results: 27,600 of the 43,361 clips have a line like "A heavy metal gate, slowly closing" (#268). An agent can't hear a sound, but it can read that. Words in it count less than the name and the labels.
+- A link for tips, for who wants to: they go to testing and to the services the tool is built with and runs on.
+
+### Fixed
+- 18 clips of `fsd50k` are gone. Their license is a free one, but their description takes part of that back.
+
 ## 0.78.0 - 2026-12-27
 ### Added
 - `pixelgrove`: Pixel Grove by goemon-labs, 6,000 subjects in 5 pixel styles each (16-bit, 8-bit, 1-bit, very detailed, isometric), 30,000 animated sprites, CC0, AI-made and marked that way (#255). Its maker keeps them as drawing code. We drew each one into a sheet beforehand, in [a repo of its own](https://github.com/Rare-Works/pixel-grove-sheets), so none of that code runs on your computer: the tool only downloads the PNG and checks it.
