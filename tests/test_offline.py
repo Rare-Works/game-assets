@@ -6,6 +6,7 @@ import gzip
 import hashlib
 import importlib
 import io
+import itertools
 import json
 import math
 import os
@@ -6174,7 +6175,7 @@ def test_unreal_sizes_a_character_by_most_of_its_skin(monkeypatch):
     monkeypatch.syspath_prepend(str(Path(__file__).parent.parent / "tools/unreal/GameAssets/Content/Python"))
     held = importlib.import_module("game_assets_held")
 
-    def person(size, squash=1.0, spare=False, eyes=2):
+    def person(size, squash=1.0, spare=False, eyes=2, beside=False):
         """A body bone and two eye bones, which move the last corners. The smile moves only the last corner, written the short way."""
         body, views, kinds = bytearray(), [], []
 
@@ -6199,6 +6200,8 @@ def test_unreal_sizes_a_character_by_most_of_its_skin(monkeypatch):
         scene = {"asset": {"version": "2.0"}, "scene": 0, "scenes": [{"nodes": [0, 3]}], "buffers": [{"byteLength": len(body)}],
                  "nodes": [{"children": [1, 2]}, dict(eye), dict(eye), {"mesh": 0, "skin": len(skins) - 1}],
                  "meshes": [{"primitives": [piece]}], "skins": skins, "bufferViews": views, "accessors": kinds}
+        if beside:  # the eyes hang next to the body, not on it
+            scene["nodes"][0], scene["scenes"] = {}, [{"nodes": [0, 1, 2, 3]}]
         return held._join(scene, body)
 
     def opened(data):
@@ -6207,9 +6210,10 @@ def test_unreal_sizes_a_character_by_most_of_its_skin(monkeypatch):
         piece = scene["meshes"][scene["nodes"][3]["mesh"]]["primitives"][0]
         return scene, held._numbers(scene, body, piece["attributes"]["POSITION"], 3), [held._numbers(scene, body, piece["targets"][0][k], 3) for k in ("POSITION", "NORMAL")]
     # Two squashed or stretched eyes, one body: the body counts, also when both move as much, and when the body has the wrong size too.
-    for size, eyes, squash in ((1, 2, 0.02), (1, 3, 0.02), (1, 3, 2), (0.01, 3, 0.02), (100, 3, 2)):
-        scene, spots, _ = opened(held.held(person(size, squash=squash, eyes=eyes)))
-        assert spots[5] == pytest.approx((1 / size, 2 / size, 0)) and scene["nodes"][1]["scale"] == pytest.approx([1, 1, 1])
+    for size, eyes, squash, beside in itertools.product((1, 0.01, 100), (2, 3), (0.02, 2), (False, True)):
+        scene, spots, _ = opened(held.held(person(size, squash=squash, eyes=eyes, beside=beside)))
+        assert spots[5] == pytest.approx((1 / size, 2 / size, 0))
+        assert beside or scene["nodes"][1]["scale"] == pytest.approx([1, 1, 1])  # only a bone on another bone gets its size back
     for spare in (False, True):  # also with a skin that nobody wears in front of it
         scene, spots, (smile, turned) = opened(held.held(person(100, spare=spare)))
         assert spots[5] == pytest.approx((0.01, 0.02, 0)) and smile[5] == pytest.approx((0, 0, 0.04)) and smile[4] == (0, 0, 0)

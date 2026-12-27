@@ -92,6 +92,10 @@ def _true_size(scene, body):
 
         def above(bone):
             return 1 + above(parent[bone]) if parent.get(bone) in binds else 0
+
+        def own(bone):
+            m = local(nodes[bone])
+            return max(abs(math.log(max(math.hypot(*m[k * 4:k * 4 + 3]), 1e-9))) for k in range(3))
         each = {bone: [math.hypot(*m[k * 4:k * 4 + 3]) for k in range(3)] for bone in binds for m in [times(stand(bone), binds[bone])]}
         moves = _in_use(scene, body, s)
         if not moves:
@@ -103,8 +107,8 @@ def _true_size(scene, body):
             if seen <= half <= seen + much:
                 middle.append(v)
             seen += much
-        # As much of two sizes: the bone nearest the top decides. Eyes hang on a body, never the other way around.
-        size = min(middle, key=lambda v: min(above(bone) for bone in moves if any(abs(w - v) <= v * 0.02 for w in each[bone])))
+        # As much of two sizes: the bone nearest the top decides, then the one that isn't squashed or stretched itself.
+        size = min(middle, key=lambda v: min((above(bone), own(bone)) for bone in moves if any(abs(w - v) <= v * 0.02 for w in each[bone])))
         if 0.98 < size < 1.02 or size < 1e-6:
             continue
         grow, shrink = ([v, 0, 0, 0, 0, v, 0, 0, 0, 0, v, 0, 0, 0, 0, 1] for v in (size, 1 / size))
