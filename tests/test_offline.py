@@ -1593,9 +1593,9 @@ def test_final_art_keeps_the_credit_it_owes(library, game, monkeypatch):
 
 @pytest.mark.parametrize("text, same", [
     ("https://example.org/oak", True), ("made from https://example.org/oak/, smaller", True), ("`https://example.org/oak`", True), ("[Oak](https://example.org/oak).", True),
-    ("http://www.example.org/oak", True), ("*https://example.org/oak*", True), ("https://example.org/oak#files", True),
+    ("http://www.example.org/oak", True), ("*https://example.org/oak*", True), ("https://example.org/oak#files", True), ("https://example.org/oak: made smaller", True),
     ("https://example.org/oak-2", False), ("https://example.org/oak.html", False), ("https://example.org/oak/2", False), ("https://example.org/oak?id=2", False),
-    ("https://notexample.org/oak", False), ("https://art.example.org/oak", False), ("made here", False), ("", False)])
+    ("https://notexample.org/oak", False), ("https://art.example.org/oak", False), ("https://notwww.example.org/oak", False), ("https://www.art.example.org/oak", False), ("made here", False), ("", False)])
 def test_the_same_page_is_known_however_it_is_written(text, same):
     assert project._names_page(text, "https://example.org/oak/") is same
     assert not project._names_page("made here", "made here")
@@ -1613,6 +1613,9 @@ def test_final_art_from_a_lighter_copy_or_cc0_art_gets_its_line(game, lod_model,
     said = project.finalize(game, "mesh", str(art), "Ann", "CC-BY-4.0", page, "Mesh")[1]
     entry = project.load(game)["assets"]["mesh"]
     assert "asks for credit" in said[-1] and entry["credit"] == licenses.credit_line("Mesh", "Ann", page, "CC-BY-4.0") + " (changed for this game)"
+    # its author and license version are put right
+    project.finalize(game, "mesh", str(art), "Ann Lee", "CC-BY-3.0", page, "Mesh")
+    assert project.load(game)["assets"]["mesh"]["credit"] == licenses.credit_line("Mesh", "Ann Lee", page, "CC-BY-3.0") + " (changed for this game)"
     # the tool's own lighter copy takes the place of a model that came as it was
     data = json.loads((game / project.MANIFEST).read_text())
     del data["assets"]["mesh"]["changed"], data["assets"]["mesh"]["credit"]

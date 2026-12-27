@@ -1035,7 +1035,7 @@ def _names_page(text, page):
     if "://" not in page:
         return False
     page = re.sub(r"^\w+://(www\.)?", "", page).rstrip("/")
-    return bool(re.search(rf"(?:(?<![\w.-])|(?<=www\.)){re.escape(page)}/?(?![\w/?&=%~+@:-]|\.\w)", text, re.I))
+    return bool(re.search(rf"(?<![\w.-])(?:www\.)?{re.escape(page)}/?(?![\w/?&=%~+@-]|[.:]\w)", text, re.I))
 
 
 def _credit_kept(old, files, title, author, license, source):
@@ -1048,6 +1048,7 @@ def _credit_kept(old, files, title, author, license, source):
     line = old.get("credit", "").removesuffix(f" ({before})")
     if said and not (line and old.get("license_check")):  # no line yet, or only what the user said before: the newest word counts
         line = said["credit"]
+        out.pop("license_check", None)  # it was about another license, and would keep a later correction out
     if not line:
         return out
     same = {hashlib.sha256(c).hexdigest() for c in files.values()} <= {old["files"][rel] for rel in original_files(old)}  # a lighter copy beside it is a change
