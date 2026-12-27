@@ -1859,6 +1859,75 @@ class PurpleMaple(HubCopy):
         return None
 
 
+class PixelGrove(Source):
+    """Animated pixel sprites that their maker keeps as drawing code. RareWorks drew every one into a sheet beforehand, in a repo of its own, so none of that code runs here:
+    a sheet is a plain PNG, pinned to a commit and checked against its checksum."""
+    name = "pixelgrove"
+    ART = "goemon-labs/pixel-grove"
+    STYLES = {"16bit": "16-bit style", "8bit": "8-bit style, tiny", "hi": "very detailed", "mono": "1-bit, black and white", "iso": "isometric"}
+    ASKED = {"8bit": "8bit", "16bit": "16bit", "1bit": "mono", "mono": "mono", "monochrome": "mono", "hires": "hi", "detailed": "hi", "isometric": "iso"}  # words of a search that name a style
+
+    @staticmethod
+    @lru_cache(maxsize=1)
+    def _index():
+        """{"sheets": "repo@commit", "art": commit of the drawing code, "sprites": {key: [name, category, {style: [frame width, frame height, frames, start of the sha256]}]}}"""
+        return json.loads((Path(__file__).parent / "pixelgrove-index.json").read_text(encoding="utf-8"))
+
+    @property
+    def label(self):
+        sprites = self._index()["sprites"].values()
+        return f"Pixel Grove (GitHub), {sum(len(s[2]) for s in sprites):,} animated pixel sprites, AI-made: {len(sprites):,} characters, monsters, animals, items, buildings, vehicles, effects and icons, each in 5 styles (16-bit, 8-bit, 1-bit, detailed, isometric)"
+
+    def _url(self, path):
+        return "https://raw.githubusercontent.com/{}/{}/{}".format(*self._index()["sheets"].split("@"), path)
+
+    def _asset(self, key, style, score=0.0):
+        title, category, styles = self._index()["sprites"][key]
+        w, h, frames, _ = styles[style]
+        return Asset(f"{self.name}:{key}-{style}", self.name, f"{title} ({self.STYLES[style].split(',')[0]})", "ui" if "icon" in category.split() else "sprite", "Goemon (Pixel Grove)",
+                     f"https://goemon-labs.github.io/pixel-grove/s/{key}/", look="pixel", view="isometric" if style == "iso" else "", tags=f"{category} {key} {self.STYLES[style]} animated", formats=["png"], made="AI",
+                     narrow="effect" if category == "effect" else "", score=score, ref={"key": key, "style": style, "frame": [w, h], "zoomed": True, "loop": frames},  # loop: all its frames are one movement, so one of them says what it looks like
+                     detail=f"{frames} frames of {w}x{h}px that loop: place with cut='{w}x{h}' play='loop 1-{frames} at 12'; other styles: " + ", ".join(f"{key}-{s}" for s in styles if s != style))
+
+    def search(self, query, kind):
+        """Each subject once as it is seen from the front and once isometric; the other styles when the search names one."""
+        asked = {self.ASKED[w] for w in re.sub(r"\b(\d+)[- ]bit\b", r"\1bit", query.lower()).split() if w in self.ASKED}
+        plain = " ".join(w for w in re.sub(r"\b(\d+)[- ]bit\b", r"\1bit", query).split() if w.lower() not in self.ASKED) if asked else query
+        return of_kind([self._asset(key, style, score) for key, (title, category, styles) in self._index()["sprites"].items() if (score := match(plain, title, f"{category} {key}"))
+                        for style in (asked or ("16bit", "iso")) if style in styles], kind)
+
+    def get(self, rest):
+        key, _, style = rest.rpartition("-")
+        if style not in self._index()["sprites"].get(key, ["", "", {}])[2]:
+            raise AssetError(f"Unknown asset id: {self.name}:{rest}. Use an id from asset_search.")
+        return self._asset(key, style)
+
+    def origin(self, asset):
+        repo, commit = self._index()["sheets"].split("@")
+        return {"repo": f"https://github.com/{self.ART}", "commit": self._index()["art"], "file": self._url(self._path(asset)), "sheet_by": f"https://github.com/{repo}", "sheet_commit": commit}
+
+    def check_license(self, asset):
+        url = f"https://raw.githubusercontent.com/{self.ART}/{self._index()['art']}/LICENSE"
+        return evidence(licenses.classify_file("LICENSE", net.get(url).decode("utf-8", "replace")), url, stated_by="Goemon, for the whole repo")
+
+    @staticmethod
+    def _path(asset):
+        return f"sheets/{asset.ref['style']}/{asset.ref['key']}.png"
+
+    def fetch(self, asset, fmt, resolution):
+        data = net.get(self._url(self._path(asset)))
+        if not hashlib.sha256(data).hexdigest().startswith(self._index()["sprites"][asset.ref["key"]][2][asset.ref["style"]][3]):
+            raise AssetError(f"Damaged download (checksum differs): {asset.id}")
+        return {"sprite.png": data}
+
+    def thumb(self, asset):
+        """Its first frame: a sheet of 48 would show 48 dots."""
+        out = io.BytesIO()
+        with Image.open(io.BytesIO(self.fetch(asset, "", "1k")["sprite.png"])) as sheet:
+            sheet.convert("RGBA").crop((0, 0, *asset.ref["frame"])).save(out, "PNG")
+        return out.getvalue()
+
+
 class Cleveland(Source):
     """The Cleveland Museum of Art's open access: each object says in its own record whether it is CC0, and only those are searched.
     Paintings, prints and drawings come as backgrounds, textiles as textures, the rest as photos of objects (sprites); all guessed."""
@@ -3166,7 +3235,7 @@ class Iconify(Source):
 BRANDS = "can show a real brand"
 SOURCES = {s.name: s for s in (
     PolyHaven(), AmbientCG(), PolyPizza(), OpenAssets(), Mint(), Avatars(), Smithsonian(), OpenGameArt(), OpenGameArtBy(), GodotStore(), Kenney3D(), Cleveland(),
-    ThreeDAssets(), Spritefetch(), FreeGame3D(), Polyfork(), Grab3D(), Icosa(), Sketchfab(), TheMet(), Scenario(), Fsd50k(), PurpleMaple(), LazyTextures(), TextureCan(),
+    ThreeDAssets(), Spritefetch(), FreeGame3D(), Polyfork(), Grab3D(), Icosa(), Sketchfab(), TheMet(), Scenario(), Fsd50k(), PurpleMaple(), PixelGrove(), LazyTextures(), TextureCan(),
     Hub3D("googlepoly", "Google Poly, the models its makers shared before it closed", look="lowpoly", credit="CC-BY-3.0"),
     Hub3D("abo", "Amazon Berkeley Objects, furniture and household products in real size", look="realistic", credit="CC-BY-4.0", note=BRANDS),
     Hub3D("simready", "NVIDIA SimReady, props, tools and food", look="realistic", credit="CC-BY-4.0", note=BRANDS),
@@ -3193,7 +3262,7 @@ SOURCES = {s.name: s for s in (
 
 # Whose word the license is where a placement checks it. "a copy": someone who passes the art on repeats what the maker said.
 SAID_BY = {name: who for who, names in {
-    "the maker": "polyhaven ambientcg openassets mint scenario lazytextures texturecan polyfork quaternius kaykit superpowers lowpolyworld scandihome gobkit sint purplemaple",
+    "the maker": "polyhaven ambientcg openassets mint scenario lazytextures texturecan polyfork quaternius kaykit superpowers lowpolyworld scandihome gobkit sint purplemaple pixelgrove",
     "the uploader": "opengameart opengameart_by godotstore fsd50k icosa sketchfab",
     "the museum": "smithsonian cleveland themet",
     "the site": "polypizza avatars 3dassets spritefetch freegame3d grab3d iconify",

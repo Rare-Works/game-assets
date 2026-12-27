@@ -2578,7 +2578,7 @@ def test_repo_pictures_and_lfs_stubs(monkeypatch):
 
 
 @pytest.mark.parametrize("bad", ["3dassets:../licenses", "spritefetch:knight", "freegame3d:red-brick", "freegame3d:addon/x", "polyfork:a/b?free=0",
-                                 "icosa:../users/me", "themet:1/../2", "iconify:solar:no-such-icon", "scenario:nothing", "fsd50k:../dev/63", "purplemaple:../x-loop", "gobkit:../api/keys", "sint:nothing"])
+                                 "icosa:../users/me", "themet:1/../2", "iconify:solar:no-such-icon", "scenario:nothing", "fsd50k:../dev/63", "purplemaple:../x-loop", "pixelgrove:../../x-iso", "gobkit:../api/keys", "sint:nothing"])
 def test_open_api_ids_never_reach_another_address(web, bad):
     with pytest.raises(AssetError, match="Unknown asset id"):
         sources.find(bad)
@@ -5740,6 +5740,33 @@ def test_a_picked_pack_may_keep_its_files_in_lfs(monkeypatch):
                                        ("props/crate", "crate"), ("model", "model"), ("props/model_open", "model_open")])
 def test_a_file_only_called_model_takes_its_folders_name(key, name):
     assert sources.name_of(key) == name
+
+
+def test_a_drawn_sprite_is_shown_by_one_frame_and_says_how_it_plays(monkeypatch, game):
+    source = sources.SOURCES["pixelgrove"]
+    sheet = io.BytesIO()
+    Image.new("RGBA", (144, 72), (200, 30, 30, 255)).save(sheet, "PNG")
+    one = ["Fox", "animal", {"16bit": [72, 72, 2, hashlib.sha256(sheet.getvalue()).hexdigest()[:12]], "mono": [150, 150, 48, "0" * 12], "iso": [80, 80, 48, "0" * 12]}]
+    monkeypatch.setattr(source, "_index", lambda: {"sheets": "a/b@c0", "art": "d0", "sprites": {"fox": one, "bell": ["Bell", "ui interface icon", one[2]], "fire": ["Fire", "effect", one[2]]}})
+    monkeypatch.setattr(net, "get", lambda url, max_age=None, **_: b"CC0 1.0 Universal" if url.endswith("/d0/LICENSE") else sheet.getvalue())
+    assert [a.id for a in source.search("fox", "")] == ["pixelgrove:fox-16bit", "pixelgrove:fox-iso"] and [a.id for a in source.search("1-bit fox", "sprite")] == ["pixelgrove:fox-mono"]
+    assert [a.view for a in source.search("fox", "")] == ["", "isometric"] and source.search("bell", "ui") and source.search("fire", "")[0].narrow == "effect"
+    fox = source.get("fox-16bit")
+    assert "cut='72x72' play='loop 1-2 at 12'" in fox.detail and fox.made == "AI" and Image.open(io.BytesIO(source.thumb(fox))).size == (72, 72)
+    assert "the first of 2 frames, which are one loop" in server.asset_preview([fox.id])[0]
+    server.asset_place(str(game), fox.id, "fox", cut="72x72", play="loop 1-2 at 12")
+    entry = project.load(game)["fox"]
+    assert entry["license"] == "CC0-1.0" and "goemon-labs/pixel-grove" in json.dumps(entry)
+    with pytest.raises(AssetError, match="checksum differs"):
+        source.fetch(source.get("fox-iso"), "", "1k")
+    with pytest.raises(AssetError, match="Unknown asset id"):
+        source.get("fox-3d")
+
+
+def test_every_drawn_sprite_has_a_name_a_size_and_a_loop():
+    sprites = sources.SOURCES["pixelgrove"]._index()["sprites"]
+    assert all(name and category and all(8 <= w <= 260 and 8 <= h <= 260 and 1 <= n <= 600 and len(sha) == 12 for w, h, n, sha in styles.values()) for name, category, styles in sprites.values())
+    assert all(re.fullmatch(r"[a-z0-9_]+", key) for key in sprites)
 
 
 def test_music_says_where_it_loops_and_whose_credit_it_asks(monkeypatch):

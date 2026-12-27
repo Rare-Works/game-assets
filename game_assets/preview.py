@@ -250,7 +250,7 @@ TO_DRAW = "still to be drawn by Blender"
 def pictures(items, draw=True, seconds=None, whole=False):
     """items: [(source, asset)]. -> [(picture or None, its real size or None, length of a sound, why there is no picture; ONE_FRAME when it is not the whole sheet)]
     Without draw, a model that Blender has to draw first gets TO_DRAW as the reason. seconds: how long to wait for all the downloads together.
-    whole: a sheet of which the site shows one frame, enlarged, comes as the whole file."""
+    whole: a sheet of which the site shows one frame, enlarged, comes as the whole file, unless all its frames are one loop."""
     items = list(items)
 
     def thumb(item):
@@ -258,7 +258,7 @@ def pictures(items, draw=True, seconds=None, whole=False):
         try:
             if asset.kind == "audio":
                 return next(iter(source.fetch(asset, "", "1k").values())), ""
-            if whole and asset.ref.get("frame") and asset.ref.get("zoomed"):
+            if whole and asset.ref.get("frame") and asset.ref.get("zoomed") and not asset.ref.get("loop"):
                 try:
                     return next(data for name, data in source.fetch(asset, "", "1k").items() if name.endswith(".png")), ""
                 except (AssetError, StopIteration):
@@ -456,7 +456,9 @@ def sheet(items, references=(), drawn=0, made=None):
         real_size = f" {size[0]}x{size[1]}px" if size and asset.kind in ("tileset", "sprite", "background", "ui") else ""
         known = sheets.hint(asset)
         cut = sheets.frame_of(im, known) if im and size == im.size and asset.kind in ("sprite", "tileset") and why != ONE_FRAME else None
-        if made and im and why == ONE_FRAME and asset.ref.get("frame"):
+        if im and asset.ref.get("loop"):
+            notes.append(f"{n}. {asset.title}: the first of {asset.ref['loop']} frames, which are one loop of it moving")
+        elif made and im and why == ONE_FRAME and asset.ref.get("frame"):
             notes.append(f"{n}. {asset.title}: only {ONE_FRAME}: the sheet could not be fetched, so look at it again before cutting it")
         if cut and cut[2] * cut[3] < 2:
             cut = None

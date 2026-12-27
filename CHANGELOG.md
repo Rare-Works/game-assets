@@ -1,6 +1,11 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.78.0 - 2026-12-27
+### Added
+- `pixelgrove`: Pixel Grove by goemon-labs, 6,000 subjects in 5 pixel styles each (16-bit, 8-bit, 1-bit, very detailed, isometric), 30,000 animated sprites, CC0, AI-made and marked that way (#255). Its maker keeps them as drawing code. We drew each one into a sheet beforehand, in [a repo of its own](https://github.com/Rare-Works/pixel-grove-sheets), so none of that code runs on your computer: the tool only downloads the PNG and checks it.
+- A sheet that is one loop shows its first frame in `asset_preview`, large, and says how to place it as a playing animation.
+
 ## 0.77.0 - 2026-12-27
 ### Added
 - `purplemaple`: 60 pieces of game music by Purple Maple for battles, bosses, towns, visual novels, chiptune, cyberpunk and mystery, each whole and as a loop alone, AI-made and marked that way (#259). 40 are CC0, 20 ask for credit. Results say the tempo, the key and from which second to which it loops; every loop point was checked against its file.
