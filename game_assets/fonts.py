@@ -1,4 +1,4 @@
-"""Mends fonts that every browser refuses, though editors and other programs open them.
+"""Mends fonts that every browser refuses, though editors and other programs open them, and says which common characters a font lacks.
 The table that says which character has which drawing must end in the character FFFF without a drawing. Some fonts, like Kenney's pixel fonts,
 name one there that doesn't exist, and a browser then throws the whole font away."""
 import struct
@@ -38,3 +38,60 @@ def mended(data):
         return bytes(out)
     except (KeyError, struct.error):
         return data  # broken in another way
+
+
+SIGNS = ".,!?'\":;-/()%+&"
+
+
+def _drawn(data):
+    """The characters of a ttf or otf that have a drawing. None when that can't be read here."""
+    rows = {data[at:at + 4]: struct.unpack_from(">I", data, at + 8)[0] for at in range(12, 12 + 16 * struct.unpack_from(">H", data, 4)[0], 16)}
+    cmap, found, read = rows[b"cmap"], set(), False
+    for i in range(struct.unpack_from(">H", data, cmap + 2)[0]):
+        platform, coding, at = struct.unpack_from(">HHI", data, cmap + 4 + 8 * i)
+        at += cmap
+        form = struct.unpack_from(">H", data, at)[0]
+        if platform not in (0, 3) or coding not in ((0, 1, 10) if platform == 3 else (0, 1, 2, 3, 4, 6)):
+            continue  # an old Mac table, or one for another alphabet
+        moved = 0xF000 if (platform, coding) == (3, 0) else 0  # where a symbol font keeps them; browsers and editors look there too
+        if form == 4:
+            many = struct.unpack_from(">H", data, at + 6)[0] // 2
+            ends, starts, adds, offsets = (struct.unpack_from(f">{many}H", data, at + 14 + skip + 2 * many * n) for n, skip in enumerate((0, 2, 2, 2)))
+            for k, (end, start, add, offset) in enumerate(zip(ends, starts, adds, offsets, strict=True)):
+                for c in {*range(start, min(end, 126) + 1), *(range(max(start, moved), min(end, moved + 126) + 1) if moved else ())}:
+                    glyph = struct.unpack_from(">H", data, at + 16 + 6 * many + 2 * k + offset + 2 * (c - start))[0] if offset else c
+                    if (glyph or not offset) and (glyph + add) & 0xFFFF:
+                        found.add(c - moved if c > 126 else c)
+        elif form == 12:
+            for n in range(struct.unpack_from(">I", data, at + 12)[0]):
+                start, end, first = struct.unpack_from(">III", data, at + 16 + 12 * n)
+                found |= {c for c in range(start, min(end, 126) + 1) if first + c - start}
+        elif form == 6:
+            start, many = struct.unpack_from(">HH", data, at + 6)
+            found |= {start + n for n, glyph in enumerate(struct.unpack_from(f">{many}H", data, at + 10)) if glyph}
+        else:
+            continue
+        read = True
+    return {chr(c) for c in found if c < 127} if read else None
+
+
+def lacks(data):
+    """What a font has no drawing for, in words: "the space, digits 0 to 9". "" when it has all of it, or when it can't be read here."""
+    if data[:4] not in (b"\0\1\0\0", b"OTTO", b"true"):
+        return ""
+    try:
+        has = _drawn(data)
+    except (KeyError, struct.error):
+        return ""
+    if has is None:
+        return ""
+    out = [] if " " in has else ["the space"]
+    for name, group in (("capitals", "ABCDEFGHIJKLMNOPQRSTUVWXYZ"), ("small letters", "abcdefghijklmnopqrstuvwxyz"), ("digits", "0123456789"), ("signs", SIGNS)):
+        if gone := [c for c in group if c not in has]:
+            out.append(f"all {name}" if len(gone) == len(group) else f"the {name} {' '.join(gone)}")
+    return ", ".join(out)
+
+
+def warning(data):
+    """That as a line for the agent, "" when nothing is missing."""
+    return f"it has no drawing for {gone}. Those show as empty boxes or in another font, on the web above all: don't use them in the game's texts, or pick another font" if (gone := lacks(data)) else ""

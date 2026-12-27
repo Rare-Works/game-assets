@@ -24,7 +24,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import CallToolResult, TextContent, ToolAnnotations
 from pydantic import BaseModel, Field
 
-from . import CACHE, LIBRARY, AssetError, alike, browse, choices, famous, glb, keys, labels, languages, licenses, lod, net, preview, project as games, scene, sheets, smaller, sources, tastes, tidy, updates
+from . import CACHE, LIBRARY, AssetError, alike, browse, choices, famous, fonts, glb, keys, labels, languages, licenses, lod, net, preview, project as games, scene, sheets, smaller, sources, tastes, tidy, updates
 from .play import for_code
 
 INSTRUCTIONS = """Free game art (CC0, and credit-only CC-BY when the user allows it), for any game project. Use it whenever a game needs tilesets, models, textures, skies, sprites, effects, UI, sounds, voices or animations,
@@ -181,6 +181,7 @@ def _short(shown, unsaid):
     out = []
     for a in shown:
         said = [f for f in _facts(a, unsaid.get(a.id, ())) if f.startswith(("NOT SURE", "LOOK TWICE", "A COVER", "FROM A GAME", "AI-made", "asks for credit"))]
+        said += re.findall(r"(?:^|, )(HAS .*)", a.detail)  # the moves that were asked for
         named = [] if re.sub(r"[\W_]", "", a.title.lower()) in re.sub(r"[\W_]", "", a.id.lower()) else [a.title]
         out.append(" | ".join([a.id, *named, a.narrow or a.kind, *said]))
     return out
@@ -233,7 +234,7 @@ def _row(a):
 
 
 @tool(read_only=True, online=True)
-def asset_search(query: Annotated[str, _about("Short plain words, like 'barrel' or 'grass', best in English. Several things at once with commas: 'bucket, barrel, jug'. A minus leaves out what is named so: 'tank -water'. by:kenney finds only that maker's: 'chest by:kenney'. Empty lists everything of that kind.")],
+def asset_search(query: Annotated[str, _about("Short plain words, like 'barrel' or 'grass', best in English. Several things at once with commas: 'bucket, barrel, jug'. A minus leaves out what is named so: 'tank -water'. by:kenney finds only that maker's or source's: 'chest by:kenney'. Empty lists everything of that kind.")],
                  kind: Kind = "", project: Annotated[str, _about("Full path of the game's folder; its style decides the order. Empty: no order by style.")] = "",
                  source: Annotated[str, _about("One source only, by the name asset_sources shows. Empty: all.")] = "",
                  limit: Annotated[int, _about("Results per page, 80 at most.")] = 24, option: Option = "",
@@ -439,7 +440,7 @@ def _searched(query, kind="", project="", source="", limit=24, option="", pack="
     def left_in(a):
         """Not named with a word the search leaves out, and by the maker it names."""
         name, maker = set(sources.tokens(f"{a.title} {a.pack}")), re.sub(r"[\W_]", "", a.author.lower())
-        return not any(term <= name for term in unwanted) and (not by or any(re.sub(r"[\W_]", "", m) in maker for m in by))
+        return not any(term <= name for term in unwanted) and (not by or any(re.sub(r"[\W_]", "", m) in maker or m == a.source for m in by))
     left_kinds, left_sources = ({w for w in re.split(r"[,\s]+", without.lower()) if w in names} for names in (sources.KINDS, sources.SOURCES))
     if unknown := {w for w in re.split(r"[,\s]+", without.lower()) if w} - left_kinds - left_sources:
         raise AssetError(f"without takes kinds ({', '.join(sources.KINDS)}) and names of sources as asset_sources shows them. Not: {', '.join(sorted(unknown))}.")
@@ -1209,6 +1210,8 @@ def _placed(project, asset_id, slot, format, resolution, replace, option, why, m
         out.append(f"Clips it kept: {', '.join(entry['kept_clips'])}.")
     if own:
         out.append(f"It brings {len(own)} clip{'s' * (len(own) > 1)}: {preview.grouped(own)}." + (" For a smaller file, place it again with replace=true and only the clips the game plays in clips." if len(own) > 12 else ""))
+    if asset.kind == "font":
+        out += [f"{f}: {said}." for f in files if (said := fonts.warning(games.inside(games.root_of(project), f).read_bytes()))]
     out += games.measures(games.root_of(project), f"{option}/{slot}" if option else slot)
     if gone:
         out += ["Removed with the old placeholder (check the code for these paths):", *(f"  {f}" for f in games.rows(gone))]
@@ -1373,7 +1376,7 @@ def scene_look(project: Project,
     Use it before scene_add to find where something goes, and after it to check how it looks. It works when the user has switched it on in the editor's Game Assets panel."""
     said = scene.ask(games.root_of(project), {"do": "look", "find": [w.strip().lower() for w in find.split(",") if w.strip()], "around": around, "picture": picture}, editor)
     rows = said["things"]
-    out = [f"Scene {said['scene']}, {said['space']} {said['count']} things" + (f", the first {len(rows)} (use find for others)" if said["count"] > len(rows) else "") + ":", *(f"  {scene.told(r)}" for r in rows)]
+    out = [f"Scene {said['scene']}, {said['space']} {said['count']} things" + (f", the first {len(rows)} (use find for others)" if said["count"] > len(rows) else "") + ":", *(f"  {scene.told(r)}" for r in rows), *scene.heavy(games.root_of(project), rows)]
     return ["\n".join(out), *([Image(data=png, format="png")] if (png := scene.picture(said)) else [])]
 
 

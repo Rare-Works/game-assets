@@ -1166,6 +1166,9 @@ def _round(v):
     return f"{v + 0:.3g}" if abs(v) >= 0.0005 else "0"
 
 
+MANY_TRIANGLES = 100_000  # in one model
+
+
 def measures(root, slot):
     """Lines on how big a model is, where its pivot sits, and whether it goes with the other models of its look."""
     data = load(root)
@@ -1201,6 +1204,8 @@ def measures(root, slot):
             out.append(f"It is {len(model) / 2**20:.0f} MB, a lot for a web game. " + (
                 f"Its pictures are {pictures / 2**20:.0f} MB of that" + (", in a packed format (KTX2) that the tool can't make smaller. Pick a lighter one." if packed else f": place it again with replace=true, {' and '.join(better)}." if better else ", already made smaller. max_px=512 makes them smaller still.") if pictures * 2 > len(model) else
                 f"Its {sum(glb.triangles(model)):,} triangles and its animations are most of that, and the tool can't thin those out: " + ("keep only the clips the game plays (clips), or " if entry.get("clips") and not entry.get("kept_clips") else "") + "pick a lighter one (max_triangles in asset_search)."))
+    if (many := glb.triangles_drawn(model)) > MANY_TRIANGLES and not any(f"{many:,} triangles" in line for line in out):
+        out.append(f"It has {many:,} triangles, a lot for one thing in a game: asset_lod makes a lighter copy, or pick a lighter one (max_triangles in asset_search).")
     look = slot.rpartition("/")[0]
     others = [max(b - a for a, b in zip(*r, strict=True)) for k, a in data["assets"].items() if k != slot and k.rpartition("/")[0] == look and a["kind"] == "model" and (r := _reach(root, a))]
     if len(others) > 2:

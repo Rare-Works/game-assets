@@ -163,16 +163,23 @@ def document(data):
     return json.loads(data[20:20 + size])
 
 
+def _in_part(doc, part):
+    corners = part.get("indices", part["attributes"].get("POSITION"))
+    n = doc["accessors"][corners]["count"] if corners is not None else 0
+    return {4: n // 3, 5: max(n - 2, 0), 6: max(n - 2, 0)}.get(part.get("mode", 4), 0)  # strips and fans; points and lines have none
+
+
 def triangles(data):
     """How many triangles each part of a .glb has, one number for every mesh and material in it."""
     doc = document(data)
-    counts = []
-    for mesh in doc.get("meshes", []):
-        for part in mesh["primitives"]:
-            corners = part.get("indices", part["attributes"].get("POSITION"))
-            n = doc["accessors"][corners]["count"] if corners is not None else 0
-            counts.append({4: n // 3, 5: max(n - 2, 0), 6: max(n - 2, 0)}.get(part.get("mode", 4), 0))  # strips and fans; points and lines have none
-    return counts
+    return [_in_part(doc, part) for mesh in doc.get("meshes", []) for part in mesh["primitives"]]
+
+
+def triangles_drawn(data):
+    """How many triangles an engine draws for it: a mesh that stands in it twice counts twice."""
+    doc = document(data)
+    each = [sum(_in_part(doc, part) for part in mesh["primitives"]) for mesh in doc.get("meshes", [])]
+    return sum(each[n["mesh"]] for n in doc.get("nodes", []) if "mesh" in n)
 
 
 def motion(data):
@@ -434,7 +441,7 @@ def packed_pictures(data):
     return "KHR_texture_basisu" in document(data).get("extensionsUsed", [])
 
 
-MANY = 40  # pieces drawn one by one
+MANY = 15  # pieces drawn one by one
 
 
 def costs(data):

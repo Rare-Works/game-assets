@@ -14,7 +14,7 @@ import miniaudio
 import resvg_py
 from PIL import Image, ImageDraw, ImageFont
 
-from . import CACHE, AssetError, convert, glb, joins, labels, materials, motion, net, packs, sheets, sources
+from . import CACHE, AssetError, convert, fonts, glb, joins, labels, materials, motion, net, packs, sheets, sources
 from .project import inside
 
 CELL, LABEL, COLUMNS = 256, 34, 4
@@ -286,6 +286,8 @@ def pictures(items, draw=True, seconds=None, whole=False):
                         length += f", {len(data) / 2**20:.1f} MB: format=mp3 makes it much smaller for a web game"
                 else:
                     im, size = _font_sample(data) if {"ttf", "otf"} & set(asset.formats) else _open(data)
+                    if asset.kind == "font":
+                        length = fonts.warning(data)
             elif asset.kind == "model" and asset.id not in failed:
                 im, size = _open(_model_key(asset))
         except (OSError, ValueError, miniaudio.MiniaudioError) as e:  # ValueError: a broken svg
@@ -483,7 +485,7 @@ def sheet(items, references=(), drawn=0, made=None):
             notes.append(f"{n}. {asset.title}: looks like {cut[2]} x {cut[3]} frames of {cut[0]}x{cut[1]}px ({'a guess: check it' if isinstance(known, int) else 'its source states that size'})")
         if length:
             notes.append(f"{n}. {asset.title}: {length}")
-        cells.append((im, f"{n}. {asset.title}", f"{length + ', ' if length else ''}{asset.pack or asset.source}{real_size}"))
+        cells.append((im, f"{n}. {asset.title}", f"{length + ', ' if length and asset.kind != 'font' else ''}{asset.pack or asset.source}{real_size}"))
         if drawn and im and asset.ref.get("zoomed"):  # its thumbnail says nothing about the size: take the file itself
             try:
                 im, size = _open(next(data for name, data in source.fetch(asset, "", "1k").items() if name.endswith(".png")))
