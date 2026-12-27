@@ -863,7 +863,7 @@ def asset_preview(ids: Annotated[list[str], _about("1 to 16 asset ids from asset
     if len(ids) == 1 and not cut:
         some, count = sources.some_of(ids[0], 16)
         if some:
-            about = [f"{len(some)} of the {count} files in this pack, from each of its folders. asset_search with this pack lists all of them."] if count > 1 else []
+            about = [f"{len(some)} of the {count} files in this pack, from each of its folders. asset_search with this pack lists all of them{", the frames of an animation as one result" if len(sources.in_pack(ids[0], shown=True)) < count else ""}."] if count > 1 else []
             ids = [a.id for a in some]
     for i in ids:
         try:
