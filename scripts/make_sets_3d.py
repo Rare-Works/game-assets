@@ -7,6 +7,7 @@ import re
 import sys
 import time
 import urllib.parse
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -47,10 +48,15 @@ THEMES = {
 JOINED = {"Proboscismonkey": "Proboscis monkey", "Capegroundsquirrel": "Cape ground squirrel", "Moorishidol": "Moorish idol", "Poitoudonkey": "Poitou donkey", "Zebrafoal": "Zebra foal",
           "Redhornedowl": "Red horned owl", "Agentowl": "Agent owl", "Goldenpheasant": "Golden pheasant", "Greathornbill": "Great hornbill", "Trex": "T-Rex", "Schoolkid": "School kid",
           "Acornweevil": "Acorn weevil", "Asianladybeetle": "Asian lady beetle", "Jewelbeetle": "Jewel beetle", "Leafbeetle": "Leaf beetle", "Minotaurbeetle": "Minotaur beetle",
-          "Twentyeightspotladybird": "Twenty-eight-spot ladybird", "Pizzaiolo": "Pizza chef", "Probie": "Rookie firefighter"}
+          "Twentyeightspotladybird": "Twenty-eight-spot ladybird", "Pizzaiolo": "Pizza chef", "Probie": "Rookie firefighter",
+          "Red": "Red panda", "Blue": "Blue bird"}
 
 # What Lowpoly World made to a scale of its own: trucks are 100 m long, trains 6 m and an iceberg 40 cm. The rest is close to life.
 NOT_REAL = ("vehicle", "industrial", "nature", "science", "food fruit", "food vegetable")
+
+
+# Where Lowpoly World's pictures show another plant than the model (looked through 2026-12-27): left out, so a preview draws the model itself.
+WRONG_PICTURES = ("plant flower", "plant herb", "plant vine", "plant succulent")
 
 
 def spaced(name):
@@ -125,18 +131,32 @@ def is_real(name, words):
     return name == "scandihome" or name == "lowpolyworld" and not words.startswith(NOT_REAL)
 
 
+def kept_copy(folder, name, url):
+    path = folder / name / hashlib.sha256(url.encode()).hexdigest()[:24]
+    if not path.exists():
+        net.write_atomic(path, patiently(url))
+    return path.read_bytes()
+
+
+def without_wrong_pictures(folder, base, rows):
+    """A picture that several models share is wrong for all but one of them, and nothing says for which."""
+    with ThreadPoolExecutor(3) as pool:
+        sums = list(pool.map(lambda r: hashlib.sha256(kept_copy(folder, "pictures", base + urllib.parse.quote(r[5]))).hexdigest(), rows))
+    shared = {s for s, n in Counter(sums).items() if n > 1}
+    return [(*r[:5], "", r[6]) if s in shared or r[1] in ("Baobab", "Engaged column") or r[2].startswith(WRONG_PICTURES) else r for r, s in zip(rows, sums, strict=True)]
+
+
 def one(name, folder):
     base, rows = SETS[name]()
+    if name == "lowpolyworld":
+        rows = without_wrong_pictures(folder, base, rows)
     if len({r[0] for r in rows}) != len(rows):
         sys.exit(f"{name}: two models have the same id")
 
     def read(row):
         key, title, words, look, path, picture, full = row
-        kept = folder / name / hashlib.sha256((base + path).encode()).hexdigest()[:24]
         try:
-            if not kept.exists():
-                net.write_atomic(kept, patiently(base + urllib.parse.quote(path)))
-            data = kept.read_bytes()
+            data = kept_copy(folder, name, base + urllib.parse.quote(path))
             triangles, size, clips, rigged = measured(data)
         except Exception as e:  # a broken file is left out, not the whole set
             print(f"left out {name}:{key}: {e!r}")

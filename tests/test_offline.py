@@ -2455,6 +2455,8 @@ def test_sets_that_were_measured_say_what_their_files_hold(monkeypatch):
     assert house.metres == () and "not in real size" in house.detail  # its longest side is always about 1
     truck, sofa = (next(a for a in sets["lowpolyworld"].search(q, "model") if a.title == q) for q in ("Car transporter", "Hearth Sofa"))
     assert truck.metres == () and "scale it" in truck.detail  # 129 m long in the file
+    lotus = next(a for a in sets["lowpolyworld"].search("Lotus", "model") if a.title == "Lotus")
+    assert not lotus.ref["picture"] and sofa.ref["picture"]  # its maker's picture shows an iris, so the model itself is drawn
     assert 1.5 < max(sofa.metres) < 2.5 and "1.90" in sofa.detail
 
 
