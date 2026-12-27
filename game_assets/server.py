@@ -16,7 +16,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager, nullcontext
 from functools import wraps
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 from mcp.server.apps import Apps, client_supports_apps
 from mcp.server.mcpserver import Context, Image, MCPServer
@@ -48,7 +48,8 @@ Don't leave grey boxes or build stand-in art in code when something here fits.
    The set stops looking like one? asset_audit lists those reasons: find the piece picked for another one.
 5. asset_finalize swaps in the final art at the same path, so no code changes. It says when a sprite or model would float or sink: ask the user, then feet=true. asset_audit lists the placeholders still left; asset_remove takes out one the game no longer needs.
    For heavy GLBs seen at a distance, especially in web games, asset_lod makes lighter copies with glTF Transform. Pass ratios=[0.75, 0.5, 0.25] for several levels.
-   With Blender installed, pass compare=true to check the result. Use the original up close. After asset_finalize, regenerate the levels from the final model. Skip it when the engine already handles LODs.
+   With Blender installed, pass compare=true to check the result. Use the original up close. Skip it when the engine already handles LODs.
+   If the user wants LODs with placement and final art, set lod="auto" or a list of ratios on asset_place or project_style. Otherwise use asset_lod again after asset_finalize.
    Web games can look up <slot>.lod1, <slot>.lod2 and so on in asset-paths.json. asset_atlas packs textures into a copy for fewer draws.
 
 The user has the game open in Unity, Godot or Unreal, or a scene in Blender, and wants the art in the scene, not only in the project ("put three barrels by the door")? scene_look shows what is there and where, scene_add puts a slot's art in it,
@@ -117,6 +118,9 @@ def _about(text):
 
 
 # Inputs several tools share, described once.
+LodSetting = Annotated[Literal["auto", "off"] | list[float] | None, _about(
+    "Optional GLB copies with glTF Transform. 'auto' aims to halve models over 5,000 triangles. "
+    "Use 'off' to disable, or descending ratios like [0.75, 0.5] for any size. A slot setting overrides the project through finalization.")]
 Project = Annotated[str, _about("Full path of the game's folder. game-assets.json, the record of placed art, lives there.")]
 Look = Annotated[str, _about("pixel, lowpoly, realistic, painted or undecided. Empty: not given. painted is all drawn 2D: say ink, doodle, flat or vector in the words to narrow it.")]
 View = Annotated[str, _about("3d, topdown, side, isometric, front or undecided. Empty: not given.")]
@@ -927,13 +931,14 @@ def project_style(project: Project, look: Look = "", view: View = "",
                   max_triangles: Annotated[int | None, _about("Leave out heavier models in every search. 0 turns it off.")] = None,
                   no_tastes: Annotated[bool | None, _about("Leave the user's tastes, and which packs their earlier games used, out of this game.")] = None,
                   credit: Annotated[bool | None, _about("Also use CC-BY and OGA-BY art, which needs a credit line in the game. Only when the user agrees.")] = None,
-                  why: Annotated[str, _about("One line on why this style: the pictures, docs or wish of the user it comes from. Kept for the next session.")] = "") -> str:
+                  why: Annotated[str, _about("One line on why this style: the pictures, docs or wish of the user it comes from. Kept for the next session.")] = "",
+                  lod: LodSetting = None) -> str:
     """Read a game's style, or set it by passing look, view and engine (later calls can change one value). Call it first in every project.
     With only project it just reads. Setting makes the game's folder when only that is missing, and writes game-assets.json and ASSET_CREDITS.md in the project, and asset-paths.json once a web game has art.
     Still undecided? Set only the engine, then compare looks with style_option. The filters apply to every search in this project; false or 0 turns one off.
-    With credit, asset_place writes each credit line in ASSET_CREDITS.md."""
+    With credit, asset_place writes each credit line in ASSET_CREDITS.md. Automatic LODs are off unless requested. Set lod for future placements and finalizations."""
     changes = {"look": look, "view": view, "engine": engine, "tile_px": tile_px, "asset_dir": asset_dir.strip("/"), "notes": notes, "references": None if references is None else references[:4],
-               "only_matching": only_matching, "no_ai": no_ai, "max_triangles": max_triangles, "credit": credit, "no_tastes": no_tastes, "why": why}
+               "only_matching": only_matching, "no_ai": no_ai, "max_triangles": max_triangles, "credit": credit, "no_tastes": no_tastes, "why": why, "lod": lod}
     setting = any(v not in ("", 0, None) for v in changes.values()) or any(changes[k] is not None for k in games.FILTERS)
     if setting and _to_be(project):
         Path(project).mkdir()  # a new game: its style can come before its first file
@@ -1041,7 +1046,7 @@ _PLAYS = {
 
 @tool(destructive=True, online=True)
 def asset_place(project: Project, asset_id: Annotated[str, _about("An id from asset_search, after looking at it with asset_preview. With slots of separate files: the pack they are in, or empty.")] = "", slot: Slot = "",
-                format: Annotated[str, _about("Models: glb (default, one file; made with Blender, if it is installed, when a model only has fbx or obj), fbx (default for Unity) or obj. Pictures: webp or jpg, for a smaller download in a web or Godot game; clear, for an svg icon without the solid square behind it. Sounds: mp3, for a wav of music in a web or Godot game. Empty keeps the file as it is.")] = "",
+                format: Annotated[str, _about("Models: glb (default, one file; made with Blender, if it is installed, when a model only has fbx or obj), fbx (default for Unity) or obj. Pictures: webp or jpg, for a smaller download in a web or Godot game; clear, for an svg icon without the solid square behind it. Sounds: mp3, for WAV or FLAC in a web or Godot game. By default FLAC becomes WAV, a still GIF becomes PNG and a moving GIF becomes sheet.png with frame times in sheet.json.")] = "",
                 resolution: Annotated[str, _about("1k, 2k or 4k, for Poly Haven, ambientCG, LazyTextures and TextureCan. For Grab3D and the Met, 2k takes the full file instead of the light one.")] = "1k",
                 replace: Annotated[bool, _about("Swap the placeholder already in this slot; its old files are deleted.")] = False, option: Option = "",
                 why: Annotated[str, _about("One line on why this one fits the game: the look, colors, size or pack it was matched on. asset_audit lists it.")] = "",
@@ -1050,18 +1055,20 @@ def asset_place(project: Project, asset_id: Annotated[str, _about("An id from as
                 cut: Annotated[str, _about("Sprite sheets and tilesets: cut it into pieces. frames (the size it seems to have), a size like 32x32 or 16x16 gap 1 margin 1 (gap 1x0 margin 4x2: across x down), or box 10,20,64,48 (exactly that: x,y,width,height, more after a space), or drawings (each one by itself, whatever its size), or around 10,20 90,140 (the drawing roughly in that box; more points make a line around it), or parts, or parts around 10,20 90,140 (a character's loose parts each by itself, so the game can move them; parts.json says where each one goes).")] = "",
                 pieces: Annotated[str, _about("With cut: only these, by their numbers in asset_preview with the same cut, like '1-4, 9'. 3+9 makes one picture of both, for a drawing in loose parts. Empty: all.")] = "",
                 play: Annotated[str, _about("With cut on a grid: which frames are which animation, like 'walk 1-6 at 12, die 7-10 once', by their numbers in asset_preview with the same cut. The sheet stays whole and gets what the engine plays: SpriteFrames for Godot, clips and an animator controller for Unity, a JSON file that Phaser and PixiJS read for others. at: pictures a second (10). once: it doesn't start over.")] = "",
-                sound: Annotated[str, _about("Sounds: 'even' makes them all about as loud as each other, 'trim' cuts the silence before and after, 'even, trim' does both. The file becomes an mp3 unless it was a wav.")] = "",
+                sound: Annotated[str, _about("Sounds: 'even' makes them all about as loud as each other, 'trim' cuts the silence before and after, 'even, trim' does both. WAV and FLAC give a WAV by default. Other sounds become MP3 unless the engine needs WAV.")] = "",
                 max_px: Annotated[int, _about("Make a picture, or the pictures on a model, at most this many pixels long, like 1024. For big paintings, textures and models; not for pixel art. 0: as it is.")] = 0,
-                slots: Annotated[dict[str, str] | None, _about("Instead of slot: several slots at once. With cut, the pieces of one sheet: {'floor': '272-279', 'chest': '573, 574'}. Without cut, a separate file for each: {'chest': 'chest.glb', 'coin': 'coin.glb'} with the pack as asset_id, or full asset ids. The end of a name is enough when one file fits, and {'walk': 'walk_000-018'} fills walk-000 to walk-018. format, max_px, why and the rest then go for all of them.")] = None) -> str:
+                slots: Annotated[dict[str, str] | None, _about("Instead of slot: several slots at once. With cut, the pieces of one sheet: {'floor': '272-279', 'chest': '573, 574'}. Without cut, a separate file for each: {'chest': 'chest.glb', 'coin': 'coin.glb'} with the pack as asset_id, or full asset ids. The end of a name is enough when one file fits, and {'walk': 'walk_000-018'} fills walk-000 to walk-018. format, max_px, why and the rest then go for all of them.")] = None,
+                lod: LodSetting = None) -> str:
     """Check an asset's license at its source, then download it into the game as a placeholder and record its source and license (game-assets.json, ASSET_CREDITS.md).
     Use it once the pick is made; point the game code at the path it returns. Final art goes in with asset_finalize instead.
-    Anything that is not clearly CC0 is refused, except credit-only art when project_style has credit=true."""
+    Anything that is not clearly CC0 is refused, except credit-only art when project_style has credit=true.
+    lod overrides the project for these models. The originals stay placed if the optional copies fail."""
     if bool(slots) == bool(slot):
         raise AssetError("Give slot, or slots for several at once.")
     if not slots:
         if not asset_id:
             raise AssetError("Give asset_id, an id from asset_search.")
-        return "\n".join(_placed(project, asset_id, slot, format, resolution, replace, option, why, moves, clips, cut, pieces, play, max_px, sound))
+        return "\n".join(_placed(project, asset_id, slot, format, resolution, replace, option, why, moves, clips, cut, pieces, play, max_px, sound, lod))
     if pieces or play:
         raise AssetError("slots names the pieces or files itself, so leave pieces and play out.")
     if cut and (moves or clips):
@@ -1096,7 +1103,7 @@ def asset_place(project: Project, asset_id: Annotated[str, _about("An id from as
             if (site := re.split(r"[:/]", which["asset_id"])[0]) in busy:
                 raise AssetError(f"{site} was asked too often for now. Place this one again in a few minutes.")
             how = {"format": format, "max_px": max_px} | ({} if cut else _in_turn(site, busy, _meant_for, its, format, max_px, sound))
-            lines = _in_turn(site, busy, _placed, project, slot=one, resolution=resolution, replace=replace, option=option, why=why, moves=moves, clips=clips, cut=cut, play="", **how, **which)
+            lines = _in_turn(site, busy, _placed, project, slot=one, resolution=resolution, replace=replace, option=option, why=why, moves=moves, clips=clips, cut=cut, play="", lod=lod, **how, **which)
         except AssetError as e:
             wrong.append(f"Slot {one} was NOT filled: {e}")
             continue
@@ -1153,9 +1160,12 @@ def _meant_for(asset_id, format, max_px, sound):
     return how
 
 
-def _placed(project, asset_id, slot, format, resolution, replace, option, why, moves, clips, cut, pieces, play, max_px, sound=""):
+def _placed(project, asset_id, slot, format, resolution, replace, option, why, moves, clips, cut, pieces, play, max_px, sound="", lod=None):
     """Fills one slot. -> what to say about it, line by line"""
-    files, gone, asset, proof = games.place(games.root_of(project), asset_id, f"{option}/{slot}" if option else slot, format.lower(), resolution, replace, why, moves, clips, cut, pieces, play, max_px, sound)
+    lod_notes = []
+    files, gone, asset, proof = games.place(games.root_of(project), asset_id, f"{option}/{slot}" if option else slot,
+                                           format.lower(), resolution, replace, why, moves, clips, cut, pieces, play, max_px, sound,
+                                           lod_setting=lod, lod_notes=lod_notes)
     entry = games.load(games.root_of(project))["assets"][f"{option}/{slot}" if option else slot]
     if not games.load(games.root_of(project))["style"].get("no_tastes"):
         tastes.used(games.root_of(project), asset)
@@ -1213,6 +1223,7 @@ def _placed(project, asset_id, slot, format, resolution, replace, option, why, m
     if asset.kind == "font":
         out += [f"{f}: {said}." for f in files if (said := fonts.warning(games.inside(games.root_of(project), f).read_bytes()))]
     out += games.measures(games.root_of(project), f"{option}/{slot}" if option else slot)
+    out += lod_notes
     if gone:
         out += ["Removed with the old placeholder (check the code for these paths):", *(f"  {f}" for f in games.rows(gone))]
     out += games.fits(games.root_of(project), f"{option}/{slot}" if option else slot)
@@ -1238,10 +1249,7 @@ def asset_lod(project: Project, slot: Slot,
     models = [] if compare else None
     levels, skipped, credit = games.make_lods(games.root_of(project), f"{option}/{slot}" if option else slot, ratios, models=models)
     before = levels[0]["original_triangles"]
-    out = "\n".join(f"Wrote {level['path']}: {before:,} → {level['triangles']:,} triangles "
-                    f"(target {level['ratio']}), {level['original_bytes']:,} → {level['bytes']:,} bytes." for level in levels)
-    if skipped:
-        out += f"\nSkipped {', '.join(map(str, skipped))} because there were no further triangle savings."
+    out = lod.report(levels, skipped)
     out += " The full-detail model and credits are unchanged."
     out += lod.advice(before)
     if credit:
@@ -1317,13 +1325,15 @@ def asset_finalize(project: Project, slot: Annotated[str, _about("A placeholder 
                    author: Annotated[str, _about("Who made the final art.")], license: Annotated[str, _about("Its license, like 'proprietary' or 'CC0-1.0'.")],
                    source: Annotated[str, _about("Where it came from: a link, or 'made for this game'.")],
                    title: Annotated[str, _about("A name for it. Empty: the slot's name.")] = "",
-                   feet: Annotated[bool, _about("Move a sprite's drawing inside its picture, so its feet stand where the old ones stood. A model (glb): give it the pivot and the size of the old one. Only with the user's yes.")] = False) -> str:
+                   feet: Annotated[bool, _about("Move a sprite's drawing inside its picture, so its feet stand where the old ones stood. A model (glb): give it the pivot and the size of the old one. Only with the user's yes.")] = False,
+                   lod: LodSetting = None) -> str:
     """Swap a placeholder for the final art at the same path, so the game code stays as it is. The placeholder's files are overwritten.
     Use it when someone made or generated the real art; asset_place is for free placeholders. author, license and source are recorded
     as given: ask the user if you don't know them, don't guess. asset_audit then counts the slot as final.
     The answer says when a sprite's feet, or a model's pivot and size, are not what the old ones were, so it would float or sink: feet=true puts that right.
-    For a model it also names the clips and bones the old one had and this one lacks. Tell the user."""
-    files, said = games.finalize(games.root_of(project), slot, path, author, license, source, title, feet)
+    For a model it also names the clips and bones the old one had and this one lacks. Tell the user.
+    Regenerates LODs from the final art using the slot or project setting unless overridden here."""
+    files, said = games.finalize(games.root_of(project), slot, path, author, license, source, title, feet, lod_setting=lod)
     return "\n".join([f"Slot {slot} now holds the final art:", *(f"  {f}" for f in files), *said])
 
 

@@ -14,7 +14,7 @@ import miniaudio
 import resvg_py
 from PIL import Image, ImageDraw, ImageFont
 
-from . import CACHE, AssetError, convert, fonts, glb, joins, labels, materials, motion, net, packs, sheets, sources
+from . import CACHE, AssetError, convert, fonts, glb, joins, labels, materials, motion, net, packs, play, sheets, sources
 from .project import inside
 
 CELL, LABEL, COLUMNS = 256, 34, 4
@@ -149,6 +149,8 @@ def _open(data):
     if isinstance(data, bytes) and data.removeprefix(b"\xef\xbb\xbf").lstrip()[:1] == b"<" and b"<svg" in data[:2000]:
         data = bytes(resvg_py.svg_to_bytes(svg_string=data.decode("utf-8"), width=CELL))
     im = Image.open(io.BytesIO(data) if isinstance(data, bytes) else data)
+    if im.format == "GIF" and im.is_animated:
+        im.info["gif_frames"] = im.n_frames
     return im.convert("RGBA"), im.size
 
 
@@ -481,7 +483,9 @@ def sheet(items, references=(), drawn=0, made=None):
                         line = f"{line.partition(':')[0]}, listed when you looked before; look at this one alone to see them again"
                     _told.add(asset.id)
                 notes.append(f"{n}. {asset.title}: {line}")
-        if im and asset.kind in ("sprite", "tileset", "ui") and sources.has_list(source, asset):
+        if im and "gif" in asset.formats and (count := im.info.get("gif_frames")):
+            notes.append(f"{n}. {asset.title}: first of {count} frames. Place it for the sheet and its timing, or preview with cut='frames' to see them separately.")
+        elif im and asset.kind in ("sprite", "tileset", "ui") and sources.has_list(source, asset):
             notes.append(f"{n}. {asset.title}: a list of its frames comes with it, and cut='frames' goes by that")
         elif cut:
             notes.append(f"{n}. {asset.title}: looks like {cut[2]} x {cut[3]} frames of {cut[0]}x{cut[1]}px ({'a guess: check it' if isinstance(known, int) else 'its source states that size'})")
@@ -652,7 +656,7 @@ def cut_up(source, asset, cut, pieces="", join=""):
     """The pieces a sheet falls into, each with its number under it. join: also which goes where, 'sides' or 'swap'. -> (png bytes, notes)"""
     if asset.kind not in ("sprite", "tileset", "ui", "background"):
         raise AssetError(f"Only a picture can be cut, and this is a {asset.kind}.")
-    files = source.fetch(asset, "", "1k")
+    files = play.from_gif(source.fetch(asset, "", "1k"))
     im, own = sheets.picture_in(files), sheets.stated(files)
     known = own[0] if own else sheets.hint(asset)
     if cut.strip().lower().startswith("zoom"):

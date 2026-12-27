@@ -37,8 +37,9 @@ _NEVER_NARROW = ("polyhaven", "ambientcg", "cleveland", "lazytextures", "texture
 # Sites with single models and no files of clips: asked for an animation once, by the words of the search, but not again with related words.
 _SINGLE_MODELS = ("polypizza", "polyfork", "3dassets", "freegame3d", "mint", "grab3d", "openassets", "avatars", "spritefetch", "sketchfab", "scenario", "lowpolyworld", "scandihome", "gobkit", "sint")
 MODEL_EXT = ("glb", "gltf", "fbx", "obj", "blend", "dae")
-IMAGE_EXT = ("png", "jpg", "jpeg", "webp", "svg")
-AUDIO_EXT = ("ogg", "wav", "mp3", "m4a")
+STILL_EXT = ("png", "jpg", "jpeg", "webp", "svg")  # also usable as the pages of a sheet or the pictures beside a model
+IMAGE_EXT = (*STILL_EXT, "gif")
+AUDIO_EXT = ("ogg", "wav", "mp3", "m4a", "flac")
 DATA_EXT = ("json", "plist", "xml", "atlas", "txt")  # frame data that lies beside a sprite sheet, named like it
 MAX_MEMBER = 400 * 1024 * 1024
 
@@ -584,7 +585,7 @@ def model_files(files, fmt, paths, read):
     if fmt == "obj":
         return obj_files(files["obj"], out["model.obj"], paths, read)
     base = posixpath.dirname(files[fmt])
-    near = [p for p in paths if posixpath.dirname(p) == base and p.rsplit(".", 1)[-1].lower() in IMAGE_EXT]
+    near = [p for p in paths if posixpath.dirname(p) == base and p.rsplit(".", 1)[-1].lower() in STILL_EXT]
     if len(near) > 4:
         near = []
     if fmt == "fbx":  # it names its pictures, often by a path on the artist's own computer
@@ -1082,14 +1083,14 @@ def pack_files(asset, fmt, paths, read):
     out = {f"{'color' if asset.kind == 'texture' else asset.kind}.{ext}": read(path)}
     if maps := asset.ref.get("maps"):  # one surface: _one_surface
         return out | {f"{what}.{p.rsplit('.', 1)[-1].lower()}": read(p) for what, p in maps.items()}
-    if ext in IMAGE_EXT:
+    if ext in STILL_EXT:
         beside = {f"{path.rsplit('.', 1)[0]}.{e}" for e in DATA_EXT}
         data = {f"{asset.kind}.{f.rsplit('.', 1)[1]}": read(f) for f in paths if f in beside}
         # The data names its pictures, so their new names go in there too.
         names = {posixpath.basename(path).encode(): next(iter(out)).encode()}
         for page in paths:
             old = posixpath.basename(page)
-            if page != path and posixpath.dirname(page) == posixpath.dirname(path) and old.rsplit(".", 1)[-1].lower() in IMAGE_EXT \
+            if page != path and posixpath.dirname(page) == posixpath.dirname(path) and old.rsplit(".", 1)[-1].lower() in STILL_EXT \
                     and any(re.search(_NAME % re.escape(old.encode()), d) for d in data.values()):
                 new = unused(old, [*out, *data])
                 out[new], names[old.encode()] = read(page), new.encode()
@@ -3324,7 +3325,7 @@ _NOT_PLACED = {"spec", "specular", "gloss", "glossiness", "arm", "orm", "ord"}  
 def _one_surface(asset, inside):
     """A pack that holds one surface, a color map with its normal, roughness and so on, as one texture. None when it holds anything else."""
     maps, stems, seen = {}, set(), [a for a in inside if a.kind in ("texture", "sprite") and "files" in a.ref]
-    if len(seen) < 2 or len(seen) != len(inside):
+    if len(seen) < 2 or len(seen) != len(inside) or any("gif" in a.formats for a in seen):
         return None
     for a in seen:
         name = posixpath.splitext(a.title)[0]
@@ -3421,7 +3422,7 @@ def only_one(source, asset):
         if surface := _one_surface(asset, inside):
             return source, surface
         if inside and all(a.kind == "audio" for a in inside) and len({_same_sound(a.title) for a in inside}) == 1 and len({a.formats[0] for a in inside}) == len(inside):  # one sound in several formats
-            return source, min(inside, key=lambda a: [e in a.formats for e in ("ogg", "mp3", "wav")][::-1])
+            return source, min(inside, key=lambda a: [e in a.formats for e in ("ogg", "mp3", "wav", "flac")][::-1])
     return source, asset
 
 

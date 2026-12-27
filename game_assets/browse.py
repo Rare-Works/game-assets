@@ -18,7 +18,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from . import CACHE, AssetError, alike, labels, net, preview, sheets, sources
+from . import CACHE, AssetError, alike, labels, net, play, preview, sheets, sources
 
 RULE = ("default-src 'self'; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; img-src 'self' blob:; connect-src 'self' blob:; worker-src 'self' blob:; "
         "frame-ancestors vscode-webview: vscode-file:")
@@ -149,9 +149,10 @@ def app(search, place, project=""):
                 return self.answer(next(data for name, data in files.items() if name.endswith(".glb")), "model/gltf-binary")
             if path == "/sheet":
                 source, asset = sources.find(ask["id"])
-                im = sheets.picture_in(source.fetch(asset, "", "1k"))
-                known = asset.ref.get("frame")
-                cut = sheets.frame_of(im, sheets.hint(asset))
+                files = play.from_gif(source.fetch(asset, "", "1k"))
+                im, own = sheets.picture_in(files), sheets.stated(files)
+                known = own[0] if own else sheets.hint(asset)
+                cut = sheets.frame_of(im, known)
                 if cut and cut[0] >= im.width and cut[1] >= im.height:
                     cut = None
                 if how := " ".join(ask.get("cut", "").lower().split()):  # to pick pieces from it. auto: the way that seems right
@@ -159,7 +160,7 @@ def app(search, place, project=""):
                     if how == "auto":
                         how = f"{size[0]}x{size[1]}" if all(size) else "drawings"
                     try:
-                        found, take = sheets.cut_up(im, how, sheets.hint(asset))
+                        found, take = sheets.cut_up(im, how, known)
                         said = {"cut": how, "pieces": found}
                         if "around" in how:
                             take(list(found)).save(data := io.BytesIO(), "PNG")
@@ -169,7 +170,7 @@ def app(search, place, project=""):
                 elif not cut:
                     raise AssetError("No frames found in this picture: it is one drawing, or they are not laid out evenly.")
                 else:
-                    said = {"frame": list(cut[:2]), "guess": not known}
+                    said = {"frame": list(cut[:2]), "guess": not (own or asset.ref.get("frame"))}
                 name = hashlib.sha256(f"{asset.id} whole".encode()).hexdigest()[:24] + ".png"
                 im.save(data := io.BytesIO(), "PNG")
                 PICTURES.mkdir(parents=True, exist_ok=True)

@@ -10,6 +10,7 @@ from . import AssetError, glb, rig_lod
 
 
 _TRANSFORM = "KHR_texture_transform"
+LIGHT = 5000
 
 
 def _placement(doc, part, info):
@@ -114,9 +115,43 @@ def _command():
     return [executable]
 
 
+def check_ratios(ratios):
+    if not ratios or any(not isinstance(r, (int, float)) or not 0 < r < 1 for r in ratios):
+        raise AssetError("Give at least one ratio, each greater than 0 and less than 1.")
+    if any(a <= b for a, b in zip(ratios, ratios[1:])):
+        raise AssetError("Give distinct ratios in descending order, for example [0.75, 0.5, 0.25].")
+
+
+def check_setting(setting):
+    if isinstance(setting, list):
+        check_ratios(setting)
+    elif setting not in (None, "off", "auto"):
+        raise AssetError('Give lod="off", lod="auto" or a list of descending ratios.')
+
+
+def automatic_ratios(data):
+    counts, _, _ = _inspect(data)
+    triangles = sum(counts)
+    if triangles <= LIGHT:
+        raise AssetError(f"Already light at {triangles:,} triangles. Auto only runs above {LIGHT:,}.")
+    return [0.5]
+
+
+def report(levels, skipped):
+    before = levels[0]["original_triangles"]
+    lines = []
+    for level in levels:
+        after = level["triangles"]
+        lines.append(f"Wrote {level['path']}: {before:,} → {after:,} triangles (target {level['ratio']}, saved {before - after:,}), "
+                     f"{level['original_bytes']:,} → {level['bytes']:,} bytes.")
+    if skipped:
+        lines.append(f"Skipped {', '.join(map(str, skipped))} because there were no further triangle savings.")
+    return "\n".join(lines)
+
+
 def advice(triangles):
     """A rule of thumb for one copy, never a limit on simplification."""
-    if triangles <= 5000:
+    if triangles <= LIGHT:
         return " This model is already light. A separate LOD may help little unless many copies are visible."
     return ""
 

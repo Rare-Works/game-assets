@@ -2,8 +2,11 @@
 import hashlib
 import io
 import json
+import math
 import re
 import uuid
+
+from PIL import Image
 
 from . import AssetError, sheets
 
@@ -72,17 +75,53 @@ def size_of(files, cut, known=None):
     return f"{right - left}x{bottom - top}"
 
 
-def for_web(size, found, moves):
+def from_gif(files):
+    """A still GIF as PNG, or its composited frames in reading order with their own delays."""
+    if len(files) != 1 or not next(iter(files)).lower().endswith(".gif"):
+        return files
+    name, data = next(iter(files.items()))
+    try:
+        with Image.open(io.BytesIO(data), formats=["GIF"]) as gif:
+            w, h = gif.size
+            count = gif.n_frames
+            if count > MOST_FRAMES or w * h * count > 8192 * 8192:
+                raise AssetError(f"{name} is too big for a sprite sheet ({count} frames of {w}x{h}).")
+            if count == 1:
+                gif.convert("RGBA").save(out := io.BytesIO(), "PNG")
+                return {name.rpartition(".")[0] + ".png": out.getvalue()}
+            # Keep each side within the size the game can read, including the empty end of the last row.
+            columns, rows = 8192 // w, 8192 // h
+            if columns * rows < count:
+                raise AssetError(f"{name} won't fit on an 8192x8192 sprite sheet.")
+            across = min(count, columns, max(math.ceil(math.sqrt(count * h / w)), math.ceil(count / rows)))
+            sheet = Image.new("RGBA", (across * w, math.ceil(count / across) * h))
+            boxes, delays = {}, []
+            loop = gif.info.get("loop")
+            for n in range(count):
+                gif.seek(n)  # Pillow applies the preceding frame's disposal before drawing the next one.
+                x, y = n % across * w, n // across * h
+                sheet.paste(gif.convert("RGBA"), (x, y))
+                boxes[n] = (x, y, x + w, y + h)
+                delays.append(gif.info.get("duration", 100))
+            sheet.save(out := io.BytesIO(), "PNG")
+            return {SHEET: out.getvalue()} | for_web(sheet.size, boxes, [("default", list(boxes), 10, loop is not None)], delays, loop)
+    except (OSError, EOFError, ValueError, SyntaxError, Image.DecompressionBombError) as e:
+        raise AssetError(f"Can't read {name}: {e}") from e
+
+
+def for_web(size, found, moves, delays=None, loop=None):
     """The JSON of a packed sheet as PixiJS reads it, with the tags Phaser makes animations of."""
     frames, names, tags = {}, {}, []
     for name, numbers, speed, again in moves:
         names[name] = [str(len(frames) + i) for i in range(len(numbers))]  # Phaser looks frames up by their place
         tags.append({"name": name, "from": len(frames), "to": len(frames) + len(numbers) - 1, "direction": "forward"} | ({} if again else {"repeat": "1"}))  # as Aseprite says it
+        if loop:  # GIF counts repeats after the first play. Zero means forever.
+            tags[-1]["repeat"] = str(loop + 1)
         for frame, n in zip(names[name], numbers, strict=True):
             x, y, right, bottom = found[n]
             w, h = right - x, bottom - y
             frames[frame] = {"frame": {"x": x, "y": y, "w": w, "h": h}, "rotated": False, "trimmed": False, "spriteSourceSize": {"x": 0, "y": 0, "w": w, "h": h},
-                             "sourceSize": {"w": w, "h": h}, "duration": round(1000 / speed)}
+                             "sourceSize": {"w": w, "h": h}, "duration": delays[n] if delays else round(1000 / speed)}
     return {"sheet.json": json.dumps({"frames": frames, "animations": names, "meta": {"image": SHEET, "size": {"w": size[0], "h": size[1]}, "scale": "1", "frameTags": tags}}, indent=1).encode()}
 
 

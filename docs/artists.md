@@ -32,11 +32,11 @@ Files whose name starts with `preview`, `sample` or `mockup`, and folders called
 
 ## The files
 - **3D models:** GLB is best. glTF, FBX and OBJ work too. Not only a `.blend`. A picture beside the model with the same name and `_thumbnail`, like `barrel.glb` and `barrel_thumbnail.png`, is shown to people who choose.
-- **Pictures:** PNG, WebP, JPG or SVG, with a see-through background. Pixel art at its real size, not made 2 or 4 times bigger.
+- **Pictures:** PNG, WebP, JPG or SVG, with a see-through background. Pixel art at its real size, not made 2 or 4 times bigger. A still GIF becomes a PNG. A moving GIF gives the game a sprite sheet (`sheet.png`) and a list of frames (`sheet.json`) with each frame’s position and duration in milliseconds.
 - **Sprite sheets:** every frame the same size, without words or lines between them. Is there a frame list from your editor? Put it beside the sheet with the same name: `knight.png` and `knight.json`.
 - **Surfaces:** say in each name which map it is: `oak_color.png`, `oak_normal.png`, `oak_roughness.png`, `oak_height.png`.
 - **Characters:** name the animations by what they do (`walk`, `attack`, `die`). People can ask for a character by its moves, and those names are what the tool reads. For a game seen from above, include walking up, down and sideways.
-- **Sounds:** OGG, WAV or MP3, one sound in each file.
+- **Sounds:** OGG, WAV, FLAC or MP3, one sound in each file. FLAC becomes 16-bit WAV with the original channels and sample rate unless the game asks for MP3.
 - **Fonts:** TTF or OTF.
 - Keep the files themselves in the repo: the tool doesn't open zips there, and can't read files kept in Git LFS.
 

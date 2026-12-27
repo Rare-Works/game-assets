@@ -20,30 +20,38 @@ RATE, LOUD = 44100, 0.1  # LOUD: where even brings them all, 20 dB under the lou
 CLEAR = "clear"  # and an svg icon: without the solid square behind it
 
 
-def _mp3(both):
+def _mp3(both, channels=None, rate=RATE):
     try:
         import lameenc  # only here: everything else works without it
     except ImportError as e:
         raise AssetError("format=mp3 needs lameenc, which is not installed. On Linux the user adds it to the command that starts this tool: uvx --with lameenc game-assets@latest. Until then, place the sound as it is.") from e
-    left = both[::2]
-    mono = left == both[1::2]
+    if channels is None:
+        both, channels = _channels(both)
+    if channels > 2:
+        raise AssetError("An mp3 can have only one or two channels. Leave format out to keep them all in a wav.")
     coder = lameenc.Encoder()
-    coder.set_channels(1 if mono else 2)
-    coder.set_in_sample_rate(RATE)
-    coder.set_bit_rate(80 if mono else 128)
+    coder.set_channels(channels)
+    coder.set_in_sample_rate(rate)
+    coder.set_bit_rate(80 if channels == 1 else 128)
     coder.set_quality(2)
     coder.silence()  # it must not write to the output an MCP client reads
-    return bytes(coder.encode((left if mono else both).tobytes()) + coder.flush())
+    return bytes(coder.encode(both.tobytes()) + coder.flush())
 
 
-def _wav(both):
+def _channels(both):
+    """Undo the generic decoder's duplication of mono samples."""
     left = both[::2]
-    mono = left == both[1::2]
+    return (left, 1) if left == both[1::2] else (both, 2)
+
+
+def _wav(both, channels=None, rate=RATE):
+    if channels is None:
+        both, channels = _channels(both)
     with wave.open(out := io.BytesIO(), "wb") as w:
-        w.setnchannels(1 if mono else 2)
+        w.setnchannels(channels)
         w.setsampwidth(2)
-        w.setframerate(RATE)
-        w.writeframes((left if mono else both).tobytes())
+        w.setframerate(rate)
+        w.writeframes(both.tobytes())
     return out.getvalue()
 
 
@@ -53,6 +61,19 @@ def _decoded(data, title):
         return miniaudio.decode(data, sample_rate=RATE).samples
     except miniaudio.MiniaudioError as e:
         raise AssetError(f"{title} can't be read here, so it can't be changed. Place it as it is.") from e
+
+
+def _flac(data, title):
+    """Keep the channels and sample rate the generic decoder would change to stereo at 44.1 kHz."""
+    try:
+        expected = miniaudio.flac_get_info(data).num_frames
+        decoded = miniaudio.flac_read_s16(data)
+    except miniaudio.MiniaudioError as e:
+        raise AssetError(f"{title} can't be read as FLAC.") from e
+    # The decoder can return just the complete blocks of a truncated file. Zero in the header means unknown.
+    if not decoded.num_frames or expected and decoded.num_frames != expected:
+        raise AssetError(f"{title} can't be read in full. Try another FLAC file.")
+    return decoded.samples, decoded.nchannels, decoded.sample_rate
 
 
 def seconds(data):
@@ -65,44 +86,45 @@ def seconds(data):
     return None
 
 
-def _loudness(both):
+def _loudness(both, per_second=2 * RATE):
     """How loud the parts are in which something sounds, 0 to 1. Each tenth of a second counts, but not the silence between."""
-    step = RATE // 5
+    step = max(1, per_second // 10)
     held = [sum(map(operator.mul, part, part)) / len(part) for part in (both[i:i + step] for i in range(0, len(both), step))]
     held = [h for h in held if h > max(held) / 100]
     return math.sqrt(sum(held) / len(held)) / 32768
 
 
 def sound(files, title, how, form=""):
-    """The sounds as loud as each other (EVEN), without the silence before and after (TRIM). A wav stays one, anything else becomes mp3, or wav when how says so.
+    """The sounds as loud as each other (EVEN), without the silence before and after (TRIM). WAV and FLAC become WAV by default.
     -> (files, what was changed, in words)"""
     words, out, said = how.split(", "), {}, []
     for name, data in files.items():
-        both, before = _decoded(data, title), len(said)
-        peak = max(max(both, default=0), -min(both, default=0))
-        if peak < 33:  # a thousandth of what fits
+        ext, before = name.rpartition(".")[2].lower(), len(said)
+        both, channels, rate = _flac(data, title) if ext == "flac" else (_decoded(data, title), None, RATE)
+        per_second = rate * (channels or 2)
+        peak = max(max(both, default=0), -min(both, default=0)) if TRIM in words or EVEN in words else None
+        if peak is not None and peak < 33:  # a thousandth of what fits
             raise AssetError(f"{title} is silent, so there is nothing to change. Choose another one.")
         if TRIM in words:
-            step = RATE // 50  # a hundredth of a second of both sides
+            step = max(1, rate // 100) * (channels or 2)  # a hundredth of a second, in whole frames
             heard = [i for i in range(0, len(both), step) if max(max(part := both[i:i + step]), -min(part)) > peak * 0.01]
             start, end = max(heard[0] - step, 0), min(heard[-1] + 5 * step, len(both))  # a little room, so nothing clicks
-            if (cut := start / RATE / 2) >= 0.05 or (len(both) - end) / RATE / 2 >= 0.05:
-                said.append(f"{cut:.1f} s of silence cut from its start and {(len(both) - end) / RATE / 2:.1f} s from its end")
+            if (cut := start / per_second) >= 0.05 or (len(both) - end) / per_second >= 0.05:
+                said.append(f"{cut:.1f} s of silence cut from its start and {(len(both) - end) / per_second:.1f} s from its end")
                 both = both[start:end]
         if EVEN in words:
-            much = min(LOUD / _loudness(both), 0.97 * 32768 / peak)  # never so loud that it cracks
+            much = min(LOUD / _loudness(both, per_second), 0.97 * 32768 / peak)  # never so loud that it cracks
             if abs(much - 1) > 0.05:
                 said.append(f"made {much:.1f} times louder" if much > 1 else f"made {1 / much:.1f} times quieter")
                 # Every value it can have, negative ones from the end, as Python counts.
                 each = [round(v * much) for v in range(peak + 1)] + [0] * (65536 - 2 * peak - 1) + [round(v * much) for v in range(-peak, 0)]
                 both = array("h", map(each.__getitem__, both))
-        end = name.rpartition(".")[2].lower()
-        if len(said) == before and (end == "wav" or WAV not in words):
+        if ext != "flac" and len(said) == before and (ext == "wav" or WAV not in words):
             out[name] = data
-        elif form == MP3 or end != "wav" and WAV not in words:
-            out[f"{name.rpartition('.')[0]}.mp3"] = _mp3(both)
+        elif form == MP3 or ext not in ("wav", "flac") and WAV not in words:
+            out[f"{name.rpartition('.')[0]}.mp3"] = _mp3(both, channels, rate)
         else:
-            out[f"{name.rpartition('.')[0]}.wav"] = _wav(both)
+            out[f"{name.rpartition('.')[0]}.wav"] = _wav(both, channels, rate)
     return out, said
 
 

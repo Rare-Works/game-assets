@@ -5,6 +5,8 @@ Version numbers follow [Semantic Versioning](https://semver.org): while it start
 ### Added
 - `pixelgrove`: Pixel Grove by goemon-labs, 6,000 subjects in 5 pixel styles each (16-bit, 8-bit, 1-bit, very detailed, isometric), 30,000 animated sprites, CC0, AI-made and marked that way (#255). Its maker keeps them as drawing code. We drew each one into a sheet beforehand, in [a repo of its own](https://github.com/Rare-Works/pixel-grove-sheets), so none of that code runs on your computer: the tool only downloads the PNG and checks it.
 - A sheet that is one loop shows its first frame in `asset_preview`, large, and says how to place it as a playing animation.
+- Lighter copies of a model can come with it: `asset_place` and `project_style` take `lod`, `"auto"` (one copy at half the triangles, for models over 5,000) or a list like `[0.75, 0.5]`. `asset_finalize` makes them again from the final art, and Unity keeps its references to them. Off unless you ask. Made by [@DeBrie](https://github.com/DeBrie) (#245, #260).
+- FLAC sounds and GIF pictures can be placed, which brings back 377 OpenGameArt packs. FLAC becomes a WAV with its own rate and channels, or an MP3. A still GIF becomes a PNG, and a moving one a sprite sheet with the time of every frame. Made by [@DeBrie](https://github.com/DeBrie) (#151, #263).
 
 ## 0.77.0 - 2026-12-27
 ### Added

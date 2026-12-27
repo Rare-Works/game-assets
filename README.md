@@ -152,6 +152,7 @@ Not sure? Ask your AI "what can I ask for?" and it shows you this list (`asset_c
    Or it stays whole and moves: `play="walk 1-6 at 12, die 7-10 once"` makes SpriteFrames for Godot, clips and an animator controller for Unity, or a JSON file that Phaser and PixiJS read.
    A character without the moves you need can take them from another asset: `moves` and `clips` put a walk or a sword attack from an animation library on it, fitted to its body, with both makers credited. No clips named? Then it gets one each for standing, walking, running, attacking, getting hit and dying, as far as the library has them. For characters with two arms and two legs.
    And it keeps downloads small: `clips` alone keeps only the animations your game plays, `max_px` and `format="webp"` shrink big pictures, `format="mp3"` long sounds (a 42 second track went from 7.7 MB to 0.64 MB; on Linux, start the tool with `uvx --with lameenc game-assets@latest` for that). A knight with 4 of its 76 clips takes 0.55 MB instead of 3.7.
+   FLAC sounds preview as waveforms and become 16-bit WAV at the original sample rate and channel count, or MP3 with `format="mp3"`. A still GIF becomes a PNG. A moving GIF becomes `sheet.png` with each frame’s duration in milliseconds in `sheet.json`. Use `cut="frames"` to preview or place the frames separately.
    Sounds from different makers come out equally loud with `sound="even, trim"`, without the silence around them.
    Models that also stand far away can get a lighter copy with `asset_lod` ([how](#optional-lower-detail-models)). For models with several textures, `asset_atlas` ([how](#optional-texture-atlases)) packs compatible maps by type into a copy that can take fewer draws or less space.
    Several files of a pack go in with one call, by short names, also a whole numbered row: `slots={"chest": "chest.png", "walk": "walk_000-018"}`. When a site says it was asked too often, it waits and goes on.
@@ -178,8 +179,8 @@ A file is written only when it is the same as the one that was placed. Files tha
 ### Optional lower-detail models
 
 Use this for heavy models seen at a distance, especially in web games. Skip it when the engine already
-handles LODs. At 5,000 triangles or fewer the tool gives a hint about the likely benefit. It still tries to
-simplify the model, since a game might show many copies at once.
+handles LODs. At 5,000 triangles or fewer, `asset_lod` gives a hint about the likely benefit. It still tries
+to simplify the model, since a game might show many copies at once.
 
 Install the optional [glTF Transform CLI](https://gltf-transform.dev/cli) with `npm install --global @gltf-transform/cli`
 and make sure `gltf-transform` is on the MCP server's PATH. Then ask your agent for a lighter copy of a model, or call `asset_lod(project=..., slot="tree-oak", ratio=0.5)`
@@ -196,6 +197,22 @@ Each level starts from the original. The tool skips any target that saves no mor
 last saved level. It numbers the remaining copies consecutively from `.lod1.glb` and reports the target,
 triangle count and file size for each. A successful call replaces the whole set, so requesting one level
 again removes the higher numbered copies. If generation fails or no target helps, the previous set stays in place.
+
+**Generate copies when placing art.** This is off by default. To try one 50% copy for GLBs with more
+than 5,000 triangles, pass `lod="auto"` to `asset_place`. To set that preference for future placements
+and final art across the project, use `project_style(project=..., lod="auto")`. Changing the preference
+leaves existing files alone.
+
+```python
+asset_place(project=..., asset_id=..., slot="knight", lod=[0.75, 0.5])
+asset_place(project=..., asset_id=..., slot="door", lod="off")
+```
+
+A list requests those ratios even on small models. With `slots`, the setting applies to every model in
+the batch, including placements in a style option. `asset_finalize` uses the slot's explicit setting or,
+if omitted at placement, the current project preference. Pass `lod` to `asset_finalize` to override it.
+If the CLI is missing, a model is unsupported or an export fails, the new full-detail art and credits
+stay in place. The reply explains what was skipped. Retry with `asset_lod` once the problem is fixed.
 
 In web games, `asset-paths.json` keeps `"tree-oak": ["models/tree-oak.glb"]` and adds
 `"tree-oak.lod1": ["models/tree-oak.lod1.glb"]`, then `tree-oak.lod2` and so on for any further copies.
@@ -227,7 +244,7 @@ each transformed map's offset, rotation, scale and UV sets against the original.
 or drops a transform, it leaves any previous copy in place. Texture atlasing still skips this extension.
 
 All copies share the original's license record. Replacing, finalizing or removing a slot removes its old copies.
-After finalizing, run `asset_lod` again to simplify the new model. The tool leaves your source file and credits alone.
+If automatic generation is off, run `asset_lod` again after finalizing. The tool leaves your source file and credits alone.
 If a copy goes missing, `asset_restore` tells you which ratios to pass to `asset_lod` after restoring the original.
 Keep the original attribution where required, and note the mesh simplification when distributing that derivative.
 
@@ -386,7 +403,7 @@ No. game-assets is free and open source, and you don't need an account. Two of t
 | [Gobkit](https://gobkit.com/freebies) (`gobkit`) | the 453 models of its free packs: people of many jobs, soldiers, knights, orcs, robots, animals, dinosaurs and insects, rigged with clips like walk, attack and die, and a nature kit. Each pack has its own scale, so results say how high a model is in its file. What people upload to its community page is not in it | the model's own line in its list, read again on every placement |
 | [Sint](https://github.com/inhabitants/sint-3d) (`sint`) | 91 detailed models, all marked AI-made: little worlds, buildings, vehicles, creatures, weapons and army gear, each in a light version and a full one. Shown when you allow credit (CC-BY 4.0) | what its README states |
 | GitHub | 91 art repos kept by their makers: Duelyst, Pirate Nation, Polygonal Mind's worlds, Kenney's starter kits, button prompts, icons, fonts, sounds, instruments, street signs, garden plants and more | the repo's license file or README |
-| [OpenGameArt](https://opengameart.org) | 13,200 packs its uploaders marked CC0, Kenney's 2D packs included: tilesets, sprites, music, sounds, models. Read from the [zuujis-cc0](https://github.com/zuujis-cc0/cc0-mirror) mirror on GitHub | the uploader's CC0 mark as the mirror recorded it; a text in the pack that names another license blocks it |
+| [OpenGameArt](https://opengameart.org) | 13,600 packs its uploaders marked CC0, Kenney's 2D packs included: tilesets, sprites, music, sounds, models. Read from the [zuujis-cc0](https://github.com/zuujis-cc0/cc0-mirror) mirror on GitHub | the uploader's CC0 mark as the mirror recorded it; a text in the pack that names another license blocks it |
 | OpenGameArt CC-BY (`opengameart_by`) | about 9,600 entries under CC-BY 3.0, CC-BY 4.0 or OGA-BY 3.0: sprites, tilesets, music, sounds, models. Shown when you allow credit. Read from the [nyuuzyou copies](https://huggingface.co/nyuuzyou) on Hugging Face (April 2025), only the files you pick | the uploader's license as the copy recorded it; a text in the pack that refuses or names another license blocks it |
 | [Godot's Asset Store](https://store.godotengine.org) (`godotstore`) | 47 CC0 art packs, for any engine: Quaternius' MegaKits, rocks, food, furniture, swords, pixel effects, UI, icons, sounds. Code and tools are left out | the license the store states now; a pack whose own text says otherwise is refused |
 | Library | optional: packs you already have: zips, folders and Unity packages in `~/.game-assets/library`, or in a folder you add with `uvx game-assets folder D:/Art` (it is only read). `library_note` writes down a pack's look, author and license when its files don't say | the license file in the pack |
