@@ -219,11 +219,23 @@ In web games, `asset-paths.json` keeps `"tree-oak": ["models/tree-oak.glb"]` and
 For a style option, read that option's list.
 Use the original when the extra key is absent. The game decides when to switch.
 
-With Blender installed, pass `compare=True` to see the original and simplified models side by side,
-with their triangle counts. All use the same camera and scale. Look for changes to the silhouette or
-missing parts before switching. Colors painted on the model can smear when many triangles go, like dark
-trousers running into a red shirt: keep more of them, with `ratio=0.75`. This picture is returned in the reply. If Blender is missing or cannot
-render the comparison, you still get the simplified files.
+With Blender installed, pass `compare=True` to see the original and simplified models side by side
+in one pose, with the same camera and scale. For a closer look, ask for a visual check on one or more levels.
+
+```python
+asset_lod(project=..., slot="knight", ratios=[0.75, 0.5, 0.25], quality_check=True, retry=True)
+```
+
+With `quality_check=True`, Blender reopens the exports from three angles and samples two poses for
+animated models. The reply shows a comparison for each completed check. Look for changes to the outline,
+skin showing through a helmet or trouser colors spreading into a shirt. Each level gets a `quality` entry
+in the manifest. A `checked` level passed these samples, a `flagged` level needs review and an `unchecked`
+level could not be compared. Missing Blender still leaves you the simplified files.
+
+Add `retry=True` to try keeping more triangles once per flagged level. For a single 0.5 target the retry
+uses 0.75. It replaces the flagged copy only if it passes the check and fits between levels. Otherwise
+the flagged copy is saved for review. The reply recommends a checked, more detailed level or the original.
+[How the check works and what it can miss](docs/lod-quality.md).
 
 The glTF Transform error limit is `0.01` for static models and `0.015` for models with skins or
 animation clips. This limit can leave more triangles than the requested ratio. The tool reports the
@@ -233,7 +245,7 @@ For animated GLBs, the copy keeps the original skeleton, clips and materials. Ea
 must match a source vertex in the same part, including its UVs, joints and weights. Skins need a
 single set of up to four influences per vertex. The tool skips a result that loses a weighted joint.
 The triangles between vertices can still change. Play the clips in your engine and check bending
-joints, faces and clothing at the intended distance. The optional comparison shows one pose.
+joints, faces and clothing at the intended distance.
 
 For FBX, place a GLB in a separate slot with `asset_place(format="glb", ...)` and check its textures
 and clips before making an LOD. Converting FBX can lose texture links. The game must be able to

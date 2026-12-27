@@ -24,7 +24,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import CallToolResult, TextContent, ToolAnnotations
 from pydantic import BaseModel, Field
 
-from . import CACHE, LIBRARY, AssetError, alike, browse, choices, famous, fonts, glb, keys, labels, languages, licenses, lod, net, preview, project as games, scene, sheets, smaller, sources, tastes, tidy, updates
+from . import CACHE, LIBRARY, AssetError, alike, browse, choices, famous, fonts, glb, keys, labels, languages, licenses, lod, lod_quality, net, preview, project as games, scene, sheets, smaller, sources, tastes, tidy, updates
 from .play import for_code
 
 INSTRUCTIONS = """Free game art (CC0, and credit-only CC-BY when the user allows it), for any game project. Use it whenever a game needs tilesets, models, textures, skies, sprites, effects, UI, sounds, voices or animations,
@@ -1236,31 +1236,43 @@ def asset_lod(project: Project, slot: Slot,
               ratio: Annotated[float | None, Field(gt=0, lt=1, description="Target fraction of triangles to keep for one level. Defaults to 0.5.")] = None,
               option: Option = "",
               compare: Annotated[bool, _about("Show the original and every saved level at the same scale using Blender.")] = False,
-              ratios: Annotated[list[float] | None, _about("Instead of ratio, give descending fractions between 0 and 1, e.g. [0.75, 0.5, 0.25].")] = None):
+              ratios: Annotated[list[float] | None, _about("Instead of ratio, give descending fractions between 0 and 1, e.g. [0.75, 0.5, 0.25].")] = None,
+              quality_check: Annotated[bool, _about("Use Blender to check silhouettes and local colors across views and return visual evidence.")] = False,
+              retry: Annotated[bool, _about("With quality_check, try a higher ratio once per flagged level and use it only if checked and distinct.")] = False):
     """Replace the set of lower-detail GLBs beside a GLB placeholder or final model using the optional glTF Transform CLI.
     Each level starts from the original. The error limit may leave more triangles. Levels without further savings are skipped.
     Supports static meshes, node animations and skins with up to four weights per vertex. Check clips in motion before switching.
     Checks that KHR_texture_transform settings and UV set selections survive simplification.
+    Optional visual checks are advisory. A flagged level is saved unless a retry produces a checked replacement.
     Writes the copies and their manifest entries, never the original or its credits. Does not go online or change game code."""
     if ratios is not None and ratio is not None:
         raise AssetError("Give either ratio or ratios, not both.")
     if ratios is None:
         ratios = [0.5 if ratio is None else ratio]
+    if retry and not quality_check:
+        raise AssetError("Use retry=True with quality_check=True.")
+    review = lod_quality.Review(retry) if quality_check else None
     models = [] if compare else None
-    levels, skipped, credit = games.make_lods(games.root_of(project), f"{option}/{slot}" if option else slot, ratios, models=models)
+    levels, skipped, credit = games.make_lods(games.root_of(project), f"{option}/{slot}" if option else slot,
+                                               ratios, models=models, review=review)
     before = levels[0]["original_triangles"]
     out = lod.report(levels, skipped)
     out += " The full-detail model and credits are unchanged."
     out += lod.advice(before)
     if credit:
         out += "\nKeep its existing credit and note that the mesh was simplified when you distribute the lower-detail version."
+    pictures = []
+    if review:
+        out += "\n" + "\n".join(review.notes)
+        pictures.extend(review.pictures)
     if compare:
         try:
             png = preview.lod_comparison(models, [before, *(level["triangles"] for level in levels)])
         except (AssetError, OSError, ValueError) as error:
-            return f"{out} Comparison unavailable. {error}"
-        return [out, Image(data=png, format="png")]
-    return out
+            out += f" Comparison unavailable. {error}"
+        else:
+            pictures.append(png)
+    return [out, *(Image(data=png, format="png") for png in pictures)] if pictures else out
 
 
 @tool(destructive=True)
