@@ -2491,6 +2491,8 @@ def test_a_measured_character_with_moves_is_an_animation_too():
     knight = sources.SOURCES["gobkit"].search("knight captain", "model")[0]
     assert sources.is_kind(knight, "animation") and sources.is_kind(knight, "model") and not knight.narrow and "Attack" in knight.tags
     assert "gobkit:human003-knightcaptain" in server.asset_search("knight captain", kind="animation", source="gobkit")
+    assert knight.id not in server.asset_search("knight captain", source="gobkit", without="animation")
+    assert not sources.is_kind(labels.apply(knight, {knight.id: {"kind": "model"}}), "animation")
     ranked, said = server._by_moves([sources.SOURCES["scandihome"].search("", "model")[0], knight], ["attack", "die"])
     assert ranked[0].id == knight.id and "HAS attack, die" in ranked[0].detail and "1 of the first 2 characters have all of them" in said
     assert not any(sources.is_kind(a, "animation") for a in sources.SOURCES["scandihome"].search("", "model"))
