@@ -4,12 +4,12 @@
   "title": "Game Assets",
   "description": "Free game art placed right in your open Unity, Godot, Unreal or Blender scene. No engine MCP needed.",
   "repository": {"url": "https://github.com/Rare-Works/game-assets", "source": "github"},
-  "version": "0.76.0",
+  "version": "0.77.0",
   "packages": [
     {
       "registryType": "pypi",
       "identifier": "game-assets",
-      "version": "0.76.0",
+      "version": "0.77.0",
       "transport": {"type": "stdio"}
     }
   ]

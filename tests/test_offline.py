@@ -2567,7 +2567,7 @@ def test_repo_pictures_and_lfs_stubs(monkeypatch):
 
 
 @pytest.mark.parametrize("bad", ["3dassets:../licenses", "spritefetch:knight", "freegame3d:red-brick", "freegame3d:addon/x", "polyfork:a/b?free=0",
-                                 "icosa:../users/me", "themet:1/../2", "iconify:solar:no-such-icon", "scenario:nothing", "fsd50k:../dev/63", "gobkit:../api/keys", "sint:nothing"])
+                                 "icosa:../users/me", "themet:1/../2", "iconify:solar:no-such-icon", "scenario:nothing", "fsd50k:../dev/63", "purplemaple:../x-loop", "gobkit:../api/keys", "sint:nothing"])
 def test_open_api_ids_never_reach_another_address(web, bad):
     with pytest.raises(AssetError, match="Unknown asset id"):
         sources.find(bad)
@@ -5729,6 +5729,23 @@ def test_a_picked_pack_may_keep_its_files_in_lfs(monkeypatch):
                                        ("props/crate", "crate"), ("model", "model"), ("props/model_open", "model_open")])
 def test_a_file_only_called_model_takes_its_folders_name(key, name):
     assert sources.name_of(key) == name
+
+
+def test_music_says_where_it_loops_and_whose_credit_it_asks(monkeypatch):
+    source = sources.SOURCES["purplemaple"]
+    found = source.search("boss battle music", "audio")
+    assert len(source.search("music", "audio")) == 120 and source.search("music", "sprite") == [] and all(a.made == "AI" for a in found)
+    assert "anime-boss" in max(found, key=lambda a: a.score).ref["file"][0]
+    whole, alone = source.get("pm-01-crimson-blade"), source.get("pm-01-crimson-blade-loop")
+    assert "loop from 12.827 s to 63.118 s" in whole.detail and "loops without a gap" in alone.detail and whole.ref["file"] != alone.ref["file"]
+    assert {a.credit for a in source.search("music", "audio")} == {"", "CC-BY-4.0"}
+    stated = {"track_id": "pm-01-crimson-blade", "license": "CC0-1.0"}
+    monkeypatch.setattr(net, "get", lambda url, max_age=None: json.dumps(stated).encode())
+    assert source.check_license(whole)["license"] == "CC0-1.0"
+    stated["license"] = "CC-BY-NC-4.0"
+    assert not source.check_license(whole)["license"] and not source.check_license(source.get("pm-02-astral-vanguard"))["license"]
+    with pytest.raises(AssetError, match="checksum differs"):
+        source.fetch(whole, "", "1k")
 
 
 def test_fsd50k_keeps_only_free_clips(monkeypatch, game):

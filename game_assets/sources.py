@@ -1806,6 +1806,59 @@ class Fsd50k(HubCopy):
         return None
 
 
+class PurpleMaple(HubCopy):
+    """Game music, each piece twice: whole, and its loop alone. The list of the set names the license of every piece."""
+    name = "purplemaple"
+    RATE = 48000
+
+    @staticmethod
+    @lru_cache(maxsize=1)
+    def _index():
+        """{"dataset": "name@commit", "tracks": {id: [title, words, credit license or "", beats a minute, key, loop start, loop length, [file, sha256, length] whole, the same of the loop]}}, in samples"""
+        return json.loads((Path(__file__).parent / "purplemaple-index.json").read_text(encoding="utf-8"))
+
+    @property
+    def label(self):
+        tracks = self._index()["tracks"].values()
+        return f"Purple Maple on Hugging Face, {len(tracks)} pieces of game music that loop (battle, boss, town, visual novel, chiptune, cyberpunk, mystery), AI-made: {sum(not t[2] for t in tracks)} CC0, the rest ask for credit"
+
+    def _asset(self, key, loop, score=0.0):
+        title, words, credit, bpm, scale, start, length, whole, alone = self._index()["tracks"][key]
+        said = f"{(alone if loop else whole)[2] / self.RATE:.0f} s, music, {bpm} beats a minute, {scale}, "
+        said += "loops without a gap from its end to its start" if loop else f"with an intro: loop from {start / self.RATE:.3f} s to {(start + length) / self.RATE:.3f} s"
+        return Asset(f"{self.name}:{key}{'-loop' if loop else ''}", self.name, f"{title}{' (loop only)' if loop else ''}", "audio", "Purple Maple", "https://bgm.ai-purplemaple.com/", tags=f"music song bgm loop {words}",
+                     formats=["ogg"], credit=credit, made="AI", detail=said, score=score, ref={"key": key, "file": (alone if loop else whole)[:2]})
+
+    def _file(self, asset):
+        path, sha = asset.ref["file"]
+        return path, "sha256", sha
+
+    def search(self, query, kind):
+        if kind not in ("", "audio"):
+            return []
+        return [self._asset(k, loop, score) for k, t in self._index()["tracks"].items() if (score := match(query, t[0], f"music song bgm loop {t[1]}")) for loop in (True, False)]
+
+    def get(self, rest):
+        key = rest.removesuffix("-loop")
+        if key not in self._index()["tracks"]:
+            raise AssetError(f"Unknown asset id: {self.name}:{rest}. Use an id from asset_search.")
+        return self._asset(key, rest != key)
+
+    def check_license(self, asset):
+        url = self._url("metadata.jsonl")
+        stated = {d["track_id"]: d["license"] for d in map(json.loads, net.get(url).decode("utf-8").splitlines())}
+        return evidence(licenses.classify(stated.get(asset.ref["key"], "")), url, stated_by="Purple Maple, for this piece")
+
+    def fetch(self, asset, fmt, resolution):
+        data = self._read(*self._file(asset))
+        if data[:4] != b"OggS":
+            raise AssetError(f"{asset.id} is not an ogg file.")
+        return {"audio.ogg": data}
+
+    def thumb(self, asset):
+        return None
+
+
 class Cleveland(Source):
     """The Cleveland Museum of Art's open access: each object says in its own record whether it is CC0, and only those are searched.
     Paintings, prints and drawings come as backgrounds, textiles as textures, the rest as photos of objects (sprites); all guessed."""
@@ -3113,7 +3166,7 @@ class Iconify(Source):
 BRANDS = "can show a real brand"
 SOURCES = {s.name: s for s in (
     PolyHaven(), AmbientCG(), PolyPizza(), OpenAssets(), Mint(), Avatars(), Smithsonian(), OpenGameArt(), OpenGameArtBy(), GodotStore(), Kenney3D(), Cleveland(),
-    ThreeDAssets(), Spritefetch(), FreeGame3D(), Polyfork(), Grab3D(), Icosa(), Sketchfab(), TheMet(), Scenario(), Fsd50k(), LazyTextures(), TextureCan(),
+    ThreeDAssets(), Spritefetch(), FreeGame3D(), Polyfork(), Grab3D(), Icosa(), Sketchfab(), TheMet(), Scenario(), Fsd50k(), PurpleMaple(), LazyTextures(), TextureCan(),
     Hub3D("googlepoly", "Google Poly, the models its makers shared before it closed", look="lowpoly", credit="CC-BY-3.0"),
     Hub3D("abo", "Amazon Berkeley Objects, furniture and household products in real size", look="realistic", credit="CC-BY-4.0", note=BRANDS),
     Hub3D("simready", "NVIDIA SimReady, props, tools and food", look="realistic", credit="CC-BY-4.0", note=BRANDS),
@@ -3140,7 +3193,7 @@ SOURCES = {s.name: s for s in (
 
 # Whose word the license is where a placement checks it. "a copy": someone who passes the art on repeats what the maker said.
 SAID_BY = {name: who for who, names in {
-    "the maker": "polyhaven ambientcg openassets mint scenario lazytextures texturecan polyfork quaternius kaykit superpowers lowpolyworld scandihome gobkit sint",
+    "the maker": "polyhaven ambientcg openassets mint scenario lazytextures texturecan polyfork quaternius kaykit superpowers lowpolyworld scandihome gobkit sint purplemaple",
     "the uploader": "opengameart opengameart_by godotstore fsd50k icosa sketchfab",
     "the museum": "smithsonian cleveland themet",
     "the site": "polypizza avatars 3dassets spritefetch freegame3d grab3d iconify",

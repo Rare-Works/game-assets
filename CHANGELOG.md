@@ -1,6 +1,10 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.77.0 - 2026-12-27
+### Added
+- `purplemaple`: 60 pieces of game music by Purple Maple for battles, bosses, towns, visual novels, chiptune, cyberpunk and mystery, each whole and as a loop alone, AI-made and marked that way (#259). 40 are CC0, 20 ask for credit. Results say the tempo, the key and from which second to which it loops; every loop point was checked against its file.
+
 ## 0.76.0 - 2026-12-27
 ### Added
 - More than 4,000 new free pictures and sprites, all CC0 and marked as AI-made (#258):

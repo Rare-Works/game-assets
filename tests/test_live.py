@@ -231,7 +231,7 @@ def test_gobkit_places_a_character_that_moves(game):  # its models come without 
 
 @pytest.mark.parametrize("name, query, kind", [("3dassets", "barrel", "model"), ("spritefetch", "grass", "tileset"), ("freegame3d", "red brick", "texture"),
                                                ("freegame3d", "gold matcap", "texture"), ("polyfork", "barrel", "model"), ("grab3d", "barrel", "model"),
-                                               ("icosa", "barrel", "model"), ("themet", "helmet", "sprite"), ("scenario", "helmet", "model"), ("fsd50k", "thunder", "audio"), ("objaverse", "barrel", "model"), ("lazytextures", "wood", "texture"), ("texturecan", "wood", "texture"), ("iconify", "sword", "ui"),
+                                               ("icosa", "barrel", "model"), ("themet", "helmet", "sprite"), ("scenario", "helmet", "model"), ("fsd50k", "thunder", "audio"), ("purplemaple", "boss battle", "audio"), ("objaverse", "barrel", "model"), ("lazytextures", "wood", "texture"), ("texturecan", "wood", "texture"), ("iconify", "sword", "ui"),
                                                ("khronos", "lamp", "model"), ("github", "bench art", "model"),
                                                ("lowpolyworld", "lighthouse", "model"), ("scandihome", "armchair", "model"), ("sint", "mushroom house", "model")])
 def test_open_api_sources(game, name, query, kind):
