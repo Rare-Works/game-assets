@@ -4,6 +4,8 @@ Version numbers follow [Semantic Versioning](https://semver.org): while it start
 ## 0.72.0 - 2026-12-26
 ### Added
 - `asset_lod` also makes a lighter copy of your final art, shows both side by side with `compare=true` when Blender is there, and web games find the copy in `asset-paths.json` (#30). Built by @DeBrie in #232. Thank you!
+- `asset_lod` also works on characters and models that move. The copy keeps the skeleton, clips and materials (#231). Built by @DeBrie in #235. Thank you!
+- `asset_lod` also takes models whose textures are shifted, turned or scaled, and checks that they stay that way (#218). Built by @DeBrie in #234. Thank you!
 
 ### Fixed
 - Unreal: a character with a bone that rests squashed, like an eye in the middle of a blink, no longer comes in with that part stretched into a long bar (#233).
