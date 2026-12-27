@@ -2491,6 +2491,8 @@ def test_a_measured_character_with_moves_is_an_animation_too():
     knight = sources.SOURCES["gobkit"].search("knight captain", "model")[0]
     assert sources.is_kind(knight, "animation") and sources.is_kind(knight, "model") and not knight.narrow and "Attack" in knight.tags
     assert "gobkit:human003-knightcaptain" in server.asset_search("knight captain", kind="animation", source="gobkit")
+    assert knight.id not in server.asset_search("knight captain", source="gobkit", without="animation")
+    assert not sources.is_kind(labels.apply(knight, {knight.id: {"kind": "model"}}), "animation")
     ranked, said = server._by_moves([sources.SOURCES["scandihome"].search("", "model")[0], knight], ["attack", "die"])
     assert ranked[0].id == knight.id and "HAS attack, die" in ranked[0].detail and "1 of the first 2 characters have all of them" in said
     assert not any(sources.is_kind(a, "animation") for a in sources.SOURCES["scandihome"].search("", "model"))
@@ -2541,6 +2543,12 @@ def test_an_animation_with_a_file_for_each_frame_is_one_result():
     assert [a.title for a in source.search("golem.png", "sprite") if a.id == f"{pack}:characters/monsters_2/golem.png"]  # a single picture stays one
     first, hidden = source.rows({"id": "x", "ref": "x", "root": "", "repo": "naurunnahansa/horrd-garden", "ref": source.pack("github/naurunnahansa/horrd-garden")["ref"], "title": "", "tags": ""})
     assert not first and not hidden
+
+
+def test_numbered_floor_tiles_stay_results_of_their_own():
+    found = sources.SOURCES["github"].search("christmas cabin floor", "")
+    tiles = [a for a in found if re.search(r"/tiles/christmas-cabin-floor_\d\d\.png$", a.id)]
+    assert len(tiles) == 48 and not any("a file each" in a.detail for a in tiles)
 
 
 def test_what_a_maker_or_we_say_about_one_file_is_searched():

@@ -177,7 +177,7 @@ REPOS = {
     "tuki0918/clay-icons": {"title": "Clay Icons", "author": "tuki0918", "made": "AI", "words": clay_words, "root": "icons/", "kind": "ui", "look": "painted", "tags": "clay 3d icon soft"},
     "oreo-design/human-avatar": {"title": "Human Avatars", "author": "Oreo Design", "made": "AI", "root": "avatars/512/", "only": r"\.webp$", "look": "realistic", "view": "front", "words": avatar_words,
                                  "tags": "portrait person face avatar character npc photo"},
-    "spriteai-org/free-cc0-pixel-game-kits": {"title": "SpriteAI kits", "author": "SpriteAI", "made": "AI", "look": "pixel", "root": "kits/", "named_by": "folder", "frames": True,
+    "spriteai-org/free-cc0-pixel-game-kits": {"title": "SpriteAI kits", "author": "SpriteAI", "made": "AI", "look": "pixel", "root": "kits/", "named_by": "folder",
                                               "skip": r"/(engines|godot-4-template|previews)/|(^|/)_|preview", "tags": "kit"},
     "zuujis-cc0/free-game-assets-sounds": ZUUJIS | {"title": "Zuujis Sounds", "tags": "laser explosion arcade space sound effect"},
     # Looked at on 2026-12-21. Left out: gophers (their design asks for credit), Minecraft look-alikes, repos with only Blender or voxel files, repos that keep their files in Git LFS, and collections of other people's work.

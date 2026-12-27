@@ -644,7 +644,7 @@ def _searched(query, kind="", project="", source="", limit=24, option="", pack="
                 if sources.may_be(a, kind):
                     labeled.setdefault(a.id, replace(a, score=a.score - n / 1000))  # so the packs take turns
         labeled = {i: replace(a, score=sources.goes_with(picked, a, packs)) for i, a in labeled.items() if i != picked.id}
-    labeled = [replace(a, score=a.score + sources.is_about(about, a)) if about else a for a in labeled.values() if left_in(a) and a.source not in left_sources and not {a.kind, a.narrow} & left_kinds]
+    labeled = [replace(a, score=a.score + sources.is_about(about, a)) if about else a for a in labeled.values() if left_in(a) and a.source not in left_sources and not {a.kind, a.narrow, a.also} & left_kinds]
     if kind in ("model", "") and (moves or {"animated", "rigged"} & set(sources.tokens(query))):  # asked for: the ones whose source says so come first
         labeled = [replace(a, score=a.score + (1.5 if re.search(r"\b(?:animated|rigged|clips)\b", a.detail) else -1 if "no skeleton" in a.detail else 0)) if a.kind == "model" else a for a in labeled]
     if kind == "effect" and not pack:  # a pack called Particle Pack has flames and slashes that its name doesn't say
