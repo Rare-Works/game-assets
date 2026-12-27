@@ -3438,7 +3438,7 @@ def some_of(pack_id, most):
     """-> (up to so many assets that show what is in a pack, from each of its folders in turn; how many it holds), or ([], 0) for what is no pack.
     Sounds and fonts only when there is nothing to see."""
     try:
-        inside = in_pack(pack_id)
+        inside = in_pack(pack_id, shown=True)
     except AssetError:
         return [], 0
     if not all(a.id.startswith((f"{pack_id}:", f"{pack_id}/")) for a in inside):  # the id of one file: some sources open its pack for that too
