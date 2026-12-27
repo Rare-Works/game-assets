@@ -5997,6 +5997,9 @@ def test_a_drawn_sprite_is_shown_by_one_frame_and_says_how_it_plays(monkeypatch,
     monkeypatch.setattr(source, "_index", lambda: {"sheets": "a/b@c0", "art": "d0", "sprites": {"fox": one, "bell": ["Bell", "ui interface icon", one[2]], "fire": ["Fire", "effect", one[2]]}})
     monkeypatch.setattr(net, "get", lambda url, max_age=None, **_: b"CC0 1.0 Universal" if url.endswith("/d0/LICENSE") else sheet.getvalue())
     assert [a.id for a in source.search("fox", "")] == ["pixelgrove:fox-16bit", "pixelgrove:fox-iso"] and [a.id for a in source.search("1-bit fox", "sprite")] == ["pixelgrove:fox-mono"]
+    assert [a.id for a in source.search("16-Bit Fox", "")] == ["pixelgrove:fox-16bit"] and source.get("fox-iso").id in source.get("fox-16bit").detail
+    listed = server.asset_search("isometric fox", project=str(game), source="pixelgrove", brief=True)
+    assert 0 < listed.index("pixelgrove:fox-iso") < listed.index("pixelgrove:fox-16bit")
     assert [a.view for a in source.search("fox", "")] == ["", "isometric"] and source.search("bell", "ui") and source.search("fire", "")[0].narrow == "effect"
     fox = source.get("fox-16bit")
     assert "cut='72x72' play='loop 1-2 at 12'" in fox.detail and fox.made == "AI" and Image.open(io.BytesIO(source.thumb(fox))).size == (72, 72)

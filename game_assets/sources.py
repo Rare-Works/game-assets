@@ -1899,12 +1899,13 @@ class PixelGrove(Source):
         return Asset(f"{self.name}:{key}-{style}", self.name, f"{title} ({self.STYLES[style].split(',')[0]})", "ui" if "icon" in category.split() else "sprite", "Goemon (Pixel Grove)",
                      f"https://goemon-labs.github.io/pixel-grove/s/{key}/", look="pixel", view="isometric" if style == "iso" else "", tags=f"{category} {key} {self.STYLES[style]} animated", formats=["png"], made="AI",
                      narrow="effect" if category == "effect" else "", score=score, ref={"key": key, "style": style, "frame": [w, h], "zoomed": True, "loop": frames},  # loop: all its frames are one movement, so one of them says what it looks like
-                     detail=f"{frames} frames of {w}x{h}px that loop: place with cut='{w}x{h}' play='loop 1-{frames} at 12'; other styles: " + ", ".join(f"{key}-{s}" for s in styles if s != style))
+                     detail=f"{frames} frames of {w}x{h}px that loop: place with cut='{w}x{h}' play='loop 1-{frames} at 12'; other styles: " + ", ".join(f"{self.name}:{key}-{s}" for s in styles if s != style))
 
     def search(self, query, kind):
         """Each subject once as it is seen from the front and once isometric; the other styles when the search names one."""
-        asked = {self.ASKED[w] for w in re.sub(r"\b(\d+)[- ]bit\b", r"\1bit", query.lower()).split() if w in self.ASKED}
-        plain = " ".join(w for w in re.sub(r"\b(\d+)[- ]bit\b", r"\1bit", query).split() if w.lower() not in self.ASKED) if asked else query
+        words = re.sub(r"\b(\d+)[- ]bit\b", r"\1bit", query.lower()).split()
+        asked = {self.ASKED[w] for w in words if w in self.ASKED}
+        plain = " ".join(w for w in words if w not in self.ASKED) if asked else query
         return of_kind([self._asset(key, style, score) for key, (title, category, styles) in self._index()["sprites"].items() if (score := match(plain, title, f"{category} {key}"))
                         for style in (asked or ("16bit", "iso")) if style in styles], kind)
 
