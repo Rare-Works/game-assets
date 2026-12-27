@@ -5769,7 +5769,6 @@
   "title": "SpriteAI kits",
   "made": "AI",
   "named_by": "folder",
-  "frames": true,
   "skip": "/(engines|godot-4-template|previews)/|(^|/)_|preview",
   "tags": "kit"
  }

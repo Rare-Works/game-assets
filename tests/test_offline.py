@@ -2545,6 +2545,12 @@ def test_an_animation_with_a_file_for_each_frame_is_one_result():
     assert not first and not hidden
 
 
+def test_numbered_floor_tiles_stay_results_of_their_own():
+    found = sources.SOURCES["github"].search("christmas cabin floor", "")
+    tiles = [a for a in found if re.search(r"/tiles/christmas-cabin-floor_\d\d\.png$", a.id)]
+    assert len(tiles) == 48 and not any("a file each" in a.detail for a in tiles)
+
+
 def test_what_a_maker_or_we_say_about_one_file_is_searched():
     source = sources.SOURCES["github"]
     pack = "github/SpriteCook/spritecook-free-game-assets"
