@@ -160,7 +160,7 @@ def _apply(asset, known):
     got = replace(asset, **pack | own, guessed=guessed - own.keys())
     if (pack | own).get("kind"):  # a kind the agent saw is no guess: an effect, or a picture that is not one
         bases = NARROW.get(got.kind)
-        got = replace(got, kind=asset.kind if asset.kind in bases else bases[0], narrow=got.kind) if bases else replace(got, narrow="")
+        got = replace(got, kind=asset.kind if asset.kind in bases else bases[0], narrow=got.kind) if bases else replace(got, narrow="", also="")
     if got.kind == "tileset" and "tile_px" not in own and (pack_tile or not got.tile_px):
         got = replace(got, tile_px=pack_tile or got.pack_tile_px, guessed=got.guessed - ({"tile_px"} if pack_tile else set()))
     return got

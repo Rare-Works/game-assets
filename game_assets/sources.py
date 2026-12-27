@@ -64,6 +64,7 @@ class Asset:
     detail: str = ""
     made: str = ""      # set when the maker says AI made it; stores like Steam ask
     narrow: str = ""    # a NARROW kind its words say it is, like effect
+    also: str = ""  # a second kind it is found as: a character with many clips of its own is a model and an animation
     credit: str = ""    # a licenses.CREDIT license when the art asks for a credit line instead of being CC0
     score: float = 0
     ref: dict = field(default_factory=dict)
@@ -440,10 +441,7 @@ def museum_last(found, query, kind):
 
 
 def is_kind(asset, kind):
-    """A character whose source has read many clips in it stays a model, and is found as an animation too."""
-    if kind == "animation" and asset.kind == "model" and not asset.narrow and "clips" in asset.ref:
-        return is_animation({"clips": asset.ref["clips"], "mesh": True})
-    return asset.narrow == kind if kind in NARROW else asset.kind == kind
+    return kind in (asset.narrow, asset.also) if kind in NARROW else asset.kind == kind
 
 
 def base_kinds(kind):
@@ -1686,7 +1684,7 @@ class Set3D(Source):
         said = [_metres(size) if real else f"not in real size, {size[1]:.3g} high in the file: scale it", f"rigged, clips: {', '.join(clips[:8])}{', ...' if len(clips) > 8 else ''}" if clips else "rigged" if rigged else "",
                 f"the full one has {full[2]:,} triangles (resolution=2k)" if full else ""]
         return Asset(f"{self.name}:{key}", self.name, title, "model", self.author, self.page, look=look, view="3d", triangles=triangles, metres=tuple(size) if real else (),
-                     tags=" ".join([words, *clips]), formats=["glb"], made=self.made, credit=self.credit, score=score, detail=", ".join(x for x in said if x), ref={"key": key, "file": file, "clips": clips, "picture": picture})
+                     also="animation" if is_animation({"clips": clips, "mesh": True}) else "", tags=" ".join([words, *clips]), formats=["glb"], made=self.made, credit=self.credit, score=score, detail=", ".join(x for x in said if x), ref={"key": key, "file": file, "clips": clips, "picture": picture})
 
     def search(self, query, kind):
         if kind not in ("", "model"):
