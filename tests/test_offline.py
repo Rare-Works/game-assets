@@ -6306,6 +6306,14 @@ def test_fsd50k_finds_sounds_by_what_their_maker_wrote(monkeypatch):
     assert [a.id for a in found] == ["fsd50k:2", "fsd50k:1"] and 'its maker wrote: "A squeaky garden gate' in found[1].detail
     assert [a.id for a in source.search("gate in the wind", "audio")] == ["fsd50k:1", "fsd50k:2"]  # not the third, for its "in"
     assert source.search("in", "audio") == []
+    rec = source.search("squeaky gate", "audio")[0]
+    assert rec.id == "fsd50k:1" and not sources.has_all("squeaky gate", rec) and sources.words_met("squeaky gate", rec) == 2  # described so, not named so
+    clip = lambda title, about: [title, "rain", "a", "", "dev", "", 1.0, about]
+    monkeypatch.setattr(source, "_index", lambda: {"clips": {
+        "1": clip("rain roof", "A dog barking"), "2": clip("rain roof", ""), "3": clip("REC 1", "Played at a level up"), "4": clip("REC 2", "The game over tune")}})
+    one, two = source.search("rain on roof", "audio")[:2]
+    assert one.score == two.score  # a description that says nothing of it is no help
+    assert [a.id for a in source.search("level up", "audio")] == ["fsd50k:3"] and [a.id for a in source.search("game over", "audio")] == ["fsd50k:4"]
 
 
 def test_fsd50k_keeps_what_tells_about_the_sound():
