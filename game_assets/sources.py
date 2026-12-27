@@ -1903,9 +1903,9 @@ class PixelGrove(Source):
 
     def search(self, query, kind):
         """Each subject once as it is seen from the front and once isometric; the other styles when the search names one."""
-        words = re.sub(r"\b(\d+)[- ]bit\b", r"\1bit", query.lower()).split()
-        asked = {self.ASKED[w] for w in words if w in self.ASKED}
-        plain = " ".join(w for w in words if w not in self.ASKED) if asked else query
+        words = re.sub(r"\b(\d+)[- ]bit\b", r"\1bit", query, flags=re.IGNORECASE).split()
+        asked = {self.ASKED[w.lower()] for w in words if w.lower() in self.ASKED}
+        plain = " ".join(w for w in words if w.lower() not in self.ASKED) if asked else query
         return of_kind([self._asset(key, style, score) for key, (title, category, styles) in self._index()["sprites"].items() if (score := match(plain, title, f"{category} {key}"))
                         for style in (asked or ("16bit", "iso")) if style in styles], kind)
 
