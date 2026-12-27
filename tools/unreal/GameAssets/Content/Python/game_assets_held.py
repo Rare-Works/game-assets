@@ -39,7 +39,7 @@ def held(data):
     size = struct.unpack_from("<I", data, 12)[0]
     scene, body = json.loads(data[20:20 + size]), bytearray(data[28 + size:28 + size + struct.unpack_from("<I", data, 20 + size)[0]] if len(data) > 28 + size else b"")
     done = False
-    for step in (_one_size, _at_rest, _hold):
+    for step in (_true_size, _one_size, _at_rest, _hold):
         before = json.dumps(scene), bytes(body)
         try:
             done = step(scene, body) or done
@@ -66,6 +66,34 @@ def _binds(scene, body, skin):
     """{bone: where it was when the skin was made, undone}"""
     joints = skin["joints"]
     return dict(zip(joints, _numbers(scene, body, skin["inverseBindMatrices"], 16) if "inverseBindMatrices" in skin else [ONE] * len(joints)))
+
+
+def _true_size(scene, body):
+    """A skin can be made at another size than its bones have. Unreal goes by the bones, and the character comes in many times too big or too small."""
+    nodes, done = scene["nodes"], False
+    parent = {child: n for n, node in enumerate(nodes) for child in node.get("children", [])}
+    for s, skin in enumerate(scene.get("skins", [])):
+        binds, stands = _binds(scene, body, skin), {}
+
+        def stand(bone):
+            """Where a bone rests, seen from what the skeleton hangs on."""
+            if bone not in stands:
+                stands[bone] = times(stand(parent[bone]), local(nodes[bone])) if parent.get(bone) in binds else local(nodes[bone])
+            return stands[bone]
+        sizes = sorted(math.hypot(*m[k * 4:k * 4 + 3]) for m in (times(stand(bone), binds[bone]) for bone in binds) for k in range(3))
+        size = sizes[len(sizes) // 2]
+        if 0.98 < size < 1.02 or size < 1e-6:
+            continue
+        grow, shrink = ([v, 0, 0, 0, 0, v, 0, 0, 0, 0, v, 0, 0, 0, 0, 1] for v in (size, 1 / size))
+        for node in nodes:
+            if node.get("skin") == s and "mesh" in node:
+                mesh = json.loads(json.dumps(scene["meshes"][node["mesh"]]))
+                for piece in mesh["primitives"]:
+                    _moved(scene, body, piece, grow)
+                scene["meshes"].append(mesh)
+                node["mesh"] = len(scene["meshes"]) - 1
+        skin["inverseBindMatrices"], done = _keep(scene, body, [times(binds[bone], shrink) for bone in skin["joints"]], "<16f", "MAT4", 5126), True
+    return done
 
 
 def _one_size(scene, body):
