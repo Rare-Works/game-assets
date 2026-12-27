@@ -600,7 +600,7 @@ def _searched(query, kind="", project="", source="", limit=24, option="", pack="
 
     tried, owed, skipped = [], False, []
     if pack:
-        answers = [(one_of(lambda t: sources.in_pack(pack, t)), "")]
+        answers = [(one_of(lambda t: sources.in_pack(pack, t, shown=True)), "")]
         # The user named this pack, so what is in it is shown; placing it still needs their yes.
         if not want.get("credit") and answers[0][0] and all(a.credit for a in answers[0][0]):
             want["credit"] = owed = True
@@ -625,7 +625,7 @@ def _searched(query, kind="", project="", source="", limit=24, option="", pack="
         if like and source in ("", picked.source):
             answers.append(ask(sources.SOURCES[picked.source], lambda: one_of(lambda t: sources.pack_of(picked, t, kind))))
             for p in sources.sisters(picked) if query.strip() else ():
-                answers.append(ask(sources.SOURCES[picked.source], lambda p=p: one_of(lambda t: sources.in_pack(p, t))))
+                answers.append(ask(sources.SOURCES[picked.source], lambda p=p: one_of(lambda t: sources.in_pack(p, t, shown=True))))
     if kind in ("animation", "model", "") and query.strip() and not like:  # "jump" finds the libraries that hold a jump
         answers.append((one_of(lambda t: sources.clip_hits(t, source, pack, left_sources)), ""))
     labeled = {}  # an animation can be found both by its name and by a clip in it
@@ -637,7 +637,7 @@ def _searched(query, kind="", project="", source="", limit=24, option="", pack="
     if like:
         packs = [] if query.strip() or source not in ("", picked.source) else sources.packs_with(picked, labeled.values())
         for p in packs:
-            inside, problem = ask(sources.SOURCES[re.split("[:/]", p)[0]], lambda p=p: sources.in_pack(p))
+            inside, problem = ask(sources.SOURCES[re.split("[:/]", p)[0]], lambda p=p: sources.in_pack(p, shown=True))
             answers.append(([], problem))
             for n, b in enumerate(inside):
                 a = labels.apply(sources.narrowed(b), known)
@@ -754,7 +754,7 @@ def _searched(query, kind="", project="", source="", limit=24, option="", pack="
     out += _shared(shown, bool(pack))
     out += _short(shown, unsaid) if brief else _pack_lines(shown, unsaid) if pack else _lines(shown, unsaid)
     out += problems
-    if not found and pack and not filtered_out and (inside := sources.in_pack(pack)):
+    if not found and pack and not filtered_out and (inside := sources.in_pack(pack, shown=True)):
         kinds = collections.Counter(a.narrow or a.kind for a in inside)
         some = list(dict.fromkeys(a.title for a in sources.some_of(pack, 12)[0]))
         out.append(f"The pack holds {', '.join(f'{n} {k}' for k, n in kinds.most_common())}, like {', '.join(some)}. An empty query lists all of it.")
