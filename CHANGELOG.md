@@ -10,7 +10,7 @@ Version numbers follow [Semantic Versioning](https://semver.org): while it start
 ### Fixed
 - Unreal: a character with a bone that rests squashed, like an eye in the middle of a blink, no longer comes in with that part stretched into a long bar (#233).
 - Unreal: a character made of two skins of different sizes comes in as one, not with one part many times too big (#233).
-- Unreal: a character whose skin was made at another size than its bones comes in at its real size, not many times too big (#233).
+- Unreal: a character whose skin was made at another size than its bones comes in at its real size, not many times too small or too big (#233).
 - Unreal: the sky no longer blocks characters once the game starts (#233).
 - Unreal: still models get collision that follows their shape, so you can walk through a door frame or an arch (#233).
 - Unreal: music, wind and other sounds that go on are set to loop, going by the name of their slot (#233).
