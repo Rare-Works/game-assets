@@ -2544,6 +2544,8 @@ def test_an_animation_with_a_file_for_each_frame_is_one_result():
     assert "archer_down_1-4, archer_left_1-4" in said and "archer_left_2.png" not in said
     assert len(sources.in_pack(pack, shown=True)) < len(inside) / 3
     assert any(a.id.endswith("icon_94.png") for a in sources.in_pack("github/SpriteCook/spritecook-free-game-assets", "ice shield", shown=True))  # found by what it shows
+    some, files = sources.some_of(pack, 16)
+    assert files == len(inside) and not {a.id for a in some} & source.rows(source.pack(pack))[1]  # every file counts, but only the first of an animation is shown
     nothing, listed = server.asset_search("zeppelin", pack=pack), {a.title for a in sources.in_pack(pack, shown=True)}
     assert set(nothing.partition(", like ")[2].partition(". An empty query")[0].split(", ")) <= listed  # what it names is what an empty query shows
     assert [a.title for a in source.search("golem.png", "sprite") if a.id == f"{pack}:characters/monsters_2/golem.png"]  # a single picture stays one
