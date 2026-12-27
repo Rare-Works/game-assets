@@ -1,6 +1,14 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.75.0 - 2026-12-27
+### Added
+- Four new sources of 3D models, 3,071 together (#256). Every file was measured, so triangle counts and clips are what the file really has, and a size only counts as real where it is:
+  - `gobkit`: 453 free models from Gobkit, CC0. Nearly all are characters and animals that walk, attack and die: people of many jobs, knights, orcs, robots, dinosaurs, insects.
+  - `lowpolyworld`: 2,000 low-poly models by daftAI, CC-BY: buildings, household, vehicles, food, plants, animals.
+  - `scandihome`: 527 pieces by Tao for a whole house in one look, in real size, CC-BY.
+  - `sint`: 91 detailed little worlds, vehicles, creatures and weapons, CC-BY and marked as AI-made, each in a light version and a full one (`resolution=2k`).
+
 ## 0.74.0 - 2026-12-27
 ### Added
 - 20 realistic garden plants from Horrd Garden, CC0 and marked as AI-made, with their sizes and triangle counts (#243). Suggested by @naurunnahansa, who works on them. Thank you!

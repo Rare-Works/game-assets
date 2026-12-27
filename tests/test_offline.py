@@ -2438,6 +2438,65 @@ def test_scenario_and_khronos_state_their_makers():
     assert "Duck" not in {p["title"] for p in packs}  # Sony's own license
 
 
+def test_sets_that_were_measured_say_what_their_files_hold(monkeypatch):
+    sets = {name: sources.SOURCES[name] for name in ("lowpolyworld", "scandihome", "gobkit", "sint")}
+    for name, source in sets.items():
+        found = source.search("", "model")
+        assert len(found) > 80 and all(a.triangles and a.title and a.tags and a.look for a in found)
+        assert all(re.fullmatch(r"[A-Za-z0-9_-]+", a.id.partition(":")[2]) for a in found)
+        assert source.search("barrel", "texture") == [] and source.check_license and source.label
+    assert {a.made for a in sets["sint"].search("", "")} == {"AI"} and {a.made for a in sets["gobkit"].search("", "")} == {""}
+    knight = sets["gobkit"].search("knight captain", "model")[0]
+    assert {*sources.moves_of(knight)} == {"Idle", "Walk", "Run", "Death", "Hit", "Attack", "Special"} and "rigged, clips: " in knight.detail
+    assert sources.with_moves(sources.moves_of(knight), ["walk", "die"]) == ["walk", "die"]
+    with pytest.raises(AssetError, match="without a picture"):
+        sets["gobkit"].thumb(knight)
+    house = sets["sint"].search("mushroom house", "model")[0]
+    assert house.metres == () and "not in real size" in house.detail  # its longest side is always about 1
+    truck, sofa = (next(a for a in sets["lowpolyworld"].search(q, "model") if a.title == q) for q in ("Car transporter", "Hearth Sofa"))
+    assert truck.metres == () and "scale it" in truck.detail  # 129 m long in the file
+    assert 1.5 < max(sofa.metres) < 2.5 and "1.90" in sofa.detail
+
+
+def test_a_light_set_gives_the_full_model_when_asked_and_checks_both(monkeypatch):
+    source = sources.SOURCES["sint"]
+    light, full = b"glTF light", b"glTF full"
+    row = ["House", "building", 10, [1, 1, 1], "a/house.lite.glb", hashlib.sha256(light).hexdigest(), "a/house.webp", [], False, "painted", False, "a/house.glb", hashlib.sha256(full).hexdigest(), 50]
+    monkeypatch.setattr(source, "_set", lambda: {"base": "https://example.org/", "models": {"house": row}})
+    files = {"https://example.org/a/house.lite.glb": light, "https://example.org/a/house.glb": full}
+    monkeypatch.setattr(net, "get", lambda url, max_age=None: files[url])
+    assert source.fetch(source.get("house"), "glb", "1k") == {"model.glb": light}
+    asset = source.get("house")
+    assert "50 triangles (resolution=2k)" in asset.detail and source.fetch(asset, "glb", "2k") == {"model.glb": full}
+    assert source.origin(asset) == {"file": "https://example.org/a/house.glb"}
+    files["https://example.org/a/house.lite.glb"] = b"glTF other"
+    with pytest.raises(AssetError, match="is not the file it was"):
+        source.fetch(source.get("house"), "glb", "1k")
+
+
+def test_sint_reads_the_license_of_its_models_not_of_its_code(monkeypatch):
+    source = sources.SOURCES["sint"]
+    house = source.search("mushroom house", "model")[0]
+    said = "# Sint\n\n## License\n\nModels and images: [CC BY 4.0](LICENSE). Use them in anything. The code in `tools/` is [MIT](tools/LICENSE).\n"
+    monkeypatch.setattr(net, "get", lambda url, max_age=None: said.encode())
+    assert source.check_license(house)["credit"] == "CC-BY-4.0"
+    said = said.replace("[CC BY 4.0](LICENSE)", "[CC BY-NC 4.0](LICENSE)")
+    proof = source.check_license(house)
+    assert not proof["license"] and not proof["credit"]
+
+
+def test_gobkit_reads_the_license_of_the_model_itself(monkeypatch):
+    source = sources.SOURCES["gobkit"]
+    asset = source.search("knight captain", "model")[0]
+    stated = {"url": "https://gobkit.com/" + asset.ref["file"], "license": "CC0 1.0 (public domain): free for any use."}
+    monkeypatch.setattr(net, "get", lambda url, max_age=None: json.dumps({"packs": [{"models": [stated]}]}).encode())
+    assert source.check_license(asset)["license"] == "CC0-1.0"
+    stated["license"] = "All rights reserved"
+    assert not source.check_license(asset)["license"]
+    stated["url"] = "https://gobkit.com/other.glb"
+    assert not source.check_license(asset)["license"]
+
+
 def test_a_repo_that_states_its_models_sizes(monkeypatch):
     source = sources.SOURCES["github"]
     plants = source.in_pack("github/naurunnahansa/horrd-garden")
@@ -2465,7 +2524,7 @@ def test_repo_pictures_and_lfs_stubs(monkeypatch):
 
 
 @pytest.mark.parametrize("bad", ["3dassets:../licenses", "spritefetch:knight", "freegame3d:red-brick", "freegame3d:addon/x", "polyfork:a/b?free=0",
-                                 "icosa:../users/me", "themet:1/../2", "iconify:solar:no-such-icon", "scenario:nothing", "fsd50k:../dev/63"])
+                                 "icosa:../users/me", "themet:1/../2", "iconify:solar:no-such-icon", "scenario:nothing", "fsd50k:../dev/63", "gobkit:../api/keys", "sint:nothing"])
 def test_open_api_ids_never_reach_another_address(web, bad):
     with pytest.raises(AssetError, match="Unknown asset id"):
         sources.find(bad)

@@ -32,7 +32,7 @@ ALLOWED = {
     "arweave.net", "dweb.link", "gateway.pinata.cloud", "huggingface.co",
     "openaccess-api.clevelandart.org", "openaccess-cdn.clevelandart.org",
     "3dassets.dev", "cdn.3dassets.dev", "api.spritefetch.dev", "3d-api.freegameui.net", "polyfork.dev",
-    "grab3d.com", "api.icosa.gallery", "s3.us-east-005.backblazeb2.com", "web.archive.org",  # Icosa keeps its files on the last two
+    "grab3d.com", "gobkit.com", "api.icosa.gallery", "s3.us-east-005.backblazeb2.com", "web.archive.org",  # Icosa keeps its files on the last two
     "store.godotengine.org", "fra1.digitaloceanspaces.com",  # Godot's store and where it keeps its files
     "lazytextures.net", "www.lazytextures.com", "www.texturecan.com",
     "api.itch.io", "api.sketchfab.com", "media.sketchfab.com", "sketchfab-prod-media.s3.amazonaws.com",

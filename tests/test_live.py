@@ -11,7 +11,7 @@ import pytest
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
-from game_assets import AssetError, choices, licenses, project, server, sources
+from game_assets import AssetError, choices, glb, licenses, project, server, sources
 
 pytestmark = pytest.mark.live
 REPO = Path(__file__).resolve().parent.parent
@@ -219,10 +219,18 @@ def test_cleveland_museum_image(game):
     assert project.load(game)["assets"]["painting"]["license"] == "CC0-1.0"
 
 
+def test_gobkit_places_a_character_that_moves(game):  # its models come without a picture of their own
+    found = sources.SOURCES["gobkit"].search("knight captain", "model")[0]
+    placed, *_ = project.place(game, found.id, "hero")
+    assert {"Idle", "Walk", "Attack", "Death"} <= {c[0] for c in glb.motion((game / placed[0]).read_bytes())["clips"]}
+    assert project.load(game)["assets"]["hero"]["license"] == "CC0-1.0"
+
+
 @pytest.mark.parametrize("name, query, kind", [("3dassets", "barrel", "model"), ("spritefetch", "grass", "tileset"), ("freegame3d", "red brick", "texture"),
                                                ("freegame3d", "gold matcap", "texture"), ("polyfork", "barrel", "model"), ("grab3d", "barrel", "model"),
                                                ("icosa", "barrel", "model"), ("themet", "helmet", "sprite"), ("scenario", "helmet", "model"), ("fsd50k", "thunder", "audio"), ("objaverse", "barrel", "model"), ("lazytextures", "wood", "texture"), ("texturecan", "wood", "texture"), ("iconify", "sword", "ui"),
-                                               ("khronos", "lamp", "model"), ("github", "bench art", "model")])
+                                               ("khronos", "lamp", "model"), ("github", "bench art", "model"),
+                                               ("lowpolyworld", "lighthouse", "model"), ("scandihome", "armchair", "model"), ("sint", "mushroom house", "model")])
 def test_open_api_sources(game, name, query, kind):
     project.set_style(game, {"credit": True})
     found = sorted(sources.SOURCES[name].search(query, kind), key=lambda a: -a.score)

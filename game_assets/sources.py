@@ -35,7 +35,7 @@ ANIMATION_WORDS = _NARROW_WORDS["animation"]
 # Materials and museum pictures: a "smoke" there is a wood color and "sparks" a photograph, never an effect.
 _NEVER_NARROW = ("polyhaven", "ambientcg", "cleveland", "lazytextures", "texturecan")
 # Sites with single models and no files of clips: asked for an animation once, by the words of the search, but not again with related words.
-_SINGLE_MODELS = ("polypizza", "polyfork", "3dassets", "freegame3d", "mint", "grab3d", "openassets", "avatars", "spritefetch", "sketchfab", "scenario")
+_SINGLE_MODELS = ("polypizza", "polyfork", "3dassets", "freegame3d", "mint", "grab3d", "openassets", "avatars", "spritefetch", "sketchfab", "scenario", "lowpolyworld", "scandihome", "gobkit", "sint")
 MODEL_EXT = ("glb", "gltf", "fbx", "obj", "blend", "dae")
 IMAGE_EXT = ("png", "jpg", "jpeg", "webp", "svg")
 AUDIO_EXT = ("ogg", "wav", "mp3", "m4a")
@@ -349,6 +349,8 @@ def moves_of(asset, end=math.inf):
     end: when a model that is still loading is let go (time.monotonic())."""
     if motion := _animations().get(asset.id):
         return [c[0] for c in motion["clips"]]
+    if "clips" in asset.ref:  # its source has read the file
+        return asset.ref["clips"]
     if asset.kind == "model":
         if "no skeleton" in asset.detail:
             return []
@@ -1081,7 +1083,7 @@ def pack_paths(p):
 
 # Sites this tool already searches, so source_find doesn't suggest them again.
 SEARCHED_HOSTS = ("polyhaven.com", "ambientcg.com", "lazytextures.com", "texturecan.com", "poly.pizza", "quaternius.com", "kenney.nl", "opengameart.org", "game-icons.net", "clevelandart.org",
-                  "si.edu", "opensourceavatars.com", "mint.gg", "antgames.ai", "openvfx.ai", "3dassets.dev", "spritefetch.dev", "freegameui.net", "polyfork.dev", "grab3d.com",
+                  "si.edu", "opensourceavatars.com", "mint.gg", "antgames.ai", "openvfx.ai", "3dassets.dev", "spritefetch.dev", "freegameui.net", "polyfork.dev", "grab3d.com", "gobkit.com",
                   "icosa.gallery", "metmuseum.org")
 
 
@@ -1655,6 +1657,73 @@ class Scenario(HubCopy):
 
     def thumb(self, asset):
         return net.get(self._url(self._index()["models"][asset.ref["key"]][4]))
+
+
+class Set3D(Source):
+    """A 3D set whose maker keeps it on Hugging Face, GitHub or a site of their own (sets-3d-index.json, made by scripts/make_sets_3d.py, which measured every file)."""
+    def __init__(self, name, what, author, page, terms, credit="", made=""):
+        self.name, self.what, self.author, self.page, self.terms = name, what, author, page, terms  # terms: where the license is, under the set's own address
+        self.credit, self.made = credit, made
+
+    @property
+    def label(self):
+        return f"{self.what}: {len(self._set()['models']):,} models" + (f", asks for credit ({self.credit})" if self.credit else "")
+
+    @staticmethod
+    @lru_cache(maxsize=1)
+    def _sets():
+        """{source: {"base": address its paths start with, "models": {key: [title, words, triangles, [x, y, z], file, sha256, picture, [clips], rigged, look, whether that is its size in life, and for a set with light copies: full file, sha256, triangles]}}}"""
+        return json.loads((Path(__file__).parent / "sets-3d-index.json").read_text(encoding="utf-8"))
+
+    def _set(self):
+        return self._sets()[self.name]
+
+    def _asset(self, key, score=0.0):
+        title, words, triangles, size, file, _, picture, clips, rigged, look, real, *full = self._set()["models"][key]
+        said = [_metres(size) if real else f"not in real size, {size[1]:.3g} high in the file: scale it", f"rigged, clips: {', '.join(clips[:8])}{', ...' if len(clips) > 8 else ''}" if clips else "rigged" if rigged else "",
+                f"the full one has {full[2]:,} triangles (resolution=2k)" if full else ""]
+        return Asset(f"{self.name}:{key}", self.name, title, "model", self.author, self.page, look=look, view="3d", triangles=triangles, metres=tuple(size) if real else (),
+                     tags=words, formats=["glb"], made=self.made, credit=self.credit, score=score, detail=", ".join(x for x in said if x), ref={"key": key, "file": file, "clips": clips, "picture": picture})
+
+    def search(self, query, kind):
+        if kind not in ("", "model"):
+            return []
+        return [self._asset(k, score) for k, m in self._set()["models"].items() if (score := match(query, m[0], m[1]))]
+
+    def get(self, rest):
+        if rest not in self._set()["models"]:
+            raise AssetError(f"Unknown asset id: {self.name}:{rest}. Use an id from asset_search.")
+        return self._asset(rest)
+
+    def check_license(self, asset):
+        url = self._set()["base"] + self.terms
+        text = net.get(url, 0 if self.terms.startswith("api/") else None).decode("utf-8", "replace")
+        if self.terms.startswith("api/"):  # its list states the license of each model
+            stated = {m["url"]: m["license"] for pack in json.loads(text)["packs"] for m in pack["models"]}
+            text = stated.get(self._set()["base"] + asset.ref["file"], "")
+        else:  # the line of the README that names it: at the top on Hugging Face, in words on GitHub
+            text = next(iter(re.findall(r"(?m)^license: .+$", text.partition("\n---")[0]) or re.findall(r"(?m)^Models and images: [^.]+(?:\.\d[^.]*)*\.", text)), "")
+        return evidence(licenses.classify(text), url, stated_by=f"{self.author}, with the set")
+
+    def origin(self, asset):
+        return {"file": self._set()["base"] + asset.ref["file"]}
+
+    def thumb(self, asset):
+        if not asset.ref["picture"]:
+            raise AssetError("it comes without a picture")
+        return net.get(self._set()["base"] + urllib.parse.quote(asset.ref["picture"]))
+
+    def fetch(self, asset, fmt, resolution):
+        if fmt != "glb":
+            raise AssetError(f"{self.name} models come as glb only.")
+        _, _, _, _, file, expected, _, _, _, _, _, *full = self._set()["models"][asset.ref["key"]]
+        if full and resolution != "1k":
+            file, expected, _ = full
+            asset.ref["file"] = file
+        data = net.get(self._set()["base"] + urllib.parse.quote(file))
+        if hashlib.sha256(data).hexdigest() != expected:
+            raise AssetError(f"{asset.id} is not the file it was when this list was made: {file}")
+        return {"model.glb": data}
 
 
 class Fsd50k(HubCopy):
@@ -3021,6 +3090,14 @@ SOURCES = {s.name: s for s in (
     Hub3D("worldfish", "World Fish, fish of real species", look="realistic"),
     Hub3D("pixelatlas", "Pixel Atlas, small voxel items made from AI-made pixel art", look="pixel", made="AI"),
     Hub3D("quaternius3d", "More of Quaternius: kits the quaternius source doesn't have, like cars, spaceships, turrets and animated people", look="lowpoly"),
+    Set3D("lowpolyworld", "Lowpoly World by daftAI on Hugging Face, buildings, household, vehicles, clothes, food, plants and animals, built by scripts", "daftAI / Lowpoly World",
+          "https://huggingface.co/datasets/daftAI2026/lowpoly-world-assets", "README.md", credit="CC-BY-4.0"),
+    Set3D("scandihome", "Scandi Home by Tao on Hugging Face, furniture and household things for a whole house in one light wood look, in real size", "Tao / Low Poly Builder",
+          "https://huggingface.co/datasets/TuTao/scandi-home-lowpoly", "README.md", credit="CC-BY-4.0"),
+    Set3D("gobkit", "Gobkit's free packs (gobkit.com), people of many jobs, animals, dinosaurs, insects, orcs and robots, nearly all rigged with clips, and a nature kit", "Gobkit",
+          "https://gobkit.com/freebies", "api/free"),
+    Set3D("sint", "Sint (GitHub), small detailed worlds, buildings, vehicles and creatures, and weapons and army gear, all AI-made", "Sint.fyi",
+          "https://github.com/inhabitants/sint-3d", "README.md", credit="CC-BY-4.0", made="AI"),
     GitPacks("quaternius", "Quaternius (files from a GitHub copy, license from quaternius.com)"), GitPacks("kaykit", "KayKit (the author's GitHub)"),
     GitPacks("superpowers", "Superpowers (the author's GitHub)"),
     GitPacks("gameicons", "game-icons.net (its GitHub): over 4,000 SVG icons, one pack per artist, most ask for credit (CC-BY 3.0)"), Iconify(),
@@ -3030,7 +3107,7 @@ SOURCES = {s.name: s for s in (
 
 # Whose word the license is where a placement checks it. "a copy": someone who passes the art on repeats what the maker said.
 SAID_BY = {name: who for who, names in {
-    "the maker": "polyhaven ambientcg openassets mint scenario lazytextures texturecan polyfork quaternius kaykit superpowers",
+    "the maker": "polyhaven ambientcg openassets mint scenario lazytextures texturecan polyfork quaternius kaykit superpowers lowpolyworld scandihome gobkit sint",
     "the uploader": "opengameart opengameart_by godotstore fsd50k icosa sketchfab",
     "the museum": "smithsonian cleveland themet",
     "the site": "polypizza avatars 3dassets spritefetch freegame3d grab3d iconify",

@@ -1,7 +1,7 @@
 {
   "name": "game-assets",
   "displayName": "Game Assets",
-  "version": "0.74.0",
+  "version": "0.75.0",
   "description": "Find free game art (CC0, and CC-BY with the credits written for you) that fits your game, see it side by side, and place it in your project or right in your open Unity, Godot, Unreal or Blender scene, with its license and source recorded. No second tool or engine MCP needed.",
   "author": {"name": "RareWorks", "email": "alan@rare-works.com", "url": "https://rare-works.com"},
   "homepage": "https://github.com/Rare-Works/game-assets",
