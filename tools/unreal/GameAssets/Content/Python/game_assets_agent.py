@@ -24,7 +24,8 @@ OURS, SLOT = "game_assets", "game_assets_slot:"  # tags on what this tool added
 SKY, OLD_SKY = "game_assets_sky", "game_assets_old_sky"  # the ball with the sky on it, and what was the sky before
 LIGHT = "game_assets_light:"  # on a sky light that was there: how it was
 SHAPES = 16, 16, 200_000  # solid pieces a still model is made of, corners of each, how closely they follow it
-GOES_ON = re.compile(r"(?<![a-z])(ambien(t|ce)|music|loop|wind|rain|hum|drone|campfire|river|waterfall)(?![a-z]|-(win|won|lose|lost|over|victory|up)\b)")  # sounds that don't end
+GOES_ON = re.compile(r"(?<![a-z])(ambien(t|ce)|music|loop|wind|rain|hum|drone|campfire|river|waterfall)(?![a-z]|[-_ ]([a-z]+[-_ ])*(win|won|lose|lost|over|victory|up)(?![a-z]))")  # sounds that don't end
+IMPORTS = {"model": 2, "animation": 2, "audio": 2, "voice": 2}  # one up when this file brings a kind in differently: what is there is then imported again
 FAR = 100_000  # cm. What is bigger is a sky or a landscape: no use to frame a picture around it
 UNSEEN = ("WorldDataLayers", "WorldPartitionMiniMap", "WorldPartitionHLOD", "LandscapeStreamingProxy", "Brush", "DefaultPhysicsVolume", "WorldSettings", "LevelBounds", "RecastNavMesh", "AbstractNavData")
 _state = {"box": None, "beat": 0.0, "next": 0.0, "busy": False, "tick": None, "stop": None, "entry": None, "tell": [], "tell_at": 0.0}
@@ -331,15 +332,22 @@ def untouched(folder, made):
 
 
 def bring_in(art, files, get):
-    """The slot's asset. It is imported once, and again when its files are others."""
+    """The slot's asset. It is imported once, and again when its files are others or this tool brings them in better."""
     folder, library = home(art), unreal.EditorAssetLibrary
     print_ = hashlib.sha256("".join(map(digest, sorted(files))).encode()).hexdigest()
     path, known = records()
     old = known.get(folder)
     main = library.load_asset(old["main"]) if old and library.does_asset_exist(old["main"]) else None
-    if main and old["from"] == print_:
+    how = IMPORTS.get(art["kind"], 1)
+    same = main and old["from"] == print_
+    if same and old.get("how", 1) == how:
         return main
-    untouched(folder, old["files"] if old else {})
+    try:
+        untouched(folder, old["files"] if old else {})
+    except No:
+        if same:
+            return main  # the user worked on it: that is worth more than a better import
+        raise
     before = packages(folder)
     try:
         new = get(folder)
@@ -350,7 +358,7 @@ def bring_in(art, files, get):
             library.delete_asset(package)
         raise
     library.save_directory(folder, only_if_is_dirty=True, recursive=True)
-    known[folder] = {"from": print_, "main": new.get_path_name().partition(".")[0], "files": {p: digest(on_disk(p)) for p in sorted(packages(folder)) if on_disk(p).exists()}}
+    known[folder] = {"from": print_, "how": how, "main": new.get_path_name().partition(".")[0], "files": {p: digest(on_disk(p)) for p in sorted(packages(folder)) if on_disk(p).exists()}}
     path.write_text(json.dumps(known, indent=2) + "\n", encoding="utf-8")
     return new
 
@@ -548,8 +556,9 @@ def add(question):
         file = next((f for end in (".wav", ".ogg", ".flac", ".mp3") for f in files if f.suffix.lower() == end), files[0])
 
         def get(folder):
-            sound = plain(file, folder, art["slot"].rpartition("/")[2])
-            if sound and GOES_ON.search(art["slot"]):
+            name = art["slot"].rpartition("/")[2]
+            sound = plain(file, folder, name)
+            if sound and GOES_ON.search(name):
                 sound.set_editor_property("looping", True)
             return sound
         what = bring_in(art, files, get)

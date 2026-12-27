@@ -6170,6 +6170,59 @@ def test_unreal_gets_bones_as_the_skin_was_made(monkeypatch):
     assert got["nodes"][1]["scale"] == [1, 1, 1] and len(got["animations"][0]["channels"]) == 1
 
 
+def test_unreal_sizes_a_character_by_most_of_its_skin(monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(__file__).parent.parent / "tools/unreal/GameAssets/Content/Python"))
+    held = importlib.import_module("game_assets_held")
+
+    def person(size, squash=1.0, spare=False):
+        """A body bone with four corners and two eye bones with one each. The smile moves only the last corner, written the short way."""
+        body, views, kinds = bytearray(), [], []
+
+        def add(code, rows, part, kind):
+            while len(body) % 4:
+                body.append(0)
+            views.append({"buffer": 0, "byteOffset": len(body), "byteLength": struct.calcsize(code) * len(rows)})
+            for row in rows:
+                body.extend(struct.pack(code, *row))
+            kinds.append({"bufferView": len(views) - 1, "componentType": part, "count": len(rows), "type": kind})
+            return len(kinds) - 1
+        spots = add("<3f", [(0, 0, 0), (1, 0, 0), (0, 1, 0), (1, 1, 0), (0, 2, 0), (1, 2, 0)], 5126, "VEC3")
+        up = add("<3f", [(0, 0, 1)] * 6, 5126, "VEC3")
+        joints = add("<4H", [(j, 0, 0, 0) for j in (0, 0, 0, 0, 1, 2)], 5123, "VEC4")
+        weights = add("<4f", [(1, 0, 0, 0)] * 6, 5126, "VEC4")
+        binds = add("<16f", [held.local({"scale": [1 / size] * 3})] * 3, 5126, "MAT4")
+        which, what = add("<H", [(5,)], 5123, "SCALAR"), add("<3f", [(0, 0, 4)], 5126, "VEC3")
+        kinds.append({"componentType": 5126, "count": 6, "type": "VEC3", "sparse": {"count": 1, "indices": {"bufferView": which, "componentType": 5123}, "values": {"bufferView": what}}})
+        eye = {"scale": [squash] * 3}
+        skins = [{"joints": [0, 1, 2], "inverseBindMatrices": binds}] * (2 if spare else 1)
+        piece = {"attributes": {"POSITION": spots, "NORMAL": up, "JOINTS_0": joints, "WEIGHTS_0": weights}, "targets": [{"POSITION": len(kinds) - 1, "NORMAL": len(kinds) - 1}]}
+        scene = {"asset": {"version": "2.0"}, "scene": 0, "scenes": [{"nodes": [0, 3]}], "buffers": [{"byteLength": len(body)}],
+                 "nodes": [{"children": [1, 2]}, dict(eye), dict(eye), {"mesh": 0, "skin": len(skins) - 1}],
+                 "meshes": [{"primitives": [piece]}], "skins": skins, "bufferViews": views, "accessors": kinds}
+        return held._join(scene, body)
+
+    def opened(data):
+        size = struct.unpack_from("<I", data, 12)[0]
+        scene, body = json.loads(data[20:20 + size]), data[28 + size:]
+        piece = scene["meshes"][scene["nodes"][3]["mesh"]]["primitives"][0]
+        return scene, held._numbers(scene, body, piece["attributes"]["POSITION"], 3), [held._numbers(scene, body, piece["targets"][0][k], 3) for k in ("POSITION", "NORMAL")]
+    scene, spots, _ = opened(held.held(person(1, squash=0.02)))  # two squashed eyes, one body: the body counts
+    assert spots[5] == (1, 2, 0) and scene["nodes"][1]["scale"] == pytest.approx([1, 1, 1])
+    for spare in (False, True):  # also with a skin that nobody wears in front of it
+        scene, spots, (smile, turned) = opened(held.held(person(100, spare=spare)))
+        assert spots[5] == pytest.approx((0.01, 0.02, 0)) and smile[5] == pytest.approx((0, 0, 0.04)) and smile[4] == (0, 0, 0)
+        assert turned[5] == pytest.approx((0, 0, 4))  # which way it faces has no size
+
+
+def test_unreal_loops_only_sounds_that_go_on():
+    code = (Path(__file__).parent.parent / "tools/unreal/GameAssets/Content/Python/game_assets_agent.py").read_text(encoding="utf-8")
+    goes_on = re.compile(re.search(r'GOES_ON = re\.compile\(r"(.+?)"\)', code)[1])
+    for name in ("music", "music-boss", "music_2", "ambience-cave", "wind", "engine-hum", "river_loop"):
+        assert goes_on.search(name), name
+    for name in ("music-victory", "music_victory", "music_game_over", "sfx-hit", "window", "human", "train", "music-win"):
+        assert not goes_on.search(name), name
+
+
 def test_a_slash_in_a_slot_name_says_what_it_means(tmp_path):
     project.set_style(tmp_path, {"engine": "web", "look": "lowpoly", "view": "3d"})
     with pytest.raises(project.AssetError, match="Write enemies-robot for a plain slot name"):

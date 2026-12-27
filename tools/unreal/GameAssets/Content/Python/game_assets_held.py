@@ -1,6 +1,7 @@
 """Makes a glb over for Unreal, which reads some characters in another way than other engines do.
 What a character holds or wears often hangs on a bone as a mesh of its own. Unreal leaves such a mesh out of the character.
 Here it becomes part of the skin, moved by that one bone, so it comes in with the character and follows its moves."""
+import collections
 import json
 import math
 import struct
@@ -50,7 +51,7 @@ def held(data):
 
 def _moved(scene, body, piece, there):
     """Puts one piece of a mesh somewhere else for good."""
-    if any("compression" in e for e in piece.get("extensions", {})) or piece.get("targets"):
+    if any("compression" in e for e in piece.get("extensions", {})):
         raise ValueError("packed")
     flat, has = back(there), piece["attributes"]  # the rows of flat turn normals
     spots = [tuple(there[r] * x + there[4 + r] * y + there[8 + r] * z + there[12 + r] for r in range(3)) for x, y, z in _numbers(scene, body, has["POSITION"], 3)]
@@ -58,6 +59,14 @@ def _moved(scene, body, piece, there):
     if "NORMAL" in has:
         turned = [tuple(flat[r * 4] * x + flat[r * 4 + 1] * y + flat[r * 4 + 2] * z for r in range(3)) for x, y, z in _numbers(scene, body, has["NORMAL"], 3)]
         has["NORMAL"] = _keep(scene, body, [tuple(v / (math.hypot(*row) or 1) for v in row) for row in turned], "<3f", "VEC3", 5126)
+    for shape in piece.get("targets", []):  # a smile, a blink: how far each corner moves
+        shape.pop("TANGENT", None)
+        ways = [tuple(there[r] * x + there[4 + r] * y + there[8 + r] * z for r in range(3)) for x, y, z in _numbers(scene, body, shape["POSITION"], 3)] if "POSITION" in shape else []
+        if ways:
+            shape["POSITION"] = _keep(scene, body, ways, "<3f", "VEC3", 5126, min=[min(p[a] for p in ways) for a in range(3)], max=[max(p[a] for p in ways) for a in range(3)])
+        if "NORMAL" in shape and "NORMAL" in has:
+            much = [1 / (math.hypot(*row) or 1) for row in turned]
+            shape["NORMAL"] = _keep(scene, body, [tuple((flat[r * 4] * x + flat[r * 4 + 1] * y + flat[r * 4 + 2] * z) * m for r in range(3)) for (x, y, z), m in zip(_numbers(scene, body, shape["NORMAL"], 3), much)], "<3f", "VEC3", 5126)
     has.pop("TANGENT", None)  # made anew from the normals
     return spots
 
@@ -82,8 +91,14 @@ def _true_size(scene, body):
             return stands[bone]
         each = {bone: [math.hypot(*m[k * 4:k * 4 + 3]) for k in range(3)] for bone in binds for m in [times(stand(bone), binds[bone])]}
         moves = _in_use(scene, body, s)
-        sizes = sorted(v for bone in moves for v in each[bone])
-        size = sizes[len(sizes) // 2]
+        if not moves:
+            continue  # nothing wears this skin
+        # The size most of the skin has: a small character can have more squashed bones than others.
+        sizes, half = sorted((v, much) for bone, much in moves.items() for v in each[bone]), 0
+        for size, much in sizes:
+            half += much
+            if half * 2 >= sum(moves.values()) * 3:
+                break
         if 0.98 < size < 1.02 or size < 1e-6:
             continue
         grow, shrink = ([v, 0, 0, 0, 0, v, 0, 0, 0, 0, v, 0, 0, 0, 0, 1] for v in (size, 1 / size))
@@ -101,8 +116,8 @@ def _true_size(scene, body):
 
 
 def _in_use(scene, body, skin):
-    """The bones that move some part of this skin."""
-    found = set()
+    """{bone: how many corners of this skin it moves}, without those that move none"""
+    found = collections.Counter()
     for node in scene["nodes"]:
         if node.get("skin") == skin and "mesh" in node:
             for piece in scene["meshes"][node["mesh"]]["primitives"]:
@@ -111,16 +126,18 @@ def _in_use(scene, body, skin):
                         weights = piece["attributes"][f"WEIGHTS_{n}"]
                         weights = _numbers(scene, body, weights, 4) if scene["accessors"][weights]["componentType"] == 5126 else _joints(scene, body, weights)
                         found.update(j for row, much in zip(_joints(scene, body, piece["attributes"][f"JOINTS_{n}"]), weights) for j, w in zip(row, much) if w)
-    return {scene["skins"][skin]["joints"][j] for j in found}
+    return {scene["skins"][skin]["joints"][j]: much for j, much in found.items()}
 
 
 def _one_size(scene, body):
     """Two skins on the same bones can be made at different sizes. Unreal goes by the first, so the others are made over to fit it."""
     skins, done = scene.get("skins", []), False
-    if len(skins) < 2:
+    worn = sorted({node["skin"] for node in scene["nodes"] if "skin" in node and "mesh" in node})
+    if len(worn) < 2:
         return False
-    first = _binds(scene, body, skins[0])
-    for s, skin in enumerate(skins[1:], 1):
+    first = _binds(scene, body, skins[worn[0]])
+    for s in worn[1:]:
+        skin = skins[s]
         mine = _binds(scene, body, skin)
         if not set(mine) <= set(first):
             continue
@@ -128,7 +145,7 @@ def _one_size(scene, body):
         size = max(map(abs, ways[0][:12]))
         if any(abs(a - b) > 0.01 * (size if i < 12 else max(size, *map(abs, ways[0][12:15]))) for way in ways for i, (a, b) in enumerate(zip(way, ways[0]))) or all(abs(a - b) < 1e-3 for a, b in zip(ways[0], ONE)):
             continue  # not one move for all of it, or already the same
-        number = [skins[0]["joints"].index(bone) for bone in skin["joints"]]
+        number = [skins[worn[0]]["joints"].index(bone) for bone in skin["joints"]]
         for node in scene["nodes"]:
             if node.get("skin") != s or "mesh" not in node:
                 continue
@@ -141,7 +158,7 @@ def _one_size(scene, body):
                 if number != list(range(len(number))):
                     has["JOINTS_0"] = _keep(scene, body, [tuple(number[j] for j in row) for row in _joints(scene, body, has["JOINTS_0"])], "<4H", "VEC4", 5123)
             scene["meshes"].append(mesh)
-            node["mesh"], node["skin"], done = len(scene["meshes"]) - 1, 0, True
+            node["mesh"], node["skin"], done = len(scene["meshes"]) - 1, worn[0], True
     return done
 
 
@@ -181,13 +198,22 @@ def _at_rest(scene, body):
 
 def _numbers(scene, body, accessor, parts):
     a = scene["accessors"][accessor]
-    if a["componentType"] != 5126 or "sparse" in a:
+    if a["componentType"] != 5126:
         raise ValueError("packed")
-    view = scene["bufferViews"][a["bufferView"]]
-    if view.get("buffer", 0) or "extensions" in view:
-        raise ValueError("packed")
-    start, step = view.get("byteOffset", 0) + a.get("byteOffset", 0), view.get("byteStride") or parts * 4
-    return [struct.unpack_from(f"<{parts}f", body, start + i * step) for i in range(a["count"])]
+
+    def read(part, code, count):
+        view = scene["bufferViews"][part["bufferView"]]
+        if view.get("buffer", 0) or "extensions" in view:
+            raise ValueError("packed")
+        start, step = view.get("byteOffset", 0) + part.get("byteOffset", 0), view.get("byteStride") or struct.calcsize(code)
+        return [struct.unpack_from(code, body, start + i * step) for i in range(count)]
+    code = f"<{parts}f"
+    rows = read(a, code, a["count"]) if "bufferView" in a else [(0.0,) * parts] * a["count"]
+    if few := a.get("sparse"):  # only the rows that differ are written down, as is usual for a smile or a blink
+        spots = read(few["indices"], {5121: "<B", 5123: "<H", 5125: "<I"}[few["indices"]["componentType"]], few["count"])
+        for (spot,), row in zip(spots, read(few["values"], code, few["count"])):
+            rows[spot] = row
+    return rows
 
 
 def _keep(scene, body, rows, code, kind, part, **more):
