@@ -4,9 +4,9 @@ Version numbers follow [Semantic Versioning](https://semver.org): while it start
 ## 0.74.0 - 2026-12-27
 ### Added
 - 20 realistic garden plants from Horrd Garden, CC0 and marked as AI-made, with their sizes and triangle counts (#243). Suggested by @naurunnahansa, who works on them. Thank you!
-- `scene_look` says when the placed models are heavy to draw, in separate pieces or in triangles, and names the ones that cost the most (#253).
+- `scene_look` says when the placed models are heavy to draw, in separate pieces or in triangles, and names the ones that cost the most (#253). FBX models count too.
 - `asset_preview` and `asset_place` name the common characters a font has no drawing for, like the space, digits or small letters. In a web game those show as empty boxes (#253).
-- `asset_place` says when one model has more than 100,000 triangles (#253).
+- `asset_place` says when one model has more than 100,000 triangles, also for an FBX in Unity (#253).
 
 ### Changed
 - `asset_place` warns about models made of more than 15 separate pieces, not only from 41 (#253).

@@ -30,7 +30,7 @@ To try your branch in a client, point it at your copy: `claude mcp add game-asse
 | `game_assets/lod.py`, `rig_lod.py` | Lower-detail GLBs with glTF Transform and checks for skinned and animated meshes |
 | `game_assets/atlas.py` | Packing material maps into atlases with a shared UV layout |
 | `game_assets/primitives.py` | Joining compatible atlas triangles, applying node transforms for optional cross-mesh joins and estimating draw calls |
-| `game_assets/convert.py`, `unity.py`, `fonts.py` | The user's own Blender, Unity's materials, and fonts that browsers refuse or that lack characters |
+| `game_assets/convert.py`, `unity.py`, `fbx.py`, `fonts.py` | The user's own Blender, Unity's materials, what an FBX costs to draw, and fonts that browsers refuse or that lack characters |
 | `game_assets/choices.py`, `languages.py`, `alike.py`, `famous.py` | What a user can ask for, searches in other languages, how alike two pictures are, and names of known games |
 | `game_assets/packs.py`, `updates.py` | Packs the user already has, and the word that a newer version is out |
 | `game_assets/materials.py` | Turns the old kind of material in a model into today's |

@@ -132,9 +132,12 @@ namespace RareWorks.GameAssets
             var named = all.Where(t => words.Length == 0 || words.Any(NameOf(t).ToLowerInvariant().Contains)).ToList();
             var stage = PrefabStageUtility.GetCurrentPrefabStage();
             var scene = stage != null ? stage.assetPath : SceneManager.GetActiveScene().path;
+            var slots = Slots();
+            var copies = new JObject(); // of each slot, also of what no longer fits in things
+            foreach (var slot in named.Select(t => SlotOf(t.gameObject, slots)).Where(s => s != null)) copies[slot] = ((int?)copies[slot] ?? 0) + 1;
             var answer = new JObject
             {
-                ["scene"] = scene == "" ? "not saved yet" : scene, ["count"] = named.Count, ["things"] = Rows(named.Take(Most)),
+                ["slots"] = copies, ["scene"] = scene == "" ? "not saved yet" : scene, ["count"] = named.Count, ["things"] = Rows(named.Take(Most)),
                 ["space"] = Deep(all) ? "3D, in metres, y is up, a model's front is usually +z." : "2D, in units, y goes up.",
             };
             if (!(bool)question["picture"]) return answer;

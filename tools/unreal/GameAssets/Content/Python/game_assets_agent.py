@@ -1,6 +1,7 @@
 """Lets the user's AI agent put art in the open level, while the user allows it. The agent's game-assets server writes a question as a small file
 in ~/.game-assets/editors/unreal-<number>, and the answer goes back the same way: nothing listens on the network.
 It can look at the level, add art that is already in the game, and move or take out what this tool put there. It runs no code of the agent."""
+import collections
 import hashlib
 import json
 import math
@@ -198,6 +199,10 @@ def stands(thing):
     return unreal.Vector((box[0].x + box[1].x) / 2, (box[0].y + box[1].y) / 2, box[0].z) if box else thing.get_actor_location()
 
 
+def slot_of(a):
+    return next((str(t)[len(SLOT):] for t in a.tags if str(t).startswith(SLOT)), "")
+
+
 def rows(found):
     out = []
     for a in found:
@@ -206,7 +211,7 @@ def rows(found):
                "at": list(stands(a).to_tuple()), "turn": [turn.roll, turn.pitch, turn.yaw], "scale": a.get_actor_scale3d().x}
         if box := whole(a):
             row["size"] = list((box[1] - box[0]).to_tuple())
-        if slot := next((str(t)[len(SLOT):] for t in a.tags if str(t).startswith(SLOT)), ""):
+        if slot := slot_of(a):
             row["slot"] = slot
         out.append(row)
     return out
@@ -227,6 +232,7 @@ def look(question):
     path = world().get_path_name().partition(".")[0]
     answer = {"scene": "not saved yet" if path.startswith("/Temp/") else path, "count": len(wanted), "things": rows(wanted[:MOST]),
               "space": "3D, in centimetres, z is up, a model's front is usually +y. A turn is roll, pitch, yaw."}
+    answer["slots"] = collections.Counter(filter(None, map(slot_of, wanted)))  # also of what no longer fits in things
     if question["picture"]:
         around = named(question["around"]) if question["around"] else None
         picture = f"picture-{time.time_ns()}.png"

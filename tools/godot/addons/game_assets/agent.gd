@@ -137,7 +137,12 @@ func _look(question: Dictionary, root: Node) -> Dictionary:
 		return wanted.is_empty() or wanted.any(func(word: String) -> bool: return word in str(root.get_path_to(n)).to_lower()))
 	var deep := _deep(root)
 	var slots := _slots()
-	var answer := {"scene": root.scene_file_path if root.scene_file_path else "not saved yet", "count": named.size(), "things": named.slice(0, MOST).map(_row.bind(root, slots)),
+	var copies := {}  # of each slot, also of what no longer fits in things
+	for node: Node in named:
+		var slot := _slot(node, slots)
+		if slot:
+			copies[slot] = copies.get(slot, 0) + 1
+	var answer := {"slots": copies, "scene": root.scene_file_path if root.scene_file_path else "not saved yet", "count": named.size(), "things": named.slice(0, MOST).map(_row.bind(root, slots)),
 		"space": "3D, in metres, y is up, a model's front is usually +z." if deep else "2D, in pixels, y goes down."}
 	if question.picture:
 		var around: Node = null

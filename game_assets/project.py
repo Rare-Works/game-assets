@@ -16,7 +16,7 @@ from contextlib import contextmanager
 from functools import wraps
 from pathlib import Path
 
-from . import AssetError, atlas, feet, fonts, glb, labels, licenses, lod, materials, motion, net, play, sheets, smaller, sources, swap, unity
+from . import AssetError, atlas, fbx, feet, fonts, glb, labels, licenses, lod, materials, motion, net, play, sheets, smaller, sources, swap, unity
 
 MANIFEST = "game-assets.json"
 CREDITS = "ASSET_CREDITS.md"
@@ -1169,12 +1169,34 @@ def _round(v):
 MANY_TRIANGLES = 100_000  # in one model
 
 
+def drawn(root, entry):
+    """-> (how many pieces an engine draws one by one for a placed model, how many triangles), or None when that can't be read here"""
+    try:
+        for file in (root / f for f in original_files(entry)):
+            if file.suffix.lower() == ".fbx":
+                return fbx.cost(file.read_bytes())
+            if file.suffix.lower() == ".glb":
+                return glb.drawn_apart(data := file.read_bytes()), glb.triangles_drawn(data)
+    except Exception:  # a damaged file must not hide the rest of the answer
+        pass
+    return None
+
+
+def _heavy(root, entry, said=()):
+    if (cost := drawn(root, entry)) and cost[1] > MANY_TRIANGLES and not any(f"{cost[1]:,} triangles" in line for line in said):
+        return [f"It has {cost[1]:,} triangles, a lot for one thing in a game: asset_lod makes a lighter copy of a glb, or pick a lighter one (max_triangles in asset_search)."]
+    return []
+
+
 def measures(root, slot):
     """Lines on how big a model is, where its pivot sits, and whether it goes with the other models of its look."""
     data = load(root)
     entry = data["assets"][slot]
-    if entry["kind"] != "model" or not (reach := _reach(root, entry)):
+    if entry["kind"] != "model":
         return []
+    if not (reach := _reach(root, entry)):
+        cost = drawn(root, entry)
+        return ([glb.pieces(cost[0])] if cost and cost[0] > glb.MANY else []) + _heavy(root, entry)
     (low, high), size = reach, [b - a for a, b in zip(*reach, strict=True)]
     middle = all(abs(low[k] + high[k]) <= 0.1 * max(size[0], size[2]) for k in (0, 2))
     tall = size[1] or 1
@@ -1204,8 +1226,7 @@ def measures(root, slot):
             out.append(f"It is {len(model) / 2**20:.0f} MB, a lot for a web game. " + (
                 f"Its pictures are {pictures / 2**20:.0f} MB of that" + (", in a packed format (KTX2) that the tool can't make smaller. Pick a lighter one." if packed else f": place it again with replace=true, {' and '.join(better)}." if better else ", already made smaller. max_px=512 makes them smaller still.") if pictures * 2 > len(model) else
                 f"Its {sum(glb.triangles(model)):,} triangles and its animations are most of that, and the tool can't thin those out: " + ("keep only the clips the game plays (clips), or " if entry.get("clips") and not entry.get("kept_clips") else "") + "pick a lighter one (max_triangles in asset_search)."))
-    if (many := glb.triangles_drawn(model)) > MANY_TRIANGLES and not any(f"{many:,} triangles" in line for line in out):
-        out.append(f"It has {many:,} triangles, a lot for one thing in a game: asset_lod makes a lighter copy, or pick a lighter one (max_triangles in asset_search).")
+    out += _heavy(root, entry, out)
     look = slot.rpartition("/")[0]
     others = [max(b - a for a, b in zip(*r, strict=True)) for k, a in data["assets"].items() if k != slot and k.rpartition("/")[0] == look and a["kind"] == "model" and (r := _reach(root, a))]
     if len(others) > 2:

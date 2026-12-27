@@ -5,11 +5,10 @@ open.json says which game is open and is written again every second or two while
 import collections
 import json
 import math
-import struct
 import time
 from pathlib import Path
 
-from . import HOME, AssetError, glb, net, project as games
+from . import HOME, AssetError, net, project as games
 
 EDITORS = HOME / "editors"
 ALIVE = 120  # seconds since a panel last wrote. Long, because an editor that imports or compiles does nothing else
@@ -112,24 +111,19 @@ def told(row):
 DRAWS, TRIANGLES = 600, 2_000_000  # in one picture, from where a scene gets slow on an ordinary computer or in a browser
 
 
-def heavy(root, rows):
-    """A line when the models of this game that stand in the scene are a lot to draw. [] when they aren't."""
-    assets, copies = games.load(root)["assets"], collections.Counter(r["slot"] for r in rows if r.get("slot"))
-    cost = {}
-    for slot, times in copies.items():
-        file = next((root / f for f in games.original_files(assets[slot]) if f.endswith(".glb") and (root / f).exists()), None) if slot in assets else None
-        try:
-            if file:
-                data = file.read_bytes()
-                cost[slot] = (times, glb.drawn_apart(data), glb.triangles_drawn(data))
-        except (AssetError, OSError, ValueError, KeyError, IndexError, struct.error):  # one that can't be read must not hide the scene
-            continue
+def heavy(root, said):
+    """A line when the models of this game that stand in the scene are a lot to draw. [] when they aren't. said: what the panel answered."""
+    assets, cost = games.load(root)["assets"], {}
+    # A long scene is cut short in things, so a panel counts them all in slots. One from before 0.74.0 doesn't.
+    for slot, times in (said.get("slots") or collections.Counter(r["slot"] for r in said["things"] if r.get("slot"))).items():
+        if slot in assets and (each := games.drawn(root, assets[slot])):
+            cost[slot] = (times, *each)
     out = []
     for n, limit, what, advice in ((1, DRAWS, "separate pieces to draw", "asset_atlas with join_meshes can join the pieces of one model, and copies of one model can be drawn as instances"),
                                    (2, TRIANGLES, "triangles", "asset_lod makes lighter copies for what stands far away")):
         if (total := sum(c[0] * c[n] for c in cost.values())) > limit:
             most = sorted(cost, key=lambda slot: -cost[slot][0] * cost[slot][n])[:3]
-            out.append(f"HEAVY: the {sum(c[0] for c in cost.values())} models listed here that this tool placed are {total:,} {what} when all are in view, and every light with shadows draws them again. "
+            out.append(f"HEAVY: the {sum(c[0] for c in cost.values())} models in it that this tool placed are {total:,} {what} when all are in view, and every light with shadows draws them again. "
                        f"Most of it: {', '.join(f'{s} {cost[s][0]} x {cost[s][n]:,}' for s in most)}. To make it lighter: {advice}.")
     return out
 

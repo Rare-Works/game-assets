@@ -1376,7 +1376,7 @@ def scene_look(project: Project,
     Use it before scene_add to find where something goes, and after it to check how it looks. It works when the user has switched it on in the editor's Game Assets panel."""
     said = scene.ask(games.root_of(project), {"do": "look", "find": [w.strip().lower() for w in find.split(",") if w.strip()], "around": around, "picture": picture}, editor)
     rows = said["things"]
-    out = [f"Scene {said['scene']}, {said['space']} {said['count']} things" + (f", the first {len(rows)} (use find for others)" if said["count"] > len(rows) else "") + ":", *(f"  {scene.told(r)}" for r in rows), *scene.heavy(games.root_of(project), rows)]
+    out = [f"Scene {said['scene']}, {said['space']} {said['count']} things" + (f", the first {len(rows)} (use find for others)" if said["count"] > len(rows) else "") + ":", *(f"  {scene.told(r)}" for r in rows), *scene.heavy(games.root_of(project), said)]
     return ["\n".join(out), *([Image(data=png, format="png")] if (png := scene.picture(said)) else [])]
 
 

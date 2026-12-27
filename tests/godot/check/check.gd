@@ -21,6 +21,7 @@ func _check() -> void:
 		_other_keys(EditorInterface.get_base_control())  # and once more for a user who changed them
 	if good:
 		agent._tell_user({"says": "Added to the scene, not saved yet:", "things": [{"name": "Barrel", "at": [1, 0, 2.5], "size": [1, 1, 1]}]})
+		good = await _counts(agent) and good
 	print("CHECKED" if good else "FAILED")
 	get_tree().quit(0 if good else 1)
 
@@ -72,3 +73,19 @@ func _find(node: Node, fits: Callable) -> Node:
 		if found:
 			return found
 	return null
+
+
+## Is every copy of a slot counted, also in a scene too long to list?
+func _counts(agent: Node) -> bool:
+	FileAccess.open("res://game-assets.json", FileAccess.WRITE).store_string('{"assets": {"barrel": {"files": {"barrel.tscn": ""}}}}')
+	var root := Node3D.new()
+	add_child(root)
+	for n in 250:
+		var barrel := Node3D.new()
+		root.add_child(barrel)
+		barrel.owner = root
+		barrel.scene_file_path = "res://barrel.tscn"
+	var said: Dictionary = await agent._look({"find": [], "around": "", "picture": false}, root)
+	root.queue_free()
+	DirAccess.remove_absolute("res://game-assets.json")
+	return said.slots == {"barrel": 250} and said.things.size() == 200

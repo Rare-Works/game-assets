@@ -1,6 +1,7 @@
 """Lets the user's AI agent put art in the scene, while the user allows it. The agent's game-assets server writes a question as a small file
 in ~/.game-assets/editors/blender-<number>, and the answer goes back the same way: nothing listens on the network.
 It can look at the scene, add art that is already in the game, and move or take out what this tool put there. It runs no code of the agent."""
+import collections
 import json
 import math
 import os
@@ -172,6 +173,7 @@ def look(scene, question):
     found = things(scene)
     wanted = [o for o in found if not question["find"] or any(word in o.name.lower() for word in question["find"])]
     answer = {"scene": bpy.data.filepath or "not saved yet", "space": "3D, in metres, z is up, a model's front is usually -y.", "count": len(wanted), "things": rows(wanted[:MOST])}
+    answer["slots"] = collections.Counter(o["game_assets_slot"] for o in wanted if o.get("game_assets_slot"))  # also of what no longer fits in things
     if question["picture"]:
         around = named(scene, question["around"]) if question["around"] else None
         path = _state["box"] / f"picture-{time.time_ns()}.png"

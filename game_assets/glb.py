@@ -444,11 +444,15 @@ def packed_pictures(data):
 MANY = 15  # pieces drawn one by one
 
 
+def pieces(many):
+    return f"It is {many} separate pieces, each drawn by itself: fine once, slow in numbers. Merge them in code (in three.js: BufferGeometryUtils.mergeGeometries), or pick one made of fewer."
+
+
 def costs(data):
     """What makes it slow to draw or hard to play, one line for each."""
     said, clips = [], motion(data)["clips"]
     if (many := drawn_apart(data)) > MANY:
-        said.append(f"It is {many} separate pieces, each drawn by itself: fine once, slow in numbers. Merge them in code (in three.js: BufferGeometryUtils.mergeGeometries), or pick one made of fewer.")
+        said.append(pieces(many))
     if len(clips) == 1 and clips[0][1] >= 12:
         said.append(f"All it has is one clip of {clips[0][1]:g} s, which often holds several moves one after another: watch it, then play parts of it by their time.")
     return said

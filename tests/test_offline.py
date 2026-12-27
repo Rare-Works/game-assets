@@ -26,6 +26,7 @@ import urllib.request
 import urllib.response
 import wave
 import zipfile
+import zlib
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import replace
@@ -35,7 +36,7 @@ from pathlib import Path
 import pytest
 from PIL import Image, ImageDraw, ImageFont, PngImagePlugin
 
-from game_assets import AssetError, alike, atlas, browse, choices, convert, famous, fonts, glb, joins, keys, labels, languages, licenses, lod, materials, motion, net, packs, preview, project, scene, server, sheets, smaller, sources, swap, tastes, tidy, unity, updates
+from game_assets import AssetError, alike, atlas, browse, choices, convert, famous, fbx, fonts, glb, joins, keys, labels, languages, licenses, lod, materials, motion, net, packs, preview, project, scene, server, sheets, smaller, sources, swap, tastes, tidy, unity, updates
 
 KENNEY = "Tiny Town (1.1)\nCreated/distributed by Kenney (www.kenney.nl)\nLicense: (Creative Commons Zero, CC0)\nhttp://creativecommons.org/publicdomain/zero/1.0/"
 
@@ -6262,14 +6263,67 @@ def test_a_heavy_scene_and_a_heavy_model_are_said(library, game, editor, monkeyp
         return server.scene_look(str(game))[0]
     assert "HEAVY" not in look(29)
     said = look(30)
-    assert "the 31 models listed here" in said and "are 601 separate pieces" in said and "books 30 x 20, cup 1 x 1." in said and "2,000,000" not in said and said.count("HEAVY") == 1
+    assert "the 31 models in it" in said and "are 601 separate pieces" in said and "books 30 x 20, cup 1 x 1." in said and "2,000,000" not in said and said.count("HEAVY") == 1
     monkeypatch.setattr(scene, "TRIANGLES", 7000)
     assert "are 7,212 triangles" in look(30)
     (game / project.load(game)["assets"]["books"]["files"].popitem()[0]).write_bytes(b"broken")
     assert "Books29" in look(30)  # one that can't be read doesn't hide the scene
+    doc = glb.document(boxes_glb(((0, 0, 0), (1, 1, 1)))) | {"nodes": [{"mesh": None}]}
+    doc = json.dumps(doc).encode() + b" " * (-len(json.dumps(doc)) % 4)
+    (game / next(iter(project.load(game)["assets"]["books"]["files"]))).write_bytes(struct.pack("<4s4I", b"glTF", 2, 20 + len(doc), len(doc), 0x4E4F534A) + doc)
+    assert "Books29" in look(30)
+    editor.says = lambda question: {"scene": "", "space": "", "count": 700, "things": [], "slots": {"cup": 601}}  # a long scene: most of it isn't listed
+    assert "the 601 models in it that this tool placed are 601 separate pieces" in server.scene_look(str(game))[0]
     assert "a lot for one thing" not in str(project.measures(game, "cup"))
     monkeypatch.setattr(project, "MANY_TRIANGLES", 11)
     assert "It has 12 triangles, a lot for one thing in a game" in str(project.measures(game, "cup"))
+
+
+def _fbx(*shapes, wide=True):
+    """A binary .fbx. shapes: (the last corner of each face stored below zero, the material of each face, how often it stands in the scene)"""
+    def node(name, values=(), inside=b""):
+        said = b""
+        for v in values:
+            if isinstance(v, (bytes, str)):
+                said += b"S" + struct.pack("<I", len(v)) + (v if isinstance(v, bytes) else v.encode())
+            elif isinstance(v, list):
+                raw = struct.pack(f"<{len(v)}i", *v)
+                data = zlib.compress(raw) if len(v) > 4 else raw
+                said += b"i" + struct.pack("<III", len(v), len(v) > 4, len(data)) + data
+            else:
+                said += b"L" + struct.pack("<q", v)
+        return lambda at: _node(at, name, len(values), said, inside)
+
+    def _node(at, name, many, said, inside):
+        head = 25 if wide else 13
+        start, body = at + head + len(name) + len(said), b""
+        for child in inside or ():
+            body += child(start + len(body))
+        body += bytes(head) if inside else b""
+        return struct.pack("<QQQB" if wide else "<IIIB", start + len(body), many, len(said), len(name)) + name + said + body
+    things = [node(b"Geometry", [n, "", "Mesh"], [node(b"PolygonVertexIndex", [corners]), node(b"LayerElementMaterial", [0], [node(b"Materials", [slots])])]) for n, (corners, slots, _) in enumerate(shapes, 1)]
+    joined = [node(b"C", ["OO", n, 100 * n + k]) for n, (*_, times) in enumerate(shapes, 1) for k in range(times)] + [node(b"C", ["OO", 100, 0])]
+    out = fbx.START + struct.pack("<I", 7500 if wide else 7400)
+    for top in (node(b"Creator", ["x"]), node(b"Objects", [], things), node(b"Connections", [], joined)):
+        out += top(len(out))
+    return out + bytes(25 if wide else 13)
+
+
+def test_what_an_fbx_costs_to_draw(library, game, editor, monkeypatch):
+    square, two = [0, 1, 2, -4], [0, 1, 2, -4, 0, 1, -3]  # a face of four is two triangles
+    for wide in (True, False):
+        assert fbx.cost(_fbx((square, [0], 1), wide=wide)) == (1, 2) and fbx.cost(_fbx((square, [0], 3), (two, [0, 1], 2), wide=wide)) == (3 + 4, 6 + 6)
+    for broken in (b"; FBX 7.4.0 project file", _fbx((two, [0, 1], 1))[:200], fbx.START + b"\xff" * 80):
+        with pytest.raises(AssetError):
+            fbx.cost(broken)
+    project.set_style(game, {"engine": "unity"})
+    library("a", {"LICENSE": "CC0", "shelf.fbx": _fbx(*[(two, [0, 1], 1)] * 10)})
+    said = server.asset_place(str(game), "library:a:shelf", "shelf", format="fbx")
+    assert "It is 20 separate pieces" in said and "a lot for one thing" not in said
+    monkeypatch.setattr(project, "MANY_TRIANGLES", 29)
+    assert "It has 30 triangles, a lot for one thing in a game" in str(project.measures(game, "shelf"))
+    editor.says = lambda question: {"scene": "", "space": "", "count": 0, "things": [], "slots": {"shelf": 31}}
+    assert "are 620 separate pieces" in server.scene_look(str(game))[0]
 
 
 def test_the_agent_puts_placed_art_in_the_scene(library, game, editor):
