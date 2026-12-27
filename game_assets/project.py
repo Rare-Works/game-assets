@@ -1030,20 +1030,28 @@ def make_atlas(root, slot, *, join_meshes=False):
     return copies[0]["path"] if copies else None, details, credit
 
 
+def _names_page(text, page):
+    """Whether text names this very page, not one whose address only begins or ends the same. http, www and a last slash make no difference."""
+    if "://" not in page:
+        return False
+    page = re.sub(r"^\w+://(www\.)?", "", page).rstrip("/")
+    return bool(re.search(rf"(?:(?<![\w.-])|(?<=www\.)){re.escape(page)}/?(?![\w/?&=%~+@:-]|\.\w)", text, re.I))
+
+
 def _credit_kept(old, files, title, author, license, source):
     """What the record of final art says about credit. A changed copy of the work that was there still owes that work its line."""
     said = _owed(title, author, license, source)
-    page = old["source"].rstrip("/")
-    if "://" not in page or not re.search(re.escape(page) + r"/?(?=$|[\s,;#)\]>\"']|\.(?:\s|$))", source, re.I):
+    if not _names_page(source, old["source"]):
         return said  # another work
     out = {k: old[k] for k in ("made", "license_check", "moves") if old.get(k)}
     before = old.get("changed", "")
     line = old.get("credit", "").removesuffix(f" ({before})")
-    if said and not old.get("license_check"):  # the old line was only what the user said too: the newest word counts
+    if said and not (line and old.get("license_check")):  # no line yet, or only what the user said before: the newest word counts
         line = said["credit"]
     if not line:
         return out
-    now = [] if {hashlib.sha256(c).hexdigest() for c in files.values()} <= set(old["files"].values()) else ["changed for this game"]
+    same = {hashlib.sha256(c).hexdigest() for c in files.values()} <= {old["files"][rel] for rel in original_files(old)}  # a lighter copy beside it is a change
+    now = [] if same else ["changed for this game"]
     changed = ", ".join(dict.fromkeys([*filter(None, before.split(", ")), *now]))
     return out | {"credit": line + (f" ({changed})" if changed else "")} | ({"changed": changed} if changed else {})
 

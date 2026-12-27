@@ -1591,6 +1591,38 @@ def test_final_art_keeps_the_credit_it_owes(library, game, monkeypatch):
     assert not shown()
 
 
+@pytest.mark.parametrize("text, same", [
+    ("https://example.org/oak", True), ("made from https://example.org/oak/, smaller", True), ("`https://example.org/oak`", True), ("[Oak](https://example.org/oak).", True),
+    ("http://www.example.org/oak", True), ("*https://example.org/oak*", True), ("https://example.org/oak#files", True),
+    ("https://example.org/oak-2", False), ("https://example.org/oak.html", False), ("https://example.org/oak/2", False), ("https://example.org/oak?id=2", False),
+    ("https://notexample.org/oak", False), ("https://art.example.org/oak", False), ("made here", False), ("", False)])
+def test_the_same_page_is_known_however_it_is_written(text, same):
+    assert project._names_page(text, "https://example.org/oak/") is same
+    assert not project._names_page("made here", "made here")
+
+
+def test_final_art_from_a_lighter_copy_or_cc0_art_gets_its_line(game, lod_model, monkeypatch, tmp_path):
+    asset, _ = lod_model
+    [base], *_ = project.place(game, asset, "mesh")
+    data = json.loads((game / project.MANIFEST).read_text())
+    page = data["assets"]["mesh"]["source"] = "https://example.org/mesh"
+    (game / project.MANIFEST).write_text(json.dumps(data))
+    art = tmp_path / "final.glb"
+    art.write_bytes(_lod_grid(12))
+    # the placeholder was CC0, its adaptation asks for credit
+    said = project.finalize(game, "mesh", str(art), "Ann", "CC-BY-4.0", page, "Mesh")[1]
+    entry = project.load(game)["assets"]["mesh"]
+    assert "asks for credit" in said[-1] and entry["credit"] == licenses.credit_line("Mesh", "Ann", page, "CC-BY-4.0") + " (changed for this game)"
+    # the tool's own lighter copy takes the place of a model that came as it was
+    data = json.loads((game / project.MANIFEST).read_text())
+    del data["assets"]["mesh"]["changed"], data["assets"]["mesh"]["credit"]
+    (game / project.MANIFEST).write_text(json.dumps(data))
+    monkeypatch.setattr(lod, "simplify", lambda data, ratio: (_lod_grid(6), 288, 72))
+    low, *_ = project.make_lod(game, "mesh")
+    project.finalize(game, "mesh", str(game / low), "Ann", "CC-BY-4.0", page, "Mesh")
+    assert project.load(game)["assets"]["mesh"]["credit"].endswith("(changed for this game)")
+
+
 def test_a_lighter_copy_and_a_made_file_bring_lost_credits_back(game, lod_model, monkeypatch, tmp_path):
     asset, _ = lod_model
     project.place(game, asset, "mesh")
