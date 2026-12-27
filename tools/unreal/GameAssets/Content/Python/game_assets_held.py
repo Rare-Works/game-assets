@@ -94,11 +94,13 @@ def _true_size(scene, body):
         if not moves:
             continue  # nothing wears this skin
         # The size most of the skin has: a small character can have more squashed bones than others.
-        sizes, half = sorted((v, much) for bone, much in moves.items() for v in each[bone]), 0
-        for size, much in sizes:
-            half += much
-            if half * 2 > sum(moves.values()) * 3:  # as much of each: the bigger one, for bones rest squashed and not stretched
-                break
+        sizes, seen, middle = sorted((v, much) for bone, much in moves.items() for v in each[bone]), 0, []
+        half = sum(moves.values()) * 3 / 2
+        for v, much in sizes:
+            if seen <= half <= seen + much:
+                middle.append(v)
+            seen += much
+        size = min(middle, key=lambda v: abs(math.log(max(v, 1e-9))))  # as much of two sizes: the one that changes least
         if 0.98 < size < 1.02 or size < 1e-6:
             continue
         grow, shrink = ([v, 0, 0, 0, 0, v, 0, 0, 0, 0, v, 0, 0, 0, 0, 1] for v in (size, 1 / size))
