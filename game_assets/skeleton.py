@@ -8,7 +8,7 @@ from collections import defaultdict
 from . import AssetError, glb
 from .motion import _add, _dot, _unit, cross
 
-LEVELS = 60  # slices over the whole height
+LEVELS = 120  # slices over the whole height
 MOST = 100_000  # triangles: beyond that it takes minutes
 ROUNDS = 8  # how often neighbors share their pull
 UP = (0.0, 1.0, 0.0)
@@ -76,12 +76,14 @@ def _read(triangles):
     """Where the parts of the animal are, in its own directions: x to its left, y up, z to the front."""
     points = [p for t in triangles for p in t]
     low, high = [min(p[k] for p in points) for k in range(3)], [max(p[k] for p in points) for k in range(3)]
-    tall, wide, long = (high[k] - low[k] for k in range(3))
+    wide, tall, long = (high[k] - low[k] for k in range(3))
+    if tall < 0.25 * max(wide, long):
+        raise AssetError("has no skeleton and can't get one: it is flat, not an animal that stands")
     cell, middle = max(wide, long) / 90, (low[0] + high[0]) / 2
     step = tall / LEVELS
     cuts = [_slice(triangles, low[1] + (i + 0.5) * step, cell) for i in range(int(LEVELS * 0.75))]
     found = None
-    for start in range(1, 12):
+    for start in range(1, LEVELS // 5):
         edges = [_mid(b)[0] for b in cuts[start]]
         for middle in (middle, (min(edges) + max(edges)) / 2) if edges else ():  # a tail that swings to one side makes that side wider
             found = found or _four(cuts[start], middle, wide, long)
@@ -121,9 +123,9 @@ def _read(triangles):
 def _slanted(triangles):
     """[what may be the front], when four legs stand at an angle in the file"""
     low, high = (pick(p[1] for t in triangles for p in t) for pick in (min, max))
-    size = max(pick(p[k] for t in triangles for p in t) * sign for k in (0, 2) for pick, sign in ((max, 1), (min, -1)))
-    for i in range(1, 12):
-        cut = _slice(triangles, low + (i + 0.5) * (high - low) / LEVELS, size / 45)
+    size = max(max(p[k] for t in triangles for p in t) - min(p[k] for t in triangles for p in t) for k in (0, 2))
+    for i in range(1, LEVELS // 5):
+        cut = _slice(triangles, low + (i + 0.5) * (high - low) / LEVELS, size / 90)
         most = max(((b[1] - b[0]) * (b[3] - b[2]) for b in cut), default=0)
         legs = [_mid(b) for b in cut if (b[1] - b[0]) * (b[3] - b[2]) > 0.12 * most]
         if len(legs) == 4:
@@ -133,7 +135,12 @@ def _slanted(triangles):
             x, z = (one[0][k] + one[1][k] - two[0][k] - two[1][k] for k in (0, 1))
             angle = math.degrees(math.atan2(x, z))
             even = 45 * round(angle / 45)  # one paw a little ahead of the other turns the whole square
-            return [(math.sin(math.radians(a)), 0.0, math.cos(math.radians(a))) for a in ([even, angle] if abs(angle - even) < 16 else [angle])]
+            fronts = [(math.sin(math.radians(a)), 0.0, math.cos(math.radians(a))) for a in ([even, angle] if abs(angle - even) < 16 else [angle])]
+
+            def width(front):
+                across = [_dot(p, cross(UP, front)) for t in triangles for p in t]
+                return max(across) - min(across)
+            return [min(fronts, key=width)]  # looked at from the front, an animal is at its narrowest
     return []
 
 
@@ -184,9 +191,10 @@ def _side(triangles):
         except AssetError as e:
             failed = failed or e
             continue
-        legs = {leg: _mid(own[max(own)])[1] for leg, own in seen["legs"].items()}
-        long = legs["front.l"] + legs["front.r"] - legs["back.l"] - legs["back.r"] + 0.2 * (seen["high"][2] - seen["low"][2])
-        if not best or long > 1.02 * best[0]:  # from the side it has four legs too, but a body is longer than wide
+        legs = {leg: sum(_mid(b)[1] for b in own.values()) / len(own) for leg, own in seen["legs"].items()}
+        wide, _, deep = (seen["high"][k] - seen["low"][k] for k in range(3))
+        long = legs["front.l"] + legs["front.r"] - legs["back.l"] - legs["back.r"] + 0.2 * deep - 0.25 * wide
+        if not best or long > best[0] + 0.02 * deep:  # from the side it has four legs too, but a body is longer than wide
             best = long, front, space, turned, seen
     if not best:
         raise failed

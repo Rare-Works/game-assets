@@ -5852,7 +5852,7 @@ def still_dog(turned=0.0, legs=((.15, .5), (-.15, .5), (.15, -.5), (-.15, -.5)),
     return glb.rebuilt(doc, blob)
 
 
-@pytest.mark.parametrize("turned", [0, 90, 180, 37])
+@pytest.mark.parametrize("turned", [0, 90, 180, 37, 20])
 def test_a_still_animal_gets_a_skeleton_and_walks(turned):
     dog = still_dog(turned)
     made = skeletons.make(dog)
@@ -5868,6 +5868,28 @@ def test_a_still_animal_gets_a_skeleton_and_walks(turned):
     target = motion.rigged(out)
     for _, world in target.clip(target.doc["animations"][0]):
         assert min(target.points(leg, world)[-1][1] for leg in fourlegs.LEGS) > -0.02  # no paw in the floor
+
+
+def test_a_tall_narrow_animal_and_one_beside_its_origin():
+    giraffe = boxes_glb(((-.16, 1.4, -.5), (.16, 1.9, .5)), ((-.08, 1.8, .4), (.08, 3.4, .7)), *(((x - .04, 0, z - .06), (x + .04, 1.5, z + .06)) for x in (.12, -.12) for z in (.4, -.4)))
+    body = skeletons.plan(giraffe)
+    assert min(p[1] for name, p in body.bones.items() if "UpperLeg" in name) > 1  # its legs are read up to the top
+    doc, blob = glb.split(still_dog(37))
+    for node in doc["nodes"]:
+        node["translation"] = [40, 0, -25]
+    front = skeletons.plan(glb.rebuilt(doc, blob)).space[2]
+    assert math.dist(front, (math.sin(math.radians(37)), 0, math.cos(math.radians(37)))) < 0.1
+
+
+def test_the_preview_looks_at_the_shape_and_opens_what_is_packed(library, monkeypatch):
+    doc, blob = glb.split(still_dog())
+    packed = glb.rebuilt(doc | {"extensionsUsed": ["KHR_draco_mesh_compression"]}, blob)
+    library("a", {"LICENSE": "CC0", "guard-dog.glb": still_dog(), "cow.glb": packed})
+    assert "gives it one, so it can walk" in server.asset_preview(["library:a:guard-dog"])[0]
+    monkeypatch.setattr(lod.shutil, "which", lambda name: None)
+    assert "is compressed, and opening it needs the optional glTF Transform CLI" in preview._can_stand(packed)
+    monkeypatch.setattr(lod, "unpacked", lambda data: still_dog())
+    assert "gives it one, so it can walk" in preview._can_stand(packed)
 
 
 def test_who_gets_no_skeleton(monkeypatch):

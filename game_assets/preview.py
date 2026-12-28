@@ -14,7 +14,7 @@ import miniaudio
 import resvg_py
 from PIL import Image, ImageDraw, ImageFont
 
-from . import CACHE, AssetError, convert, fonts, fourlegs, glb, joins, labels, materials, motion, net, packs, play, sheets, skeleton, sources
+from . import CACHE, AssetError, convert, fonts, fourlegs, glb, joins, labels, lod, materials, motion, net, packs, play, sheets, skeleton, sources
 from .project import inside
 
 CELL, LABEL, COLUMNS = 256, 34, 4
@@ -403,7 +403,7 @@ def _seen_from(asset, source, back=None):
 def _can_stand(data):
     """What moves would do for an animal without a skeleton."""
     try:
-        skeleton.plan(data)
+        skeleton.plan(lod.unpacked(data))
     except AssetError as e:
         return f"asset_place with moves won't work on it: it {e}"
     except (ValueError, LookupError, TypeError, ZeroDivisionError, struct.error):
@@ -422,10 +422,10 @@ def _inside(source, asset):
         parts, clips = glb.parts(data), [f"{name} ({seconds:g} s)" for name, seconds in glb.motion(data)["clips"]]
     except (AssetError, OSError, StopIteration, ValueError, LookupError, TypeError, struct.error):
         return []  # only extra: the picture is there
-    if not glb.motion(data)["joints"] and PEOPLE.search(asset.title):
-        first = ["no skeleton, so it can't be animated: asset_place with moves won't work on it"]
-    elif motion.boneless(data) and not clips and ANIMALS.search(asset.title):
+    if motion.boneless(data) and not clips and ANIMALS.search(asset.title):  # before PEOPLE: a guard dog is a dog
         first = [_can_stand(data)]
+    elif motion.boneless(data) and PEOPLE.search(asset.title):
+        first = ["no skeleton, so it can't be animated: asset_place with moves won't work on it"]
     else:
         first = [f"faces {faces}"] if (faces := glb.facing(data)) else []
     if bones := glb.motion(data)["joints"]:
