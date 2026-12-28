@@ -1470,6 +1470,18 @@ def test_adding_a_repo_again_can_change_its_kind(monkeypatch, tmp_path):
     assert sources.add_repo("me/art", kind="ui")[1] == {"ui": 2}
 
 
+def test_an_added_repo_can_be_taken_out(monkeypatch, tmp_path):
+    fake_repo(monkeypatch, tmp_path, b"CC0 1.0 Universal")
+    sources.add_repo("me/art", look="pixel", tags="knight")
+    with pytest.raises(AssetError, match="repo alone"):
+        server.source_add("me/art", look="pixel", remove=True)
+    with pytest.raises(AssetError, match="not a repo the user added. Added: me/art"):
+        server.source_add("me/other", remove=True)
+    assert "Took github/me/art out" in server.source_add("Me/Art", remove=True) and not sources.SOURCES["github"].pack("github/me/art")
+    with pytest.raises(AssetError, match="None was added"):
+        server.source_add("me/art", remove=True)
+
+
 @pytest.fixture
 def slow_writes(monkeypatch):
     """Widens the gap between reading a shared file and replacing it, so two changes at once always overlap."""
@@ -6441,6 +6453,30 @@ def test_fsd50k_finds_sounds_by_what_their_maker_wrote(monkeypatch):
     assert [a.id for a in source.search("level up", "audio")] == ["fsd50k:3"] and [a.id for a in source.search("game over", "audio")] == ["fsd50k:4"]
 
 
+def test_opengameart_is_found_by_its_tags_and_what_the_maker_wrote(monkeypatch):
+    oga, by = sources.SOURCES["opengameart"], sources.SOURCES["opengameart_by"]
+    words = oga._words()
+    assert set(words) <= {*oga._entries(), *by._entries()} and sum(bool(t) for t, _ in words.values()) > 11_000 and sum(bool(a) for _, a in words.values()) > 17_000
+    assert not any("http" in a or "<" in a and ">" in a or re.search(r"\S@\S", a) for _, a in words.values()) and max(len(a) for _, a in words.values()) < 230
+    assert len(oga.search("inventory", "")) > 50
+    monkeypatch.setattr(sources.OpenGameArt, "_entries", staticmethod(lambda: {"a": ["2d-art-1", "Old box", "Ann", 2, 0], "b": ["2d-art-1", "Chest", "Ann", 2, 0], "c": ["2d-art-1", "Pile", "Ann", 1, 0], "d": ["2d-art-1", "Hill", "Ann", 1, 0]}))
+    monkeypatch.setattr(sources.OpenGameArt, "_words", staticmethod(lambda: {"a": ["chest Pixel Art 16x16", "Opens in <b>four</b> frames"], "c": ["", "Gold that spills out of a chest"]}))
+    found = sorted(oga.search("chest", ""), key=lambda a: -a.score)
+    assert [a.id for a in found] == ["opengameart:b", "opengameart:a", "opengameart:c"]  # its name, its tags, its description
+    assert (found[1].look, found[1].tile_px) == ("pixel", 16) and found[1].detail == 'pack of 2 files, its maker wrote: "Opens in four frames"' and found[0].detail == "pack of 2 files"
+
+
+def test_results_say_what_their_source_knows():
+    S = sources.SOURCES
+    sky = S["polyhaven"]._asset("dawn", {"type": 0, "name": "Dawn", "authors": {"Ann": "All"}, "tags": ["hill"], "attributes": {"time_of_day": "sunrise", "weather": "partly_cloudy", "contrast": "high"}, "description": "A hill"})
+    assert sky.detail == "sunrise, partly cloudy, high contrast" and {"hill", "sunrise", "cloudy"} <= set(sky.tags.split()) and sky.about == "A hill"
+    wall = S["ambientcg"]._asset({"assetId": "Bricks1", "displayName": "Bricks 1", "dataType": "Material", "dimensionX": 220, "dimensionY": 110, "creationMethod": "PBRPhotogrammetry"})
+    assert wall.detail == "2.20 x 1.10 m, a scan of the real thing"
+    assert S["ambientcg"]._asset({"assetId": "Bricks2", "displayName": "Bricks 2", "dataType": "Material", "dimensionX": 0, "dimensionY": 0, "creationMethod": "PBRApproximated"}).detail == ""
+    vase = S["cleveland"]._asset({"id": 1, "title": "Vase", "url": "https://x", "type": "Ceramic", "creation_date": "1700", "technique": "porcelain", "description": "With <em>dragon</em> handles"})
+    assert vase.detail == "1700, porcelain" and vase.about == "With dragon handles"
+
+
 def test_fsd50k_keeps_what_tells_about_the_sound():
     from scripts import make_fsd50k
     text = 'A heavy door slides open.<br>Thanks for listening &amp; enjoy! See <a href="http://x.example">my site</a>. Recorded with a Zoom H4n. A heavy door slides open.\nWrite to me@x.example'
@@ -7162,7 +7198,8 @@ def test_the_agent_puts_placed_art_in_the_scene(library, game, editor):
     before = len(editor.asked)
     for wrong, why in ((lambda: server.scene_add(str(game), "nope", [server.Spot(at=[0, 0])]), "no slot nope"), (lambda: server.scene_add(str(game), "coin", [server.Spot(at=[0])]), "at must be"),
                        (lambda: server.scene_add(str(game), "coin", [server.Spot(at=[0, float("nan")])]), "at must be"), (lambda: server.scene_add(str(game), "coin", [server.Spot(at=[0, 0], scale=0)]), "scale must"),
-                       (lambda: server.scene_add(str(game), "coin", [server.Spot(at=[0, 0], turn=[1, 2])]), "turn must be"), (lambda: server.scene_change(str(game), "Coin"), "Say what to change")):
+                       (lambda: server.scene_add(str(game), "coin", [server.Spot(at=[0, 0], turn=[1, 2])]), "turn must be"), (lambda: server.scene_change(str(game), "Coin"), "Say what to change"),
+                       (lambda: server.scene_change(str(game), "Coin", at=[1, 2], remove=True), "Nothing was changed")):
         with pytest.raises(AssetError, match=why):
             wrong()
     for file in editor.asked[0]["art"]["files"]:
@@ -8008,8 +8045,8 @@ def test_fonts_by_feel_and_packs_without_files():
     assert any(a.id == "opengameart:shattering-boulder" for a in oga.search("shattering boulder", "sprite"))
     assert not any("sword" in a.title.lower() for a in oga.search("medieval", "font")) and oga.search("font", "font")
     assert not [a for a in git.search("medieval", "font") if a.kind != "font"]
-    assert oga._pack("medieval-sword").detail == "pack of 3 files" and oga._pack("pixel-font").detail == "pack of 3 files, letters as pictures, no font file"
-    assert oga._pack("minimalist-pixel-fonts").detail == "pack of 3 files, 3 font files"
+    assert re.fullmatch(r"pack of 3 files(, its maker .*)?", oga._pack("medieval-sword").detail) and oga._pack("pixel-font").detail.startswith("pack of 3 files, letters as pictures, no font file")
+    assert oga._pack("minimalist-pixel-fonts").detail.startswith("pack of 3 files, 3 font files")
     assert sources.SOURCES["iconify"].search("potion", "ui")
 
 

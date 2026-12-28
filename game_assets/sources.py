@@ -210,6 +210,17 @@ def match_told(query, told, name, context, about):
     return called + 0.4 * max(described - match(told, name, context), 0)  # both without the little words, so only the sentences make a difference
 
 
+def wrote(about):
+    """The start of what its maker wrote about it, for a list: what the name doesn't say, like the size or what is in the pack."""
+    return f'its maker wrote: "{shortened(about, 120)}"' if about else ""
+
+
+def shortened(text, most):
+    """Plain text of at most that length, without a word cut in half"""
+    text = re.sub(r"\s+", " ", licenses.plain(text)).strip().replace('"', "'")
+    return text if len(text) <= most else re.sub(r"\W*\s\S*$", "", text[:most]) + "..."
+
+
 # Words that start what an asset is for, where it goes or what happens to it: "a lamp FOR my city", "a chest THAT opens".
 _TURNS = frozenset("for that which who where when while with without in on at to from near behind beside under over around through toward towards into onto between after before because so i you we they he she it the".split())
 _FILLER = frozenset("""i you we they he she it me my our your their his her its this these there someone somebody something anything thing everybody people
@@ -696,9 +707,14 @@ class PolyHaven(Source):
         kind = self.CODE[d["type"]]
         size = " x ".join(f"{x / 1000:.1f}" for x in d["dimensions"]) + " m" if kind != "hdri" and d.get("dimensions") else ""
         metres = tuple(x / 1000 for x in d["dimensions"]) if size else ()
+        known = json.loads(json.dumps(d.get("attributes") or {}).replace("_", " "))  # "partly_cloudy"
+        # What tells one sky or surface from the next. The rest only helps to find it.
+        said = [f"{known[k]}{what}" for k, what in (("time of day", ""), ("weather", ""), ("season", ""), ("contrast", " contrast")) if isinstance(known.get(k), str)] if kind == "hdri" else \
+            [w for k in ("material", "condition") for w in known.get(k) or [] if isinstance(w, str)]
+        also = [w for v in known.values() for w in (v if isinstance(v, list) else [v]) if isinstance(w, str)]
         return Asset(f"polyhaven:{slug}", self.name, d["name"], kind, ", ".join(d["authors"]), f"https://polyhaven.com/a/{slug}",
-                     look="realistic", view="3d", tags=" ".join(d.get("tags", [])), formats=["fbx", "glb"] if kind == "model" else [],
-                     triangles=d.get("polycount") or 0, metres=metres, detail=size, score=score, ref={"slug": slug})
+                     look="realistic", view="3d", tags=" ".join(dict.fromkeys([*d.get("tags", []), *d.get("categories", []), *also])), about=d.get("description") or "",
+                     formats=["fbx", "glb"] if kind == "model" else [], triangles=d.get("polycount") or 0, metres=metres, detail=", ".join(filter(None, [size, *said])), score=score, ref={"slug": slug})
 
     def search(self, query, kind):
         if kind and kind not in self.TYPES:
@@ -775,10 +791,13 @@ class AmbientCG(Source):
         params |= {"include": ("downloadData," if files else "") + "tagData,imageData,displayData", "limit": 100}
         return net.get_json("https://ambientcg.com/api/v2/full_json?" + urllib.parse.urlencode(params), DAY)["foundAssets"]
 
+    MADE = {"PBRPhotogrammetry": "a scan of the real thing", "PBRProcedural": "made in a program, not a photo"}  # the others say nothing sure
+
     def _asset(self, d, score=0.0):
+        metres = tuple(d[k] / 100 for k in ("dimensionX", "dimensionY")) if d.get("dimensionX") and d.get("dimensionY") else ()  # it gives centimetres
         return Asset(f"ambientcg:{d['assetId']}", self.name, d["displayName"], "hdri" if d["dataType"] == "HDRI" else "texture", "ambientCG",
                      f"https://ambientcg.com/a/{d['assetId']}", look="realistic", view="3d", tags=" ".join(d.get("tags") or []), score=score,
-                     ref={"data": d})
+                     metres=metres, detail=", ".join(filter(None, [_metres(metres), self.MADE.get(d.get("creationMethod"), "")])), ref={"data": d})
 
     def search(self, query, kind):
         types = [t for k, t in (("texture", "Material"), ("hdri", "HDRI")) if kind in ("", k)]
@@ -845,7 +864,7 @@ class PolyPizza(Source):
         site = (d.get("Site") or site or "").lower()
         host = "psx.poly.pizza" if site == "psx" else "poly.pizza"
         return Asset(f"polypizza:{d['ID']}", self.name, d["Title"], "model", d["Creator"]["Username"], f"https://{host}/m/{d['ID']}", look="lowpoly", view="3d", guessed=frozenset({"look"}),
-                     tags=" ".join(d.get("Tags") or []) + (" psx retro" if site == "psx" else ""), formats=["glb"],
+                     about=shortened(d.get("Description") or "", 300), tags=" ".join([*(d.get("Tags") or []), d.get("Category") or ""]) + (" psx retro" if site == "psx" else ""), formats=["glb"],
                      triangles=d.get("Tri Count") or 0, detail=", ".join(x for x in ("animated" if d.get("Animated") else "", "PS1 style" if site == "psx" else "") if x),
                      credit=licenses.classify(d["Licence"])["credit"] or "", score=score, ref={"data": d})
 
@@ -1298,11 +1317,6 @@ class OpenGameArt(Source):
     def _told(self, entry):
         return self._words().get(entry, ("", ""))
 
-    @staticmethod
-    def _wrote(about):
-        """The start of it, for a list: what the name doesn't say, like the size or what is in the pack."""
-        return f'its maker wrote: "{about if len(about) <= 120 else re.sub(r"[^\w]*\s\S*$", "", about[:120]) + "..."}"' if about else ""
-
     def _pack(self, entry, score=0.0):
         repo, title, author, files, fonts = self._entries()[entry]
         tags, about = self._told(entry)
@@ -1316,7 +1330,7 @@ class OpenGameArt(Source):
         return Asset(f"opengameart:{entry}", self.name, title, known_kind or guess(self.GUESS, "sprite"), author, f"https://opengameart.org/content/{entry}",
                      look=guess(self.LOOK), view="3d" if model else guess(self.VIEW), tile_px=int(size.group(1)) if size and not model else 0,
                      guessed=frozenset({"look", "tile_px"} | ({"view"} if not model else set()) | ({"kind"} if not known_kind else set())), tags=tags, about=about,
-                     detail=f"pack of {files} file{'s' * (files != 1)}" + (f", {fonts} font file{'s' * (fonts != 1)}" if fonts else ", letters as pictures, no font file" if re.search(self.GUESS[0][1], title, re.I) else "") + (f", {self._wrote(about)}" if about else ""), score=score, ref={"repo": f"opengameart-{repo}", "entry": entry})
+                     detail=f"pack of {files} file{'s' * (files != 1)}" + (f", {fonts} font file{'s' * (fonts != 1)}" if fonts else ", letters as pictures, no font file" if re.search(self.GUESS[0][1], title, re.I) else "") + (f", {wrote(about)}" if about else ""), score=score, ref={"repo": f"opengameart-{repo}", "entry": entry})
 
     def search(self, query, kind):
         # A font made of pictures has no font file to count, but its name says what it is.
@@ -1452,7 +1466,7 @@ class OpenGameArtBy(OpenGameArt):
         return Asset(f"{self.name}:{entry}", self.name, title, known_kind or guess(self.GUESS, "sprite"), author, f"https://opengameart.org/content/{entry}",
                      look=guess(self.LOOK), view="3d" if model else guess(self.VIEW), tile_px=int(size.group(1)) if size and not model else 0,
                      guessed=frozenset({"look", "tile_px"} | ({"view"} if not model else set()) | ({"kind"} if not known_kind else set())),
-                     tags=tags, about=about, credit=licenses.classify(license)["credit"] or "", detail="pack" + (f", {self._wrote(about)}" if about else ""), score=score,
+                     tags=tags, about=about, credit=licenses.classify(license)["credit"] or "", detail="pack" + (f", {wrote(about)}" if about else ""), score=score,
                      ref={"entry": entry})
 
     @staticmethod
@@ -2100,8 +2114,8 @@ class Cleveland(Source):
         kind = self.KINDS.get(d.get("type") or "", "sprite")
         author = ", ".join(c["description"].split(" (")[0] for c in d.get("creators") or []) or "The Cleveland Museum of Art"
         return Asset(f"cleveland:{d['id']}", self.name, d["title"], kind, author, d["url"], look="painted" if kind == "background" else "realistic",
-                     view="front", guessed=frozenset({"kind", "look", "view"}), tags=f"{d.get('type') or ''} {' '.join(d.get('culture') or [])}",
-                     detail=", ".join(x for x in (d.get("creation_date"), d.get("type")) if x), score=score, ref={"data": d})
+                     view="front", guessed=frozenset({"kind", "look", "view"}), tags=f"{d.get('type') or ''} {' '.join(d.get('culture') or [])} {d.get('technique') or ''}",
+                     about=shortened(d.get("description") or "", 300), detail=", ".join(x for x in (d.get("creation_date"), d.get("technique") or d.get("type")) if x), score=score, ref={"data": d})
 
     def search(self, query, kind):
         if kind not in ("",) + tuple(labels.PICTURES) or not query.strip():
@@ -2253,7 +2267,7 @@ class OpenAssets(Catalog):
                 maps = {what: rows[i] for i in d["related"] if i in rows and i.startswith(f"{stem}-") and (what := "orm" if i == f"{stem}-orm" else map_of(i.rpartition("-")[2]))}
             tags = {*d["tags"], d.get("style")}
             look = "" if kind in ("model", "audio") else "pixel" if "pixel" in tags else "realistic" if kind == "texture" and "realistic" in tags else "painted"
-            size = f"{d['width']}x{d['height']}px" if d.get("width") else ""
+            size = f"{d['width']}x{d['height']}px" if d.get("width") else ", ".join(filter(None, [f"{d['seconds']:g} s" if d.get("seconds") else "", "loops" if d.get("loop") else "", f"{d['bpm']:g} bpm" if d.get("bpm") else "", d.get("key")]))
             # They don't say how each was made. All but the first 1,242 are filed under generated/, and what code drew or played under generated/procedural/.
             made = "AI" if d.get("localPath", "").startswith("generated/") and not d["localPath"].startswith("generated/procedural/") else ""
             asset = Asset(f"openassets:{d['id']}", self.name, title, kind, "Ant Games", d["page"], look=look,
@@ -2341,8 +2355,10 @@ class Grab3D(Catalog):
                 light = "light" in glbs
                 clips = f"rigged, clips: {', '.join(d['rigged']['animations'])}" if extra else ""
                 full = f"the full one has {specs['triangles']:,} triangles (resolution=2k)" if light else ""
+                moving = [re.sub(r"[\W_]+", " ", part.rpartition("_")[2] if part.count("_") == 1 else part.partition("_")[2] or part) for part in specs.get("movingParts") or []]
+                parts = f"parts that can move: {', '.join(moving[:6])}{', ...' if len(moving) > 6 else ''}" if moving and not extra else ""
                 out.append(replace(still, id=name, title=f"{still.title} (rigged)" if extra else still.title, triangles=(specs.get("trianglesLight") if light else specs["triangles"]) or 0,
-                                   metres=tuple(specs.get("dimensionsMeters") or ()), detail=", ".join(x for x in (size, clips, full) if x), ref=still.ref | {"url": glbs.get("light") or glbs["full"], "full": glbs.get("full")}))
+                                   metres=tuple(specs.get("dimensionsMeters") or ()), detail=", ".join(x for x in (size, clips, parts, full) if x), ref=still.ref | {"url": glbs.get("light") or glbs["full"], "full": glbs.get("full")}))
         return out
 
     def check_license(self, asset):
@@ -2404,8 +2420,8 @@ class Api(Source):
         return net.get_json(self.record_url(rest), max_age)
 
     def search(self, query, kind):
-        found = {a.id: a for row in self.rows(query, kind) if (a := self._asset(row)) and kind in ("", a.kind)}
-        return [replace(a, score=score) for a in found.values() if (score := match(query, a.title, a.tags))]
+        found, told = {a.id: a for row in self.rows(query, kind) if (a := self._asset(row)) and kind in ("", a.kind)}, telling(query)
+        return [replace(a, score=score) for a in found.values() if (score := match_told(query, told, a.title, a.tags, a.about))]
 
     def get(self, rest, max_age=DAY):
         if not self.NAMES.fullmatch(rest) or not (asset := self._asset(d := self.record(rest, max_age))):
@@ -3201,7 +3217,7 @@ class Sketchfab(Api):
         size = ((files or {}).get("glb") or {}).get("size") or 0
         thumbs = sorted((d.get("thumbnails") or {}).get("images") or [], key=lambda i: abs(i["width"] - 512))
         return Asset(f"{self.name}:{d['uid']}", self.name, d["name"] or "Untitled", "model", d["user"].get("displayName") or d["user"]["username"], f"https://sketchfab.com/3d-models/{d['uid']}",
-                     look="lowpoly" if "lowpoly" in plain else "", view="3d", guessed=frozenset({"look"}), tags=" ".join(tags), formats=["glb"], triangles=d.get("faceCount") or 0,
+                     look="lowpoly" if "lowpoly" in plain else "", view="3d", guessed=frozenset({"look"}), tags=" ".join([*tags, *(c["name"].replace("-", " ") for c in d.get("categories") or [])]), about=shortened(d.get("description") or "", 300), formats=["glb"], triangles=d.get("faceCount") or 0,
                      detail=", ".join(x for x in ("animated" if d.get("animationCount") else "", f"{max(size / 2**20, 0.1):.1f} MB" if size else "") if x),
                      made="AI" if plain & self.AI else "", credit=got["credit"] or "", ref={"thumb": thumbs[0]["url"] if thumbs else ""})
 

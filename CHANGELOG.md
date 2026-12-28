@@ -1,6 +1,22 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.83.0 - 2026-12-27
+### Added
+- OpenGameArt's packs are found by their tags and by what their makers wrote, not only by title (#281). "inventory" finds 64 of the CC0 packs instead of 7, "chest" 67 instead of 35. A word that only stands in a description counts less than one in the name or the tags. Results show the start of the description.
+- Results say more of what their source knows (#281):
+  - OpenAssets sounds: length, whether it loops, and the tempo of music.
+  - Poly Haven: time of day, weather, season and contrast of a sky, material and condition of models, condition of textures.
+  - ambientCG: the real size where it is given, and whether a texture is a scan or made in a program.
+  - Grab3D: which parts of a model can move, like a lid or a door.
+  - The Cleveland Museum of Art: what the object is made of.
+- Sketchfab, Poly Pizza, Poly Haven and Cleveland results are also sorted by their categories and descriptions.
+- `source_add(remove=true)` takes a GitHub repo you added out of your sources again. Art from it stays in the games that have it.
+
+### Changed
+- The texts an agent reads to choose a tool are clearer: when to use which, what to use instead, and what happens in the odd cases. `asset_lod` and `asset_atlas` each say when the other one is the right one.
+- `scene_change` refuses `remove` together with a move, instead of quietly ignoring the move.
+
 ## 0.82.0 - 2026-12-27
 ### Added
 - AutoSprite's free library as a source, `autosprite` (#267): 13 animated characters, 50 animated items, props, plants and spell effects, and 20 3D models, all CC0 and marked AI-made. A character is one result that lists its other animations and directions, and each result says which frames to play.

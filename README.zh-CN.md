@@ -14,6 +14,8 @@
 
 支持 3D 模型、精灵图、瓦片地图、背景、纹理、天空、UI、图标、字体、特效、动画、音效、音乐和语音。来源包括 Poly Haven、ambientCG、Quaternius、KayKit、Smithsonian、Sketchfab、Kenney 和 OpenGameArt 的公开副本等（[完整列表](README.md#sources)）。其中有些素材是 AI 生成的：作者注明的都会标出来，你也可以让智能体排除它们。
 
+它还可以为较重的 3D 模型生成[更轻的副本](README.md#optional-lower-detail-models)，Unity、Godot、Unreal 和 three.js 游戏能在模型离得远时自动切换过去。
+
 ![演示：用户让智能体把灰色方块小镇换成低多边形风格的模型](https://raw.githubusercontent.com/Rare-Works/game-assets/main/docs/demo.gif)
 
 想看实际效果？[ga.rare-works.com](https://ga.rare-works.com) 上有用它做的测试游戏，可以直接在浏览器里玩，也能看到每个游戏所用的提示词。

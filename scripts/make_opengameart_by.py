@@ -26,7 +26,7 @@ DATASETS = ("OpenGameArt-CC-BY-3.0", "OpenGameArt-CC-BY-4.0", "OpenGameArt-OGA-B
 # Sentences that say nothing about the art: thanks, links, names, terms, and what it was made with.
 ASIDE = re.compile(r"""https?:|www\.|\.(com|org|net|de|io|jp)\b|\S@\S|(?<!\S)@[a-z]{3}|\b(thanks?|thankyou|thx|hope|enjoy|donat\w*|paypal|patreon|support me|feel free|free to|use (it|this|them)|credits?|attribut\w*|licen[cs]\w*|cc-?0|cc-?by|gpl|public domain
     |commercial\w*|copyright|royalt\w+|download\w*|upload\w*|comments?|messages?|e-?mail|contact|let me know|please|youtube|soundcloud|facebook|twitter|instagram|bandcamp|website|my name|follow|subscribe|visit|by the way|cheers|welcome|request\w*|feedback|criticism
-    |gimp|inkscape|photoshop|blender|krita|aseprite|audacity|fl studio|sfxr|bfxr|edit|update[ds]?|changelog|version|opengameart|oga|discord|kickstarter|steam)\b""", re.I | re.X)
+    |gimp|inkscape|photoshop|blender|krita|aseprite|audacity|fl studio|sfxr|bfxr|edit|update[ds]?|changelog|version|opengameart|oga|discord|kickstarter|steam|click?|clic|buy|bought|purchase\w*|paid|full (pack\w*|version|set)|free game assets?|coming soon|itch|patrons?|gumroad|assets? store)\b""", re.I | re.X)
 SKIP = {"document"}  # rules and design documents, not art
 
 
@@ -100,6 +100,7 @@ def rows(dataset, sha, tree):
 
 
 def main():
+    """-> what words_of() takes, of the entries it wrote down"""
     datasets, entries, texts, missing = [], {}, {}, 0
     for dataset in DATASETS:
         sha = get_json(f"https://huggingface.co/api/datasets/nyuuzyou/{dataset}")["sha"]
@@ -120,10 +121,10 @@ def main():
                 entry = row["url"].removeprefix("https://opengameart.org/content/")
                 entries[entry] = [len(datasets) - 1, row["licenses"][0], row["title"].strip(), (row["author"] or "").strip(), row["split"],
                                   " ".join(row["tags"][:12]), files]
-                texts[entry] = "", f"{row['title']} {' '.join(row['tags'][:12])}", sentences(row["description"] or "")
+                texts[entry] = "", f"{row['title']} {' '.join(row['tags'][:12])}", sentences(row.get("description") or "")
     OUT.write_text(json.dumps({"datasets": datasets, "entries": entries}, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
     print(f"{len(entries)} entries, {sum(len(e[-1]) for e in entries.values())} files; {missing} files not in the zips")
-    words_of(texts)
+    return texts
 
 
 def words_of(texts):
@@ -136,8 +137,10 @@ def words_of(texts):
             tags = " ".join(row["tags"][:12])
             texts[entry] = tags, f"{row['title']} {tags}", sentences(row["description"] or "")
     often = Counter(s.lower() for _, _, said in texts.values() for s in set(said))
-    out = {}
+    out, shown = {}, {*held, *sources.SOURCES["opengameart_by"]._entries()}
     for entry, (tags, known, said) in sorted(texts.items()):
+        if entry not in shown:  # it holds nothing to place
+            continue
         if limits := LIMITS.search(" ".join(said)):
             print(f"READ {entry}: {limits[0]}")
         about = about_the_sound(said, known, often, [ASIDE])
@@ -148,4 +151,4 @@ def words_of(texts):
 
 
 if __name__ == "__main__":
-    main()
+    words_of(main())
