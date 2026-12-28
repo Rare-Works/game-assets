@@ -1688,6 +1688,15 @@ def test_a_correction_reaches_all_art_of_that_maker(library, game, monkeypatch, 
     assert all("by Sam Lee (" in a["credit"] for a in slots().values()) and slots()["fir"]["author"] == "Sam Lee" and slots()["elm"]["author"] == "Ann"
 
 
+@pytest.mark.parametrize("maker, page", [("Sam Le", "https://example.org/oak"), ("Sam Le", "made smaller from https://example.org/oak"), ("Sam (Sammy) Le", "https://example.org/oak_(tree)"),
+                                         ("Sam Le", "drawn by hand"), ("Sam (Sammy) Le", "made from https://example.org/oak, smaller")])
+def test_the_maker_in_a_line_is_known_however_the_page_is_written(maker, page):
+    entry = {"author": "Bo", "source": page, "credit": licenses.credit_line("Oak", maker, page, "CC-BY-4.0") + " (changed for this game)"}
+    assert project._credited(entry) == maker
+    fixed = project._renamed(entry, {maker}, page, "Sam Lee")
+    assert fixed["author"] == "Bo" and fixed["credit"] == entry["credit"].replace(maker, "Sam Lee")
+
+
 def test_corrections_of_final_art_look_at_the_new_license(library, game, tmp_path):
     library("a", {"License.txt": b"Creative Commons Zero, CC0", SHEET: b"one"})
     (new := tmp_path / "new.png").write_bytes(b"final")

@@ -1208,7 +1208,7 @@ def _credited(a):
     """Who the credit line of a record names. For a changed copy that is the first maker, who can be another than its author."""
     if f'" by {a["author"]} (' in a.get("credit", ""):
         return a["author"]
-    named = re.search(r'" by (.+?) \(\w+://', a.get("credit", ""))
+    named = re.search(r'" by (.+?) \((?=[^()]*(?:://|\), ))', a.get("credit", ""))  # what follows is a link, or words like "made from" and a link
     return named[1] if named else a["author"]
 
 
