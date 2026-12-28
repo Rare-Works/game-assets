@@ -1,5 +1,5 @@
 """Puts the clips of one .glb on the character of another. Bones are matched by what they are called; each one then turns in the world as its partner does,
-so other bone axes, rest poses and proportions don't matter. For characters with two arms and two legs."""
+so other bone axes, rest poses and proportions don't matter. For characters with two arms and two legs; animals on four legs are in fourlegs.py."""
 import json
 import math
 import re
@@ -84,6 +84,16 @@ def _undo(t):
     return tuple(-x / t[2] for x in _turn(turn, t[0])), turn, 1 / t[2]
 
 
+def plain(name):
+    """The name of a bone without what programs put around it -> ("front_leg", "l", "r" or "")"""
+    name = re.sub(r"^.*[:|]", "", name)
+    name = re.sub(r"(?<=[a-z])(?=[A-Z])", "_", re.sub(r"_0?\d{1,3}$", "", name)).lower()
+    name = re.sub(r"^(def|bip\d*|mixamorig\d*|bn|b|j|jnt|org)[-_ .]+", "", name)
+    side = re.search(r"(?:^|[-_ .])(l|r|left|right)(?=$|[-_ .\d])", name)
+    name = re.sub(r"(?:^|(?<=[-_ .]))(l|r|left|right)(?=$|[-_ .\d])", "", name)
+    return re.sub(r"[-_ .]+", "_", re.sub(r"[._]\d+$", "", name)).strip("_"), side[1][0] if side else ""
+
+
 class Rig:
     """A .glb with its bones: who is whose parent, how they rest, and which part of a body each one is."""
 
@@ -115,6 +125,10 @@ class Rig:
         hips = self.part["hips"]
         moved = _in(now[hips], _undo(self.bind[hips]))  # some files keep the skeleton in another space than the scene
         self.rest = {n: _in(moved, self.bind[n]) if n in self.bind else now[n] for n in range(len(self.nodes))}
+        self._stand()
+
+    def _stand(self):
+        """What only counts for this kind of body, once it is known how it rests."""
         body, leg = _unit(_add(self.at("upperarm.l"), self.at("thigh.l"), -1)), _unit(_add(self.at("shin.l"), self.at("thigh.l"), -1))
         if _dot(body, leg) > -0.5:  # the body doesn't stand on its legs: a rhino, a horse
             raise AssetError("goes on four legs or sits")
@@ -149,15 +163,10 @@ class Rig:
         for n in self.order:
             if n not in self.bind:
                 continue
-            name = re.sub(r"^.*[:|]", "", self.nodes[n].get("name", ""))
-            name = re.sub(r"(?<=[a-z])(?=[A-Z])", "_", re.sub(r"_0?\d{1,3}$", "", name)).lower()
-            name = re.sub(r"^(def|bip\d*|mixamorig\d*|bn|b|j|jnt|org)[-_ .]+", "", name)
-            side = re.search(r"(?:^|[-_ .])(l|r|left|right)(?=$|[-_ .\d])", name)
-            name = re.sub(r"(?:^|(?<=[-_ .]))(l|r|left|right)(?=$|[-_ .\d])", "", name)
-            name = re.sub(r"[-_ .]+", "_", re.sub(r"[._]\d+$", "", name)).strip("_")
+            name, side = plain(self.nodes[n].get("name", ""))
             part = next((part for part, words in _NAMES if words.search(name)), "")
             if part in LIMBS and side:
-                found.setdefault(f"{part}.{side[1][0]}", n)
+                found.setdefault(f"{part}.{side}", n)
             elif part in ("neck", "head", "hips") and not side:
                 found.setdefault(part, n)
             elif part == "spine" and not side:
@@ -324,16 +333,73 @@ def clips(data):
     return [a.get("name") or f"clip {n + 1}" for n, a in enumerate(glb.document(data).get("animations", []))]
 
 
+def same_rig(character, skeleton, clips, size=1.0):
+    """Clips made for this very skeleton, each in a file of its own, all in the one .glb. A body of other proportions keeps its own bone lengths.
+    skeleton: the .glb the clips were made on. clips: [(name, .glb bytes)]. size: how far the character moves beside the skeleton."""
+    doc, blob = glb.split(character)
+    bones, blob = {node.get("name"): n for n, node in enumerate(doc["nodes"])}, bytearray(blob)
+    at_rest = {node.get("name"): node.get("translation", (0, 0, 0)) for node in glb.document(skeleton)["nodes"]}
+
+    def store(rows, kind, code="f"):
+        blob.extend(b"\0" * (-len(blob) % 4))
+        flat = [x for row in rows for x in row]
+        packed = struct.pack(f"<{len(flat)}{code}", *(flat if code == "f" else (round(x * 32767) for x in flat)))
+        doc["bufferViews"].append({"buffer": 0, "byteOffset": len(blob), "byteLength": len(packed)})
+        blob.extend(packed)
+        doc["accessors"].append({"bufferView": len(doc["bufferViews"]) - 1, "componentType": 5126 if code == "f" else 5122, "count": len(rows), "type": kind} | ({} if code == "f" else {"normalized": True})
+                                | ({"min": [min(rows)[0]], "max": [max(rows)[0]]} if kind == "SCALAR" else {}))
+        return len(doc["accessors"]) - 1
+
+    doc["animations"] = []
+    for name, data in clips:
+        its, its_blob = glb.split(data)
+        samplers, channels, times = [], [], {}
+        for c in its["animations"][0]["channels"]:
+            bone, path = its["nodes"][c["target"]["node"]].get("name"), c["target"]["path"]
+            if bone not in bones:
+                continue
+            node, sampler = doc["nodes"][bones[bone]], its["animations"][0]["samplers"][c["sampler"]]
+            rows = glb._values(its, its_blob, sampler["output"])
+            if path == "translation":
+                rows = [_add(node.get("translation", (0, 0, 0)), _add(row, at_rest[bone], -1), size) for row in rows]
+            rest = node.get(path, {"translation": (0, 0, 0), "rotation": (0, 0, 0, 1)}.get(path, (1, 1, 1)))
+            if path != "rotation" and all(math.dist(row, rest) < 1e-3 * (1 + math.hypot(*rest)) for row in rows):
+                continue
+            if sampler["input"] not in times:
+                times[sampler["input"]] = store(glb._values(its, its_blob, sampler["input"]), "SCALAR")
+            turn = path == "rotation"
+            samplers.append({"input": times[sampler["input"]], "output": store([_unit(r) for r in rows] if turn else rows, "VEC4" if turn else "VEC3", "h" if turn else "f"), "interpolation": sampler.get("interpolation", "LINEAR")})
+            channels.append({"sampler": len(samplers) - 1, "target": {"node": bones[bone], "path": path}})
+        doc["animations"].append({"name": name, "samplers": samplers, "channels": channels})
+    doc["buffers"] = [{"byteLength": len(blob)}]
+    return glb.rebuilt(doc, blob)
+
+
+def rigged(data):
+    """The skeleton of a model, whichever kind of body it is."""
+    try:
+        return Rig(data)
+    except AssetError as e:
+        try:
+            return fourlegs.Animal(data)
+        except (AssetError, ZeroDivisionError) as other:
+            raise e if "four legs" not in str(e) else other from None
+
+
 def put_on(character, moves, wanted):
     """character, moves: .glb bytes. wanted: names of clips in moves. -> (the character with those clips added to its own, their names in it)"""
     def rig(data, who):
         try:
-            return Rig(data)
+            return rigged(data)
         except AssetError as e:
-            raise AssetError(f"The {who} {e}. This works for characters with two arms and two legs.") from None
+            raise AssetError(f"The {who} {e}. This works for characters with two arms and two legs, and for animals on four legs.") from None
         except (KeyError, IndexError, ValueError, TypeError, ZeroDivisionError, struct.error) as e:
             raise AssetError(f"The {who}'s skeleton can't be read ({e!r}).") from None
     target, source = rig(character, "character"), rig(moves, "animation")
+    if isinstance(target, fourlegs.Animal) != isinstance(source, fourlegs.Animal):
+        legs = ["stands on two legs", "goes on four legs"]
+        raise AssetError(f"The character {legs[isinstance(target, fourlegs.Animal)]} and the animation is for one that {legs[isinstance(source, fourlegs.Animal)]}. Choose moves for the same kind of body.")
+    follow = fourlegs.follow if isinstance(target, fourlegs.Animal) else _follow
     names = clips(moves)
     doc, blob = target.doc, bytearray(target.blob)
 
@@ -348,7 +414,7 @@ def put_on(character, moves, wanted):
 
     taken, added = set(clips(character)), []
     for name in wanted:
-        times, turns, places = _follow(source, target, source.doc["animations"][names.index(name)])
+        times, turns, places = follow(source, target, source.doc["animations"][names.index(name)])
         when, samplers, channels = store([(t,) for t in times], "SCALAR"), [], []
         for path, kind, curves in (("rotation", "VEC4", turns), ("translation", "VEC3", places)):
             for n, rows in curves.items():
@@ -371,3 +437,6 @@ def put_on(character, moves, wanted):
     text += b" " * (-len(text) % 4)
     return (struct.pack("<4sII", b"glTF", 2, 28 + len(text) + len(blob)) + struct.pack("<I4s", len(text), b"JSON") + text
             + struct.pack("<I4s", len(blob), b"BIN\0") + bytes(blob)), added
+
+
+from . import fourlegs  # noqa: E402  it builds on what is above

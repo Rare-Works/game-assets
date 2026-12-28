@@ -24,7 +24,7 @@ To try your branch in a client, point it at your copy: `claude mcp add game-asse
 | `game_assets/project.py` | Everything that writes into a game: placing, replacing, removing, credits |
 | `game_assets/licenses.py` | Reads and classifies licenses |
 | `game_assets/preview.py`, `browse.py` | The preview sheets an agent looks at, and the browse page for people |
-| `game_assets/glb.py`, `motion.py`, `blender_*.py` | Models: packing to .glb, putting animations on another character, renders |
+| `game_assets/glb.py`, `meshopt.py`, `motion.py`, `fourlegs.py`, `blender_*.py` | Models: packing to .glb, unpacking compressed ones, putting animations on another character or animal, renders |
 | `game_assets/sheets.py`, `joins.py`, `play.py` | Sprite sheets and tilesets: cutting them up, which piece goes where, animations for the engine |
 | `game_assets/smaller.py`, `feet.py`, `swap.py` | Smaller files for the web, and sprites and models that stay on the ground when the art is swapped |
 | `game_assets/lod.py`, `rig_lod.py`, `lod_quality.py` | Lower-detail GLBs, rig checks and optional visual comparisons with Blender |

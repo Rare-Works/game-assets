@@ -37,7 +37,7 @@ from pathlib import Path
 import pytest
 from PIL import Image, ImageDraw, ImageFont, PngImagePlugin
 
-from game_assets import AssetError, alike, atlas, browse, choices, convert, famous, fbx, fonts, glb, joins, keys, labels, languages, licenses, lod, lod_quality, materials, motion, net, packs, preview, project, scene, server, sheets, smaller, sources, swap, tastes, tidy, unity, updates
+from game_assets import AssetError, alike, atlas, browse, choices, convert, famous, fbx, fonts, fourlegs, glb, joins, keys, labels, languages, licenses, lod, lod_quality, materials, meshopt, motion, net, packs, preview, project, scene, server, sheets, smaller, sources, swap, tastes, tidy, unity, updates
 
 KENNEY = "Tiny Town (1.1)\nCreated/distributed by Kenney (www.kenney.nl)\nLicense: (Creative Commons Zero, CC0)\nhttp://creativecommons.org/publicdomain/zero/1.0/"
 
@@ -2607,7 +2607,7 @@ def test_repo_pictures_and_lfs_stubs(monkeypatch):
 
 
 @pytest.mark.parametrize("bad", ["3dassets:../licenses", "spritefetch:knight", "freegame3d:red-brick", "freegame3d:addon/x", "polyfork:a/b?free=0",
-                                 "icosa:../users/me", "themet:1/../2", "iconify:solar:no-such-icon", "scenario:nothing", "fsd50k:../dev/63", "purplemaple:../x-loop", "pixelgrove:../../x-iso", "autosprite:witch/../../x", "autosprite:barrel-3d/x", "gobkit:../api/keys", "sint:nothing"])
+                                 "icosa:../users/me", "themet:1/../2", "iconify:solar:no-such-icon", "scenario:nothing", "fsd50k:../dev/63", "purplemaple:../x-loop", "pixelgrove:../../x-iso", "mesh2motion:../fox", "autosprite:witch/../../x", "autosprite:barrel-3d/x", "gobkit:../api/keys", "sint:nothing"])
 def test_open_api_ids_never_reach_another_address(web, bad):
     with pytest.raises(AssetError, match="Unknown asset id"):
         sources.find(bad)
@@ -5600,13 +5600,17 @@ def person(names, size=1.0, arms_down=False, clip=None, feet_on_root=False, turn
         spots |= {f"upperarm.{side}": (.2 * x, 1.4, 0), f"lowerarm.{side}": (.2 * x + .3 * x * (1 - drop), 1.4 - .3 * drop, 0), f"hand.{side}": (.2 * x + .6 * x * (1 - drop), 1.4 - .6 * drop, 0),
                   f"thigh.{side}": (.1 * x, 1, 0), f"shin.{side}": (.1 * x, .5, 0), f"foot.{side}": (.1 * x, 0, 0)}
     if on_four_legs:  # the front of the body goes forward instead of up
-        spots |= {part: (x, 1, y - 1) for part, (x, y, _) in spots.items() if part in ("chest", "head") or part.startswith("upperarm")}
+        spots |= {"chest": (0, 1, .4), "head": (0, 1, .6)} | {f"{part}.{side}": (x, y, .4) for side, x in (("l", .2), ("r", -.2)) for part, y in (("upperarm", 1), ("lowerarm", .5), ("hand", 0))}
     up = {"chest": "hips", "head": "chest"} | {f"{a}.{s}": b if b in spots else f"{b}.{s}" for s in "lr"
           for a, b in (("upperarm", "chest"), ("lowerarm", "upperarm"), ("hand", "lowerarm"), ("thigh", "hips"), ("shin", "thigh"), ("foot", "shin"))}
-    order = list(spots)
     if feet_on_root:
         up |= {"foot.l": None, "foot.r": None}
-    nodes = []
+    return skeleton(spots, up, names, size, turned, clip)
+
+
+def skeleton(spots, up, names, size, turned, clip):
+    """The .glb with a bone at each spot, up: {bone: the one it hangs on}"""
+    order, nodes = list(spots), []
     for part in order:
         rest = motion._in(((0, 0, 0), turned, 1.0), (tuple(size * v for v in spots[part]), (0, 0, 0, 1), 1.0))
         above = up.get(part)
@@ -5653,6 +5657,99 @@ def test_animations_are_fitted_to_another_body(names, how):
     for a, b in (("thigh.l", "shin.l"), ("shin.l", "foot.l"), ("thigh.r", "foot.r"), ("upperarm.r", "lowerarm.r"), ("lowerarm.r", "hand.r"), ("upperarm.l", "hand.l")):
         theirs, mine = (motion._unit(motion._add(w[r.part[b]][0], w[r.part[a]][0], -1)) for r, w in zip((source, target), end, strict=True))
         assert math.dist(motion._turn(space, theirs), mine) < 1e-3, (a, b)
+
+
+def animal(names, legs, clip=None, size=1.0, paws_on_root=False, skip=(), arms=False):
+    """An animal as person() makes a person: legs is how many bones each leg has."""
+    spots, up = {"Hips": (0, 1, -.5), "Spine": (0, 1, 0), "Neck": (0, 1.2, .5), "Head": (0, 1.4, .7), "Tail1": (0, 1, -.7)}, {"Spine": "Hips", "Neck": "Spine", "Head": "Neck", "Tail1": "Hips"}
+    for side, x in (("L", .2), ("R", -.2)):
+        for end, z, above in (("Front", .5, "Spine"), ("Back", -.5, "Hips")):
+            for i in range(legs):
+                part = f"{end}Leg{'ABCDEFG'[i]}.{side}"
+                spots[part], up[part] = (x, 1 - i / legs * (0.2 if arms and end == "Front" else 1), z), above
+                above = part
+            if paws_on_root:
+                spots[f"{end}Paw.{side}"] = (x, 0, z)
+    spots, up = {"Root": (0, 0, 0)} | {k: v for k, v in spots.items() if k not in skip}, {"Hips": "Root"} | {k: v for k, v in up.items() if k not in skip} | {k: "Root" for k in spots if "Paw" in k}
+    return skeleton(spots, up, names, size, (0, 0, 0, 1), clip)
+
+
+@pytest.mark.parametrize("how", [{"legs": 1}, {"legs": 2, "paws_on_root": True}, {"legs": 5, "size": 40.0}, {"legs": 3, "skip": ("Tail1", "Neck", "Head")}])
+def test_an_animal_on_four_legs_moves_like_another(how):
+    half = math.sqrt(0.5)
+    moves = animal({}, 3, clip=("Sit", {"FrontLegA.L": (-half, 0, 0, half), "BackLegB.R": (half, 0, 0, half), "Hips": (-0.2588, 0, 0, 0.9659)}))
+    out, added = motion.put_on(animal({}, **how), moves, ["Sit"])
+    assert added == ["Sit"]
+    source, target = motion.rigged(moves), motion.rigged(out)
+    first, *_, last = [w for _, w in target.clip(target.doc["animations"][0])]
+    theirs = list(source.clip(source.doc["animations"][0]))[-1][1]
+    for leg in fourlegs.LEGS:  # from its top to the ground it points where the other one's leg does
+        a, b = source.points(leg, theirs), target.points(leg, last)
+        if how["legs"] != 1 or leg != "back.r":  # one bone can't bend
+            assert math.dist(motion._unit(motion._add(a[-1], a[0], -1)), motion._unit(motion._add(b[-1], b[0], -1))) < 0.1, leg
+    low = [min(target.points(leg, w)[-1][1] for leg in fourlegs.LEGS) / target.high for w in (first, last)]
+    assert abs(low[0]) < 1e-3 and abs(low[1] - min(source.points(leg, theirs)[-1][1] for leg in fourlegs.LEGS) / source.high) < 0.05
+
+
+def test_moves_go_to_the_same_kind_of_body():
+    walk = ("Walk", {"Hips": (0, 0, 0, 1)})
+    with pytest.raises(AssetError, match="character stands on two legs and the animation is for one that goes on four legs"):
+        motion.put_on(person({}), animal({}, 3, clip=walk), ["Walk"])
+    with pytest.raises(AssetError, match="for animals on four legs"):
+        motion.put_on(animal({}, 3, arms=True), animal({}, 3, clip=walk), ["Walk"])  # a T-Rex
+    with pytest.raises(AssetError, match="for animals on four legs"):
+        motion.put_on(animal({p: f"b{n}x" for n, p in enumerate(f"{e}Leg{i}.{s}" for e in ("Front", "Back") for i in "ABC" for s in "LR")}, 3), animal({}, 3, clip=walk), ["Walk"])
+
+
+def packed_rows(rows, stride):
+    """What a program that packs numbers writes, 256 rows at a time."""
+    out, last = bytearray(b"\xa0"), rows[:stride]
+    for start, k in itertools.product(range(0, len(rows), 256 * stride), range(stride)):
+        column = [rows[max(start - stride, 0) + k], *rows[start + k:start + 256 * stride:stride]]
+        changes = [(d << 1 ^ d >> 7) & 255 for d in ((b - a + 128 & 255) - 128 for a, b in itertools.pairwise(column))]
+        changes += [0] * (-len(changes) % 16)
+        groups = [changes[i:i + 16] for i in range(0, len(changes), 16)]
+        kinds = [0 if not any(g) else 1 if max(g) < 9 else 3 for g in groups]
+        out += bytes(sum(kind << 2 * n for n, kind in enumerate(kinds[i:i + 4])) for i in range(0, len(kinds), 4))
+        for g, kind in zip(groups, kinds, strict=True):
+            if kind == 1:
+                out += bytes(sum(min(v, 3) << 6 - 2 * n for n, v in enumerate(g[i:i + 4])) for i in range(0, 16, 4)) + bytes(v for v in g if v >= 3)
+            elif kind == 3:
+                out += bytes(g)
+    return bytes(out + bytes(max(32 - stride, 0)) + last)
+
+
+def test_packed_numbers_are_read_again():
+    rows = b"".join(struct.pack("<3f", n, n / 3, 7) for n in range(300))
+    assert meshopt.attributes(packed_rows(rows, 12), 300, 12) == rows
+    whole = struct.pack("<2I", (3 & 0xFFFFFF) | (-1 & 255) << 24, -5 & 0xFFFFFF)
+    assert struct.unpack("<2f", meshopt._filtered(whole, "EXPONENTIAL", 4)) == (1.5, -5.0)
+    x, y, z, w = (n / 32767 for n in struct.unpack("<4h", meshopt._filtered(struct.pack("<4h", 0, 0, 0, 2047 & ~3 | 3), "QUATERNION", 8)))
+    assert (x, y, z, w) == (0, 0, 0, 1)
+    assert struct.unpack("<4b", meshopt._filtered(struct.pack("<4b", 0, 0, 127, 0), "OCTAHEDRAL", 4)) == (0, 0, 127, 0)
+    with pytest.raises(AssetError, match="newer way"):
+        meshopt.attributes(b"\xa1" + bytes(40), 1, 4)
+    plain = animal({}, 1)
+    assert meshopt.unpacked(plain) is plain
+
+
+def test_mesh2motion_joins_a_model_and_its_clips(monkeypatch, game):
+    source, walk = sources.SOURCES["mesh2motion"], ("Walk", {"FrontLegA.L": (0.7071, 0, 0, 0.7071)})
+    files = {"fox/model": animal({}, 2, size=2.0), "fox/skeleton": animal({}, 2), "fox/animations/walk": animal({}, 2, clip=walk), "fox/animations/sit": animal({}, 2, clip=walk)}
+    code = {k: hashlib.sha256(v).hexdigest()[:12] for k, v in files.items()}
+    index = {"repo": "a/b@c0", "models": {"fox": ["Fox", "fox", "fox/model", "animal", 1, "", 12, code["fox/model"]]},
+             "rigs": {"fox": [code["fox/skeleton"], [["Walk", "walk", 1, "", code["fox/animations/walk"]], ["Sit", "sit", 1, "", "0" * 12]]]}}
+    monkeypatch.setattr(source, "_index", lambda: index)
+    monkeypatch.setattr(net, "get", lambda url, max_age=None, **_: b"CC0 1.0 Universal" if url.endswith("/c0/LICENSE-CC0.MD") else files[url.split("/static/assets/")[1][:-4]])
+    with pytest.raises(AssetError, match="checksum differs"):
+        source.fetch(source.get("fox"), "glb", "1k")
+    index["rigs"]["fox"][1][1][4] = code["fox/animations/sit"]
+    made = source.fetch(source.get("fox"), "glb", "1k")["model.glb"]
+    assert motion.clips(made) == ["Walk", "Sit"] == source.get("fox").ref["clips"] and "2 clips: Walk, Sit" in source.get("fox").detail
+    assert [c["target"]["path"] for a in glb.document(made)["animations"] for c in a["channels"]] == ["rotation"] * 2
+    assert source.check_license(source.get("fox"))["license"] == "CC0-1.0"
+    with pytest.raises(AssetError, match="Unknown asset id"):
+        source.get("sophia")
 
 
 def test_animations_need_a_body_they_fit():

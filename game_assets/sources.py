@@ -22,7 +22,7 @@ from pathlib import Path
 
 from PIL import Image
 
-from . import FOLDERS, LIBRARY, MY_REPOS, AssetError, convert, glb, keys, labels, licenses, net, packs
+from . import FOLDERS, LIBRARY, MY_REPOS, AssetError, convert, glb, keys, labels, licenses, meshopt, motion, net, packs
 
 DAY, WEEK = 86400, 7 * 86400
 KINDS = ("model", "texture", "hdri", "tileset", "sprite", "background", "ui", "audio", "font", "effect", "voice", "animation")
@@ -273,9 +273,9 @@ def _animations():
     return json.loads((Path(__file__).parent / "animations-index.json").read_text(encoding="utf-8"))
 
 
-def is_animation(motion):
+def is_animation(moving):
     """Clips to play on characters: no body of its own, or many clips beside the mannequin that shows them."""
-    return bool(motion["clips"]) and (not motion["mesh"] or len(motion["clips"]) >= 5)
+    return bool(moving["clips"]) and (not moving["mesh"] or len(moving["clips"]) >= 5)
 
 
 @cache
@@ -306,8 +306,8 @@ def words_of(asset):
     return " ".join(tokens(f"{asset.title} {asset.pack} {asset.id.partition(':')[2]}"))
 
 
-def _with_clips(asset, motion):
-    names = [c[0] for c in motion["clips"]]
+def _with_clips(asset, moving):
+    names = [c[0] for c in moving["clips"]]
     clips = f"{len(names)} clips: {', '.join(names[:8])}{', ...' if len(names) > 8 else ''}"
     return replace(asset, narrow="animation", guessed=asset.guessed - {"kind"}, detail="; ".join(d for d in (asset.detail, clips) if d),
                    tags=f"{asset.tags} {' '.join(names)}")
@@ -319,8 +319,8 @@ def narrowed(asset):
     A model whose file was read (animations-index.json) is no guess: it is an animation or it isn't."""
     if asset.narrow:  # its pack says so
         return asset
-    if asset.kind == "model" and (motion := _animations().get(asset.id)):
-        return _with_clips(asset, motion) if is_animation(motion) else asset
+    if asset.kind == "model" and (moving := _animations().get(asset.id)):
+        return _with_clips(asset, moving) if is_animation(moving) else asset
     words = words_of(asset)
     for narrow, kinds in NARROW.items():
         if asset.kind in kinds and asset.source not in _NEVER_NARROW and _NARROW_WORDS[narrow].search(words):
@@ -351,12 +351,12 @@ def clip_hits(query, source="", pack="", without=()):
     """Animations with a clip of that name, or of another name for that move, like 'jump': their file names don't say which clips are inside.
     Only those of one source or pack when asked, or not of some sources, and those are picked before anything is fetched."""
     out = []
-    for asset_id, motion in _animations().items():
+    for asset_id, moving in _animations().items():
         site = re.split(r"[:/]", asset_id, maxsplit=1)[0]
         if source and site != source or site in without or pack and not asset_id.startswith(f"{pack}:"):
             continue
-        hits = {c[0]: score for c in motion["clips"] if (score := _clip_match(query, c[0]))}
-        if is_animation(motion) and hits:
+        hits = {c[0]: score for c in moving["clips"] if (score := _clip_match(query, c[0]))}
+        if is_animation(moving) and hits:
             try:
                 asset = narrowed(find(asset_id)[1])
                 out.append(replace(asset, score=max(hits.values()), detail=f"{asset.detail}; clips for '{query}': {', '.join(hits)}"))
@@ -385,8 +385,8 @@ def _characters(assets):
 def moves_of(asset, end=math.inf):
     """The names of the moves a character comes with: the clips in a model, or the files of the same character beside a sprite. None: can't be told without more work.
     end: when a model that is still loading is let go (time.monotonic())."""
-    if motion := _animations().get(asset.id):
-        return [c[0] for c in motion["clips"]]
+    if moving := _animations().get(asset.id):
+        return [c[0] for c in moving["clips"]]
     if "clips" in asset.ref:  # its source has read the file
         return asset.ref["clips"]
     if asset.kind == "model":
@@ -2031,6 +2031,95 @@ class PixelGrove(Source):
         return first_frame(self.fetch(asset, "", "1k")["sprite.png"], asset.ref["frame"])
 
 
+class Mesh2Motion(Source):
+    """The CC0 models and clips of the Mesh2Motion app. It keeps every clip in a file of its own; here a model comes with the clips of its skeleton in one file,
+    and the clips for people come as sets, by what they are for."""
+    name = "mesh2motion"
+    # What a person comes with by itself; the rest is in the sets.
+    PEOPLE = ("idle-a", "walk", "jog", "jump-2", "interact", "punch-jab", "hit-chest", "death-a")
+    UNDEAD = ("zombie-idle", "zombie-walk", "zombie-run", "zombie-scratch", "zombie-yell", "hit-chest", "death-a")
+    # {id: (title, the model that shows them, the clips' tag)}
+    SETS = {"animal-moves": ("Animations for Dogs, Cats, Foxes and Other Four-legged Animals", "fox", ""), "horse-moves": ("Animations for Horses and Other Hoofed Animals", "horse", "")} | {
+        f"people-{tag.replace(' ', '-')}": (f"{what} Animations for People", "man", tag) for tag, what in {
+            "locomotion": "Walking, Running, Jumping and Swimming", "idles": "Standing and Idle", "combat melee": "Sword, Staff and Spear Fighting", "combat ranged": "Bow, Pistol, Rifle and Throwing",
+            "combat unarmed": "Punching and Kicking", "combat defense": "Blocking and Dodging", "combat reactions": "Getting Hit and Dying", "activities": "Work, Farming and Everyday", "abilities": "Magic and Superpower",
+            "emotes": "Dance and Greeting", "emotions": "Emotion", "zombie": "Zombie", "motion-capture": "Fishing, Golf, Cheering and Turning"}.items()}
+
+    @staticmethod
+    @lru_cache(maxsize=1)
+    def _index():
+        """{"repo": "repo@commit", "models": {key: [title, rig, file, words, size of its steps, who made it, triangles, start of the sha256]}, "rigs": {rig: [start of the skeleton's sha256, [[clip, file, seconds, tag, start of the sha256]]]}}"""
+        return json.loads((Path(__file__).parent / "mesh2motion-index.json").read_text(encoding="utf-8"))
+
+    @property
+    def label(self):
+        rigs = self._index()["rigs"].values()
+        return (f"Mesh2Motion (GitHub), {sum(len(clips) for _, clips in rigs)} clips and the {len(self._index()['models'])} models they were made for: a fox, dog, panda, horse, birds, dragon, T-Rex, spider, snake, shark and whale that move, "
+                "retro people, and sets of clips for people and for animals on four legs")
+
+    def _clips(self, key):
+        """[its clips, as the index has them]"""
+        if key in self.SETS:
+            _, model, tag = self.SETS[key]
+            return [c for c in self._index()["rigs"][self._index()["models"][model][1]][1] if tag in ("", c[3])]
+        rig = self._index()["models"][key][1]
+        clips = self._index()["rigs"][rig][1]
+        if rig != "human":
+            return clips
+        by_file = {c[1]: c for c in clips}
+        return [by_file[f] for f in (self.UNDEAD if key.startswith("monster") else self.PEOPLE)]
+
+    def _asset(self, key, score=0.0):
+        title, model, _ = self.SETS.get(key, ("", key, ""))
+        own, rig, _, words, _, by, triangles, _ = self._index()["models"][model]
+        names = [c[0] for c in self._clips(key)]
+        moves = bool(title)
+        return Asset(f"{self.name}:{key}", self.name, title or own, "model", by or "Mesh2Motion", f"https://github.com/{self._index()['repo'].partition('@')[0]}", look="lowpoly", tags=f"{'' if moves else words} rigged animated {' '.join(names)}",
+                     formats=["glb"], narrow="animation" if moves else "", score=score, ref={"model": model, "key": key, "clips": names},
+                     detail=(f"for asset_place moves=, shown on a {own.lower()}; " if moves else f"{triangles:,} triangles; ") + f"{len(names)} clips: {', '.join(names[:20])}{', ...' if len(names) > 20 else ''}"
+                     + ("; more with moves= from " + f"{self.name}:people-..." if rig == "human" and not moves else ""))
+
+    def search(self, query, kind):
+        index = self._index()["models"]
+        found = [self._asset(key, score) for key in (*index, *self.SETS)
+                 if (score := match(query, self.SETS[key][0] if key in self.SETS else index[key][0], f"{'' if key in self.SETS else index[key][3]} {' '.join(c[0] for c in self._clips(key))}"))]
+        return of_kind(found, kind)
+
+    def get(self, rest):
+        if rest not in self.SETS and rest not in self._index()["models"]:
+            raise AssetError(f"Unknown asset id: {self.name}:{rest}. Use an id from asset_search.")
+        return self._asset(rest)
+
+    def _url(self, path):
+        return "https://raw.githubusercontent.com/{}/{}/{}".format(*self._index()["repo"].split("@"), path)
+
+    def _file(self, path, expected):
+        data = net.get(self._url(f"static/assets/{path}.glb"))
+        if not hashlib.sha256(data).hexdigest().startswith(expected):
+            raise AssetError(f"Damaged download (checksum differs): {self.name} {path}")
+        return meshopt.unpacked(data)
+
+    def origin(self, asset):
+        repo, commit = self._index()["repo"].split("@")
+        return {"repo": f"https://github.com/{repo}", "commit": commit, "file": self._url(f"static/assets/{self._index()['models'][asset.ref['model']][2]}.glb")}
+
+    def check_license(self, asset):
+        url = self._url("LICENSE-CC0.MD")
+        return evidence(licenses.classify_file("LICENSE", net.get(url).decode("utf-8", "replace")), url, stated_by="Mesh2Motion, for all its models, rigs and animations")
+
+    def thumb(self, asset):
+        return None  # the preview draws it
+
+    def fetch(self, asset, fmt, resolution):
+        if fmt != "glb":
+            raise AssetError(f"{self.name} models come as glb only.")
+        _, rig, path, _, size, _, _, code = self._index()["models"][asset.ref["model"]]
+        clips = self._clips(asset.ref["key"])
+        with ThreadPoolExecutor(6) as pool:
+            model, skeleton, *moves = pool.map(lambda f: self._file(*f), [(path, code), (f"{rig}/skeleton", self._index()["rigs"][rig][0]), *((f"{rig}/animations/{c[1]}", c[4]) for c in clips)])
+        return {"model.glb": motion.same_rig(model, skeleton, [(c[0], data) for c, data in zip(clips, moves, strict=True)], size)}
+
+
 class AutoSprite(Source):
     """The free library of AutoSprite: characters, props and effects drawn frame by frame, and 3D models, all made with its own AI tool (autosprite-index.json, made by scripts/make_autosprite.py, which measured every file).
     A character is one result. Each of its other sheets has an id of its own: autosprite:witch/walk-up."""
@@ -3450,7 +3539,7 @@ class Iconify(Source):
 BRANDS = "can show a real brand"
 SOURCES = {s.name: s for s in (
     PolyHaven(), AmbientCG(), PolyPizza(), OpenAssets(), Mint(), Avatars(), Smithsonian(), OpenGameArt(), OpenGameArtBy(), GodotStore(), Kenney3D(), Cleveland(),
-    ThreeDAssets(), Spritefetch(), FreeGame3D(), Polyfork(), Grab3D(), Icosa(), Sketchfab(), TheMet(), Scenario(), Fsd50k(), PurpleMaple(), PixelGrove(), AutoSprite(), LazyTextures(), TextureCan(),
+    ThreeDAssets(), Spritefetch(), FreeGame3D(), Polyfork(), Grab3D(), Icosa(), Sketchfab(), TheMet(), Scenario(), Fsd50k(), PurpleMaple(), PixelGrove(), Mesh2Motion(), AutoSprite(), LazyTextures(), TextureCan(),
     Hub3D("googlepoly", "Google Poly, the models its makers shared before it closed", look="lowpoly", credit="CC-BY-3.0"),
     Hub3D("abo", "Amazon Berkeley Objects, furniture and household products in real size", look="realistic", credit="CC-BY-4.0", note=BRANDS),
     Hub3D("simready", "NVIDIA SimReady, props, tools and food", look="realistic", credit="CC-BY-4.0", note=BRANDS),
@@ -3477,7 +3566,7 @@ SOURCES = {s.name: s for s in (
 
 # Whose word the license is where a placement checks it. "a copy": someone who passes the art on repeats what the maker said.
 SAID_BY = {name: who for who, names in {
-    "the maker": "polyhaven ambientcg openassets mint scenario lazytextures texturecan polyfork quaternius kaykit superpowers lowpolyworld scandihome gobkit sint purplemaple pixelgrove autosprite",
+    "the maker": "polyhaven ambientcg openassets mint scenario lazytextures texturecan polyfork quaternius kaykit superpowers lowpolyworld scandihome gobkit sint purplemaple pixelgrove autosprite mesh2motion",
     "the uploader": "opengameart opengameart_by godotstore fsd50k icosa sketchfab",
     "the museum": "smithsonian cleveland themet",
     "the site": "polypizza avatars 3dassets spritefetch freegame3d grab3d iconify",

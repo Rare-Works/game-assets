@@ -1,6 +1,12 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.85.0 - 2026-12-28
+### Added
+- `moves` also fits clips to animals on four legs (#287): a husky, a cow or a sheep can sit, sleep, bow, trot or graze with the clips of another animal. Legs with one bone or seven, and paws that hang on the root, are fine, and the paws stay on the ground. An animal whose bones have names that say nothing is refused, and so are a person's moves on an animal.
+- New source: Mesh2Motion (`mesh2motion`), 38 CC0 models with a skeleton and 333 clips: a fox, dog, panda, horse, birds, dragon, T-Rex, spider, snake, shark and whale, retro people, and sets of clips for people and for animals (#287).
+- `asset_preview` says when a model goes on four legs and where to get more moves for it.
+
 ## 0.84.0 - 2026-12-27
 ### Added
 - Packs on GitHub that say what each file is are searched by that too, and results show it (#281): SFX Kit (what a sound is like and what it suits), Retro UI Sounds, and OpenKit's props, icons and tiles.

@@ -10,7 +10,7 @@ from game_assets import AssetError, glb, sources
 
 OUT = Path(sources.__file__).parent / "animations-index.json"
 # The sources that hold animation files; the others are single models (Poly Pizza, Mint) or have none (checked December 2026).
-SOURCES = ("opengameart", "opengameart_by", "superpowers", "github")
+SOURCES = ("opengameart", "opengameart_by", "superpowers", "github", "mesh2motion")
 
 
 def candidates():

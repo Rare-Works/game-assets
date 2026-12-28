@@ -14,7 +14,7 @@ import miniaudio
 import resvg_py
 from PIL import Image, ImageDraw, ImageFont
 
-from . import CACHE, AssetError, convert, fonts, glb, joins, labels, materials, motion, net, packs, play, sheets, sources
+from . import CACHE, AssetError, convert, fonts, fourlegs, glb, joins, labels, materials, motion, net, packs, play, sheets, sources
 from .project import inside
 
 CELL, LABEL, COLUMNS = 256, 34, 4
@@ -416,10 +416,11 @@ def _inside(source, asset):
         first = [f"faces {faces}"] if (faces := glb.facing(data)) else []
     if bones := glb.motion(data)["joints"]:
         first.append(f"rigged, {len(bones)} bones")
-        if PEOPLE.search(asset.title):
-            try:
-                motion.Rig(data)
-            except (AssetError, ValueError, LookupError, TypeError, ZeroDivisionError, struct.error) as e:
+        try:
+            if isinstance(motion.rigged(data), fourlegs.Animal):
+                first.append("goes on four legs: asset_place puts more moves on it with those of an animal, like moves='mesh2motion:animal-moves'")
+        except (AssetError, ValueError, LookupError, TypeError, ZeroDivisionError, struct.error) as e:
+            if PEOPLE.search(asset.title):
                 first.append(f"asset_place with moves won't work on it: it {e if isinstance(e, AssetError) else 'has bones that cannot be read here'}")
     elif (thin := glb.thin_end(data)) and (thin[1] != "y" or HELD.search(asset.title)):
         first.append(f"{'stands upright' if thin[1] == 'y' else f'long along {thin[1]}'}, with its thinner end at {thin}: on a gun that is mostly the muzzle, but check the drawings")

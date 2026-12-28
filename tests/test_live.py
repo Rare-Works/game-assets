@@ -232,6 +232,14 @@ def test_gobkit_places_a_character_that_moves(game):  # its models come without 
     assert project.load(game)["assets"]["hero"]["license"] == "CC0-1.0"
 
 
+def test_an_animal_gets_the_moves_of_another(game):
+    cow = next(a for a in sources.SOURCES["quaternius"].search("cow", "model") if a.title == "Cow")
+    placed, *_ = project.place(game, cow.id, "cow", moves="mesh2motion:animal-moves", clips="Sit, Sleep")
+    assert {"Sit", "Sleep"} <= {c[0] for c in glb.motion((game / placed[0]).read_bytes())["clips"]}
+    placed, *_ = project.place(game, "mesh2motion:t-rex", "t-rex")
+    assert "Roar" in {c[0] for c in glb.motion((game / placed[0]).read_bytes())["clips"]} and project.load(game)["assets"]["t-rex"]["license"] == "CC0-1.0"
+
+
 @pytest.mark.parametrize("name, query, kind", [("3dassets", "barrel", "model"), ("spritefetch", "grass", "tileset"), ("freegame3d", "red brick", "texture"),
                                                ("freegame3d", "gold matcap", "texture"), ("polyfork", "barrel", "model"), ("grab3d", "barrel", "model"),
                                                ("icosa", "barrel", "model"), ("themet", "helmet", "sprite"), ("scenario", "helmet", "model"), ("fsd50k", "thunder", "audio"), ("purplemaple", "boss battle", "audio"), ("pixelgrove", "knight", "sprite"), ("objaverse", "barrel", "model"), ("lazytextures", "wood", "texture"), ("texturecan", "wood", "texture"), ("iconify", "sword", "ui"),

@@ -1401,7 +1401,7 @@ def fits(root, slot):
     else:
         best, closest = score[0]
         out.append(f"None of the placed {what} has the same skeleton (closest: {closest}, {best:.0%} of the bones). The clips won't play on "
-                   f"{'them' if animation else 'it'} as they are. asset_place with the character, moves=<id of the animation> and clips puts them on it, if it has two arms and two legs.")
+                   f"{'them' if animation else 'it'} as they are. asset_place with the character, moves=<id of the animation> and clips puts them on it, if both have two arms and two legs, or both go on four legs.")
     return out
 
 
