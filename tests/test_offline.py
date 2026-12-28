@@ -1613,6 +1613,54 @@ def test_final_art_keeps_the_credit_it_owes(library, game, monkeypatch):
     assert not shown()
 
 
+def test_a_wrong_credit_is_put_right_without_the_art(library, game, monkeypatch, tmp_path):
+    credit_art(library, monkeypatch, "Sam Le")
+    server.project_style(str(game), credit=True)
+    paths = [project.place(game, f"library:a:{SHEET}", slot)[0][0] for slot in ("oak", "elm")]
+    data = json.loads((game / project.MANIFEST).read_text())
+    data["made_from"] = {"public/icon.png": "oak"}
+    (game / project.MANIFEST).write_text(json.dumps(data))
+    page, art = "https://example.org/oak", [(game / p).read_bytes() for p in paths]
+    out = server.asset_finalize(str(game), "oak", author="Sam Lee")
+    data, shown = project.load(game), (game / project.CREDITS).read_text()
+    assert "corrected in elm, oak" in out and "Its source says Sam Le." in out and "Sam Le (" not in shown
+    assert project.credits(data) == [licenses.credit_line("Oak", "Sam Lee", page, "CC-BY-4.0")] and data["made_from"]["public/icon.png"]["author"] == "Sam Lee"
+    assert {a["status"] for a in data["assets"].values()} == {"placeholder"} and [(game / p).read_bytes() for p in paths] == art
+    # the correction is still there after its file was fetched again
+    (game / paths[0]).unlink()
+    assert "1 files are back" in server.asset_restore(str(game)) and project.load(game) == data
+    # what the source states is not up for a correction, and nothing is changed by trying
+    for wrong in ({"license": "CC0-1.0"}, {"source": "https://example.org"}, {"title": "Tree"}, {"author": "Bo", "license": "CC0-1.0"}, {"author": "unknown"}, {}, {"author": "Sam Lee"},
+                  {"author": "Bo", "feet": True}, {"author": "Bo", "lod": "auto"}):
+        with pytest.raises(AssetError):
+            server.asset_finalize(str(game), "oak", **wrong)
+    assert project.load(game) == data
+    # a changed copy of it that is final keeps the license that was read
+    (new := tmp_path / "new.png").write_bytes(b"lighter")
+    server.asset_finalize(str(game), "oak", str(new), "Sam Lee", "CC-BY-4.0", page, "Oak")
+    with pytest.raises(AssetError, match="license of slot oak can't be corrected"):
+        server.asset_finalize(str(game), "oak", license="owned by the studio")
+    server.asset_finalize(str(game), "oak", author="Sam Le", title="Old oak")  # it was right after all
+    entry = project.load(game)["assets"]["oak"]
+    assert (entry["title"], entry["status"]) == ("Old oak", "final") and entry["credit"] == licenses.credit_line("Oak", "Sam Le", page, "CC-BY-4.0") + " (changed for this game)"
+
+
+def test_the_credit_of_final_art_is_what_the_user_says_last(library, game, tmp_path):
+    library("a", {"License.txt": b"Creative Commons Zero, CC0", SHEET: b"one"})
+    project.place(game, f"library:a:{SHEET}", "oak")
+    (new := tmp_path / "new.png").write_bytes(b"final")
+    with pytest.raises(AssetError, match="all required"):
+        server.asset_finalize(str(game), "oak", str(new), "Ann")
+    server.asset_finalize(str(game), "oak", str(new), "An", "owned by the studio", "drawn by hand", "Oak")
+    assert "must show" not in server.asset_finalize(str(game), "oak", author="Ann")
+    assert "No credit line was written" in server.asset_finalize(str(game), "oak", license="CC-BY")
+    said = server.asset_finalize(str(game), "oak", license="CC-BY-4.0", source="https://example.org/ann")
+    line = licenses.credit_line("Oak", "Ann", "https://example.org/ann", "CC-BY-4.0")
+    assert line in said and project.credits(project.load(game)) == [line]
+    server.asset_finalize(str(game), "oak", license="owned by the studio")
+    assert not project.credits(project.load(game)) and server.asset_audit(str(game), short=True)
+
+
 @pytest.mark.parametrize("text, same", [
     ("https://example.org/oak", True), ("made from https://example.org/oak/, smaller", True), ("`https://example.org/oak`", True), ("[Oak](https://example.org/oak).", True),
     ("http://www.example.org/oak", True), ("*https://example.org/oak*", True), ("https://example.org/oak#files", True), ("https://example.org/oak: made smaller", True),

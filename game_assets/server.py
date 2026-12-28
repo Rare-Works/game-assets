@@ -772,10 +772,10 @@ def asset_label(ids: Annotated[list[str], _about("Asset ids from asset_search, o
                 look: Look = "", view: View = "", tile_px: TilePx = 0,
                 kind: Annotated[str, _about("Only for pictures and models that are another kind: sprite, tileset, texture, background, ui or effect; animation or model. Empty: unchanged.")] = "",
                 clear: Annotated[bool, _about("Remove the saved labels from these ids instead.")] = False) -> str:
-    """Save what art looks like, for art that doesn't state it or states it wrong. Every later search in every project on this computer uses it.
-    Use it after asset_preview, for results marked NOT SURE or labeled wrong. Only label what you saw; leave out what you can't tell.
-    It writes only to this computer's label file, never to the art. Labels other users shared through the game-assets repo also count; the user's own win.
-    For packs the user already has, library_note says more."""
+    """Label assets from asset_search with the look, view, tile size or kind you saw in asset_preview, because their source doesn't state it or states it wrong. Every later search in every project on this computer uses the labels.
+    Use it for results marked NOT SURE or sorted wrong. Only label what you saw, and leave out what you can't tell.
+    For a pack the user downloaded themselves, use library_note instead: that also records who made it and its license. asset_label never says anything about a license.
+    It writes only to this computer's label file, never to the art. A new label replaces the old one, and clear=true removes it. Labels that other users shared through the game-assets repo also count, but the user's own come first."""
     look, view = _labels(look, view, kind)
     changes = {k: v for k, v in {"look": look, "view": view, "tile_px": tile_px, "kind": kind}.items() if v}
     if not ids or bool(changes) == clear:
@@ -800,8 +800,9 @@ def asset_label(ids: Annotated[list[str], _about("Asset ids from asset_search, o
 
 @tool(read_only=True)
 def asset_choices() -> str:
-    """What the user can ask for: looks, views, kinds, themes that find a lot, and example prompts.
-    Use it when they ask what there is or how to filter, or when a request is too vague to search for. You know what the game needs? asset_search. For the sources and packs themselves, asset_sources."""
+    """List what the user can choose from: every look, view and kind that asset_search knows, themes that many assets fit, and example prompts to copy.
+    Use it when the user asks what there is or how to filter, or when their request is too vague to search for: offer them the choices that suit their game.
+    When you already know what the game needs, use asset_search instead. To list the sources and packs the art comes from, use asset_sources."""
     return choices.text()
 
 
@@ -976,7 +977,7 @@ def style_option(project: Project, option: Annotated[str, _about("The look's nam
                  remove: Annotated[bool, _about("Take this look out, with its placeholder files. Only when the user doesn't want it any more.")] = False,
                  pick: Annotated[bool, _about("The user chose this look: it becomes the project's style and the other looks go. Only after they said so.")] = False,
                  why: Annotated[str, _about("With pick: one line on why the user chose it, in their words. Kept for the next session.")] = "") -> str:
-    """Compare looks while the user hasn't decided the style: add one or change it, and pick=true once they have chosen. Make 2 to 4 that really differ.
+    """Compare looks while the user hasn't decided the style: add one or change it, and pick=true once they have chosen. Make 2 to 4 looks that really differ.
     Fill each with asset_place(option=...), using the same slot names in every option. This writes game-assets.json and ASSET_CREDITS.md only, and returns every option.
     pick ends the comparison: the look's files move to the normal paths, and the other looks' placeholders are removed (the manifest keeps what they were made of).
     rename moves the look's files too, and remove deletes them. None of these ever removes final art, and rename and remove leave files changed by hand alone."""
@@ -1252,7 +1253,7 @@ def asset_lod(project: Project, slot: Slot,
               quality_check: Annotated[bool, _about("Use Blender to check silhouettes and local colors across views and return visual evidence.")] = False,
               retry: Annotated[bool, _about("With quality_check, try a higher ratio once per flagged level and use it only if checked and distinct.")] = False):
     """Make lighter copies of a placed 3D model, with fewer triangles, for when it is far away or there are many of it. Works on a GLB placeholder or final model, with the optional glTF Transform CLI.
-    Use it after asset_place when a model is heavy and also seen from a distance. Many draws because of several textures, not triangles? asset_atlas. Skip it in an engine that makes its own LODs, like Unreal's Nanite.
+    Use it after asset_place when a model is heavy and also seen from a distance. When it has many draws because of several textures, use asset_atlas instead. Skip it in an engine that makes its own LODs, like Unreal's Nanite.
     For every model of a project at once, project_style(lod="auto"). Running it again replaces the set.
     Each level starts from the original. The error limit may leave more triangles. Levels without further savings are skipped.
     Supports static meshes, node animations and skins with up to four weights per vertex. Check clips in motion before switching.
@@ -1294,12 +1295,13 @@ def asset_lod(project: Project, slot: Slot,
 def asset_atlas(project: Project, slot: Slot, option: Option = "",
                 join_meshes: Annotated[bool, _about("Join compatible meshes in the copy. Only enable if their parts never need to move separately.")] = False) -> str:
     """Make a copy of a placed 3D model that takes fewer draws, by packing its textures together. For a static model with two or more sets of textures; too many triangles is what asset_lod is for.
+    The original model stays exactly as it is, and the game keeps using it until its code loads the copy. Running it again replaces the copy.
     Packs a GLB placeholder's base color, normal, metallic-roughness, occlusion and emissive maps in a separate .atlas.glb.
     Needs two distinct sets of embedded PNG or JPEG pictures with UVs within 0 to 1. Maps with matching dimensions,
     UV sets and compatible samplers share a layout. Other maps keep their original UVs.
     Joins compatible triangles within meshes and estimates extra savings from join_meshes. Leave it off for moving parts.
     Writes the managed copy and its manifest entry only if estimated draws or file size decrease.
-    Reports both measurements. Only the base color atlas can use JPEG. All other atlases are lossless PNG. Stays offline."""
+    Reports both measurements. Only the base color atlas can use JPEG. All other atlases are lossless PNG."""
     rel, info, credit = games.make_atlas(games.root_of(project), f"{option}/{slot}" if option else slot, join_meshes=join_meshes)
     stats = (f"Estimated draw calls (one per primitive instance): {info['original_draws']:,} → {info['draws']:,}. "
              f"GLB size: {info['original_bytes']:,} → {info['bytes']:,} bytes.")
@@ -1327,7 +1329,7 @@ def asset_atlas(project: Project, slot: Slot, option: Option = "",
 def asset_remove(project: Project, slot: Annotated[str, _about("A placeholder slot that asset_place made, or several with commas.")], option: Option = "") -> str:
     """Take a placeholder out of the game, or several in one call: its files are deleted and its record and credit line are removed from game-assets.json and ASSET_CREDITS.md.
     Use it when the game no longer needs that art. To swap it for other free art use asset_place(replace=true); for final art, asset_finalize.
-    Final art is never deleted, and a file changed by hand since it was placed is left alone. Can one of several not be removed? Then none is."""
+    There is no undo, but asset_place can fetch the same art again by its id. Final art is never deleted. When a slot holds final art or a file that was changed by hand, the call stops with the reason and removes nothing, also none of the others."""
     slots = list(dict.fromkeys(s.strip() for s in slot.split(",") if s.strip())) or [slot]
     gone = games.remove(games.root_of(project), *(f"{option}/{s}" if option else s for s in slots))
     return "\n".join([f"Removed slot{'s' * (len(slots) > 1)} {', '.join(slots)}. Deleted (take these paths out of the game code):", *(f"  {f}" for f in gone)])
@@ -1350,10 +1352,10 @@ def asset_restore(project: Project) -> str:
 
 
 @tool(destructive=True)
-def asset_finalize(project: Project, slot: Annotated[str, _about("A placeholder slot that asset_place made.")],
-                   path: Annotated[str, _about("The final file, or a folder with the same file names as the placeholder. For a sheet placed with play, a new sheet of the same size is enough.")],
-                   author: Annotated[str, _about("Who made the final art.")], license: Annotated[str, _about("Its license, like 'proprietary' or 'CC0-1.0'.")],
-                   source: Annotated[str, _about("Where it came from: a link, or 'made for this game'.")],
+def asset_finalize(project: Project, slot: Annotated[str, _about("A placeholder slot that asset_place made. To correct a credit: any slot.")],
+                   path: Annotated[str, _about("The final file, or a folder with the same file names as the placeholder. For a sheet placed with play, a new sheet of the same size is enough. Empty: only correct the credit of what is there.")] = "",
+                   author: Annotated[str, _about("Who made the art. Required with path.")] = "", license: Annotated[str, _about("Its license, like 'proprietary' or 'CC0-1.0'. Required with path.")] = "",
+                   source: Annotated[str, _about("Where it came from: a link, or 'made for this game'. Required with path.")] = "",
                    title: Annotated[str, _about("A name for it. Empty: the slot's name.")] = "",
                    feet: Annotated[bool, _about("Move a sprite's drawing inside its picture, so its feet stand where the old ones stood. A model (glb): give it the pivot and the size of the old one. Only with the user's yes.")] = False,
                    lod: LodSetting = None) -> str:
@@ -1362,7 +1364,14 @@ def asset_finalize(project: Project, slot: Annotated[str, _about("A placeholder 
     as given: ask the user if you don't know them, don't guess. asset_audit then counts the slot as final.
     The answer says when a sprite's feet, or a model's pivot and size, are not what the old ones were, so it would float or sink: feet=true puts that right.
     For a model it also names the clips and bones the old one had and this one lacks. Tell the user.
-    Regenerates LODs from the final art using the slot or project setting unless overridden here."""
+    Regenerates LODs from the final art using the slot or project setting unless overridden here.
+    To correct a wrong credit, leave path out and give only what is wrong: no file changes, and a placeholder stays a placeholder. Only with what the user or the maker says, never a guess.
+    A license or source that the tool checked itself can't be changed, only the maker's name."""
+    if not path:
+        if feet or lod is not None:
+            raise AssetError("feet and lod go with path. Nothing was changed.")
+        slots, said = games.correct(games.root_of(project), slot, author=author, license=license, source=source, title=title)
+        return "\n".join([f"Credit corrected in {', '.join(slots)}. No art was changed.", *said])
     files, said = games.finalize(games.root_of(project), slot, path, author, license, source, title, feet, lod_setting=lod)
     return "\n".join([f"Slot {slot} now holds the final art:", *(f"  {f}" for f in files), *said])
 
@@ -1420,7 +1429,7 @@ def scene_look(project: Project,
                around: Annotated[str, _about("The name of a thing from an earlier answer: the picture shows it and what is near it. Empty: the whole scene.")] = "",
                picture: Annotated[bool, _about("Also give a picture of the scene.")] = True, editor: Editor = "") -> list[str | Image]:
     """See the scene that is open in the user's Unity, Godot, Unreal or Blender: every thing in it with its place and size, and a picture.
-    Use it before scene_add to find where something goes, and after scene_add and scene_change to check how it looks. For the files of a game, not its scene: asset_audit.
+    Use it before scene_add to find where something goes, and after scene_add and scene_change to check how it looks. For the files of a game and not its scene, use asset_audit.
     It works when the user has switched it on in the editor's Game Assets panel. Is it off, or closed? The answer says how to switch it on: ask the user."""
     said = scene.ask(games.root_of(project), {"do": "look", "find": [w.strip().lower() for w in find.split(",") if w.strip()], "around": around, "picture": picture}, editor)
     rows = said["things"]
@@ -1432,9 +1441,12 @@ def scene_look(project: Project,
 def scene_add(project: Project, slot: Annotated[str, _about("A slot that asset_place filled, like 'barrel'.")],
               spots: Annotated[list[Spot], _about("One for each copy. Not needed for a surface, a sky or a sound that plays everywhere.")] = [],
               on: Annotated[list[str], _about("Surfaces only: the names of the things that get it, as scene_look shows them.")] = [], editor: Editor = "") -> str:
-    """Put a slot's art in the scene that is open in the user's editor: models, pictures and sounds at the spots given, a surface on the things named, a sky around it all.
-    The art must be in the game first (asset_place), and scene_look tells where it goes. To move or take out what is already there, scene_change: adding again gives a second one.
-    Each call is one step that the user can undo. A slot, a surface or a switch in the editor that isn't there gives an error, and nothing is added. Nothing is saved: that stays up to the user. Look again afterwards."""
+    """Put a slot's art in the scene that is open in the user's editor. What to pass depends on the art:
+    a model, picture or sound goes at each place in spots, so three spots give three copies: spots=[{"at": [2, 0, 5], "turn": [0, 90, 0]}].
+    A texture goes on things that are already in the scene, named in on: on=["Floor", "Wall_2"]. A sky, or a sound that plays everywhere, needs neither.
+    The art must be in the game first (asset_place). Get places and names from scene_look, and call it again afterwards to check the result.
+    To move or take out what was added, use scene_change: calling scene_add again gives a second copy.
+    Each call is one step that the user can undo. If the slot or a named thing doesn't exist, or the editor's switch is off, you get an error and nothing is added. The scene isn't saved: that is up to the user."""
     root = games.root_of(project)
     if len(spots) > 200:
         raise AssetError("At most 200 at a time.")
@@ -1448,8 +1460,8 @@ def scene_change(project: Project, thing: Annotated[str, _about("Its name, as sc
                  turn: Annotated[list[float], _about("Its new turn, as in scene_add. Empty: stays.")] = [],
                  scale: Annotated[float, _about("How big it is, 1 being its own size. 0: stays.")] = 0,
                  remove: Annotated[bool, _about("Take it out of the scene. Its files stay in the game.")] = False, editor: Editor = "") -> str:
-    """Move, turn or scale a thing in the open scene, or take it out. Only things scene_add put there; what the user made is refused. For a new thing or another copy, scene_add.
-    What you don't give stays as it is. remove goes alone, not with a move. Each call is one step that the user can undo, and nothing is saved. Look with scene_look afterwards."""
+    """Move, turn or scale a thing in the open scene, or take it out. Only things scene_add put there; what the user made is refused. For a new thing or another copy, use scene_add.
+    What you don't give stays as it is. remove can't be combined with a move. Each call is one step that the user can undo, and nothing is saved. Look with scene_look afterwards."""
     if not (at or turn or scale or remove):
         raise AssetError("Say what to change: at, turn, scale or remove.")
     if remove and (at or turn or scale):
@@ -1494,7 +1506,7 @@ def asset_sources(source: Annotated[str, _about("quaternius, kaykit, superpowers
                   page: Annotated[int, _about("With find: the next part of a long list of the user's itch.io packs.")] = 1) -> str:
     """List the sources asset_search reads, the packs of one source, and the zips in the library folder with the license found in each.
     Use it to pick a source or pack for asset_search(source=..., pack=...), or to check what the user put in the library folder.
-    find looks for more places with free art instead, when asset_search has nothing that fits: always try that first. It adds nothing by itself. It lists packs the user owns on itch.io
+    find looks for more places with free art instead, when asset_search has nothing that fits: always try that first. It only lists places and doesn't add any of them to the search: packs the user owns on itch.io
     ("itch" lists them all; needs `game-assets key itch`), GitHub repos whose owner put them under CC0 (source_add makes one searchable), then other sites with free art from the
     Free Game Dev Assets catalog: those the user downloads in a browser and puts in the library folder (library_note for the license)."""
     if find:
@@ -1536,9 +1548,10 @@ def source_add(repo: Annotated[str, _about("owner/name of a GitHub repo, like on
                tags: Tags = "", kind: Annotated[str, _about("What its pictures are, like texture or ui, if not sprites.")] = "",
                only: Annotated[str, _about("A regular expression for the paths to use, to leave out screenshots and the like.")] = "",
                remove: Annotated[bool, _about("Take a repo out again that was added with this tool. Goes with repo alone.")] = False) -> str:
-    """Add a GitHub repo to this user's sources, for every project: asset_search then finds its art. Only with a CC0 license file in the repo.
+    """Add a GitHub repo to this user's sources, for every project: asset_search then finds its art. It works without a GitHub account.
+    The repo needs a CC0 license file. Without one, or with any other license beside it, nothing is added and the answer says which file is the reason.
     Read its README first: the art must be the owner's own, not collected from other sites. Adding a repo again updates it to its newest commit.
-    remove=true takes one out of the list again. Art from it that is already in a game stays there. For art the user has as files, library_note."""
+    remove=true takes one out of the list again. Art from it that is already in a game stays there. For art the user has as files on this computer, use library_note."""
     if remove:
         if any([look, view, tile_px, tags, kind, only]):
             raise AssetError("remove goes with repo alone. Nothing was changed.")
@@ -1555,7 +1568,8 @@ def library_note(zip_name: Annotated[str, _about("The pack's name as asset_sourc
                  page: Annotated[str, _about("The https link the license was read on.")] = "",
                  license: Annotated[str, _about("Only for a pack with no license file: what the download page says, like CC0 or CC-BY 4.0.")] = "",
                  stated_by: Annotated[str, _about("Who read the license on that page, like 'the user'.")] = "") -> str:
-    """Describe a pack the user already has: a zip, folder or Unity package in the library folder, or in a folder added with `game-assets folder`. look, view, tile_px and tags make it easier to find: set them after a preview.
+    """Describe a pack the user downloaded themselves: a zip, folder or Unity package in the library folder, or in a folder added with `game-assets folder`. For art from the online sources, use asset_label instead.
+    look, view, tile_px and tags make it easier to find: set them after a preview. Calling it again changes only what you give.
     It writes a note file in the library folder, never in the pack. license, page and stated_by are only for a pack with no license file inside:
     the user reads the license on the download page and says what it is.
     CC0, or a credit-only license (CC-BY, OGA-BY 3.0) that a project can allow with project_style(credit=true).

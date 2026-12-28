@@ -5,6 +5,7 @@ A placeholder and the final art that replaces it share the slot, so the code nev
 
 While the look is still open, a project can hold options: named looks with the same slots in each, kept apart as option/slot and under
 <asset_dir>/options/<option>/. pick() moves the chosen one to the normal paths and clears the others out."""
+import dataclasses
 import datetime
 import hashlib
 import json
@@ -1197,6 +1198,73 @@ def finalize(root, slot, path, author, license, source, title="", same_feet=Fals
     return placed, said
 
 
+def _by(asset, entry):
+    """The asset with the maker's name as the user put it right."""
+    return dataclasses.replace(asset, author=entry["author"]) if entry.get("stated_author") else asset
+
+
+def _renamed(a, who, author):
+    """The record with its maker's name put right when it is by who, (name, page). What the source states stays beside it."""
+    if a.get("moves"):
+        a = a | {"moves": _renamed(a["moves"], who, author)}
+    if (a.get("author"), a.get("source")) != who:
+        return a
+    stated = a.get("stated_author") or a["author"]
+    out = {k: v for k, v in a.items() if k != "stated_author"} | {"author": author} | ({"stated_author": stated} if author != stated else {})
+    if a.get("credit"):
+        out["credit"] = a["credit"].replace(f'" by {a["author"]} (', f'" by {author} (', 1)
+    return out
+
+
+def _restated(a, new):
+    """The record of final art with what the user says now, and its credit line written again."""
+    out, changed = {k: v for k, v in a.items() if k != "credit"} | new, a.get("changed", "")
+    if line := _owed(*(out[k] for k in ("title", "author", "license", "source"))).get("credit"):
+        out["credit"] = line + (f" ({changed})" if changed else "")
+    return out
+
+
+@exclusive
+def correct(root, slot, **given):
+    """Puts a wrong credit right and leaves the art alone. given: author, license, source, title; an empty one stays as it is.
+    A license and a page that were read at the source are facts, only the maker's name can be wrong there. -> (slots, lines to tell)"""
+    data = load(root)
+    old = data["assets"].get(slot)
+    if not old:
+        raise AssetError(f"No slot called {slot}. Slots: {', '.join(data['assets']) or 'none'}.")
+    new = {k: v.strip() for k, v in given.items() if v.strip() and v.strip() != old.get(k)}
+    if not new:
+        raise AssetError("Nothing to do. For final art, give path. To correct a credit, leave path out and give what is wrong: author, title, license or source.")
+    final, checked = old["status"] == "final", bool(old.get("license_check"))
+    if no := sorted(new.keys() - ({"author", "title", "license", "source"} if final and not checked else {"author", "title"} if final else {"author"})):
+        raise AssetError(f"The {' and '.join(no)} of slot {slot} can't be corrected: this tool took that from the source when it checked the license. "
+                         "If it is other art, use asset_place with replace=true, or asset_finalize with a path. Nothing was changed.")
+    if old.get("credit") and new.get("author", "").lower() in ("unknown", "anonymous"):
+        raise AssetError("This art asks for credit, so it needs the name of its maker. Nothing was changed.")
+    before, made = dict(data["assets"]), data.get("made_from", {})
+    if final and not checked:
+        same = [old.get(k) for k in ("title", "author", "license", "source")]
+        data["assets"][slot] = _restated(old, new)
+        fix = lambda m: _restated(m, new) if [m.get(k) for k in ("title", "author", "license", "source")] == same else m
+    else:  # one maker on one page: the same mistake in every slot from there
+        fix = lambda a: _renamed(a, (old["author"], old["source"]), new.get("author", old["author"]))
+        data["assets"] = {k: fix(a) for k, a in data["assets"].items()}
+        if "title" in new:
+            data["assets"][slot] = data["assets"][slot] | {"title": new["title"]}
+    for rel, m in made.items():
+        if isinstance(m, dict):
+            made[rel] = fix(m)
+    save(root, data)
+    now, said = data["assets"][slot], []
+    if now.get("credit"):
+        said.append(f"The game must show this line, which is in {CREDITS}: {now['credit']}")
+    elif final and "credit" in (why := licenses.classify(now["license"])["reason"]):
+        said.append(f"No credit line was written, look at its license with the user: {why}. For a credit license, give its full name, like CC-BY-4.0.")
+    if now.get("stated_author"):
+        said.append(f"Its source says {now['stated_author']}. That stays in {MANIFEST}, and art placed from there later gets that name again.")
+    return [k for k, a in data["assets"].items() if a != before[k]], said
+
+
 FITS = 0.9  # share of an animation's bones a character must have for its clips to play
 
 
@@ -1482,8 +1550,8 @@ def _again(root, data, slot):
         same = set(placed)
     if not set(had) - ours <= same or not set(had) <= set(placed):
         raise AssetError("what its source has now is not the same file. asset_place with replace=true takes the new one.")
-    today = _today(entry, _record(source, asset, proof, entry.get("changed", "")))
-    if other and (theirs := _today(moves, _record(*other, f"fitted to {asset.title}"))):
+    today = _today(entry, _record(source, _by(asset, entry), proof, entry.get("changed", "")))
+    if other and (theirs := _today(moves, _record(other[0], _by(other[1], moves), other[2], f"fitted to {asset.title}"))):
         today["moves"] = moves | theirs
     if (rel := f"{folder}/{name}/{play.SHEET}.meta") in metas and entry.get("unity_sheet") and not inside(root, rel).exists():
         today["unity_sheet"] = _text_hash(metas[rel])

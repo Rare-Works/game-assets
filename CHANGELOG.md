@@ -1,6 +1,13 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.87.0 - 2026-12-28
+### Added
+- `asset_finalize` without a `path` corrects a wrong credit and leaves the art alone (#292). The maker's name can be put right for any slot, and is then right in every slot with art of that maker from the same page, and in the credit lines. For final art that you described yourself, the license, source and title can be corrected too. A license or page that the tool read at the source can't be changed this way.
+
+### Changed
+- Clearer descriptions for agents (#292): when to use `asset_label` and when `library_note`, what `asset_choices` gives, that `asset_atlas` never changes the original model, how `scene_add` puts things at a spot or a texture on what is there, what happens when a repo for `source_add` has another license, and that art taken out with `asset_remove` can be placed again.
+
 ## 0.86.0 - 2026-12-28
 ### Changed
 - Picking a look is part of `style_option` now, with `pick=true`, and looking for new places with free art is part of `asset_sources`, with `find="tileset"` (#289). An agent reads the whole list of tools before it starts, and this makes it shorter.
