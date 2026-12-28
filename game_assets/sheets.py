@@ -89,7 +89,7 @@ def listed(files):
             some = [{"name": k} | v for k, v in some.items()] if isinstance(some, dict) else some
             found = []
             for f in some:
-                r = f.get("rectangle") or f["frame"]
+                r = f.get("rectangle") or f.get("frame") or f  # some write the numbers straight into it
                 w, h = int(r.get("width", r.get("w"))), int(r.get("height", r.get("h")))
                 found.append((int(r["x"]), int(r["y"]), *((h, w) if f.get("rotated") is True else (w, h)), str(f.get("name", f.get("filename", ""))), f.get("rotated") is True))
         except (ValueError, LookupError, TypeError, AttributeError):

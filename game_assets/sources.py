@@ -1,6 +1,7 @@
 """Where assets come from. Each source gives: search(words, kind) -> Asset list, get(id) -> Asset,
 check_license(asset) -> evidence dict, thumb(asset) -> image bytes or None, fetch(asset, fmt, resolution) -> {filename: bytes}."""
 import hashlib
+import html
 import io
 import itertools
 import json
@@ -1129,7 +1130,7 @@ def pack_paths(p):
 # Sites this tool already searches, so source_find doesn't suggest them again.
 SEARCHED_HOSTS = ("polyhaven.com", "ambientcg.com", "lazytextures.com", "texturecan.com", "poly.pizza", "quaternius.com", "kenney.nl", "opengameart.org", "game-icons.net", "clevelandart.org",
                   "si.edu", "opensourceavatars.com", "mint.gg", "antgames.ai", "openvfx.ai", "3dassets.dev", "spritefetch.dev", "freegameui.net", "polyfork.dev", "grab3d.com", "gobkit.com",
-                  "icosa.gallery", "metmuseum.org")
+                  "icosa.gallery", "metmuseum.org", "autosprite.io")
 
 
 @lru_cache(maxsize=1)
@@ -1883,6 +1884,14 @@ class PurpleMaple(HubCopy):
         return None
 
 
+def first_frame(sheet, size):
+    """What a sheet of one movement is shown by: a sheet of 48 would show 48 dots."""
+    out = io.BytesIO()
+    with Image.open(io.BytesIO(sheet)) as im:
+        im.convert("RGBA").crop((0, 0, *size)).save(out, "PNG")
+    return out.getvalue()
+
+
 class PixelGrove(Source):
     """Animated pixel sprites that their maker keeps as drawing code. RareWorks drew every one into a sheet beforehand, in a repo of its own, so none of that code runs here:
     a sheet is a plain PNG, pinned to a commit and checked against its checksum."""
@@ -1947,11 +1956,94 @@ class PixelGrove(Source):
         return {"sprite.png": data}
 
     def thumb(self, asset):
-        """Its first frame: a sheet of 48 would show 48 dots."""
-        out = io.BytesIO()
-        with Image.open(io.BytesIO(self.fetch(asset, "", "1k")["sprite.png"])) as sheet:
-            sheet.convert("RGBA").crop((0, 0, *asset.ref["frame"])).save(out, "PNG")
-        return out.getvalue()
+        return first_frame(self.fetch(asset, "", "1k")["sprite.png"], asset.ref["frame"])
+
+
+class AutoSprite(Source):
+    """The free library of AutoSprite: characters, props and effects drawn frame by frame, and 3D models, all made with its own AI tool (autosprite-index.json, made by scripts/make_autosprite.py, which measured every file).
+    A character is one result. Each of its other sheets has an id of its own: autosprite:witch/walk-up."""
+    name = "autosprite"
+    SITE, FILES = "https://www.autosprite.io", "https://pub-63ab27389d044634a73e89c1a0c6d4a6.r2.dev/free-library/"
+    HEAVY = 200_000
+
+    @staticmethod
+    @lru_cache(maxsize=1)
+    def _index():
+        """{key: {title, about, tags, page} and for a drawn one {folder, look, sheets: {name: [frame width, frame height, frames, how tall it is drawn, sha256, whether it loops]}},
+        for a model {file, sha256, triangles, high, clips, rigged, webp}}"""
+        return json.loads((Path(__file__).parent / "autosprite-index.json").read_text(encoding="utf-8"))
+
+    @property
+    def label(self):
+        pieces = self._index().values()
+        drawn = [d for d in pieces if "sheets" in d]
+        return f"AutoSprite (autosprite.io), its free library, all AI-made: {len(drawn)} animated characters, items, props, plants and effects ({sum(len(d['sheets']) for d in drawn)} sheets with their frames) and {len(pieces) - len(drawn)} 3D models"
+
+    @staticmethod
+    def _play(sheet, frames, loops):
+        return f"play='{sheet} 1-{frames} at 12{'' if loops else ' once'}'"
+
+    def _drawn(self, key, sheet, score):
+        d = self._index()[key]
+        w, h, frames, tall, _, loops = d["sheets"][sheet]
+        turns = any(s.endswith("-up") for s in d["sheets"])  # drawn from five sides, and the other three are the same ones mirrored
+        others = [f"{s} {n}{f' of {x}x{y}px' if x != w else ''}{f' ({t}px tall)' if turns else ''}{'' if again else ' once'}" for s, (x, y, n, t, _, again) in d["sheets"].items() if s != sheet]
+        said = [f"{sheet}: {frames} frames of {w}x{h}px{'' if loops else ' that play once'}: place with cut='{w}x{h}' {self._play(sheet, frames, loops)}",
+                f"drawn from 5 sides, 8-way when the game mirrors right, northeast and southeast; it is not as big in every sheet ({tall}px tall in this one), so scale each in the game" if turns else "",
+                "pixel art with soft edges, on no clean pixel grid" if d["look"] == "pixel" else "",
+                f"its other sheets and how many frames they have, each placed by its own id ({self.name}:{key}/<name>): {', '.join(others)}" if others else ""]
+        side = "side" if sheet.endswith("-side") else "isometric" if turns else "side" if len(d["sheets"]) > 1 else "front" if sheet == "motion" else ""
+        return Asset(f"{self.name}:{key}" + (f"/{sheet}" if sheet != next(iter(d["sheets"])) else ""), self.name, d["title"] + (f" ({sheet.replace('-', ' ')})" if others else ""), "sprite", "AutoSprite", f"{self.SITE}/{d['page']}",
+                     look=d["look"], view=side, tags=" ".join([*d["tags"], "animated"]), about=d["about"], formats=["png"], made="AI", narrow="effect" if "effect" in d["tags"] else "", score=score,
+                     detail="; ".join(s for s in said if s), ref={"key": key, "sheet": sheet, "frame": [w, h], "zoomed": True, "loop": frames, "once": not loops, "clips": list(d["sheets"]) if "character" in d["tags"] else []})
+
+    def _model(self, key, score):
+        d = self._index()[key]
+        said = [f"not in real size, {d['high']:.3g} high in the file: scale it", f"rigged, clips: {', '.join(d['clips'])}" if d["clips"] else "", "WebP textures" if d["webp"] else "",
+                f"far too heavy for most games: asset_lod with ratios=[0.1] writes a copy of about {d['triangles'] // 10000},000 triangles beside it" if d["triangles"] > self.HEAVY else ""]
+        return Asset(f"{self.name}:{key}", self.name, d["title"], "model", "AutoSprite", f"{self.SITE}/{d['page']}", view="3d", triangles=d["triangles"], also="animation" if is_animation({"clips": d["clips"], "mesh": True}) else "",
+                     tags=" ".join([*d["tags"], *d["clips"]]), about=d["about"], formats=["glb"], made="AI", score=score, detail="; ".join(s for s in said if s), ref={"key": key, "clips": d["clips"]})
+
+    def _asset(self, key, query="", score=0.0):
+        if "file" in (d := self._index()[key]):
+            return self._model(key, score)
+        asked = set(tokens(query))
+        return self._drawn(key, max(d["sheets"], key=lambda s: len(asked & set(tokens(s)))), score)  # the first of those that say as much of what was asked
+
+    def search(self, query, kind):
+        return of_kind([self._asset(k, query, score) for k, d in self._index().items() if (score := match(query, d["title"], " ".join([*d["tags"], d["about"], *d.get("clips", []), *d.get("sheets", [])])))], kind)
+
+    def get(self, rest):
+        key, _, sheet = rest.partition("/")
+        d = self._index().get(key, {})
+        if not d or sheet and sheet not in d.get("sheets", ()):
+            raise AssetError(f"Unknown asset id: {self.name}:{rest}. Use an id from asset_search.")
+        return self._drawn(key, sheet, 0.0) if sheet else self._asset(key)
+
+    def _file(self, asset):
+        """-> (its address, its sha256)"""
+        d = self._index()[asset.ref["key"]]
+        return (self.FILES + d["file"], d["sha256"]) if "file" in d else (f"{self.FILES}{d['folder']}/{asset.ref['sheet']}.png", d["sheets"][asset.ref["sheet"]][4])
+
+    def origin(self, asset):
+        return {"file": self._file(asset)[0]}
+
+    def check_license(self, asset):
+        url = f"{self.SITE}/free/license"
+        text = " ".join(html.unescape(re.sub(r"<[^>]+>", " ", net.get(url, 0).decode("utf-8", "replace"))).split())
+        said = re.search(r"All (?:\d+ )?assets in the AutoSprite free library are released under [^.]+(?:\.\d[^.]*)?\.", text)
+        return evidence(licenses.classify(said[0] if said else ""), url, stated_by="AutoSprite, for its whole free library")
+
+    def fetch(self, asset, fmt, resolution):
+        url, expected = self._file(asset)
+        if hashlib.sha256(data := net.get(url)).hexdigest() != expected and hashlib.sha256(data := net.get(url, 0)).hexdigest() != expected:  # once more from the site, for a damaged copy
+            raise AssetError(f"{asset.id} is not the file it was when this list was made: {url}")
+        return {"model.glb" if asset.kind == "model" else "sprite.png": data}
+
+    def thumb(self, asset):
+        if asset.kind == "model":
+            raise AssetError("the picture on its page is the drawing the model was made from, not the model")
+        return first_frame(self.fetch(asset, "", "1k")["sprite.png"], asset.ref["frame"])
 
 
 class Cleveland(Source):
@@ -3261,7 +3353,7 @@ class Iconify(Source):
 BRANDS = "can show a real brand"
 SOURCES = {s.name: s for s in (
     PolyHaven(), AmbientCG(), PolyPizza(), OpenAssets(), Mint(), Avatars(), Smithsonian(), OpenGameArt(), OpenGameArtBy(), GodotStore(), Kenney3D(), Cleveland(),
-    ThreeDAssets(), Spritefetch(), FreeGame3D(), Polyfork(), Grab3D(), Icosa(), Sketchfab(), TheMet(), Scenario(), Fsd50k(), PurpleMaple(), PixelGrove(), LazyTextures(), TextureCan(),
+    ThreeDAssets(), Spritefetch(), FreeGame3D(), Polyfork(), Grab3D(), Icosa(), Sketchfab(), TheMet(), Scenario(), Fsd50k(), PurpleMaple(), PixelGrove(), AutoSprite(), LazyTextures(), TextureCan(),
     Hub3D("googlepoly", "Google Poly, the models its makers shared before it closed", look="lowpoly", credit="CC-BY-3.0"),
     Hub3D("abo", "Amazon Berkeley Objects, furniture and household products in real size", look="realistic", credit="CC-BY-4.0", note=BRANDS),
     Hub3D("simready", "NVIDIA SimReady, props, tools and food", look="realistic", credit="CC-BY-4.0", note=BRANDS),
@@ -3288,7 +3380,7 @@ SOURCES = {s.name: s for s in (
 
 # Whose word the license is where a placement checks it. "a copy": someone who passes the art on repeats what the maker said.
 SAID_BY = {name: who for who, names in {
-    "the maker": "polyhaven ambientcg openassets mint scenario lazytextures texturecan polyfork quaternius kaykit superpowers lowpolyworld scandihome gobkit sint purplemaple pixelgrove",
+    "the maker": "polyhaven ambientcg openassets mint scenario lazytextures texturecan polyfork quaternius kaykit superpowers lowpolyworld scandihome gobkit sint purplemaple pixelgrove autosprite",
     "the uploader": "opengameart opengameart_by godotstore fsd50k icosa sketchfab",
     "the museum": "smithsonian cleveland themet",
     "the site": "polypizza avatars 3dassets spritefetch freegame3d grab3d iconify",

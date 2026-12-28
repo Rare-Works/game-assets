@@ -459,7 +459,7 @@ def sheet(items, references=(), drawn=0, made=None):
         known = sheets.hint(asset)
         cut = sheets.frame_of(im, known) if im and size == im.size and asset.kind in ("sprite", "tileset") and why != ONE_FRAME else None
         if im and asset.ref.get("loop"):
-            notes.append(f"{n}. {asset.title}: the first of {asset.ref['loop']} frames, which are one loop of it moving")
+            notes.append(f"{n}. {asset.title}: the first of {asset.ref['loop']} frames, which are one {'movement that plays once' if asset.ref.get('once') else 'loop of it moving'}")
         elif made and im and why == ONE_FRAME and asset.ref.get("frame"):
             notes.append(f"{n}. {asset.title}: only {ONE_FRAME}: the sheet could not be fetched, so look at it again before cutting it")
         if cut and cut[2] * cut[3] < 2:

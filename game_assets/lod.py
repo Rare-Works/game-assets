@@ -10,6 +10,7 @@ from . import AssetError, glb, rig_lod
 
 
 _TRANSFORM = "KHR_texture_transform"
+_KEPT = {"KHR_materials_unlit", "KHR_materials_specular", "EXT_texture_webp", _TRANSFORM}  # glTF Transform passes these on as they were
 LIGHT = 5000
 
 
@@ -71,8 +72,10 @@ def _inspect(data):
         doc, blob = glb.split(data)
         used = set(doc.get("extensionsUsed", []))
         required = set(doc.get("extensionsRequired", []))
-        if used - {"KHR_materials_unlit", _TRANSFORM} or required - {_TRANSFORM} or not required <= used:
-            raise AssetError("LOD generation does not support this model's GLB extensions.")
+        if odd := sorted(used - _KEPT | required - {_TRANSFORM, "EXT_texture_webp"} | required - used):
+            raise AssetError(f"LOD generation does not support this model's GLB extensions: {', '.join(odd)}.")
+        if any(_TRANSFORM in info.get("extensions", {}) for m in doc.get("materials", []) for info in m.get("extensions", {}).get("KHR_materials_specular", {}).values() if isinstance(info, dict)):
+            raise AssetError("LOD generation does not support KHR_texture_transform on a KHR_materials_specular map.")
         if any("uri" in resource for key in ("buffers", "images") for resource in doc.get(key, [])):
             raise AssetError("LOD generation needs a self-contained GLB with embedded data.")
         accessors = doc["accessors"]
