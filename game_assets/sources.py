@@ -2074,7 +2074,7 @@ class Mesh2Motion(Source):
         own, rig, _, words, _, by, triangles, _ = self._index()["models"][model]
         names = [c[0] for c in self._clips(key)]
         moves = bool(title)
-        return Asset(f"{self.name}:{key}", self.name, title or own, "model", by or "Mesh2Motion", f"https://github.com/{self._index()['repo'].partition('@')[0]}", look="lowpoly", view="3d", triangles=triangles, tags=f"{'' if moves else words} rigged animated {' '.join(names)}",
+        return Asset(f"{self.name}:{key}", self.name, title or own, "model", by or "Mesh2Motion", f"https://github.com/{self._index()['repo'].partition('@')[0]}", look="lowpoly", view="3d", triangles=0 if moves else triangles, tags=f"{'' if moves else words} rigged animated {' '.join(names)}",
                      formats=["glb"], narrow="animation" if moves else "", also="" if moves else "animation", score=score, ref={"model": model, "key": key, "clips": names},
                      detail=(f"for asset_place moves=, shown on a {own.lower()}; " if moves else "") + f"{len(names)} clips: {', '.join(names[:20])}{', ...' if len(names) > 20 else ''}"
                      + ("; more with moves= from " + f"{self.name}:people-..." if rig == "human" and not moves else ""))

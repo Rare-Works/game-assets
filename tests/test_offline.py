@@ -5755,7 +5755,7 @@ def test_mesh2motion_joins_a_model_and_its_clips(monkeypatch, game):
     assert source.check_license(source.get("fox"))["license"] == "CC0-1.0"
     fox, moves = source.get("fox"), source.get("animal-moves")
     monkeypatch.setattr(sources.Mesh2Motion, "SETS", {"animal-moves": source.SETS["animal-moves"]})
-    assert (fox.triangles, fox.view, fox.also, moves.narrow) == (12, "3d", "animation", "animation") and {fox.id, moves.id} <= {a.id for a in source.search("animal", "animation")}
+    assert (fox.triangles, fox.view, fox.also, moves.triangles, moves.narrow) == (12, "3d", "animation", 0, "animation") and {fox.id, moves.id} <= {a.id for a in source.search("animal", "animation")}
     with pytest.raises(AssetError, match="Unknown asset id"):
         source.get("sophia")
 
