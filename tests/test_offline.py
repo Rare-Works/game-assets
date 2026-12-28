@@ -2589,7 +2589,7 @@ def test_repo_pictures_and_lfs_stubs(monkeypatch):
 
 
 @pytest.mark.parametrize("bad", ["3dassets:../licenses", "spritefetch:knight", "freegame3d:red-brick", "freegame3d:addon/x", "polyfork:a/b?free=0",
-                                 "icosa:../users/me", "themet:1/../2", "iconify:solar:no-such-icon", "scenario:nothing", "fsd50k:../dev/63", "purplemaple:../x-loop", "pixelgrove:../../x-iso", "gobkit:../api/keys", "sint:nothing"])
+                                 "icosa:../users/me", "themet:1/../2", "iconify:solar:no-such-icon", "scenario:nothing", "fsd50k:../dev/63", "purplemaple:../x-loop", "pixelgrove:../../x-iso", "autosprite:witch/../../x", "autosprite:barrel-3d/x", "gobkit:../api/keys", "sint:nothing"])
 def test_open_api_ids_never_reach_another_address(web, bad):
     with pytest.raises(AssetError, match="Unknown asset id"):
         sources.find(bad)
@@ -6285,6 +6285,77 @@ def test_a_drawn_sprite_is_shown_by_one_frame_and_says_how_it_plays(monkeypatch,
         source.get("fox-3d")
 
 
+def test_a_character_is_one_result_and_each_of_its_sheets_can_be_placed(monkeypatch, game):
+    source = sources.SOURCES["autosprite"]
+    [witch] = source.search("witch", "sprite")
+    assert witch.id == "autosprite:witch" and witch.made == "AI" and sources.ways(witch) == 8 and {"walk-up", "run-southeast"} <= set(sources.moves_of(witch)) and "walk-up 23 (220px tall)" in witch.detail
+    assert next(a.id for a in source.search("witch walk up", "") if a.id.startswith("autosprite:witch")) == "autosprite:witch/walk-up"
+    assert [a.id for a in source.search("hooded blade attack", "sprite")][:1] == ["autosprite:hooded-blade/attack"] and source.search("fireball", "effect")
+    barrel, attack = source.get("barrel-3d"), source.get("hooded-blade/attack")
+    assert barrel.triangles > 400_000 and "asset_lod with ratios=[0.1]" in barrel.detail and "asset_lod" not in source.get("weapons-rack-3d").detail
+    assert "play='attack 1-32 at 12 once'" in attack.detail and [a.view for a in map(source.get, ("witch", "witch/walk-side", "knight", "goblin", "campfire"))] == ["isometric", "side", "side", "front", ""]
+    with pytest.raises(AssetError, match="the drawing the model was made from"):
+        source.thumb(barrel)
+    sheet = png_of(Image.new("RGBA", (1024, 1024), (200, 30, 30, 255)))
+    index = {"imp": {"title": "Imp", "about": "", "tags": ["character"], "page": "free-sprite-sheets/imp", "folder": "sprite-sheets/imp", "look": "painted",
+                     "sheets": {"idle": [512, 512, 4, 300, hashlib.sha256(sheet).hexdigest(), True], "attack": [512, 512, 3, 300, "0" * 64, False]}}}
+    page = "<p>All <b>1</b> assets in the AutoSprite free library are released under <a>CC0 1.0 Universal</a> &mdash; yours to use.</p>"
+    monkeypatch.setattr(source, "_index", lambda: index)
+    monkeypatch.setattr(net, "get", lambda url, max_age=None, **_: page.encode() if url.endswith("/free/license") else sheet)
+    said = server.asset_preview(["autosprite:imp"])[0]
+    assert "the first of 4 frames, which are one loop" in said
+    server.asset_place(str(game), "autosprite:imp", "imp", cut="512x512", play="idle 1-4 at 12")
+    assert project.load(game)["assets"]["imp"]["license"] == "CC0-1.0"
+    with pytest.raises(AssetError, match="not the file it was"):
+        source.fetch(source.get("imp/attack"), "", "1k")
+    page = "<p>All assets in the AutoSprite free library are released under CC BY-NC 4.0.</p>"
+    with pytest.raises(AssetError):
+        server.asset_place(str(game), "autosprite:imp", "other")
+
+
+def test_every_sheet_and_model_of_autosprite_is_measured():
+    index = sources.SOURCES["autosprite"]._index()
+    assert all(224 <= w <= 512 and w == h and 7 <= n <= 64 and 0 < tall <= h and len(sha) == 64 for d in index.values() for w, h, n, tall, sha, _ in d.get("sheets", {}).values())
+    assert all(d["triangles"] > 0 and 0.1 < d["high"] < 3 and d["file"].endswith(".glb") for d in index.values() if "file" in d) and not [k for k, d in index.items() if ("file" in d) != k.endswith("-3d")]
+
+
+def test_webp_in_a_model_becomes_png_for_engines_that_cannot_read_it(library, game):
+    colors = Image.new("RGBA", (8, 8), (200, 30, 30, 120))
+    colors.save(webp := io.BytesIO(), "WEBP", lossless=True)
+    name, model = "EXT_texture_webp", boxes_glb(((0, 0, 0), (1, 1, 1)), names=["red"], extensions=["EXT_texture_webp", "KHR_materials_unlit"])
+    doc, blob = glb.split(model)
+    doc |= {"extensionsRequired": [name], "images": [{"mimeType": "image/webp", "bufferView": len(doc["bufferViews"])}], "textures": [{"extensions": {name: {"source": 0}}}]}
+    doc["materials"][0]["pbrMetallicRoughness"] = {"baseColorTexture": {"index": 0}}
+    doc["bufferViews"].append({"buffer": 0, "byteOffset": len(blob), "byteLength": len(webp.getvalue())})
+    library("a", {"LICENSE": "CC0", "box.glb": glb.rebuilt(doc, bytes(blob) + webp.getvalue())})
+    server.asset_place(str(game), "library:a:box", "web")
+    project.set_style(game, {"engine": "unity", "asset_dir": "public/assets"})
+    server.asset_place(str(game), "library:a:box", "unity")
+    web, unity = ((game / next(iter(project.load(game)["assets"][s]["files"]))) for s in ("web", "unity"))
+    assert glb.document(web.read_bytes())["extensionsRequired"] == [name]
+    doc, blob = glb.split(unity.read_bytes())
+    view = doc["bufferViews"][doc["images"][0]["bufferView"]]
+    with Image.open(io.BytesIO(blob[view["byteOffset"]:view["byteOffset"] + view["byteLength"]])) as im:
+        assert im.format == "PNG" and im.convert("RGBA").tobytes() == colors.tobytes()
+    assert doc["textures"] == [{"source": 0}] and doc["extensionsUsed"] == ["KHR_materials_unlit"] and "extensionsRequired" not in doc
+    assert "WebP pictures turned into png" in project.load(game)["assets"]["unity"]["changed"]
+    before = unity.read_bytes()
+    unity.unlink()
+    server.asset_restore(str(game))
+    assert unity.read_bytes() == before
+
+
+def test_a_lighter_copy_keeps_webp_and_specular_and_names_what_it_refuses():
+    box = ((0, 0, 0), (1, 1, 1))
+    assert lod._inspect(boxes_glb(box, extensions=["EXT_texture_webp", "KHR_materials_specular"]))[0] == [12]
+    with pytest.raises(AssetError, match="extensions: KHR_draco_mesh_compression"):
+        lod._inspect(boxes_glb(box, extensions=["KHR_draco_mesh_compression", "EXT_texture_webp"]))
+    doc, blob = glb.split(boxes_glb(box, names=["a"], extensions=["KHR_materials_specular", "KHR_texture_transform"]))
+    doc["materials"][0]["extensions"] = {"KHR_materials_specular": {"specularTexture": {"index": 0, "extensions": {"KHR_texture_transform": {"scale": [2, 2]}}}}}
+    with pytest.raises(AssetError, match="on a KHR_materials_specular map"):
+        lod._inspect(glb.rebuilt(doc, blob))
+
+
 def test_every_drawn_sprite_has_a_name_a_size_and_a_loop():
     sprites = sources.SOURCES["pixelgrove"]._index()["sprites"]
     assert all(name and category and all(8 <= w <= 260 and 8 <= h <= 260 and 1 <= n <= 720 and len(sha) == 12 for w, h, n, sha in styles.values()) for name, category, styles in sprites.values())
@@ -8950,6 +9021,7 @@ def test_the_frame_list_of_a_sheet_is_used(library, game):
     frames = [{"name": f"{'walk' if n < 2 else 'die'}_{n + 1}", "rectangle": {"x": n * 40, "y": 0, "width": 40, "height": 20}} for n in range(3)]
     library("a", {"LICENSE": "CC0", "sprites/hero.png": out.getvalue(), "sprites/hero.json": json.dumps({"frames": frames}).encode()})
     assert sheets.stated({"a.json": json.dumps({"frames": {"x.png": {"frame": {"x": 0, "y": 0, "w": 8, "h": 8}}}}).encode()}) == ((8, 8), [(0, 0, "x.png")])
+    assert sheets.stated({"a.json": b'{"frames": {"0": {"x": 0, "y": 0, "w": 8, "h": 8, "duration": 1}, "1": {"x": 8, "y": 0, "w": 8, "h": 8}}}'}) == ((8, 8), [(0, 0, "0"), (8, 0, "1")])
     assert sheets.stated({"a.json": b"[]"}) is sheets.stated({"a.json": b'{"frames": [1]}'}) is None
     text = server.asset_preview(["library:a:sprites/hero.png"], cut="frames")[0]
     assert "3 pieces of 40x20px" in text and "walk: 1, 2; die: 3" in text

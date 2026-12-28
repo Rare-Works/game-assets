@@ -234,6 +234,33 @@ def _model(data, longest, name, form=""):
     return glb.rebuilt(doc, blob, new) if new else data
 
 
+def without_webp(data):
+    """A .glb with its WebP pictures as PNG, for engines that don't read EXT_texture_webp in a model: Unity's importer leaves them out. The same bytes when it has none,
+    or when the rest of it is packed in a way that can't be written again (EXT_meshopt_compression)."""
+    name, new = "EXT_texture_webp", {}
+    if name.encode() not in data:
+        return data
+    doc, blob = glb.split(data)
+    if any("extensions" in v for v in doc.get("bufferViews", [])):
+        return data
+    for n, image in enumerate(doc.get("images", [])):
+        if image.get("mimeType") == "image/webp" and "bufferView" in image:
+            view = doc["bufferViews"][image["bufferView"]]
+            start = view.get("byteOffset", 0)
+            with Image.open(io.BytesIO(blob[start:start + view["byteLength"]])) as im:
+                im.save(out := io.BytesIO(), "PNG")
+            new[n] = (out.getvalue(), "image/png")
+    for texture in doc.get("textures", []):
+        if own := texture.get("extensions", {}).pop(name, None):
+            texture["source"] = own["source"]
+            if not texture["extensions"]:
+                del texture["extensions"]
+    for listed in ("extensionsUsed", "extensionsRequired"):
+        if left := [e for e in doc.pop(listed, []) if e != name]:
+            doc[listed] = left
+    return glb.rebuilt(doc, blob, new)
+
+
 def _full(data):
     """Whether a png has nothing see-through and 8 bits a color, so a jpg can hold it."""
     im = Image.open(io.BytesIO(data))

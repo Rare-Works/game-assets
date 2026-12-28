@@ -1970,7 +1970,7 @@ class AutoSprite(Source):
     @lru_cache(maxsize=1)
     def _index():
         """{key: {title, about, tags, page} and for a drawn one {folder, look, sheets: {name: [frame width, frame height, frames, how tall it is drawn, sha256, whether it loops]}},
-        for a model {file, sha256, triangles, high, clips, rigged, webp}}"""
+        for a model {file, sha256, triangles, high, clips}}"""
         return json.loads((Path(__file__).parent / "autosprite-index.json").read_text(encoding="utf-8"))
 
     @property
@@ -1999,7 +1999,7 @@ class AutoSprite(Source):
 
     def _model(self, key, score):
         d = self._index()[key]
-        said = [f"not in real size, {d['high']:.3g} high in the file: scale it", f"rigged, clips: {', '.join(d['clips'])}" if d["clips"] else "", "WebP textures" if d["webp"] else "",
+        said = [f"not in real size, {d['high']:.3g} high in the file: scale it", f"rigged, clips: {', '.join(d['clips'])}" if d["clips"] else "",
                 f"far too heavy for most games: asset_lod with ratios=[0.1] writes a copy of about {d['triangles'] // 10000},000 triangles beside it" if d["triangles"] > self.HEAVY else ""]
         return Asset(f"{self.name}:{key}", self.name, d["title"], "model", "AutoSprite", f"{self.SITE}/{d['page']}", view="3d", triangles=d["triangles"], also="animation" if is_animation({"clips": d["clips"], "mesh": True}) else "",
                      tags=" ".join([*d["tags"], *d["clips"]]), about=d["about"], formats=["glb"], made="AI", score=score, detail="; ".join(s for s in said if s), ref={"key": key, "clips": d["clips"]})

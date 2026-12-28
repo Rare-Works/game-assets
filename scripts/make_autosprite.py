@@ -46,7 +46,7 @@ def main(folder):
             motion = glb.motion(data)
             low, high = glb.bounds(data, moving=bool(motion["clips"]))
             out[f"{slug}-3d"] = said | {"page": f"free-3d-models/{slug}", "file": d["model"]["file"], "sha256": hashlib.sha256(data).hexdigest(), "triangles": glb.triangles_drawn(data), "high": round(high[1] - low[1], 3),
-                                        "clips": [c[0] for c in motion["clips"]], "rigged": bool(motion["joints"]), "webp": "EXT_texture_webp" in glb.document(data).get("extensionsUsed", [])}
+                                        "clips": [c[0] for c in motion["clips"]]}
             continue
         moves = {}
         for a in d["animations"]:

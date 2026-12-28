@@ -236,7 +236,7 @@ def test_gobkit_places_a_character_that_moves(game):  # its models come without 
                                                ("freegame3d", "gold matcap", "texture"), ("polyfork", "barrel", "model"), ("grab3d", "barrel", "model"),
                                                ("icosa", "barrel", "model"), ("themet", "helmet", "sprite"), ("scenario", "helmet", "model"), ("fsd50k", "thunder", "audio"), ("purplemaple", "boss battle", "audio"), ("pixelgrove", "knight", "sprite"), ("objaverse", "barrel", "model"), ("lazytextures", "wood", "texture"), ("texturecan", "wood", "texture"), ("iconify", "sword", "ui"),
                                                ("khronos", "lamp", "model"), ("github", "bench art", "model"),
-                                               ("lowpolyworld", "lighthouse", "model"), ("scandihome", "armchair", "model"), ("sint", "mushroom house", "model")])
+                                               ("lowpolyworld", "lighthouse", "model"), ("scandihome", "armchair", "model"), ("sint", "mushroom house", "model"), ("autosprite", "campfire", "sprite")])
 def test_open_api_sources(game, name, query, kind):
     project.set_style(game, {"credit": True})
     found = sorted(sources.SOURCES[name].search(query, kind), key=lambda a: -a.score)

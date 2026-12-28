@@ -1,6 +1,16 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.82.0 - 2026-12-27
+### Added
+- AutoSprite's free library as a source, `autosprite` (#267): 13 animated characters, 50 animated items, props, plants and spell effects, and 20 3D models, all CC0 and marked AI-made. A character is one result that lists its other animations and directions, and each result says which frames to play.
+- `asset_lod` makes lighter copies of models with WebP pictures or `KHR_materials_specular`. When it refuses a model, it names the extension that is in the way.
+
+### Fixed
+- Models with WebP pictures came without them in Unity. They are now turned into PNG when the project uses Unity, Unreal or Roblox. Models placed earlier: place them again with `replace=true`.
+- A frame list that writes each frame's numbers without a `frame` part is read.
+- After placing a heavy model in a web game, the answer points to `asset_lod` instead of saying the tool can't make it lighter.
+
 ## 0.81.0 - 2026-12-27
 ### Added
 - Unreal 5.9 switches to the lighter copies of `asset_lod` too, for still models and for characters ([how](docs/unreal-lod.md), #273). That was the last of the four engines of #247. It is a second, optional plugin that has to be built with C++. Still models with Nanite keep it, unless you ask for a copy without. Built by @DeBrie. Thank you!

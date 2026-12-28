@@ -767,7 +767,7 @@ def _own_clips(files, title, clips):
     return files | {model: glb.with_clips(files[model], took)}, [have[i] for i in took]
 
 
-def _fetch(source, asset, other, fmt, resolution, clips, cut, pieces, plays="", max_px=0, form="", tiles=True, sound=""):
+def _fetch(source, asset, other, fmt, resolution, clips, cut, pieces, plays="", max_px=0, form="", tiles=True, sound="", png=False):
     """The files of an asset the way the game gets them. tiles: whether cut=frames may go by the tiles of its pack. -> (files, names of the clips put on it, their names at the source, the cut with its frame size, the fingerprint of what was downloaded when the tool made something else of it, {"heard": what was done to a sound, "kept": the own clips it keeps when not all, "lacks": what neither the character nor the library has a clip for})"""
     files, added, took, more = source.fetch(asset, fmt, resolution), [], [], {"heard": [], "kept": [], "lacks": []}
     came, came_as = [c for _, c in sorted(files.items())], files
@@ -793,6 +793,9 @@ def _fetch(source, asset, other, fmt, resolution, clips, cut, pieces, plays="", 
         came.append(theirs)
     elif clips:
         files, more["kept"] = _own_clips(files, asset.title, clips)
+    if png:
+        now = {f: smaller.without_webp(c) if f.lower().endswith(".glb") else c for f, c in files.items()}
+        files, more["png"] = now, now != files
     flac = "flac" in asset.formats
     if sound or flac:
         files, more["heard"] = smaller.sound(files, asset.title, sound, form)
@@ -865,7 +868,7 @@ def place(root, asset_id, slot, fmt="", resolution="1k", replace=False, why="", 
         fmt = "fbx" if data["style"].get("engine") == "unity" and "fbx" in asset.formats and not clips and not max_px and not form else "glb"
     if (clips or max_px) and asset.kind == "model" and fmt != "glb":
         raise AssetError("clips and max_px work on a model as glb.")
-    files, added, took, cut, made_from, more = _fetch(source, asset, other, fmt, resolution, clips, cut, pieces, plays, max_px, form, sound=sound)
+    files, added, took, cut, made_from, more = _fetch(source, asset, other, fmt, resolution, clips, cut, pieces, plays, max_px, form, sound=sound, png=data["style"].get("engine") in NO_WEBP)
     if form in (smaller.MP3, smaller.CLEAR) and not made_from:  # it was small enough, or see-through as it comes
         form = ""
     changed = [f"turned from {'fbx' if 'fbx' in asset.formats else 'obj'} into glb with Blender"] if asset.kind == "model" and fmt == "glb" and asset.formats and "glb" not in asset.formats else []
@@ -884,6 +887,8 @@ def place(root, asset_id, slot, fmt="", resolution="1k", replace=False, why="", 
         changed.append("some of its animations left out")
     if max_px or form:
         changed.append("pictures made smaller" if max_px else "the square behind it taken out" if form == smaller.CLEAR else f"turned into {form}")
+    if more.get("png"):
+        changed.append("its WebP pictures turned into png, which this engine reads in a model")
     if more["healed"]:
         changed.append("some broken points put right, so games draw it")
     if more["mended"]:
@@ -896,6 +901,8 @@ def place(root, asset_id, slot, fmt="", resolution="1k", replace=False, why="", 
         entry["moves"] = _record(*other, f"fitted to {asset.title}") | {"clips": added, "asked": took} | ({"lacks": more["lacks"]} if more["lacks"] else {})
     if cut:
         entry["cut"] = {"cut": cut} | ({"pieces": pieces} if pieces else {})
+    if more.get("png"):
+        entry["png_pictures"] = True
     if plays:
         entry["play"] = plays
     if more["kept"]:
@@ -1288,7 +1295,7 @@ def measures(root, slot):
             better += [] if entry.get("picture_format") else ["format=jpg"]
             out.append(f"It is {len(model) / 2**20:.0f} MB, a lot for a web game. " + (
                 f"Its pictures are {pictures / 2**20:.0f} MB of that" + (", in a packed format (KTX2) that the tool can't make smaller. Pick a lighter one." if packed else f": place it again with replace=true, {' and '.join(better)}." if better else ", already made smaller. max_px=512 makes them smaller still.") if pictures * 2 > len(model) else
-                f"Its {sum(glb.triangles(model)):,} triangles and its animations are most of that, and the tool can't thin those out: " + ("keep only the clips the game plays (clips), or " if entry.get("clips") and not entry.get("kept_clips") else "") + "pick a lighter one (max_triangles in asset_search)."))
+                f"Its {sum(glb.triangles(model)):,} triangles and its animations are most of that. " + (f"asset_lod with ratios=[{max(0.05, round(lod.LIGHT * 4 / few, 2))}] writes a lighter copy beside it, which the game can load instead. Or " if (few := sum(glb.triangles(model))) > lod.LIGHT * 8 else "To make it lighter, ") + ("keep only the clips the game plays (clips), or " if entry.get("clips") and not entry.get("kept_clips") else "") + "pick a lighter one (max_triangles in asset_search)."))
     out += _heavy(root, entry, out)
     look = slot.rpartition("/")[0]
     others = [max(b - a for a, b in zip(*r, strict=True)) for k, a in data["assets"].items() if k != slot and k.rpartition("/")[0] == look and a["kind"] == "model" and (r := _reach(root, a))]
@@ -1397,6 +1404,7 @@ def fits(root, slot):
 
 
 ROBLOX_TRIANGLES = 20_000  # in one mesh: https://create.roblox.com/docs/art/modeling/specifications
+NO_WEBP = ("unity", "unreal", "roblox")  # their importers don't read WebP pictures inside a model (EXT_texture_webp)
 ROBLOX_REFUSES = (".svg", ".webp", ".gif", ".hdr", ".exr")  # it takes png, jpg, bmp and tga
 
 
@@ -1451,7 +1459,7 @@ def _again(root, data, slot):
     other = _found(data, moves["asset_id"]) if moves else None
     fmt = next((e for e in ("fbx", "obj") if any(rel.endswith(f".{e}") for rel in had)), "glb") if asset.kind == "model" else ""
     files, _, _, _, made_from, _ = _fetch(source, asset, other, fmt, entry.get("resolution", "1k"), ", ".join([*((moves.get("asked") or moves["clips"]) if moves else []), *entry.get("kept_clips", [])]), cut.get("cut", ""), cut.get("pieces", ""), entry.get("play", ""),
-                                    entry.get("max_px", 0), entry.get("picture_format", ""), sound=entry.get("sound", ""),
+                                    entry.get("max_px", 0), entry.get("picture_format", ""), sound=entry.get("sound", ""), png=entry.get("png_pictures", False),
                                     tiles=False)  # one that was placed as "frames" was cut before the tiles of its pack counted, or without them
     folder, metas, ours = _folder(data, option, entry["kind"]), {}, set()
     if f"{folder}/{name}/material.tres" in had and "material.tres" not in files:
