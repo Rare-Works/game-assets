@@ -1,6 +1,7 @@
 """Makes a skeleton for a still animal that stands on four legs, so it can move with the clips of other animals (fourlegs.py).
 The model is cut in level slices from the ground up: four columns that stand on it are the legs, and where they run into each other the body begins.
 What reaches out over the front legs is neck and head, the thin end behind is a tail. An animal that sits or lies down has no four columns, and is refused."""
+import functools
 import math
 import struct
 from collections import defaultdict
@@ -79,12 +80,17 @@ def _read(triangles):
     wide, tall, long = (high[k] - low[k] for k in range(3))
     cell, middle = max(wide, long) / 90, (low[0] + high[0]) / 2
     step = tall / LEVELS
-    cuts = [_slice(triangles, low[1] + (i + 0.5) * step, cell) for i in range(int(LEVELS * 0.75))]
+    count = int(LEVELS * 0.75)
+
+    @functools.cache
+    def cut(i):  # only when it is asked for: each one goes through every triangle
+        return _slice(triangles, low[1] + (i + 0.5) * step, cell)
+
     found = None
     for start in range(1, LEVELS // 5):
-        edges = [_mid(b)[0] for b in cuts[start]]
+        edges = [_mid(b)[0] for b in cut(start)]
         for middle in (middle, (min(edges) + max(edges)) / 2) if edges else ():  # a tail that swings to one side makes that side wider
-            found = found or _four(cuts[start], middle, wide, long)
+            found = found or _four(cut(start), middle, wide, long)
         if found:
             break
     if not found:
@@ -95,14 +101,14 @@ def _read(triangles):
     for i in range(start - 1, -1, -1):  # down to the ground: the foot
         for leg, own in legs.items():
             before = own[i + 1]  # a paw that ends higher than the others keeps its last outline
-            own[i] = next((b for b in cuts[i] if b[0] < before[1] and b[1] > before[0] and b[2] < before[3] and b[3] > before[2]), before)
+            own[i] = next((b for b in cut(i) if b[0] < before[1] and b[1] > before[0] and b[2] < before[3] and b[3] > before[2]), before)
     tops = {}
-    for i in range(start + 1, len(cuts)):
+    for i in range(start + 1, count):
         for leg, own in legs.items():
             if leg in tops:
                 continue
             x, z = _mid(own[i - 1])
-            near = [b for b in cuts[i] if b[0] - cell <= x <= b[1] + cell and b[2] - cell <= z <= b[3] + cell]
+            near = [b for b in cut(i) if b[0] - cell <= x <= b[1] + cell and b[2] - cell <= z <= b[3] + cell]
             b = min(near, key=lambda b, x=x, z=z: math.dist(_mid(b), (x, z)), default=None)
             before = own[i - 1]
             shared = b and any(b[0] <= _mid(o[max(o)])[0] <= b[1] and b[2] <= _mid(o[max(o)])[1] <= b[3] for k, o in legs.items() if k != leg)
@@ -113,7 +119,7 @@ def _read(triangles):
         if len(tops) == 4:
             break
     for leg in legs:
-        tops.setdefault(leg, len(cuts))
+        tops.setdefault(leg, count)
     top = {end: low[1] + step * min(tops[f"{end}.l"], tops[f"{end}.r"]) for end in ("front", "back")}
     if min(top.values()) - low[1] < 0.06 * tall:
         raise AssetError("has no skeleton and can't get one: its legs are too short to walk on")
