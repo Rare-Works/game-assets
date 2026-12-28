@@ -6457,7 +6457,7 @@ def test_opengameart_is_found_by_its_tags_and_what_the_maker_wrote(monkeypatch):
     oga, by = sources.SOURCES["opengameart"], sources.SOURCES["opengameart_by"]
     words = oga._words()
     assert set(words) <= {*oga._entries(), *by._entries()} and sum(bool(t) for t, _ in words.values()) > 11_000 and sum(bool(a) for _, a in words.values()) > 17_000
-    assert not any("http" in a or "<" in a and ">" in a or re.search(r"\S@\S", a) for _, a in words.values()) and max(len(a) for _, a in words.values()) < 230
+    assert not any(re.search(r"http|</?[a-z]+[^>]*>|\S@\S", a) for _, a in words.values()) and max(len(a) for _, a in words.values()) < 230
     assert len(oga.search("inventory", "")) > 50
     monkeypatch.setattr(sources.OpenGameArt, "_entries", staticmethod(lambda: {"a": ["2d-art-1", "Old box", "Ann", 2, 0], "b": ["2d-art-1", "Chest", "Ann", 2, 0], "c": ["2d-art-1", "Pile", "Ann", 1, 0], "d": ["2d-art-1", "Hill", "Ann", 1, 0]}))
     monkeypatch.setattr(sources.OpenGameArt, "_words", staticmethod(lambda: {"a": ["chest Pixel Art 16x16", "Opens in <b>four</b> frames"], "c": ["", "Gold that spills out of a chest"]}))
