@@ -77,8 +77,6 @@ def _read(triangles):
     points = [p for t in triangles for p in t]
     low, high = [min(p[k] for p in points) for k in range(3)], [max(p[k] for p in points) for k in range(3)]
     wide, tall, long = (high[k] - low[k] for k in range(3))
-    if tall < 0.25 * max(wide, long):
-        raise AssetError("has no skeleton and can't get one: it is flat, not an animal that stands")
     cell, middle = max(wide, long) / 90, (low[0] + high[0]) / 2
     step = tall / LEVELS
     cuts = [_slice(triangles, low[1] + (i + 0.5) * step, cell) for i in range(int(LEVELS * 0.75))]
@@ -91,6 +89,8 @@ def _read(triangles):
             break
     if not found:
         raise AssetError("has no skeleton and can't get one, because it doesn't stand on four separate legs. One that sits or lies down in its file stays that way: choose one that stands")
+    if math.dist(_mid(found["front.l"]), _mid(found["back.r"])) > 4 * tall:  # from leg to leg: a long tail makes no animal flat
+        raise AssetError("has no skeleton and can't get one: it is flat, not an animal that stands")
     legs = {leg: {start: b} for leg, b in found.items()}
     for i in range(start - 1, -1, -1):  # down to the ground: the foot
         for leg, own in legs.items():

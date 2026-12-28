@@ -5874,6 +5874,10 @@ def test_a_tall_narrow_animal_and_one_beside_its_origin():
     giraffe = boxes_glb(((-.16, 1.4, -.5), (.16, 1.9, .5)), ((-.08, 1.8, .4), (.08, 3.4, .7)), *(((x - .04, 0, z - .06), (x + .04, 1.5, z + .06)) for x in (.12, -.12) for z in (.4, -.4)))
     body = skeletons.plan(giraffe)
     assert min(p[1] for name, p in body.bones.items() if "UpperLeg" in name) > 1  # its legs are read up to the top
+    paws = [((x - .02, 0, z - .02), (x + .02, .12, z + .02)) for x in (.05, -.05) for z in (.2, -.2)]
+    skeletons.plan(boxes_glb(((-.07, .1, -.25), (.07, .2, .25)), ((-.04, .15, .22), (.04, .25, .4)), ((-.01, .16, -.7), (.01, .18, -.24)), *paws))  # a dachshund with a long tail
+    with pytest.raises(AssetError, match="it is flat"):
+        skeletons.plan(boxes_glb(((-.12, .02, -.6), (.12, .05, .6)), *(((x - .02, 0, z - .02), (x + .02, .03, z + .02)) for x in (.08, -.08) for z in (.5, -.5))))
     doc, blob = glb.split(still_dog(37))
     for node in doc["nodes"]:
         node["translation"] = [40, 0, -25]
