@@ -3865,6 +3865,8 @@ def test_lod_says_how_the_game_switches(game, lod_model, monkeypatch, engine, gu
     assert ("To switch between them" in said) == bool(guide)
     if guide:
         assert f"docs/{guide}" in said and (Path(__file__).parent.parent / "docs" / guide).is_file()
+    if engine == "unreal":  # has to work in a console where nothing was imported yet, and with Nanite
+        assert "import game_assets_lod as lod; print(lod.configure())" in said and "disable_nanite_on_copy=True" in said
 
 
 def test_light_model_with_no_gain_keeps_the_existing_copy(game, lod_model, monkeypatch):
