@@ -3856,7 +3856,7 @@ def test_lod_lightweight_hint_is_only_advisory(game, lod_model, monkeypatch, tri
     assert "Wrote" in said and (game / "public/assets/models/mesh.lod1.glb").is_file()
 
 
-@pytest.mark.parametrize("engine,guide", [("web", "web-lod.md"), ("godot", "godot-lod.md"), ("unity", "unity-lods.md"), ("unreal", None)])
+@pytest.mark.parametrize("engine,guide", [("web", "web-lod.md"), ("godot", "godot-lod.md"), ("unity", "unity-lods.md"), ("unreal", "unreal-lod.md"), ("roblox", None)])
 def test_lod_says_how_the_game_switches(game, lod_model, monkeypatch, engine, guide):
     project.set_style(game, {"engine": engine})
     project.place(game, lod_model[0], "mesh")

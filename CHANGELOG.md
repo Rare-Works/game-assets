@@ -1,6 +1,12 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.81.0 - 2026-12-27
+### Added
+- Unreal 5.9 switches to the lighter copies of `asset_lod` too, for still models and for characters ([how](docs/unreal-lod.md), #273). That was the last of the four engines of #247. It is a second, optional plugin that has to be built with C++. Still models with Nanite keep it, unless you ask for a copy without. Built by @DeBrie. Thank you!
+- Web: a helper for three.js that draws many copies of the same still prop together, like fence posts or shelves ([how](docs/web-instancing.md), #275). In our test with 13 sets of 40 books the draw calls went from 1,041 to 81, shadows included. Built by @DeBrie in #277. Thank you!
+- `asset_lod` says how to set the switching up in an Unreal project (#278).
+
 ## 0.80.0 - 2026-12-27
 ### Added
 - Games switch to the lighter copies of `asset_lod` by themselves, and back when the model is close again (#247). All three built by @DeBrie. Thank you!
