@@ -1061,7 +1061,7 @@ def asset_place(project: Project, asset_id: Annotated[str, _about("An id from as
                 resolution: Annotated[str, _about("1k, 2k or 4k, for Poly Haven, ambientCG, LazyTextures and TextureCan. For Grab3D and the Met, 2k takes the full file instead of the light one.")] = "1k",
                 replace: Annotated[bool, _about("Swap the placeholder already in this slot; its old files are deleted.")] = False, option: Option = "",
                 why: Annotated[str, _about("One line on why this one fits the game: the look, colors, size or pack it was matched on. asset_audit lists it.")] = "",
-                moves: Annotated[str, _about("Characters only: the id of another asset, like an animation library, whose clips to put on this one. Both need two arms and two legs, or both go on four legs (for a dog, a cow or a horse: mesh2motion:animal-moves or mesh2motion:horse-moves).")] = "",
+                moves: Annotated[str, _about("Characters only: the id of another asset, like an animation library, whose clips to put on this one. Both need two arms and two legs, or both go on four legs (for a dog, a cow or a horse: mesh2motion:animal-moves or mesh2motion:horse-moves). An animal that stands on four legs needs no skeleton: it gets one.")] = "",
                 clips: Annotated[str, _about("Which clips, like 'Walk_Loop, Sword_Attack'. With moves: those to put on it, and any of its own it should keep; empty: one each for standing, walking, running, attacking, getting hit and dying. Without moves: the only ones of its own the model keeps, so it can be a fraction of the size.")] = "",
                 cut: Annotated[str, _about("Sprite sheets and tilesets: cut it into pieces. frames (the size it seems to have), a size like 32x32 or 16x16 gap 1 margin 1 (gap 1x0 margin 4x2: across x down), or box 10,20,64,48 (exactly that: x,y,width,height, more after a space), or drawings (each one by itself, whatever its size), or around 10,20 90,140 (the drawing roughly in that box; more points make a line around it), or parts, or parts around 10,20 90,140 (a character's loose parts each by itself, so the game can move them; parts.json says where each one goes).")] = "",
                 pieces: Annotated[str, _about("With cut: only these, by their numbers in asset_preview with the same cut, like '1-4, 9'. 3+9 makes one picture of both, for a drawing in loose parts. Empty: all.")] = "",
@@ -1191,6 +1191,8 @@ def _placed(project, asset_id, slot, format, resolution, replace, option, why, m
     if m := entry.get("moves"):
         out.append(f"Animations added: {', '.join(m['clips'])}, from {m['title']} by {m['author']} ({m['license']})." + ("" if clips or len(m["clips"]) < 2 else " No clips were named, so these are the plainest one for each thing a character mostly does; asset_preview of that library lists all.")
                    + " Look at them in the game: a very different body can need another clip.")
+        if "a skeleton made for it" in entry.get("changed", ""):
+            out.append("It had no skeleton, so it got one, made from its shape alone. Look at each clip in the game: legs, tail and head should bend where you expect.")
         if m.get("lacks"):
             out.append(f"Neither has a clip for {', '.join(m['lacks'])}: does the game need it? Search another library, or do it in code.")
         file = next(f for f in files if f.endswith(".glb"))

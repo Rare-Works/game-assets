@@ -5,7 +5,7 @@ import math
 import re
 import struct
 
-from . import AssetError, glb
+from . import AssetError, glb, lod
 from .primitives import cross
 
 FPS = 30
@@ -386,8 +386,14 @@ def rigged(data):
             raise e if "four legs" not in str(e) else other from None
 
 
+def boneless(data):
+    """Whether a model has no bones that move its body."""
+    return not glb.motion(data)["joints"]
+
+
 def put_on(character, moves, wanted):
-    """character, moves: .glb bytes. wanted: names of clips in moves. -> (the character with those clips added to its own, their names in it)"""
+    """character, moves: .glb bytes. wanted: names of clips in moves. -> (the character with those clips added to its own, their names in it)
+    An animal that stands on four legs and has no skeleton gets one."""
     def rig(data, who):
         try:
             return rigged(data)
@@ -395,7 +401,16 @@ def put_on(character, moves, wanted):
             raise AssetError(f"The {who} {e}. This works for characters with two arms and two legs, and for animals on four legs.") from None
         except (KeyError, IndexError, ValueError, TypeError, ZeroDivisionError, struct.error) as e:
             raise AssetError(f"The {who}'s skeleton can't be read ({e!r}).") from None
-    target, source = rig(character, "character"), rig(moves, "animation")
+    source = rig(moves, "animation")
+    if isinstance(source, fourlegs.Animal) and boneless(character):  # nothing holds it together yet
+        try:
+            target = fourlegs.Animal(skeleton.make(lod.unpacked(character)))
+        except AssetError as e:
+            raise AssetError(f"The character {e}.") from None
+        except (KeyError, IndexError, ValueError, TypeError, ZeroDivisionError, struct.error) as e:
+            raise AssetError(f"The character has no skeleton, and its body can't be read to make one ({e!r}).") from None
+    else:
+        target = rig(character, "character")
     if isinstance(target, fourlegs.Animal) != isinstance(source, fourlegs.Animal):
         legs = ["stands on two legs", "goes on four legs"]
         raise AssetError(f"The character {legs[isinstance(target, fourlegs.Animal)]} and the animation is for one that {legs[isinstance(source, fourlegs.Animal)]}. Choose moves for the same kind of body.")
@@ -439,4 +454,4 @@ def put_on(character, moves, wanted):
             + struct.pack("<I4s", len(blob), b"BIN\0") + bytes(blob)), added
 
 
-from . import fourlegs  # noqa: E402  it builds on what is above
+from . import fourlegs, skeleton  # noqa: E402  it builds on what is above

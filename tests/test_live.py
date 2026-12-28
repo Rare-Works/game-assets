@@ -232,6 +232,12 @@ def test_gobkit_places_a_character_that_moves(game):  # its models come without 
     assert project.load(game)["assets"]["hero"]["license"] == "CC0-1.0"
 
 
+def test_a_still_animal_gets_a_skeleton(game):
+    placed, *_ = project.place(game, "mint:belted-galloway-cow", "cow", moves="mesh2motion:animal-moves", clips="Walk, Sleep")
+    body = glb.motion((game / placed[0]).read_bytes())
+    assert len(body["joints"]) == 20 and {"Walk", "Sleep"} <= {c[0] for c in body["clips"]}
+
+
 def test_an_animal_gets_the_moves_of_another(game):
     cow = next(a for a in sources.SOURCES["quaternius"].search("cow", "model") if a.title == "Cow")
     placed, *_ = project.place(game, cow.id, "cow", moves="mesh2motion:animal-moves", clips="Sit, Sleep")

@@ -12,6 +12,7 @@ _ARM, _LEG = re.compile(r"arm|hand|wrist|elbow|humerus|scapula"), re.compile(r"l
 _NO_LEG = re.compile(r"pole|target|control|ctrl|wing|(?:^|_)(?:ik|ear|eye|fin(?:_|$)|horn|brow|cheek|lip)")
 _ABOVE = re.compile(r"shoulder|clavicle|collar|scapula|pelvis|hip|humerus")
 STILL = (0.0, 0.0, 0.0, 1.0)
+_WAYS = [(x, y, z) for x in (-1, 0, 1) for y in (-1, 0, 1) for z in (-1, 0, 1) if x or y or z]
 
 
 class Animal(Rig):
@@ -91,8 +92,8 @@ class Animal(Rig):
             if not any(bones & set(self.above(n)) for n, _ in self.sole) or len(bones) > 4 and low > 0.6 * (self.line[f"{end}.l"][0][1] - self.ground):
                 raise AssetError(f"has {end} legs that don't reach the ground")
 
-    def soles(self):
-        """What touches the ground at rest: [(a bone, a place on the body that it carries)], a few for each bone."""
+    def _carried(self):
+        """{a bone: the places on the body that it carries most of, at rest}"""
         moved = _in(self.rest[self.part["hips"]], _undo(self.bind[self.part["hips"]]))
         spots = {}
         for node in self.nodes:
@@ -105,6 +106,13 @@ class Animal(Rig):
                 if all(rows):
                     for place, held, much in zip(*rows, strict=True):
                         spots.setdefault(joints[int(held[much.index(max(much))])], []).append(_in(moved, (place, STILL, 1.0))[0])
+        return spots
+
+    def soles(self):
+        """What touches the ground at rest: [(a bone, a place on the body that it carries)], a few for each bone."""
+        spots = self._carried()
+        feet = {bones[-1] for bones in self.legs.values()} | set(self.loose)
+        self.edges = {n: [(n, _in(_undo(self.rest[n]), (max(places, key=lambda p, way=way: _dot(p, way)), STILL, 1.0))) for way in _WAYS] for n, places in spots.items() if n not in feet}
         if not spots:
             return [(self.legs[leg][-1], self.end[leg]) for leg in LEGS]
         low = min(p[1] for places in spots.values() for p in places)
@@ -144,6 +152,49 @@ def _spread(mine, theirs):
     return {n: theirs[min(int((i + 0.5) / len(mine) * len(theirs)), len(theirs) - 1)] for i, n in enumerate(mine)} if theirs else {}
 
 
+def _even(x, a, b):
+    """0 up to a, 1 from b on, and an even curve between."""
+    t = min(max((x - a) / (b - a), 0.0), 1.0)
+    return t * t * (3 - 2 * t)
+
+
+def _part_of(q, much):
+    """much of a turn: 0 is none of it."""
+    if q[3] < 0:
+        q = tuple(-x for x in q)
+    half = math.acos(min(q[3], 1.0))
+    if half < 1e-6:
+        return STILL
+    return (*(x / math.sin(half) * math.sin(half * much) for x in q[:3]), math.cos(half * much))
+
+
+def _off(top, knee, paw, across):
+    """Where a knee is beside the line from the top of its leg to the paw -> (that line, which way is forward there, how far forward, how far sideways)"""
+    way = _unit(_add(paw, top, -1))
+    ahead = _unit(cross(way, across))
+    out = _add(knee, top, -1)
+    return way, ahead, _dot(out, ahead), _dot(out, cross(ahead, way))
+
+
+def _bend(top, knee, paw, goal, across, side):
+    """-> (turn of the upper part, turn of the lower part) of a leg so its paw gets to the goal, or as near as it reaches.
+    side: 1 when this knee points forward, -1 backward. It stays there in all of a clip: a leg that is nearly straight would else snap from one to the other."""
+    upper, lower = math.dist(top, knee), math.dist(knee, paw)
+    if min(upper, lower, math.dist(top, paw), math.dist(top, goal)) < 1e-9:
+        return STILL, STILL
+    _, _, forward, beside = _off(top, knee, paw, across)
+    forward *= side
+    forward = (forward + math.hypot(forward, 0.2 * (upper + lower))) / 2  # as it was when it was clearly there, and never on the other side
+    beside = min(max(beside, -forward), forward)
+    way, ahead, _, _ = _off(top, knee, goal, across)
+    far = min(max(math.dist(goal, top), abs(upper - lower) * 1.001 + 1e-9), (upper + lower) * 0.9999)
+    out = _unit(_add(tuple(x * forward * side for x in ahead), cross(ahead, way), beside))
+    along = (upper * upper - lower * lower + far * far) / (2 * far)
+    new = _add(_add(top, way, along), out, math.sqrt(max(upper * upper - along * along, 0.0)))
+    end = _add(top, way, far)
+    return _between(_add(knee, top, -1), _add(new, top, -1)), _between(_add(paw, knee, -1), _add(end, new, -1))
+
+
 def follow(source, target, anim):
     """-> (times, {node: [turns]}, {node: [positions]}) for the target, as motion._follow"""
     space, size = _mul(target.space, _back(source.space)), target.high / source.high
@@ -172,6 +223,27 @@ def follow(source, target, anim):
     soles = target.sole
     floor = min(p[1] for _, p in soles)
     soles = [(n, _in(_undo(target.rest[n]), (p, STILL, 1.0))) for n, p in soles]
+    paws = {leg: [(n, own) for n, own in soles if n in target.legs[leg] or target.loose.get(n) == leg] or [(target.legs[leg][-1], _in(_undo(target.rest[target.legs[leg][-1]]), (target.end[leg], STILL, 1.0)))] for leg in LEGS}
+    necks, tail = ([n for n in some if n in like] for some in ((*target.part["neck"], target.part["head"]), target.part["tail"]))
+    bends = [(chain, base, hang) for chain, base in ((necks, target.part["back"][-1] if target.part["back"] else body), (tail, body)) if (hang := [e for n in chain for e in target.edges.get(n, ())])]
+    trunk = [e for n in {body, *target.part["back"], *target.part["rump"], *(target.legs[leg][target.top[leg]] for leg in LEGS)} for e in target.edges.get(n, ())]
+    rest = [e for some in target.edges.values() for e in some]
+
+    def lowest(now, ends):
+        return min(_in(now[n], own)[0][1] for n, own in ends)
+    knees = {}  # which bone of a leg is its knee: the one that is farthest from the straight line, or halfway
+    for leg in LEGS if not target.loose else ():
+        line = [target.rest[n][0] for n in target.legs[leg][target.top[leg]:]]
+        if len(line) < 3:
+            knees = {}
+            break
+        whole, long = _add(line[-1], line[0], -1), math.dist(line[-1], line[0])
+
+        def off(i, line=line, whole=whole, long=long):
+            own = _add(line[i], line[0], -1)
+            return math.dist(own, tuple(x * _dot(own, whole) / long ** 2 for x in whole)) - 0.05 * abs(math.hypot(*own) - long / 2)
+        knees[leg] = max(range(1, len(line) - 1), key=off)
+    across = cross((0.0, 1.0, 0.0), target.front)
     times, turns, places = [], {n: [] for n in moved}, {n: [] for n in (body, *target.loose)}
 
     def ends(line, now, a, b):
@@ -189,6 +261,7 @@ def follow(source, target, anim):
             return change
         return _mul(_between(_turn(change, was), now), change)
 
+    frames = []
     for t, world in source.clip(anim):
         times.append(t)
         points = {leg: source.points(leg, world) for leg in LEGS}
@@ -204,25 +277,81 @@ def follow(source, target, anim):
         turned = {n: _unit(_mul(_mul(space, q), _back(space))) for n, q in turned.items()}
         middle_now = _add(target.hip, _turn(space, _add(hip, source.hip, -1)), size)
 
-        def pose(up):
-            now = {}
-            for n in order:
-                outer = now[target.parent[n]] if n in target.parent else ((0.0, 0.0, 0.0), STILL, 1.0)
-                place, turn, scale = _in(outer, target.local[n])
-                if n in turned:
-                    turn = _unit(_mul(turned[n], target.rest[n][1]))
-                if n == body:
-                    place = _add(_add(middle_now, (0.0, up, 0.0)), _turn(turned[n], _add(target.rest[n][0], target.hip, -1)))
-                if n in target.loose:
-                    last = target.legs[target.loose[n]][-1]
-                    place = _in(now[last], _in(_undo(target.rest[last]), target.rest[n]))[0]
-                now[n] = place, turn, scale
-            return now
+        frames.append((turned, middle_now, {leg: (points[leg][-1][1] - source.end[leg][1]) * size for leg in LEGS}))
+
+    def pose(up):  # of the frame that is at hand: turned and middle_now
+        now = {}
+        for n in order:
+            outer = now[target.parent[n]] if n in target.parent else ((0.0, 0.0, 0.0), STILL, 1.0)
+            place, turn, scale = _in(outer, target.local[n])
+            if n in turned:
+                turn = _unit(_mul(turned[n], target.rest[n][1]))
+            if n == body:
+                place = _add(_add(middle_now, (0.0, up, 0.0)), _turn(turned[n], _add(target.rest[n][0], target.hip, -1)))
+            if n in target.loose:
+                last = target.legs[target.loose[n]][-1]
+                place = _in(now[last], _in(_undo(target.rest[last]), target.rest[n]))[0]
+            now[n] = place, turn, scale
+        return now
+
+    def joints(leg, now):
+        bones = target.legs[leg][target.top[leg]:]
+        return tuple(now[n][0] for n in (bones[0], bones[knees[leg]], bones[-1]))
+    leans = {leg: 0.02 * target.high * (1 if leg.startswith("front") else -1) for leg in knees}  # which way each knee points in most of the clip
+    if knees:
+        for turned, middle_now, _ in frames:
+            now = pose(0.0)
+            for leg in knees:
+                leans[leg] += _off(*joints(leg, now), _turn(turned[body], across))[2] / len(frames)
+
+    def straighten(turned, full, chain, base, much):
+        for n in chain:
+            turned[n] = _unit(_mul(_part_of(_mul(full[n], _back(turned[base])), much), turned[base]))
+    posed = []
+    for turned, middle_now, want in frames:
         now = pose(0.0)
         # Legs with other proportions would let it float or sink: its lowest paw comes as high as the other one's.
-        want = (min(p[1] for leg in LEGS for p in points[leg]) - min(source.end[leg][1] for leg in LEGS)) * size
-        have = min(_in(now[n], own)[0][1] for n, own in soles) - floor
-        now = pose(want - have)
+        def lows(now):
+            return {leg: min(_in(now[n], own)[0][1] for n, own in mine) - floor for leg, mine in paws.items()}
+        have = lows(now)
+        up = min(want.values()) - min(have.values())
+        down = {leg: 1.0 - _even(want[leg], 0.04 * target.high, 0.2 * target.high) for leg in LEGS}  # how much a paw is one that stands
+        if knees:
+            up = min(up * (1.0 - down[leg]) + (want[leg] - have[leg]) * down[leg] for leg in LEGS)
+        if trunk:
+            up = max(up, floor - lowest(now, trunk))
+        now = pose(up)
+        if knees:  # then each leg bends until its paw is where it belongs
+            for leg, at in lows(now).items():
+                lift = max((want[leg] - at) * down[leg], -at if at < 0 else -math.inf)
+                bones, k = target.legs[leg][target.top[leg]:], knees[leg]
+                top, knee, paw = joints(leg, now)
+                one, two = _bend(top, knee, paw, _add(paw, (0.0, lift, 0.0)), _turn(turned[body], across), 1 if leans[leg] > 0 else -1)
+                for i, n in enumerate(bones[:-1]):
+                    turned[n] = _unit(_mul(one if i < k else two, turned[n]))
+            now = pose(up)
+        held = []  # how much of its bend each chain keeps: a big head on a short neck hangs down less far, and so does a tail
+        for chain, base, hang in bends:
+            full, best, much = {n: turned[n] for n in chain}, lowest(now, hang), 1.0
+            upright = _even(_turn(turned[base], (0.0, 1.0, 0.0))[1], 0.0, 0.6)
+            for step in range(9, -1, -1) if best < floor and upright else ():
+                straighten(turned, full, chain, base, step / 10)
+                low = lowest(pose(up), hang)
+                if low > best + 0.01 * target.high:
+                    best, much = low, step / 10
+                if low >= floor:
+                    break
+            turned.update(full)
+            held.append(1.0 - (1.0 - much) * upright)
+        posed.append((turned, middle_now, up, held))
+    for at, (turned, middle_now, up, _) in enumerate(posed):
+        for i, (chain, base, _) in enumerate(bends):  # evened out over a few frames, so nothing snaps
+            near = [(7 - abs(d), posed[min(max(at + d, 0), len(posed) - 1)][3][i]) for d in range(-6, 7)]
+            if (much := sum(w * x for w, x in near) / 49) < 1.0:
+                straighten(turned, {n: turned[n] for n in chain}, chain, base, much)
+        now = pose(up)
+        if knees and rest and (low := lowest(now, rest)) < floor:  # knees and elbows of one that lies down
+            now = pose(up + floor - low)
         for n in moved:
             own = _in(_undo(now[target.parent[n]]) if n in target.parent else ((0.0, 0.0, 0.0), STILL, 1.0), now[n])
             q = own[1]

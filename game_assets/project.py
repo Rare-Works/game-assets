@@ -772,8 +772,8 @@ def _own_clips(files, title, clips):
 
 
 def _fetch(source, asset, other, fmt, resolution, clips, cut, pieces, plays="", max_px=0, form="", tiles=True, sound="", png=False):
-    """The files of an asset the way the game gets them. tiles: whether cut=frames may go by the tiles of its pack. -> (files, names of the clips put on it, their names at the source, the cut with its frame size, the fingerprint of what was downloaded when the tool made something else of it, {"heard": what was done to a sound, "kept": the own clips it keeps when not all, "lacks": what neither the character nor the library has a clip for})"""
-    files, added, took, more = source.fetch(asset, fmt, resolution), [], [], {"heard": [], "kept": [], "lacks": []}
+    """The files of an asset the way the game gets them. tiles: whether cut=frames may go by the tiles of its pack. -> (files, names of the clips put on it, their names at the source, the cut with its frame size, the fingerprint of what was downloaded when the tool made something else of it, {"heard": what was done to a sound, "kept": the own clips it keeps when not all, "lacks": what neither the character nor the library has a clip for, "bones": whether it got a skeleton here})"""
+    files, added, took, more = source.fetch(asset, fmt, resolution), [], [], {"heard": [], "kept": [], "lacks": [], "bones": False}
     came, came_as = [c for _, c in sorted(files.items())], files
     whole = {f: glb.healed(c) if f.lower().endswith(".glb") else c for f, c in files.items()}
     files = {f: materials.fixed(asset, c) if f.lower().endswith(".glb") else c for f, c in whole.items()}
@@ -793,6 +793,7 @@ def _fetch(source, asset, other, fmt, resolution, clips, cut, pieces, plays="", 
             raise AssetError("A cut goes by the 1k size of a picture, the one asset_preview shows: leave resolution out.")
         files = sheets.pieces_of(files, cut, pieces)
     if other:
+        more["bones"] = any(f.endswith(".glb") and motion.boneless(c) for f, c in files.items())
         files, added, took, theirs, more["kept"], more["lacks"] = _with_moves(files, other[0], other[1], clips)
         came.append(theirs)
     elif clips:
@@ -898,6 +899,8 @@ def place(root, asset_id, slot, fmt="", resolution="1k", replace=False, why="", 
     if more["mended"]:
         changed.append("its colors and materials put right, so games show them as they were made" if asset.ref.get("screen_colors") else "its materials of an old kind turned into today's")
     changed += more["heard"]
+    if more["bones"]:
+        changed.append("a skeleton made for it")
     if made_from and any(f.lower().endswith(labels.FONT_EXT) for f in files):
         changed.append("one wrong entry in its character table put right, so browsers open it")
     entry = {"status": "placeholder"} | _record(source, asset, proof, ", ".join(changed))

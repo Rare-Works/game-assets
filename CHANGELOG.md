@@ -1,6 +1,14 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.88.0 - 2026-12-28
+### Added
+- A still animal that stands on four legs gets a skeleton when it is placed with `moves` (#294), so a cow, dog, horse or elephant that comes without bones can walk, run, sit and sleep: `moves="mesh2motion:animal-moves"`. The tool makes it from the shape of the model, whichever way that is turned, and the credit line says that a skeleton was made. A model that sits or lies down, doesn't have four separate legs or has more than 100,000 triangles is refused with the reason. Compressed models need glTF Transform to be opened.
+- `asset_preview` says for an animal without a skeleton whether it can get one.
+
+### Fixed
+- Moves on four-legged animals: each paw that stands is on the ground now, not only the lowest one. Knees bend to one side throughout a clip, and a big head, a low belly or a tail no longer goes through the floor (#294).
+
 ## 0.87.0 - 2026-12-28
 ### Added
 - `asset_finalize` without a `path` corrects a wrong credit and leaves the art alone (#292). The maker's name can be put right for any slot, and is then right in every slot with art of that maker from the same page, and in the credit lines. For final art that you described yourself, the license, source and title can be corrected too. A license or page that the tool read at the source can't be changed this way.

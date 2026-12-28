@@ -37,7 +37,7 @@ from pathlib import Path
 import pytest
 from PIL import Image, ImageDraw, ImageFont, PngImagePlugin
 
-from game_assets import AssetError, alike, atlas, browse, choices, convert, famous, fbx, fonts, fourlegs, glb, joins, keys, labels, languages, licenses, lod, lod_quality, materials, meshopt, motion, net, packs, preview, project, scene, server, sheets, smaller, sources, swap, tastes, tidy, unity, updates
+from game_assets import AssetError, alike, atlas, browse, choices, convert, famous, fbx, fonts, fourlegs, glb, joins, keys, labels, languages, licenses, lod, lod_quality, materials, meshopt, motion, net, packs, preview, project, scene, server, sheets, skeleton as skeletons, smaller, sources, swap, tastes, tidy, unity, updates
 
 KENNEY = "Tiny Town (1.1)\nCreated/distributed by Kenney (www.kenney.nl)\nLicense: (Creative Commons Zero, CC0)\nhttp://creativecommons.org/publicdomain/zero/1.0/"
 
@@ -5839,6 +5839,75 @@ def test_moves_go_to_the_same_kind_of_body():
         motion.put_on(animal({}, 3, arms=True), animal({}, 3, clip=walk), ["Walk"])  # a T-Rex
     with pytest.raises(AssetError, match="for animals on four legs"):
         motion.put_on(animal({p: f"b{n}x" for n, p in enumerate(f"{e}Leg{i}.{s}" for e in ("Front", "Back") for i in "ABC" for s in "LR")}, 3), animal({}, 3, clip=walk), ["Walk"])
+
+
+def still_dog(turned=0.0, legs=((.15, .5), (-.15, .5), (.15, -.5), (-.15, -.5)), tail=True):
+    """A dog of boxes without bones that looks along +z, or turned by that many degrees."""
+    boxes = [((-.2, .5, -.6), (.2, .9, .6)), ((-.15, .8, .5), (.15, 1.2, 1)), *(((x - .06, 0, z - .06), (x + .06, .6, z + .06)) for x, z in legs)]
+    data = boxes_glb(*boxes, *([((-.03, .8, -.9), (.03, .86, -.55))] if tail else []))
+    doc, blob = glb.split(data)
+    half = math.radians(turned) / 2
+    for node in doc["nodes"]:
+        node["rotation"] = [0, math.sin(half), 0, math.cos(half)]
+    return glb.rebuilt(doc, blob)
+
+
+@pytest.mark.parametrize("turned", [0, 90, 180, 37])
+def test_a_still_animal_gets_a_skeleton_and_walks(turned):
+    dog = still_dog(turned)
+    made = skeletons.make(dog)
+    there = [p for t in glb.solid(made) for p in t]
+    assert max(min(math.dist(p, q) for q in there) for t in glb.solid(dog) for p in t) < 1e-4  # it stands as it did
+    body = motion.rigged(made)
+    assert [len(leg) for leg in body.legs.values()] == [3] * 4
+    front = math.radians(turned)
+    assert math.dist(body.front, (math.sin(front), 0, math.cos(front))) < 0.05  # its head is in front
+    moves = animal({}, 3, clip=("Walk", {"FrontLegA.L": (-0.2588, 0, 0, 0.9659), "BackLegA.R": (-0.2588, 0, 0, 0.9659)}))
+    out, added = motion.put_on(dog, moves, ["Walk"])
+    assert added == ["Walk"]
+    target = motion.rigged(out)
+    for _, world in target.clip(target.doc["animations"][0]):
+        assert min(target.points(leg, world)[-1][1] for leg in fourlegs.LEGS) > -0.02  # no paw in the floor
+
+
+def test_who_gets_no_skeleton(monkeypatch):
+    walk = animal({}, 3, clip=("Walk", {"Hips": (0, 0, 0, 1)}))
+    with pytest.raises(AssetError, match="character has no skeleton and can't get one, because it doesn't stand on four separate legs"):
+        motion.put_on(still_dog(legs=((0, .5), (0, -.5))), walk, ["Walk"])
+    with pytest.raises(AssetError, match="character"):  # a person's moves don't make a skeleton
+        motion.put_on(still_dog(), person({}, clip=("Walk", {"hips": (0, 0, 0, 1)})), ["Walk"])
+    monkeypatch.setattr(skeletons, "MOST", 20)
+    with pytest.raises(AssetError, match="84 triangles it is too heavy"):
+        motion.put_on(still_dog(), walk, ["Walk"])
+    doc, blob = glb.split(still_dog())
+    monkeypatch.setattr(lod.shutil, "which", lambda name: None)
+    with pytest.raises(AssetError, match="is compressed, and opening it needs the optional glTF Transform CLI"):
+        motion.put_on(glb.rebuilt(doc | {"extensionsUsed": ["KHR_draco_mesh_compression"]}, blob), walk, ["Walk"])
+
+
+def test_a_mirrored_part_keeps_its_outside():
+    doc, blob = glb.split(still_dog())
+    doc["nodes"][0]["scale"] = [-1, 1, 1]
+
+    def outward(data):
+        return sum(motion._dot(a, motion.cross(b, c)) for a, b, c in glb.solid(data))
+    there, back = glb.split(skeletons.make(glb.rebuilt(doc, blob)))
+    assert outward(glb.rebuilt(there, back)) == pytest.approx(outward(still_dog()), rel=1e-3)
+
+
+def test_a_still_animal_walks_in_the_game(library, game):
+    library("a", {"LICENSE": "CC0", "dog.glb": still_dog(), "bench.glb": still_dog(), "cat.glb": still_dog(legs=((0, .5), (0, -.5))),
+                  "moves.glb": animal({}, 3, clip=("Walk", {"FrontLegA.L": (-0.2588, 0, 0, 0.9659)}))})
+    text = server.asset_preview(["library:a:dog", "library:a:bench", "library:a:cat"])[0]
+    assert text.count("asset_place with moves='mesh2motion:animal-moves' gives it one") == 1 and "it has no skeleton and can't get one" in text
+    said = server.asset_place(str(game), "library:a:dog", "dog", moves="library:a:moves", clips="Walk")
+    assert "It had no skeleton, so it got one" in said
+    entry = project.load(game)["assets"]["dog"]
+    rel = next(iter(entry["files"]))
+    assert entry["clips"] == ["Walk"] and "a skeleton made for it" in entry["changed"]
+    before = (game / rel).read_bytes()
+    (game / rel).unlink()
+    assert project.restore(game)[0] == [rel] and (game / rel).read_bytes() == before
 
 
 def packed_rows(rows, stride):

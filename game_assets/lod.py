@@ -174,6 +174,24 @@ def switching(engine):
     return f"\nTo switch between them in the game: {_SWITCH[engine]}" if engine in _SWITCH else ""
 
 
+def unpacked(data):
+    """A .glb without Draco or meshopt compression, so its points can be read here."""
+    if not {"KHR_draco_mesh_compression", "EXT_meshopt_compression"} & set(glb.document(data).get("extensionsUsed", [])):
+        return data
+    try:
+        command = _command()
+    except AssetError:
+        raise AssetError("is compressed, and opening it needs the optional glTF Transform CLI (install @gltf-transform/cli with npm). Or choose one that isn't") from None
+    try:
+        with TemporaryDirectory(prefix="game-assets-") as work:
+            packed, plain = Path(work) / "packed.glb", Path(work) / "plain.glb"
+            packed.write_bytes(data)
+            subprocess.run([*command, "copy", str(packed), str(plain)], cwd=work, capture_output=True, check=True, timeout=60)
+            return plain.read_bytes()
+    except (subprocess.SubprocessError, OSError) as error:
+        raise AssetError("is compressed, and glTF Transform could not open it") from error
+
+
 class NoReduction(AssetError):
     """A tighter target may still help, unlike a failed or unsafe export."""
 

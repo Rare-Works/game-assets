@@ -14,7 +14,7 @@ import miniaudio
 import resvg_py
 from PIL import Image, ImageDraw, ImageFont
 
-from . import CACHE, AssetError, convert, fonts, fourlegs, glb, joins, labels, materials, motion, net, packs, play, sheets, sources
+from . import CACHE, AssetError, convert, fonts, fourlegs, glb, joins, labels, materials, motion, net, packs, play, sheets, skeleton, sources
 from .project import inside
 
 CELL, LABEL, COLUMNS = 256, 34, 4
@@ -168,6 +168,7 @@ def _waveform(data):
     return im, _seconds(seconds) + _heard(samples)
 
 
+ANIMALS = re.compile(r"\b(?:animal|cat|kitten|dog|puppy|hound|cow|calf|bull|ox|bison|buffalo|horse|pony|foal|donkey|mule|zebra|camel|llama|alpaca|pig|piglet|boar|sheep|lamb|ram|goat|wolf|fox|bear|panda|lion|lioness|tiger|leopard|cheetah|jaguar|panther|puma|lynx|hyena|deer|doe|stag|elk|moose|reindeer|antelope|gazelle|giraffe|elephant|mammoth|rhino|rhinoceros|hippo|hippopotamus|badger|raccoon|skunk|beaver|otter|capybara|unicorn|triceratops|stegosaurus)s?\b", re.I)
 PEOPLE = re.compile(r"\b(?:character|hero|soldier|zombie|knight|man|woman|guard|warrior|wizard|orc|goblin|skeleton|monster|enemy|robot|person|human|survivor|pirate|ninja)\b", re.I)
 HELD = re.compile(r"sword|shield|axe|bow|staff|wand|dagger|knife|spear|hammer|mace|gun|rifle|pistol|quiver|spellbook|mug|crossbow|arrow", re.I)
 
@@ -399,6 +400,17 @@ def _seen_from(asset, source, back=None):
     return out
 
 
+def _can_stand(data):
+    """What moves would do for an animal without a skeleton."""
+    try:
+        skeleton.plan(data)
+    except AssetError as e:
+        return f"asset_place with moves won't work on it: it {e}"
+    except (ValueError, LookupError, TypeError, ZeroDivisionError, struct.error):
+        return "no skeleton, and its body can't be read to make one"
+    return "no skeleton, but it stands on four legs: asset_place with moves='mesh2motion:animal-moves' gives it one, so it can walk"
+
+
 def _inside(source, asset):
     """Lines on the parts and clips of a model, which its picture doesn't show."""
     if not {"glb", "gltf"} & set(asset.formats):
@@ -412,6 +424,8 @@ def _inside(source, asset):
         return []  # only extra: the picture is there
     if not glb.motion(data)["joints"] and PEOPLE.search(asset.title):
         first = ["no skeleton, so it can't be animated: asset_place with moves won't work on it"]
+    elif motion.boneless(data) and not clips and ANIMALS.search(asset.title):
+        first = [_can_stand(data)]
     else:
         first = [f"faces {faces}"] if (faces := glb.facing(data)) else []
     if bones := glb.motion(data)["joints"]:

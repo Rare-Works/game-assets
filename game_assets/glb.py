@@ -480,11 +480,11 @@ def costs(data):
 MOST_DRAWN = 40000  # triangles in one drawing
 
 
-def solid(data):
+def solid(data, most=None):
     """The triangles of a .glb where they stand, as [((x, y, z), (x, y, z), (x, y, z)), ...], with its first clip begun. [] when they can't be read, or there are too many."""
     doc, blob = split(data)
     places, out = _places(doc, _first_frame(doc, blob)), []
-    if sum(triangles(data)) > MOST_DRAWN:
+    if sum(triangles(data)) > (most or MOST_DRAWN):
         return []
     for n, place in places.items():
         node = doc["nodes"][n]
