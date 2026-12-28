@@ -2035,6 +2035,8 @@ class AutoSprite(Source):
         return evidence(licenses.classify(said[0] if said else ""), url, stated_by="AutoSprite, for its whole free library")
 
     def fetch(self, asset, fmt, resolution):
+        if asset.kind == "model" and fmt not in ("", "glb"):
+            raise AssetError(f"{asset.title} comes as glb only.")
         url, expected = self._file(asset)
         if hashlib.sha256(data := net.get(url)).hexdigest() != expected and hashlib.sha256(data := net.get(url, 0)).hexdigest() != expected:  # once more from the site, for a damaged copy
             raise AssetError(f"{asset.id} is not the file it was when this list was made: {url}")

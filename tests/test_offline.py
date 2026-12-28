@@ -6296,6 +6296,8 @@ def test_a_character_is_one_result_and_each_of_its_sheets_can_be_placed(monkeypa
     assert "play='attack 1-32 at 12 once'" in attack.detail and [a.view for a in map(source.get, ("witch", "witch/walk-side", "knight", "goblin", "campfire"))] == ["isometric", "side", "side", "front", ""]
     with pytest.raises(AssetError, match="the drawing the model was made from"):
         source.thumb(barrel)
+    with pytest.raises(AssetError, match="comes as glb only"):
+        source.fetch(barrel, "fbx", "1k")
     sheet = png_of(Image.new("RGBA", (1024, 1024), (200, 30, 30, 255)))
     index = {"imp": {"title": "Imp", "about": "", "tags": ["character"], "page": "free-sprite-sheets/imp", "folder": "sprite-sheets/imp", "look": "painted",
                      "sheets": {"idle": [512, 512, 4, 300, hashlib.sha256(sheet).hexdigest(), True], "attack": [512, 512, 3, 300, "0" * 64, False]}}}
@@ -6339,6 +6341,21 @@ def test_webp_in_a_model_becomes_png_for_engines_that_cannot_read_it(library, ga
         assert im.format == "PNG" and im.convert("RGBA").tobytes() == colors.tobytes()
     assert doc["textures"] == [{"source": 0}] and doc["extensionsUsed"] == ["KHR_materials_unlit"] and "extensionsRequired" not in doc
     assert "WebP pictures turned into png" in project.load(game)["assets"]["unity"]["changed"]
+    doc, blob = glb.split(glb.rebuilt(*glb.split(model)))  # the picture written in the JSON part
+    texture = {"extensions": {name: {"source": 0}}}
+    doc |= {"images": [{"uri": "data:image/webp;base64," + base64.b64encode(webp.getvalue()).decode()}], "textures": [texture]}
+    inside = smaller.without_webp(glb.rebuilt(json.loads(json.dumps(doc)), blob))
+    [image] = glb.document(inside)["images"]
+    with Image.open(io.BytesIO(base64.b64decode(image["uri"].partition(",")[2]))) as im:
+        assert im.format == "PNG" and image["mimeType"] == "image/png" and name.encode() not in inside
+    apart = glb.rebuilt(doc | {"images": [{"uri": "red.webp"}]}, blob)
+    assert smaller.without_webp(apart) == apart
+    head, rest = glb.split(web.read_bytes())
+    head["extensionsUsed"].append("EXT_structural_metadata")
+    text = json.dumps(head).encode()
+    text += b" " * (-len(text) % 4)
+    packed = struct.pack("<4sIII4s", b"glTF", 2, 28 + len(text) + len(rest), len(text), b"JSON") + text + struct.pack("<I4s", len(rest), b"BIN\0") + bytes(rest)
+    assert smaller.without_webp(packed) == packed
     before = unity.read_bytes()
     unity.unlink()
     server.asset_restore(str(game))
