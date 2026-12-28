@@ -8,10 +8,21 @@ Version numbers follow [Semantic Versioning](https://semver.org): while it start
 - Quaternius models from Hugging Face list their animations by name.
 - Sketchfab results say how big the textures are, and objects from the Cleveland Museum of Art and the Met how big the real thing is.
 - Spritefetch's descriptions show once a result's own record is read.
+- Short lists (`brief=true`) say how many triangles a model has, how big it is and how long a sound lasts, where the source states it (#285).
+- `asset_remove` takes several slots in one call: all of them go, or none (#285).
+- `asset_audit` says how big all the art is together and which slots are heaviest, and says so when every slot is named in the code (#285).
+- Round, friendly fonts for children's games are found by that, and by the names of well-known ones like Fredoka or Baloo (#285).
 
 ### Changed
 - Pixel Buildings are called after the building ("thatched cottage winter") instead of only "winter", and are found by their setting, like harbour or fairground.
 - The scripts that rebuild the bundled lists share their Hugging Face code, and unused and repeated code is gone (#283).
+- `moves` also looks past the first 12 characters, at those whose animations are known without a download (#285).
+
+### Fixed
+- "frisbee" is no longer read as a foreign word for "ultimate", nor are 382 other English words, like ember ("human"), chariot ("wagon") and shuttle ("bird"). "frisbee" also looks for flying discs (#285).
+- OpenAssets lists over 1,300 packs whose files its site doesn't have, about 37,600 files. They no longer come up (#285).
+- `moves="fly"` finds clips called Flying or flyA (#285).
+- The same line is no longer repeated for a pack with every drawing in two sizes, or for each model when lighter copies need a program that isn't installed (#285).
 
 ## 0.83.0 - 2026-12-27
 ### Added

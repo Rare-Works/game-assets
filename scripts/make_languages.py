@@ -24,6 +24,25 @@ ALSO = {  # everyday words Wikidata has under another name, and words of games
     "tank": "Panzer", "palace": "istana", "grass": "grama", "treasure": "tesoro, tesouro, trésor", "treasure_chest": "보물상자, 보물 상자, cofre del tesoro, baú do tesouro, coffre au trésor, Schatztruhe, 宝箱, сундук с сокровищами",
     "health_potion": "Heiltrank, potion de soin, poción de vida, poção de vida, pozione curativa, зелье здоровья", "footsteps": "Schritte, bruit de pas, bruits de pas, pasos, passos, passi, шаги, 足音, 脚步声, 발소리",
     "wooden_table": "Holztisch", "wooden_sword": "Holzschwert, 木剣, 木の剣", "wooden_box": "Holzkiste", "wooden_door": "Holztür", "stone_wall": "Steinmauer"}
+# English words that are also something in another language or in Wikidata, picked by hand: "ember" is no human (Hungarian) and "frisbee" not the sport it is played in.
+ENGLISH = set("""aberration affliction allium alternator analyse angst anonymous ape apex apron arbalest ark armada artisan asp assistant asterisk atelier aubergine aura aurora axel
+baguette ballerina banknote baton batteries been beeper beholder bengal berserk bonbon bonnet boogie bootstrap bossfight bouncer bout boutique bovine brat breakdance brim
+bruin bungalow bureau busker butte cacao caldera calibre cannabis cantina capacitor capitol cartel cauldrons cavalier cent chai champignons chapel char chariot charlie
+chassis chatbot checkmark chevalier chin chips chorizo chorus chute client coating cod commode compilation condensed condition condom conquest cornice corolla cosmonaut
+cosmos coupe cowgirl cranium crochet crunches curing cutie cutscene daemon dale damp debris delta detritus digeridoo dike director diskette dissolve distribution doublet
+doughnuts drake drape duchess duplex duvet dynamo eclair effigies elderberry ember emoticons essence etudes euphonium euphoria existence familiar fandom fare fasten
+feature ferret fiddling fineliner fingering fjord flak flapper flashbang flue foreshortening formal freezers frisbee fungus furries gag gig glossiness government grilling
+grunts gut habit habitat haha handy haptic harddisk hasp haste homepage honing hosting hovel hug hummer hundred identifier imperator infusion injection intention intern
+intrigue invoice ire jab jacuzzi jello jest jut kaboom kale kobold lad lager lancer lap lapis latter leggings legumes lens letting libraries liftoff lint llama lob lolly
+loon lots maces mad magi magnitude mane marksman marquise mascara mashup maxima mechs megamix merman microchip miniboss minus modal modding modes modulation morphology
+motivation motive motte mover muse naga nano necropolis nightstick nod noir nori offline ohm okay ork orks ovation pacifier pals panning paragon paragraph particular
+patches pennies pens periodic pike piping pivot placard platter plectrum plot plugins plumb plume plumes plus ponies pram precipice president profanity prominent
+prosciutto protocol prototyping province prune punker quads quay quiz radical ragu rapping recital rehearsal remixes representation reservoir respawn reunion revenant
+reverberation rhombus rimshot roc rollercoaster rotunda rung rupture sable sangria seeding sense sepia shawl shinobi shuttle shuttlecock sigil sigma signet sin singular
+sinkhole sip siphon sitar sizing sketches skiff skit slag slats slinger smelting smileys smilies snapshot snaredrum sonar spectacle spectre spite spur stab steamboat
+steelpan stele strain strangeness stretcher submersible sump sure sweatshirt switchblade synagogue tableau talent talisman talon tamtam tang tarmac tarn tartan taste
+teller terrier tint toboggan toll tomtom tonic toque torrent trekking trend trimming trolleybus trucker tshirt tuner tutorials vapour vat vertex vigilante vip vista
+vizier vulcan wig zed""".split())
 AGENT = {"User-Agent": "asset-word-list/1.0 (python-urllib)"}
 
 
@@ -97,6 +116,7 @@ def main(folder):
     # But a few Spanish titles don't make "madera" English: wood is what far more are named with.
     own = [w for w, n in sorted(count.items()) if n >= USED and w.isalpha() and not sources.is_english(w)
            and w not in {languages.plain(name) for forms in ALSO.values() for name in forms.split(", ")} and (n * 20 >= count[out[w].split()[0]] if w in out else languages.near(w, out) or languages.near(w + "s", out))]
+    own = sorted({*own, *ENGLISH})
     out = {key: words for key, words in out.items() if key not in own}
     (HERE / "languages.json").write_text(json.dumps({"names": dict(sorted(out.items())), "own": " ".join(w for word in own for w in (word, word + "s"))}, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8", newline="\n")
     print(len(out), "names", (HERE / "languages.json").stat().st_size // 1024, "KB")

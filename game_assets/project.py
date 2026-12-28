@@ -1330,10 +1330,15 @@ def _pieced(name, code):
     return any(re.search(re.escape(name[:i + 1]) + r"""['"`$%{]""", code) or re.search(r"""['"`}]""" + re.escape(name[i:]) + r"""['"`$.]""", code) for i in cuts)
 
 
+def weights(root, data):
+    """{slot: the bytes of its files that are there}"""
+    return {slot: sum(p.stat().st_size for rel in a["files"] if (p := inside(root, rel)).is_file()) for slot, a in data["assets"].items()}
+
+
 def unused(root, data):
-    """Slots whose name no file of the game's code has in it, also not written as one word or put together from parts. Unity names art by ids in its scenes, so not there."""
+    """Slots whose name no file of the game's code has in it, also not written as one word or put together from parts. Unity names art by ids in its scenes, so not there. None: can't be told."""
     if data["style"].get("engine") not in ("web", "godot", "other") or not data["assets"]:
-        return []
+        return None
     names = {re.sub(r"[-_]", "", k.rpartition("/")[2]): [] for k in data["assets"]}
     for k in data["assets"]:
         names[re.sub(r"[-_]", "", k.rpartition("/")[2])].append(k)
@@ -1349,14 +1354,14 @@ def unused(root, data):
                 elif p.suffix.lower() in CODE and p.stat().st_size < 2**20:
                     seen += 1
                     if seen > 3000:
-                        return []  # too much to read for a hint
+                        return None  # too much to read for a hint
                     raw = p.read_text(encoding="utf-8", errors="replace").lower()
                     text = re.sub(r"[-_]", "", raw)
                     # walk-000 and the others of a row: the code counts the number up, so 'walk' is enough.
                     left = {n for n in left if n not in text and not (len(row := re.sub(r"\d+$", "", n)) > 2 and row != n and re.search(rf"""['"`/]{re.escape(row)}['"`$]""", text)) and not any(_pieced(k.rpartition("/")[2], raw) for k in names[n])}
     except OSError:  # a folder it may not read, or a file a build just took away: no hint, and the rest of the audit goes on
-        return []
-    return sorted(k for n in left for k in names[n]) if seen else []
+        return None
+    return sorted(k for n in left for k in names[n]) if seen else None
 
 
 def fits(root, slot):
@@ -1426,17 +1431,18 @@ def for_roblox(root, slot):
 
 
 @exclusive
-def remove(root, slot):
-    """Takes a placeholder out of the game: its files and its record. Final art is the user's own and stays. -> [removed files]"""
-    data = load(root)
-    entry = data["assets"].get(slot)
-    if not entry:
-        raise AssetError(f"No slot called {slot}. Slots: {', '.join(data['assets']) or 'none'}.")
-    if entry["status"] == "final":
-        raise AssetError(f"Slot {slot} holds final art, which this tool doesn't delete. Remove it by hand if the user wants it gone.")
-    _unchanged(root, entry, slot)
-    gone = list(entry["files"])
-    del data["assets"][slot]
+def remove(root, *slots):
+    """Takes placeholders out of the game: their files and their records, all of them or none. Final art is the user's own and stays. -> [removed files]"""
+    data, gone = load(root), []
+    for slot in slots:
+        entry = data["assets"].get(slot)
+        if not entry:
+            raise AssetError(f"No slot called {slot}. Slots: {', '.join(data['assets']) or 'none'}. Nothing was removed.")
+        if entry["status"] == "final":
+            raise AssetError(f"Slot {slot} holds final art, which this tool doesn't delete. Remove it by hand if the user wants it gone. Nothing was removed.")
+        _unchanged(root, entry, slot)
+        gone += entry["files"]
+    data["assets"] = {k: a for k, a in data["assets"].items() if k not in slots}
     with all_or_nothing(root, [*gone, *(f"{rel}.meta" for rel in gone)]):
         for rel in gone:
             inside(root, rel).unlink(missing_ok=True)

@@ -114,8 +114,11 @@ _SAME = [{"tree", "pine", "oak", "birch", "palm"}, {"house", "building", "home",
          {"medieval", "castle", "knight"}, {"scifi", "space"}, {"handdrawn", "doodle", "scribble", "sketch"}, {"potion", "flask", "elixir", "vial"}, {"handwritten", "handwriting"},
          {"hero", "warrior", "adventurer"}]
 # What fonts look like whose name doesn't say it, seen on a preview: {start of the file's name: words}
+_ROUNDED = "rounded round bubbly friendly playful cute kids children child cartoon readable fredoka baloo nunito lilita"  # and the known fonts of that kind, which people ask for by name
 _FONT_FEEL = {"CrayonLibre": "handwritten crayon chalk", "Drybrush": "handwritten brush marker comic", "FirstTimeWriting": "handwritten thin pen", "ErraticCursive": "handwritten script cursive pen",
-              "MagneticDrawing": "handwritten sketch thin", "Scabber": "handwritten marker comic cartoon", "Stampcraft": "handwritten marker comic", "FreeCheese": "comic cartoon bubble", "Skyte": "bubble round cartoon",
+              "MagneticDrawing": "handwritten sketch thin", "Stampcraft": "handwritten marker comic", "FreeCheese": "comic cartoon bubble chunky kids capitals",
+              "Skyte": f"{_ROUNDED} bubble chunky", "Scabber": f"{_ROUNDED} chunky handwritten marker comic", "Rainbow2000": f"{_ROUNDED} bubble chunky handwritten capitals", "Happy Font": f"{_ROUNDED} handwritten",
+              "Liber": "rounded bold friendly", "Jupiteroid": "clean rounded readable",
               "Vyaz Pixel": "gothic medieval blackletter narrow", "Vaticanus": "gothic medieval old book", "Coconut": "uncial medieval celtic round", "OSerif": "fantasy medieval elegant serif",
               "Unsightly": "rune runic fantasy", "Novem": "stars constellation"}
 _STOP = {"a", "an", "the", "of", "for", "and", "with", "some", "asset", "pack", "tileset", "texture", "model", "sprite", "effect", "voice", "animation"}
@@ -405,9 +408,15 @@ def moves_of(asset, end=math.inf):
     return names if len(names) > 1 and any(g & set(tokens(n)) for g in _MOVES for n in names) else None  # one file can hold every move without saying so
 
 
+def knows_moves(asset):
+    """Whether moves_of can tell without a download."""
+    return asset.id in _animations() or "clips" in asset.ref
+
+
 def with_moves(names, wanted):
-    """Those of the wanted moves that one of the names says."""
-    return [w for w in wanted if any(_clip_match(w, n) > 2 for n in names)]
+    """Those of the wanted moves that one of the names says, also as Flying or flyA."""
+    said = [n for name in names for n in (name, re.sub(r"([A-Za-z]{3,})(?:ing|[A-Z]\b)", r"\1", name))]
+    return [w for w in wanted if any(_clip_match(w, n) > 2 for n in said)]
 
 
 def sets_of(found, thing_of, things):
@@ -2222,6 +2231,7 @@ class OpenAssets(Catalog):
     label = "OpenAssets by Ant Games (openvfx.ai/assets), whole catalog: sprites, icons, UI, backgrounds, textures, models, music and sounds, most of it AI-made"
     REPO = "https://raw.githubusercontent.com/open-era/OpenAssets/main"
     LIST = "https://codeload.github.com/open-era/OpenAssets/tar.gz/refs/heads/main"  # a file per pack, over 2,900 of them: in one download
+    THERE = "https://openvfx.ai/assets/index.json"  # their site's own list of packs. Over 1,300 packs of LIST aren't on it, and none of those files can be downloaded
     LICENSE = f"{REPO}/NOTICE.txt"  # the page their catalog names is gone
     TYPES = {"sprite": "sprite", "portrait": "sprite", "icon": "ui", "ui": "ui", "background": "background", "tileset": "tileset", "model": "model",
              "texture": "texture", "hdri": "hdri", "music": "audio", "sound": "audio", "ambience": "audio"}
@@ -2258,7 +2268,14 @@ class OpenAssets(Catalog):
         if len(library["licenses"]) != 1:  # which art the second one is for would be a guess
             raise AssetError(f"{self.name} has art under more than one license now, and doesn't say which. Look for a newer version of game-assets.")
         [free] = library["licenses"].values()
+        try:
+            there = {c["id"] for c in json.loads(net.get(self.THERE, DAY))["collections"]}
+        except (AssetError, ValueError, LookupError, TypeError):
+            there = set()
+        there = there & {pack["id"] for pack in packs} or {pack["id"] for pack in packs}  # without that list: all of them, and one that is gone says so when it is fetched
         for pack in packs:
+            if pack["id"] not in there:
+                continue
             for d in pack["assets"]:
                 item = d["id"].partition("/")[2]
                 yield {"genre": pack["genre"], "type": pack["type"], "url": f"{library['library']}files/{d['id']}.{d['format']}", "page": f"{library['library']}{pack['id']}/#{item}",
@@ -3679,14 +3696,14 @@ def one_size(found):
     for a in found:
         if m := _SIZE.search(a.id):
             names.setdefault(a.id[:m.start()], {}).setdefault(m[1], set()).add(a.id[m.end():])
-    out, said = found, []
+    out, said = found, {}
     for before, folders in names.items():
         first, *more = folders
         same = [f for f in more if folders[f] == folders[first]]
         if same:
             out = [a for a in out if not a.id.startswith(tuple(f"{before}/{f}/" for f in same))]
-            said.append(f"Every file in the folder {first} is also there in {' and '.join(same)}, not listed again: write that folder in the id to get it.")
-    return out, said
+            said[f"Every file in the folder {first} is also there in {' and '.join(same)}, not listed again: write that folder in the id to get it."] = 1
+    return out, list(said)
 
 
 def some_of(pack_id, most):

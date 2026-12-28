@@ -162,7 +162,7 @@ Not sure? Ask your AI "what can I ask for?" and it shows you this list (`asset_c
    Several files of a pack go in with one call, by short names, also a whole numbered row: `slots={"chest": "chest.png", "walk": "walk_000-018"}`. When a site says it was asked too often, it waits and goes on.
 5. `asset_finalize`: puts the final art in the same slot. It says when a sprite's feet are not where the old ones were, so it would float or sink, and with your yes it moves the drawing inside its picture until they are. Your own file stays as it is. A shadow painted in solid color counts as the feet. A changed copy of CC-BY art, like a lighter model, keeps its credit line, and other final art that asks for credit gets one.
    For a 3D model (GLB) it says when the pivot or size is not what the old one had, when it faces another way, and which clips or bones it lacks. With your yes, pivot and size are put right in the game's copy.
-   `asset_audit` lists the placeholders left, why each was picked, any file with no recorded source, and slots the game's code never uses. `asset_remove` takes out a placeholder the game no longer needs, with its record and credit line. `asset_restore` fetches the ones whose files are gone again.
+   `asset_audit` lists the placeholders left, why each was picked, any file with no recorded source, slots the game's code never uses, and how big all of it is together. `asset_remove` takes out placeholders the game no longer needs, one or several, with its record and credit line. `asset_restore` fetches the ones whose files are gone again.
 
 **It gets to know what you like.** Say "I love neon, I'm tired of scribbles, never AI-made art" and your agent offers to keep that for all of your games (`user_tastes`), so "make me a tower defense game" is enough next time. What you ask for always comes first, and then the game's own style. It also remembers which packs your games used, so a new game doesn't look like the last one. All of it stays in one file on your computer, and `project_style(no_tastes=true)` leaves it out of a game.
 
@@ -391,7 +391,7 @@ No. game-assets is free and open source, and you don't need an account. Two of t
 | [LazyTextures](https://www.lazytextures.com) | 390 materials, 62 overlays (dust, grunge, window light, sci-fi panels), 9 skies and 297 models (buildings, rooms, streets, nature). Its maps start at 4k and are scaled down to the size you ask for; the models come as FBX, or as GLB when Blender is installed | its license statement, read on every placement |
 | [TextureCan](https://www.texturecan.com) | 643 materials: walls, tiles, wood, fabric, metal, ground, food | its terms page, read on every placement |
 | [Poly Pizza](https://poly.pizza), PSX Pizza | low-poly models, and PS1-style ones when you ask for psx, ps1 or retro; CC0 and CC-BY (needs a key) | the model's own record |
-| [OpenAssets](https://openvfx.ai/assets/) | over 200,000 files: sprites, icons, UI, backgrounds, textures, models, music and sounds, most of it AI-made | the notice in its repository |
+| [OpenAssets](https://openvfx.ai/assets/) | over 180,000 files: sprites, icons, UI, backgrounds, textures, models, music and sounds, most of it AI-made | the notice in its repository |
 | [Mint](https://mint.gg/free-3d-models) | over 8,500 models, AI-made | the catalog's license file |
 | [Open Source Avatars](https://www.opensourceavatars.com) | rigged characters; the CC0 collections | the collection's record |
 | [Smithsonian](https://3d.si.edu) | 3D scans of museum objects; the CC0 ones | the object's record |

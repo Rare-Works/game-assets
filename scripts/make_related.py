@@ -21,6 +21,10 @@ both each few more most other some such only own same than too very can will jus
 during before after above below out off down could would may might must shall does did doing being because until while these those one two three four five six seven eight nine ten""".split())
 
 
+# What a thing is also called, by hand: the vectors don't know it.
+ALSO = {"frisbee": "flying-disc throwing-disc"}
+
+
 def names():
     """Every word in the indexes that come with the tool, and how often."""
     count = Counter()
@@ -48,6 +52,7 @@ def main(folder):
         best = [targets[j] for j in np.argsort(-near)[:KEEP + 1] if near[j] >= CLOSE and targets[j] != w][:KEEP]
         if best:
             out[w] = " ".join(best)
+    out = dict(sorted((out | ALSO).items()))
     (HERE / "related-words.json").write_text(json.dumps(out, separators=(",", ":")) + "\n", encoding="utf-8", newline="\n")
     print(f"{len(words)} words, {len(targets)} used by assets, {len(out)} with related ones")
 

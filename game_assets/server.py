@@ -180,11 +180,14 @@ def _shared(shown, pack=False):
 
 
 def _short(shown, unsaid):
-    """One line for each: the id, the name when the id doesn't say it, and only what could rule it out."""
+    """One line for each: the id, the name when the id doesn't say it, how heavy, big or long it is where that is stated, and what could rule it out."""
     out = []
     for a in shown:
         said = [f for f in _facts(a, unsaid.get(a.id, ())) if f.startswith(("NOT SURE", "LOOK TWICE", "A COVER", "FROM A GAME", "AI-made", "asks for credit"))]
         said += re.findall(r"(?:^|, )(HAS .*)", a.detail)  # the moves that were asked for
+        said += [f"{a.triangles:,} triangles"] if a.triangles else []
+        said += [f"{max(a.metres):.2g} m"] if a.metres else []
+        said += re.findall(r"(?:^|, )(\d[\d.]* s)(?=,|$)", a.detail)[:1] if a.kind == "audio" else []  # a jingle can be a whole song
         named = [] if re.sub(r"[\W_]", "", a.title.lower()) in re.sub(r"[\W_]", "", a.id.lower()) else [a.title]
         out.append(" | ".join([a.id, *named, a.narrow or a.kind, *said]))
     return out
@@ -253,7 +256,7 @@ def asset_search(query: Annotated[str, _about("Short plain words, like 'barrel' 
                  picture: Annotated[str, _about("Full path of a picture of what is wanted: the best matches for the words are then sorted by how much they look like it.")] = "",
                  color: Annotated[str, _about("A color, like 'red', 'dark green' or '#a0522d': the best matches for the words are then sorted by how much of it they show.")] = "",
                  moves: Annotated[str, _about("Characters only: the moves the game needs, like 'walk, attack, die'. Looks inside the best matches, and those that have most of them come first.")] = "",
-                 brief: Annotated[bool, _about("One short line for each result: id, name and kind, and only what could rule it out. For a long shopping list.")] = False) -> str:
+                 brief: Annotated[bool, _about("One short line for each result: id, name, kind, how heavy, big or long it is where that is stated, and what could rule it out. For a long shopping list.")] = False) -> str:
     """Search free game art and sounds: models, textures, skies (hdri), tilesets, sprites, backgrounds, ui, audio, fonts. CC0; with credit=true also CC-BY and OGA-BY, which placing needs project_style(credit=true) for.
     Use it first for any art a game needs, and asset_preview the good ones before choosing. asset_choices when the request is too vague to search for, source_find only when nothing here fits.
     
@@ -285,12 +288,14 @@ def _mixed(found, thing, things, wrong=()):
     return sorted(found, key=lambda a: order[a.id])
 
 
-LOOKED_INSIDE = 12  # how many characters a search opens to see their moves
+LOOKED_INSIDE, KNOWN = 12, 48  # how many characters a search opens to see their moves; among how many it also takes those it knows without opening them
 
 
 def _by_moves(found, needed):
     """-> (the same with the characters that have most of these moves first, a line on it)"""
-    some = [a for a in found if a.kind in ("model", "sprite") and a.narrow != "animation"][:LOOKED_INSIDE]
+    all_of = [a for a in found if a.kind in ("model", "sprite") and a.narrow != "animation"]
+    some = all_of[:LOOKED_INSIDE] + [a for a in all_of[LOOKED_INSIDE:KNOWN] if sources.knows_moves(a)]
+    rest = len(all_of) - len(some)
 
     end = time.monotonic() + 2 * LIVE_SECONDS
     def look(a):
@@ -305,8 +310,8 @@ def _by_moves(found, needed):
     said = {a.id: a for a in first}
     full = sum(len(h) == len(needed) for h in has.values())
     return useful + [said.get(a.id, a) for a in found if a.id not in late], (
-        f"Moves ({', '.join(needed)}): {full} of the first {len(some)} characters have all of them, {len(useful) - full} have some"
-        + (f", {len(some) - len(has)} don't say" if len(has) < len(some) else "") + ". Those further down were not looked at."
+        f"Moves ({', '.join(needed)}): {full} of {len(some)} characters have all of them, {len(useful) - full} have some"
+        + (f", {len(some) - len(has)} don't say" if len(has) < len(some) else "") + "." + (f" {rest} further down were not looked at: a narrower search shows theirs." if rest else "")
         + ("" if full or all(a.kind != "model" for a in some) else " A model with a skeleton can get moves from an animation asset: asset_place(moves=...)."))
 
 
@@ -1113,6 +1118,8 @@ def asset_place(project: Project, asset_id: Annotated[str, _about("An id from as
         # A heading comes with its list, and a size is this one's own, also when the one before is just as big.
         out += [line for line in lines if line.startswith(("  ", "Size: ", "That is about ", "It brings ", "It lasts ", "In a frame ")) or line.endswith(":") or line not in said]
         said |= set(lines)
+    if len(missing := [line for line in out if isinstance(line, str) and line.startswith("Skipped LODs for ") and line.endswith(games.lod.MISSING)]) > 1:
+        out = [line for line in out if line not in missing] + [f"Skipped LODs for all {len(missing)} models. Kept the full-detail models. {games.lod.MISSING}"]
     out = [line for some in out for line in ([some] if isinstance(some, str) else
            [f"Placed {len(some)} files in slots {some[0][0]} to {some[-1][0]}:", *(f"  {f}" for f in games.rows([f for _, files in some for f in files]))])]
     if len(wrong) == asked:
@@ -1307,12 +1314,13 @@ def asset_atlas(project: Project, slot: Slot, option: Option = "",
 
 
 @tool(destructive=True)
-def asset_remove(project: Project, slot: Annotated[str, _about("A placeholder slot that asset_place made.")], option: Option = "") -> str:
-    """Take a placeholder out of the game: its files are deleted and its record and credit line are removed from game-assets.json and ASSET_CREDITS.md.
+def asset_remove(project: Project, slot: Annotated[str, _about("A placeholder slot that asset_place made, or several with commas.")], option: Option = "") -> str:
+    """Take a placeholder out of the game, or several in one call: its files are deleted and its record and credit line are removed from game-assets.json and ASSET_CREDITS.md.
     Use it when the game no longer needs that art. To swap it for other free art use asset_place(replace=true); for final art, asset_finalize.
-    Final art is never deleted, and a file changed by hand since it was placed is left alone."""
-    gone = games.remove(games.root_of(project), f"{option}/{slot}" if option else slot)
-    return "\n".join([f"Removed slot {slot}. Deleted (take these paths out of the game code):", *(f"  {f}" for f in gone)])
+    Final art is never deleted, and a file changed by hand since it was placed is left alone. Can one of several not be removed? Then none is."""
+    slots = list(dict.fromkeys(s.strip() for s in slot.split(",") if s.strip())) or [slot]
+    gone = games.remove(games.root_of(project), *(f"{option}/{s}" if option else s for s in slots))
+    return "\n".join([f"Removed slot{'s' * (len(slots) > 1)} {', '.join(slots)}. Deleted (take these paths out of the game code):", *(f"  {f}" for f in gone)])
 
 
 @tool(online=True, idempotent=True)
@@ -1377,7 +1385,13 @@ def asset_audit(project: Project, short: Annotated[bool, _about("Only what needs
         out += [f"credits the game must show: {len(owed)}", *(f"  {line}" for line in owed)]
     if lacks := games.lacking(data):
         out += ["slots that other looks fill and this one doesn't (built another way there, like walls that are models and not a texture? Then style_option(option=..., without=[those slots]) settles it; slots of one look alone are left out when there are three or more):", *(f"  {line}" for line in lacks)]
-    if idle := games.unused(games.root_of(project), data):
+    if data["assets"]:
+        big = games.weights(games.root_of(project), data)
+        out.append(f"size: {sum(big.values()) / 2**20:.1f} MB in all" + (", the heaviest: " + ", ".join(f"{s} {b / 2**20:.1f} MB" for s, b in sorted(big.items(), key=lambda i: -i[1])[:3]) if len(big) > 3 else ""))
+    idle = games.unused(games.root_of(project), data)
+    if idle == []:
+        out.append("every slot is named in the game's code")
+    if idle:
         out += [f"slots the game's code never names: {', '.join(idle)}. Not used after all? asset_remove takes them out. First make sure the code doesn't put such a name together from parts."]
     lost = any(p.startswith("missing: ") for p in problems)
     return "\n".join(out + [f"problems: {len(problems)}", *(f"  {p}" for p in problems), *(["asset_restore fetches missing placeholders again."] if lost else []),

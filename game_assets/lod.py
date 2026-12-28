@@ -100,10 +100,13 @@ def _inspect(data):
         raise AssetError("This is not a readable GLB triangle model.") from error
 
 
+MISSING = "LOD generation needs the optional glTF Transform CLI. Install @gltf-transform/cli with npm and put gltf-transform on PATH."
+
+
 def _command():
     executable = shutil.which("gltf-transform")
     if not executable:
-        raise AssetError("LOD generation needs the optional glTF Transform CLI. Install @gltf-transform/cli with npm and put gltf-transform on PATH.")
+        raise AssetError(MISSING)
     if Path(executable).suffix.lower() in {".cmd", ".bat"}:
         # Use the npm installation directly; don't invoke a Windows command shell.
         install = Path(executable).parent
