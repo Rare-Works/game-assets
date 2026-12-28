@@ -2,6 +2,7 @@
 Quaternius kits the tool already has are left out. Pinned to each dataset's newest commit. Kenney's kits have their own index (make_kenney_3d.py), which also knows kits.
 Run: uv run python -m scripts.make_hf_3d [set ...]   (then run the tests). Sets not named stay as they are."""
 import json
+import os
 import re
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -38,7 +39,15 @@ def row(name, r):
         return r["title"], "Angais (Pixel Art Atlas), 3D by CodePawl", words(r["caption"]), None, ""
     if name == "objaverse":
         return " ".join(r["title"].split()), r["authors"], (r["category"] or "").replace("-", " "), None, "animated" if r["animations"] else ""
-    return r["title"], "Quaternius", r["kit"], None, ", ".join(w for w in ("animated" if r["animated"] else "", "rigged" if r["rigged"] else "") if w)
+    return r["title"], "Quaternius", r["kit"], None, ", ".join(w for w in (moves(r["clips"]) if r["animated"] else "", "rigged" if r["rigged"] else "") if w)
+
+
+def moves(clips):
+    """["Alien_Idle", "Alien_Walk"] -> animated: Idle, Walk"""
+    names = list(dict.fromkeys(c.rpartition("|")[2] for c in clips))
+    start = os.path.commonprefix(names)
+    start = start[:start.rfind("_") + 1] if len(names) > 1 else ""
+    return "animated" + (f": {', '.join(n.removeprefix(start) for n in names)}" if names else "")
 
 
 def plain(text):

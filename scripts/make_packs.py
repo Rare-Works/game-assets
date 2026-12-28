@@ -1,7 +1,8 @@
 """Rebuilds packs.json, the list of CC0 packs read from GitHub, pinned to each repo's newest commit, and packs-index.json, their file lists.
 Also opengameart-index.json, what the OpenGameArt mirror holds. Run: uv run python -m scripts.make_packs   (then run the tests; a new commit can move files).
 Needs the GitHub CLI, signed in: it makes about 200 calls.
-With --new it only adds the packs that packs.json doesn't have yet and leaves the others at their commit."""
+With --new it only adds the packs that packs.json doesn't have yet and leaves the others at their commit.
+With --words it only reads again what the repos say about their files, at the commits packs.json has."""
 import json
 import re
 import subprocess
@@ -81,9 +82,41 @@ def clay_words(repo, ref):
     return {file: f"{category} {tags}".lower().replace(",", "") for file, category, tags in rows}
 
 
+def sfx_words(repo, ref):
+    return {s["file"]: " ".join([s["category"], *s["tags"]]) for s in json.loads(at_commit(repo, ref, "sounds.json"))["sounds"]}
+
+
+def sfx_about(repo, ref):
+    return {s["file"]: f"{s['description']} For: {'; '.join(s['use_for']).lower()}" for s in json.loads(at_commit(repo, ref, "sounds.json"))["sounds"]}
+
+
+def retro_about(repo, ref):
+    """Its README has a table: file, what it is, length."""
+    return {f"sfx-retro-ui/{file}": what for file, what in re.findall(r"^\| `(\S+?\.wav)` \| (.+?) \|", at_commit(repo, ref, "sfx-retro-ui/README.md"), re.M)}
+
+
+def building_words(repo, ref):
+    return {s["image"]: f"{b['setting']} {b['category']} {season}".lower() for b in json.loads(at_commit(repo, ref, "buildings.json")) for season, s in b["seasons"].items()}
+
+
+def openkit_about(repo, ref):
+    """Most of its packs have a MANIFEST.json that says in a sentence what each picture shows."""
+    out = {}
+    paths = [f for f in whole_tree(repo, ref) if re.fullmatch(r"packs/openkit-[^/]+/MANIFEST\.json", f)]
+    with ThreadPoolExecutor(8) as pool:
+        for path, text in zip(paths, pool.map(lambda f: at_commit(repo, ref, f), paths), strict=True):
+            folder = path.removeprefix("packs/").removesuffix("MANIFEST.json")
+            for item in json.JSONDecoder().raw_decode(text)[0].get("items") or []:  # one of them has a stray end
+                if isinstance(item, dict) and item.get("png") and item.get("function"):
+                    out[folder + item["png"]] = sources.shortened(item["function"], 200)
+    return out
+
+
 def avatar_words(repo, ref):
     return {f"{a['id']}.webp": f"{a['collection']} {a['tone']} {a['light']} light {a['setting']}" for a in json.loads(at_commit(repo, ref, "manifest.json"))["avatars"]}
 
+
+TOLD = ("words", "about")  # what a repo says about each file: words count like a name, sentences less
 
 REPOS = {
     "proofofplay/piratenation-art": {"title": "Pirate Nation", "author": "Proof of Play", "look": "lowpoly", "view": "3d", "root": "Voxel Game Assets/", "lfs": True, "once": True,
@@ -95,7 +128,7 @@ REPOS = {
                              "tags": "fantasy card battle tactics unit monster general spell effect animated spritesheet"},
     "doficia/project-cordon-sprites": {"title": "Project Cordon", "author": "Doficia and contributors", "look": "pixel", "only": r"^sprites/",
                                        "tags": "post apocalyptic weapon gun armor item icon"},
-    "HoangLong256/pixel-buildings": {"title": "Pixel Buildings", "look": "pixel", "view": "isometric", "only": r"^(buildings|effects)/",
+    "HoangLong256/pixel-buildings": {"named_by": "folder", "title": "Pixel Buildings", "look": "pixel", "view": "isometric", "only": r"^(buildings|effects)/", "words": building_words,
                                      "tags": "building house town city village summer winter 8 angles"},
     "vaarn/vaarn-tilesets": {"title": "Vaarn Tilesets", "look": "pixel", "view": "topdown", "tile_px": 8, "kind": "tileset", "only": r"^tilesets/", "tags": "hexagon map desert scifi world"},
     "yoku7hana/pixel-scrapbook": {"title": "Pixel Scrapbook", "look": "pixel", "tags": "scrapbook props 32px"},
@@ -115,10 +148,10 @@ REPOS = {
     "AQtun81/Ordinary16_font": {"title": "Ordinary16", "only": r"\.ttf$", "look": "pixel", "tags": "font pixel sans"},
     "jessechen/bubbletea": {"title": "Bubbletea 4x5", "only": r"\.ttf$", "look": "pixel", "tags": "font pixel round"},
     "facebookincubator/Meta-open-sound": {"title": "Meta Open Sound", "author": "Meta", "only": r"^systems/", "tags": "instrument note piano guitar sample"},
-    "wyzowl/sfx-kit": {"title": "SFX Kit", "author": "Wyzowl", "tags": "sound effect ui whoosh impact", "made": "AI-written code"},
+    "wyzowl/sfx-kit": {"title": "SFX Kit", "author": "Wyzowl", "tags": "sound effect ui whoosh impact", "made": "AI-written code", "words": sfx_words, "about": sfx_about},
     "subsoap/chip-sounds": {"title": "Chip Sounds", "author": "subsoap", "look": "pixel", "tags": "retro 8bit sound effect arcade"},
     "NeoSoundFonts/SimonePiervergili-SoundEffects": {"title": "Recorded Sound Effects", "author": "Simone Piervergili", "tags": "sound effect recording"},
-    "mshark1/audio-mcp-assets": {"title": "Retro UI Sounds", "only": r"^sfx-retro-ui/", "tags": "retro ui sound effect", "made": "AI-written code"},
+    "mshark1/audio-mcp-assets": {"title": "Retro UI Sounds", "only": r"^sfx-retro-ui/", "tags": "retro ui sound effect", "made": "AI-written code", "about": retro_about},
     "effacestudios/Royalty-Free-Music-Pack": {"title": "Music Pack", "author": "Efface Studios", "only": r"\.mp3$", "tags": "music loop song"},
     "kayquer/kit-cidade-lowpoly": {"title": "Low Poly City Kit", "look": "lowpoly", "view": "3d", "only": r"^models/", "made": "AI-written code",
                                    "tags": "city building road house casa predio rua arvore veiculo"},
@@ -165,11 +198,11 @@ REPOS = {
     "psy88620/game-assets#backgrounds": {"title": "Pixel RPG backgrounds", "author": "psy88620", "made": "AI", "look": "pixel", "view": "side", "root": "packs/backgrounds/", "kind": "background",
                                          "skip": r"(^|/)_", "tags": "parallax background layer"},
     "psy88620/game-assets#sounds": {"title": "Pixel RPG sounds", "author": "psy88620", "made": "AI-written code", "only": r"^(sounds|music)/[^/]+$", "tags": "retro rpg game sound effect"},
-    "GrokCodeReliant/OpenKit": {"title": "OpenKit", "author": "GrokCodeReliant", "made": "AI", "look": "painted", "view": "side", "root": "packs/", "only": r"^openkit-sprites-.*/sprites/.*\.png$",
+    "GrokCodeReliant/OpenKit": {"about": openkit_about, "title": "OpenKit", "author": "GrokCodeReliant", "made": "AI", "look": "painted", "view": "side", "root": "packs/", "only": r"^openkit-sprites-.*/sprites/.*\.png$",
                                 "tags": "outlined cartoon"},
-    "GrokCodeReliant/OpenKit#icons": {"title": "OpenKit icons", "author": "GrokCodeReliant", "made": "AI", "look": "painted", "root": "packs/", "kind": "ui",
+    "GrokCodeReliant/OpenKit#icons": {"about": openkit_about, "title": "OpenKit icons", "author": "GrokCodeReliant", "made": "AI", "look": "painted", "root": "packs/", "kind": "ui",
                                       "only": r"^openkit-(.*icons.*/icons|ui-.*)/.*\.png$", "skip": r"sheet", "tags": "outlined cartoon icon"},
-    "GrokCodeReliant/OpenKit#tiles": {"title": "OpenKit tiles", "author": "GrokCodeReliant", "made": "AI", "look": "painted", "view": "topdown", "root": "packs/", "kind": "tileset",
+    "GrokCodeReliant/OpenKit#tiles": {"about": openkit_about, "title": "OpenKit tiles", "author": "GrokCodeReliant", "made": "AI", "look": "painted", "view": "topdown", "root": "packs/", "kind": "tileset",
                                       "only": r"^openkit-tiles-.*\.png$", "skip": r"sheet", "tags": "tile"},
     "SpriteCook/spritecook-free-game-assets": {"title": "SpriteCook", "author": "SpriteCook", "made": "AI", "root": "examples/", "named_by": "folder", "words": lambda repo, ref: SPELLS,
                                                "skip": r"\.webp$|^(detailed-splash-art|logo-names-art|pixel-art-characters)/|monster_hunter", "tags": "fantasy game"},
@@ -390,7 +423,29 @@ def collections():
     return packs
 
 
+def told(about, repo, ref):
+    """What the repo says about the files the pack shows: {"words": {file: words}, "about": {file: sentences}}"""
+    return {k: {f: said for f, said in about[k](repo, ref).items() if said and sources.chosen(about, f)} for k in TOLD if k in about}
+
+
+def words_again():
+    """Only what the repos say about each file, for the files a search shows"""
+    packs = json.loads((OUT / "packs.json").read_text(encoding="utf-8"))
+    for p in packs:
+        about = REPOS.get(p["id"].removeprefix("github/")) or REPOS.get(re.sub(r"^([^/]+/[^/]+)/", r"\1#", p["id"].removeprefix("github/"))) or {}
+        p |= told(about, p["repo"], p["ref"])
+        if any(k in about for k in TOLD):
+            print(p["id"], {k: len(p[k]) for k in TOLD if k in about})
+    write_packs(packs)
+
+
+def write_packs(packs):
+    (OUT / "packs.json").write_text(json.dumps(packs, indent=1) + "\n", encoding="utf-8", newline="\n")
+
+
 def main():
+    if "--words" in sys.argv:
+        return words_again()
     new = "--new" in sys.argv
     kept = json.loads((OUT / "packs.json").read_text(encoding="utf-8")) if new else []
     have = {p["id"] for p in kept}
@@ -399,7 +454,7 @@ def main():
         key, about = item
         repo = key.partition("#")[0]  # "repo#folder": one of several packs in a repo
         ref = about.get("ref") or head(repo)
-        about = about | {k: about[k](repo, ref) for k in ("models", "words") if k in about}
+        about = about | told(about, repo, ref) | ({"models": about["models"](repo, ref)} if "models" in about else {})
         files = [f["path"] for f in github(f"repos/{repo}/git/trees/{ref}")["tree"]]
         license_file = next((f for f in files if re.fullmatch(r"(licen[cs]e|copying)(\.\w+)?", f, re.I)), "")
         return {"id": f"github/{key.replace('#', '/')}", "source": "github", "author": repo.split("/")[0], "repo": repo, "ref": ref, "root": "", "license_file": license_file,
@@ -423,7 +478,7 @@ def main():
         if p.get("once"):  # its makers kept work copies of the same file
             mine = {f: sha for sha, f in {sha: f for f, sha in sorted(mine.items(), key=lambda x: (-len(x[0]), x[0]))}.items()}
         index.setdefault(key, {}).update(mine)
-    (OUT / "packs.json").write_text(json.dumps(kept + packs, indent=1) + "\n", encoding="utf-8", newline="\n")
+    write_packs(kept + packs)
     write_lines("packs-index.json", index)
     print(f"{len(kept + packs)} packs, {len(packs)} written now, {sum(map(len, index.values())):,} files")
 

@@ -1016,14 +1016,14 @@ class GitPacks(Source):
                      view=view, guessed=frozenset(guessed),
                      tile_px=p["tile_px"] if kind == "tileset" else 0, pack_tile_px=p["tile_px"], pack=p["title"], tags=" ".join(filter(None, [p["tags"], p.get("words", {}).get(key)])), formats=formats_of(kind, files),
                      made=p.get("made", ""), credit=p.get("credit", ""), narrow=narrow, triangles=triangles, metres=tuple(metres), detail=_metres(metres) if metres else "",
-                     score=score, ref={"pack": p, "files": files})
+                     about=p.get("about", {}).get(key, ""), score=score, ref={"pack": p, "files": files})
 
     def search(self, query, kind):
-        out = []
+        out, told = [], telling(query)
         for p in self.packs:
-            first = self.rows(p)[0] if p.get("frames") else {}
+            first, about = self.rows(p)[0] if p.get("frames") else {}, p.get("about", {})
             for key, name, context in self._named(p):
-                if score := match(query, name, context):
+                if score := match_told(query, told, name, context, about.get(key, "")):
                     asset = self._asset(p, key, score)
                     out.append(replace(asset, title=first[key][0], detail=first[key][1]) if key in first else asset)
         return of_kind(out, kind)
@@ -2110,6 +2110,15 @@ class AutoSprite(Source):
         return first_frame(self.fetch(asset, "", "1k")["sprite.png"], asset.ref["frame"])
 
 
+def _measured(text):
+    """The size of the real thing as a museum writes it, in cm: "Overall: 103.5 cm (40 3/4 in.); Quillions: 19.1 cm (7 1/2 in.)" -> "Overall: 103.5 cm". Only the first measure."""
+    first = re.split(r"[;\r\n]", text or "")[0]
+    if (inches := re.fullmatch(r"([^\d(]*)([^(]*)\(([^)]*cm)\)", first.strip())) and "in." in inches[2]:  # "H. 58 5/8 in. (148.8 cm)"
+        first = f"{inches[1].strip(' .') if inches[2].count('in.') == 1 else ''} {inches[3]}"
+    first = re.sub(r"\s*\([^)]*\)", "", first).strip()
+    return first if "cm" in first and len(first) <= 60 else ""
+
+
 class Cleveland(Source):
     """The Cleveland Museum of Art's open access: each object says in its own record whether it is CC0, and only those are searched.
     Paintings, prints and drawings come as backgrounds, textiles as textures, the rest as photos of objects (sprites); all guessed."""
@@ -2125,7 +2134,7 @@ class Cleveland(Source):
         author = ", ".join(c["description"].split(" (")[0] for c in d.get("creators") or []) or "The Cleveland Museum of Art"
         return Asset(f"cleveland:{d['id']}", self.name, d["title"], kind, author, d["url"], look="painted" if kind == "background" else "realistic",
                      view="front", guessed=frozenset({"kind", "look", "view"}), tags=f"{d.get('type') or ''} {' '.join(d.get('culture') or [])} {d.get('technique') or ''}",
-                     about=shortened(d.get("description") or "", 300), detail=", ".join(x for x in (d.get("creation_date"), d.get("technique") or d.get("type")) if x), score=score, ref={"data": d})
+                     about=shortened(d.get("description") or "", 300), detail=", ".join(x for x in (d.get("creation_date"), d.get("technique") or d.get("type"), _measured(d.get("measurements"))) if x), score=score, ref={"data": d})
 
     def search(self, query, kind):
         if kind not in ("",) + tuple(labels.PICTURES) or not query.strip():
@@ -2531,6 +2540,7 @@ class Spritefetch(Api):
         return Asset(f"{self.name}:{d['id']}", self.name, d["name"], kind, author, d["page_url"],
                      look=self.LOOKS.get(d.get("style"), ""), view=self.VIEWS.get(d.get("perspective"), ""), tile_px=cut.get("tile_width") or 0 if kind == "tileset" else 0,
                      tags=" ".join([d["type"], d.get("category") or "", d.get("style") or "", *(d.get("tags") or [])]), formats=["png"],
+                     about=shortened(d.get("description") or "", 300),  # only in the record, like its tags: its own search already looks through both
                      detail=", ".join(x for x in (f"{size['width']}x{size['height']}px" if size else "", frame) if x),
                      made="AI" if d.get("ai_generated") else "",  # only the record says it, not a search: a placement always reads the record
                      narrow="effect" if d.get("category") == "effects" and kind == "sprite" else "",
@@ -2715,7 +2725,7 @@ class TextureCan(Source):
     @staticmethod
     @lru_cache(maxsize=1)
     def _index():
-        """{number: [title, name in its file names, tags]}, made by scripts/make_texturecan.py"""
+        """{number: [title, name in its file names, tags, what its page says about it]}, made by scripts/make_texturecan.py"""
         return json.loads((Path(__file__).parent / "texturecan-index.json").read_text(encoding="utf-8"))
 
     @property
@@ -2723,13 +2733,14 @@ class TextureCan(Source):
         return f"TextureCan (texturecan.com), {len(self._index())} CC0 materials: walls, tiles, wood, fabric, metal, ground, food"
 
     def _asset(self, key, score=0.0):
-        title, name, tags = self._index()[key]
-        return Asset(f"{self.name}:{key}", self.name, title, "texture", "TextureCan", f"{self.SITE}/details/{key}/", look="realistic", view="3d", tags=tags, score=score, ref={"name": name})
+        title, name, tags, about = self._index()[key]
+        return Asset(f"{self.name}:{key}", self.name, title, "texture", "TextureCan", f"{self.SITE}/details/{key}/", look="realistic", view="3d", tags=tags, about=about, score=score, ref={"name": name})
 
     def search(self, query, kind):
         if kind not in ("", "texture"):
             return []
-        return [self._asset(k, score) for k, (title, _, tags) in self._index().items() if (score := match(query, title, tags))]
+        told = telling(query)
+        return [self._asset(k, score) for k, (title, _, tags, about) in self._index().items() if (score := match_told(query, told, title, tags, about))]
 
     def get(self, rest):
         if rest not in self._index():
@@ -3224,11 +3235,13 @@ class Sketchfab(Api):
         files = d.get("archives")  # only a search lists them
         if "noai" in plain or d.get("isAgeRestricted") or not d.get("isDownloadable") or not (got["license"] or got["credit"]) or files and not files.get("glb"):
             return None
-        size = ((files or {}).get("glb") or {}).get("size") or 0
+        glb = (files or {}).get("glb") or {}
+        size, sharp = glb.get("size") or 0, glb.get("textureMaxResolution") or 0
         thumbs = sorted((d.get("thumbnails") or {}).get("images") or [], key=lambda i: abs(i["width"] - 512))
         return Asset(f"{self.name}:{d['uid']}", self.name, d["name"] or "Untitled", "model", d["user"].get("displayName") or d["user"]["username"], f"https://sketchfab.com/3d-models/{d['uid']}",
                      look="lowpoly" if "lowpoly" in plain else "", view="3d", guessed=frozenset({"look"}), tags=" ".join([*tags, *(c["name"].replace("-", " ") for c in d.get("categories") or [])]), about=shortened(d.get("description") or "", 300), formats=["glb"], triangles=d.get("faceCount") or 0,
-                     detail=", ".join(x for x in ("animated" if d.get("animationCount") else "", f"{max(size / 2**20, 0.1):.1f} MB" if size else "") if x),
+                     detail=", ".join(x for x in ("animated" if d.get("animationCount") else "", f"{max(size / 2**20, 0.1):.1f} MB" if size else "",
+                                                   f"textures up to {sharp} px" if sharp else "") if x),
                      made="AI" if plain & self.AI else "", credit=got["credit"] or "", ref={"thumb": thumbs[0]["url"] if thumbs else ""})
 
     def _still(self, asset):
@@ -3285,7 +3298,7 @@ class TheMet(Source):
         kind = next((k for word, k in self.KINDS.items() if word in what.lower()), "sprite")
         return Asset(f"{self.name}:{d['objectID']}", self.name, d["title"] or d["objectName"], kind, d.get("artistDisplayName") or "The Metropolitan Museum of Art", d["objectURL"],
                      look="painted" if kind == "background" else "realistic", view="front", guessed=frozenset({"kind", "look", "view"}),
-                     tags=f"{what} {d.get('culture') or ''} {d.get('medium') or ''}", detail=", ".join(x for x in (d.get("objectDate"), d.get("objectName")) if x), score=score, ref={"data": d})
+                     tags=f"{what} {d.get('culture') or ''} {d.get('medium') or ''}", detail=", ".join(x for x in (d.get("objectDate"), d.get("objectName"), _measured(d.get("dimensions"))) if x), score=score, ref={"data": d})
 
     def search(self, query, kind):
         if kind not in ("",) + tuple(labels.PICTURES) or not query.strip():

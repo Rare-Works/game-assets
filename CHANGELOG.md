@@ -1,6 +1,18 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.84.0 - 2026-12-27
+### Added
+- Packs on GitHub that say what each file is are searched by that too, and results show it (#281): SFX Kit (what a sound is like and what it suits), Retro UI Sounds, and OpenKit's props, icons and tiles.
+- TextureCan's results are found by the description on each texture's page and show it.
+- Quaternius models from Hugging Face list their animations by name.
+- Sketchfab results say how big the textures are, and objects from the Cleveland Museum of Art and the Met how big the real thing is.
+- Spritefetch's descriptions show once a result's own record is read.
+
+### Changed
+- Pixel Buildings are called after the building ("thatched cottage winter") instead of only "winter", and are found by their setting, like harbour or fairground.
+- The scripts that rebuild the bundled lists share their Hugging Face code, and unused and repeated code is gone (#283).
+
 ## 0.83.0 - 2026-12-27
 ### Added
 - OpenGameArt's packs are found by their tags and by what their makers wrote, not only by title (#281). "inventory" finds 64 of the CC0 packs instead of 7, "chest" 67 instead of 35. A word that only stands in a description counts less than one in the name or the tags. Results show the start of the description.

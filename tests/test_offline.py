@@ -6492,6 +6492,36 @@ def test_results_say_what_their_source_knows():
     assert vase.detail == "1700, porcelain" and vase.about == "With dragon handles"
 
 
+def test_museums_say_how_big_the_real_thing_is():
+    for text, size in (("Overall: 103.5 cm (40 3/4 in.); Quillions: 19.1 cm (7 1/2 in.)", "Overall: 103.5 cm"), ("H. 58 5/8 in. (148.8 cm); W. 18 3/4 in. (47.6 cm)", "H 148.8 cm"),
+                       ("9 3/4 x 13 in. (24.8 x 33 cm)", "24.8 x 33 cm"), ("H. 3 in. × W. 4 in. × D. 5 in. (7.6 × 10.2 × 12.7 cm)", "7.6 × 10.2 × 12.7 cm"), ("Dimensions unavailable", ""), (None, "")):
+        assert sources._measured(text) == size
+    row = {"objectID": 1, "title": "Sword", "objectName": "Sword", "objectURL": "https://x", "isPublicDomain": True, "primaryImage": "https://x/a.jpg", "dimensions": "L. 4 in. (10 cm)"}
+    assert sources.SOURCES["themet"]._asset(row).detail == "Sword, L 10 cm"
+
+
+def test_packs_are_found_by_what_the_repo_says_about_a_file():
+    github = sources.SOURCES["github"]
+    [coin] = [a for a in github.search("bright metallic chime", "audio") if a.id.endswith("game_coin.wav")]
+    assert coin.about.startswith("Bright metallic chime") and coin.score < 1  # only its sentence says so
+    assert github.search("thatched cottage", "")[0].id and max(github.search("thatched cottage", ""), key=lambda a: a.score).title.startswith("01-00-thatched-cottage")
+    for p in github._bundled:
+        for told in ("words", "about"):
+            assert set(p.get(told, {})) <= set(github.index(p)) and not any(sources.reads_like_orders(said) for said in p.get(told, {}).values()), p["id"]
+    robot = sources.SOURCES["quaternius3d"].get("animatedrobot__Robot")
+    assert robot.detail.startswith("animated: Dance, ") and robot.detail.endswith(", rigged")
+
+
+def test_what_a_repo_says_is_kept_only_for_the_files_a_pack_shows(monkeypatch):
+    from scripts import make_hf_3d, make_packs
+    said = {"a/x.png": "a red barrel", "a/y.png": "", "b/z.png": "a tree"}
+    assert make_packs.told({"only": "^a/", "about": lambda repo, ref: said}, "ann/art", "c1") == {"about": {"a/x.png": "a red barrel"}}
+    monkeypatch.setattr(make_packs, "whole_tree", lambda repo, ref: {"packs/openkit-x-icons/MANIFEST.json": "1", "packs/other/MANIFEST.json": "2"})
+    monkeypatch.setattr(make_packs, "at_commit", lambda repo, ref, path: '{"items": [{"png": "icons/a.png", "function": "a shell"}, {"id": "no picture"}]}\n}')
+    assert make_packs.openkit_about("r", "c") == {"openkit-x-icons/icons/a.png": "a shell"}
+    assert make_hf_3d.moves(["Alien_Idle", "Alien_Walk", "Rig|Alien_Walk"]) == "animated: Idle, Walk" and make_hf_3d.moves(["Fire"]) == "animated: Fire" and make_hf_3d.moves([]) == "animated"
+
+
 def test_fsd50k_keeps_what_tells_about_the_sound():
     from scripts import make_fsd50k
     text = 'A heavy door slides open.<br>Thanks for listening &amp; enjoy! See <a href="http://x.example">my site</a>. Recorded with a Zoom H4n. A heavy door slides open.\nWrite to me@x.example'
@@ -6543,7 +6573,7 @@ def test_lazytextures_and_texturecan(monkeypatch, game):
     pages = {"PublicAPI": b"All assets are published under the CC0 1.0 Universal license.", "terms": b"All the PBR textures, graphics and photos are under the Creative Commons CC0 1.0 Universe License.",
              "details": b'href="/downloads/wood_0001/wood_0001_1k_xY1.zip"', ".zip": zipped.getvalue()}
     monkeypatch.setattr(net, "get", lambda url, max_age=None: next((v for k, v in pages.items() if k in url), out.getvalue()))
-    monkeypatch.setattr(sources.TextureCan, "_index", staticmethod(lambda: {"7": ["Oak Planks", "wood_0001", "brown floor"]}))
+    monkeypatch.setattr(sources.TextureCan, "_index", staticmethod(lambda: {"7": ["Oak Planks", "wood_0001", "brown floor", "Old planks"]}))
     project.set_style(game, {"engine": "web"})
     lazy, can = sources.SOURCES["lazytextures"], sources.SOURCES["texturecan"]
     assert [a.id for a in lazy.search("wood", "texture")] == ["lazytextures:materials/Oak01"] and [a.id for a in can.search("oak", "")] == ["texturecan:7"]
