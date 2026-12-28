@@ -58,7 +58,7 @@ def load(root):
     for rel, slot in data.get("made_from", {}).items():
         # Written by hand as the name of a slot. What fills that slot can be swapped later, and this file still holds the first one: keep whose work it is.
         if isinstance(slot, str) and (a := data["assets"].get(slot)):
-            theirs = {k: a[k] for k in ("title", "author", "license", "source", "credit", "changed") if a.get(k)}
+            theirs = {k: a[k] for k in ("title", "author", "license", "source", "credit", "credited", "changed") if a.get(k)}
             data["made_from"][rel] = {"slot": slot} | theirs | ({"moves": a["moves"]} if a.get("moves") else {})
     return data
 
@@ -1110,8 +1110,9 @@ def _credit_kept(old, files, title, author, license, source):
     out = {k: old[k] for k in ("made", "license_check", "moves", "stated_author") if old.get(k)}
     before = old.get("changed", "")
     line = old.get("credit", "").removesuffix(f" ({before})")
+    maker = _credited(old)
     if said and not (line and old.get("license_check")):  # no line yet, or only what the user said before: the newest word counts
-        line = said["credit"]
+        line, maker = said["credit"], author
         out.pop("license_check", None)  # it was about another license, and would keep a later correction out
         out.pop("stated_author", None)
     if not line:
@@ -1119,7 +1120,7 @@ def _credit_kept(old, files, title, author, license, source):
     same = {hashlib.sha256(c).hexdigest() for c in files.values()} <= {old["files"][rel] for rel in original_files(old)}  # a lighter copy beside it is a change
     now = [] if same else ["changed for this game"]
     changed = ", ".join(dict.fromkeys([*filter(None, before.split(", ")), *now]))
-    return out | {"credit": line + (f" ({changed})" if changed else "")} | ({"changed": changed} if changed else {})
+    return out | ({"credited": maker} if maker != author else {}) | {"credit": line + (f" ({changed})" if changed else "")} | ({"changed": changed} if changed else {})
 
 
 @exclusive
@@ -1205,10 +1206,12 @@ def _by(asset, entry):
 
 
 def _credited(a):
-    """Who the credit line of a record names. For a changed copy that is the first maker, who can be another than its author."""
-    if f'" by {a["author"]} (' in a.get("credit", ""):
-        return a["author"]
-    named = re.search(r'" by (.+?) \((?=[^()]*(?:://|\), ))', a.get("credit", ""))  # what follows is a link, or words like "made from" and a link
+    """Who the credit line of a record names. For a changed copy that is the first maker, who can be another than its author: "credited" then."""
+    line = a.get("credit", "")
+    if a.get("credited") or f'" by {a["author"]} (' in line:
+        return a.get("credited") or a["author"]
+    # A copy from before 0.87 has only the line: the name ends where the link begins, or words like "made from" and a link.
+    named = re.search(r'" by (.+?) \((?=[^()]*://)', line) or re.search(r'" by (.+?) \([^()]*\), ', line)
     return named[1] if named else a["author"]
 
 
@@ -1224,6 +1227,9 @@ def _renamed(a, names, page, author):
         out["author"] = author
     if theirs and a.get("credit"):
         out["credit"] = a["credit"].replace(f'" by {maker} (', f'" by {author} (', 1)
+        out |= {"credited": author}
+    if out.get("credited") == out["author"]:
+        del out["credited"]
     if theirs and a.get("license_check"):
         out["stated_author"] = stated or maker
         if out["stated_author"] == author:
@@ -1233,7 +1239,7 @@ def _renamed(a, names, page, author):
 
 def _restated(a, new):
     """The record of final art with what the user says now, and its credit line written again."""
-    out, changed = {k: v for k, v in a.items() if k != "credit"} | new, a.get("changed", "")
+    out, changed = {k: v for k, v in a.items() if k not in ("credit", "credited")} | new, a.get("changed", "")
     if line := _owed(*(out[k] for k in ("title", "author", "license", "source"))).get("credit"):
         out["credit"] = line + (f" ({changed})" if changed else "")
     return out

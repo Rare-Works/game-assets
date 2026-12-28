@@ -1680,6 +1680,10 @@ def test_a_correction_reaches_all_art_of_that_maker(library, game, monkeypatch, 
     assert "The line names Sam Leigh" in said and slots()["elm"]["author"] == "Ann" and "Sam Leigh" in slots()["elm"]["credit"] and slots()["oak"]["author"] == "Sam Leigh"
     server.asset_finalize(str(game), "fir", author="Sam Lee")  # and it follows when that name is corrected
     assert slots()["elm"]["author"] == "Ann" and "by Sam Lee (" in slots()["elm"]["credit"]
+    # whatever the name looks like
+    for name in ("Sam (A), B (https://sam.example)", "Sam Lee"):
+        server.asset_finalize(str(game), "fir", author=name)
+        assert slots()["elm"]["credited"] == name and f"by {name} (" in slots()["elm"]["credit"] and slots()["elm"]["author"] == "Ann"
     # the final copy was given the right name while the line still has the wrong one: saying it again corrects the line
     server.asset_finalize(str(game), "fir", author="Sam Le")
     server.asset_finalize(str(game), "oak", str(new), "Sam Lee", "CC-BY-4.0", page)
@@ -1689,7 +1693,7 @@ def test_a_correction_reaches_all_art_of_that_maker(library, game, monkeypatch, 
 
 
 @pytest.mark.parametrize("maker, page", [("Sam Le", "https://example.org/oak"), ("Sam Le", "made smaller from https://example.org/oak"), ("Sam (Sammy) Le", "https://example.org/oak_(tree)"),
-                                         ("Sam Le", "drawn by hand"), ("Sam (Sammy) Le", "made from https://example.org/oak, smaller")])
+                                         ("Sam Le", "drawn by hand"), ("Sam (Sammy) Le", "made from https://example.org/oak, smaller"), ("Sam (A), B", "https://example.org/oak")])
 def test_the_maker_in_a_line_is_known_however_the_page_is_written(maker, page):
     entry = {"author": "Bo", "source": page, "credit": licenses.credit_line("Oak", maker, page, "CC-BY-4.0") + " (changed for this game)"}
     assert project._credited(entry) == maker
