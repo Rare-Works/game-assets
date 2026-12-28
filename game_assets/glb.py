@@ -57,6 +57,25 @@ def pack(gltf_bytes, load):
             + struct.pack("<I4s", len(blob), b"BIN\0") + bytes(blob))
 
 
+def textures_named(some, name=""):
+    """Every (what it is for, like baseColorTexture, the number of the texture) in a part of a model's materials, extensions included"""
+    if isinstance(some, dict):
+        if name.endswith("Texture") and "index" in some:
+            yield name, some["index"]
+        for k, v in some.items():
+            yield from textures_named(v, k)
+    elif isinstance(some, list):
+        for v in some:
+            yield from textures_named(v)
+
+
+def whole(data):
+    """split(), when the length the file states is the length it has. Raises ValueError when it was cut short."""
+    if len(data) < 20 or struct.unpack_from("<I", data, 8)[0] != len(data):
+        raise ValueError
+    return split(data)
+
+
 def split(data):
     """-> (the JSON part of a .glb, its binary part)"""
     doc = document(data)

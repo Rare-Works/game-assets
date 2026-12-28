@@ -548,7 +548,7 @@ def _rooms(shown, take, swap):
     if joins.mixed(pictures, wall, other):
         apart = [g for g in joins.split(pictures) if len(g) > 3]
         return None, dict.fromkeys(pictures, ""), [
-            f"These pieces have more than two materials on their borders, so they look like two sets in one, like a floor and a wall, and no rooms were built. LOOK at the numbers below and name one set."
+            "These pieces have more than two materials on their borders, so they look like two sets in one, like a floor and a wall, and no rooms were built. LOOK at the numbers below and name one set."
             + (" By their colors these belong together: " + " and ".join(f"pieces='{', '.join(map(str, g))}'" for g in apart) + "." if len(apart) > 1 else "")]
     rooms, missing = joins.sample(pictures, shapes, wall)
     colors = ["see-through" if joins.see_through(c) else "#" + "".join(f"{round(v):02x}" for v in c) for c in (wall, other)]

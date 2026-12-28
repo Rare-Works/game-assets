@@ -2,10 +2,10 @@
 only asks for credit, for source_find to suggest. The tool doesn't download from them: a person does, then puts the zip in the library.
 Run: uv run python -m scripts.make_catalog   (then run the tests)."""
 import json
-import urllib.request
 from pathlib import Path
 
-from game_assets import net, sources
+from game_assets import sources
+from scripts import hub
 
 OUT = Path(sources.__file__).parent / "catalog-index.json"
 URL = "https://tmhsdigital.github.io/Free-Game-Dev-Assets/data.json"
@@ -13,8 +13,7 @@ ART = {"2d", "3d", "audio", "characters", "fonts", "environment", "animation", "
 
 
 def main():
-    with urllib.request.urlopen(urllib.request.Request(URL, headers={"User-Agent": net.USER_AGENT}), timeout=60) as r:
-        data = json.load(r)
+    data = json.loads(hub.get(URL)[0])
     keep = {e["id"]: [e["name"], e["url"], e["license"], e["license_url"], e["category"], " ".join(e.get("tags") or []), e["verified"],
                       (e.get("summary") or "")[:300]]
             for e in data["entries"] if e.get("licenseFamily") in ("public-domain", "cc-by") and e["category"] in ART

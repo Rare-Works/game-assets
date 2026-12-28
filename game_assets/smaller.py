@@ -203,17 +203,8 @@ def _colors(doc):
     """The numbers of the pictures that hold only colors. The others hold directions or how rough a surface is, which a jpg would change."""
     of = {n: t.get("source") for n, t in enumerate(doc.get("textures", []))}
     colors, others = set(), set()
-
-    def look(some, name=""):
-        if isinstance(some, dict):
-            if name.endswith("Texture") and "index" in some:
-                (colors if name in ("baseColorTexture", "emissiveTexture", "diffuseTexture") else others).add(of.get(some["index"]))
-            for k, v in some.items():
-                look(v, k)
-        elif isinstance(some, list):
-            for v in some:
-                look(v)
-    look(doc.get("materials", []))
+    for name, texture in glb.textures_named(doc.get("materials", [])):
+        (colors if name in ("baseColorTexture", "emissiveTexture", "diffuseTexture") else others).add(of.get(texture))
     return colors - others
 
 

@@ -4,31 +4,16 @@ Run: uv run python -m scripts.make_hf_3d [set ...]   (then run the tests). Sets 
 import json
 import re
 import sys
-import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from game_assets import net, sources
+from game_assets import sources
+from scripts import hub
 
 OUT = Path(sources.__file__).parent / "hf-3d-index.json"
 SETS = {"googlepoly": "google-poly-glb", "abo": "abo-glb", "simready": "simready-glb", "scannedobjects": "scanned-objects-glb", "motion100": "100style-glb",
         "worldfish": "world-fish-glb", "pixelatlas": "pixel-atlas-glb", "quaternius3d": "quaternius-glb", "objaverse": "objaverse-clean-glb"}
 CREDIT = {"CC0-1.0": "", "CC-BY-4.0": "CC-BY-4.0"}  # objaverse: each model has its own license
-
-
-def get(url):
-    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": net.USER_AGENT}), timeout=60) as r:
-        return r.read(), r.headers.get("Link") or ""
-
-
-def sums(dataset, sha):
-    """{path: checksum} of the engine files, page by page: sha256 (64 letters) for big files, git's own sha1 (40) for the small ones."""
-    out, url = {}, f"https://huggingface.co/api/datasets/{dataset}/tree/{sha}/engine?recursive=true&limit=1000"
-    while url:
-        body, link = get(url)
-        out |= {f["path"]: (f.get("lfs") or f)["oid"] for f in json.loads(body) if f["type"] == "file"}
-        url = next(iter(re.findall(r'<([^>]+)>;\s*rel="next"', link)), "")
-    return out
 
 
 def words(*parts):
@@ -69,9 +54,10 @@ def new_kits(rows):
 
 def one(name):
     dataset = f"codepawl/{SETS[name]}"
-    sha = json.loads(get(f"https://huggingface.co/api/datasets/{dataset}")[0])["sha"]
-    rows = [json.loads(line) for line in get(f"https://huggingface.co/datasets/{dataset}/resolve/{sha}/metadata.jsonl")[0].decode("utf-8").splitlines() if line.strip()]
-    known, models = sums(dataset, sha), {}
+    sha = hub.newest(dataset)
+    rows = hub.lines(dataset, sha, "metadata.jsonl")
+    # sha256 (64 letters) for big files, git's own sha1 (40) for the small ones
+    known, models = {f["path"]: (f.get("lfs") or f)["oid"] for f in hub.listing(dataset, sha, "engine")}, {}
     if name == "quaternius3d":
         kits = new_kits(rows)
         rows = [r for r in rows if r["kit_slug"] in kits]

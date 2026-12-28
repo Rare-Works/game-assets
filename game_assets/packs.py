@@ -7,7 +7,6 @@ import shutil
 import tarfile
 import time
 import zipfile
-from pathlib import Path
 from types import SimpleNamespace
 
 from . import CACHE, AssetError, net

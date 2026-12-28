@@ -37,18 +37,10 @@ def _mean(im):
 def _uses(doc):
     """{number of a picture: how many places in the materials name it}"""
     out = {}
-
-    def look(some, name=""):
-        if isinstance(some, dict):
-            if name.endswith("Texture") and isinstance(some.get("index"), int):
-                n = doc["textures"][some["index"]].get("source")
-                out[n] = out.get(n, 0) + 1
-            for k, v in some.items():
-                look(v, k)
-        elif isinstance(some, list):
-            for v in some:
-                look(v)
-    look(doc.get("materials", []))
+    for _, texture in glb.textures_named(doc.get("materials", [])):
+        if isinstance(texture, int):
+            n = doc["textures"][texture].get("source")
+            out[n] = out.get(n, 0) + 1
     return out
 
 

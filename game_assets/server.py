@@ -128,7 +128,6 @@ TilePx = Annotated[int, _about("Tile size of pixel art in pixels, like 16. 0: no
 Kind = Annotated[str, _about("model, texture, hdri, tileset, sprite, background, ui, audio, font, effect, voice or animation. Empty: not given.")]
 Option = Annotated[str, _about("Name of one of the looks being compared while the style is undecided, like 'medieval' (see style_option). Empty: the normal style.")]
 Slot = Annotated[str, _about("The name the game knows the art by, like 'tree-oak'. Its file path comes from it and stays the same when the art is swapped.")]
-Ids = Annotated[list[str], _about("Asset ids exactly as asset_search shows them, like 'polyhaven:rock_01'.")]
 Editor = Annotated[str, _about("unity, godot, unreal or blender. Empty: the one that has this game open.")]
 Tags = Annotated[str, _about("Words that help the search find it, comma separated, like 'dungeon, stone'.")]
 
@@ -694,7 +693,7 @@ def _searched(query, kind="", project="", source="", limit=24, option="", pack="
     start = (page - 1) * limit
     if page > 1 and start >= len(found):
         raise AssetError(f"There is no page {page}: {len(found)} found, {limit} on a page." + "".join(f"\n{p}" for p in problems))
-    every = sum(sources.has_all(query, a) for a in found) if not several and not like and not pack and len({w for w in sources.tokens(query)}) > 1 else len(found)
+    every = sum(sources.has_all(query, a) for a in found) if not several and not like and not pack and len(set(sources.tokens(query))) > 1 else len(found)
     out = [f"{len(found)} found" + (f", {every} of them named with every word" if every < len(found) else "") + (f", {start + 1} to {min(start + limit, len(found))} shown, page={page + 1} for more" if len(found) > start + limit else "")
            + (f", ordered for: {order.get('look', 'any look')}, {order.get('view', 'any view')}" if order else "")]
     if later:
@@ -1416,7 +1415,7 @@ def scene_add(project: Project, slot: Annotated[str, _about("A slot that asset_p
     if len(spots) > 200:
         raise AssetError("At most 200 at a time.")
     said = scene.ask(root, {"do": "add", "art": scene.art(root, slot), "spots": [scene.spot(s.at, s.turn, s.scale) for s in spots], "on": on}, editor)
-    return "\n".join([said["says"], *(f"  {scene.told(r)}" for r in said["things"])])
+    return scene.answer(said)
 
 
 @tool(destructive=True)
@@ -1433,7 +1432,7 @@ def scene_change(project: Project, thing: Annotated[str, _about("Its name, as sc
         raise AssetError("remove takes the thing out, so it can't also move, turn or scale it. Nothing was changed.")
     new = scene.spot(at or [0, 0], turn, scale or 1)
     said = scene.ask(games.root_of(project), {"do": "change", "thing": thing, "at": new["at"] if at else [], "turn": new["turn"], "scale": new["scale"] if scale else 0, "remove": remove}, editor)
-    return "\n".join([said["says"], *(f"  {scene.told(r)}" for r in said["things"])])
+    return scene.answer(said)
 
 
 @tool(read_only=True, online=True)

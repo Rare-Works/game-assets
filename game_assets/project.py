@@ -198,14 +198,19 @@ def set_option(root, option, changes):
     return options
 
 
+def _drop(root, paths):
+    """Deletes files, and Unity's .meta beside each."""
+    for rel in paths:
+        inside(root, rel).unlink(missing_ok=True)
+        inside(root, rel + ".meta").unlink(missing_ok=True)
+
+
 def _without_option(root, data, option, moves, dropped):
     """Moves or deletes the files of a look, saves, and tidies up behind it."""
     with all_or_nothing(root, [rel + end for rel in (*moves, *moves.values(), *dropped) for end in ("", ".meta")] + list(_paths(data))):
         for old, new in moves.items():
             _move(inside(root, old), inside(root, new))
-        for rel in dropped:
-            inside(root, rel).unlink(missing_ok=True)
-            inside(root, rel + ".meta").unlink(missing_ok=True)
+        _drop(root, dropped)
         save(root, data)
     folder = inside(root, f"{data['style']['asset_dir']}/options/{option}")
     for d in sorted((p for p in folder.rglob("*") if p.is_dir()), reverse=True) + [folder, folder.parent]:
@@ -337,9 +342,7 @@ def pick(root, option, why=""):
         slot: _moved(a, moves) for slot, a in mine.items()}
     dropped = [rel for a in others.values() for rel in a["files"]] + sorted(replaced)
     with all_or_nothing(root, [rel + end for rel in dict.fromkeys((*moves, *moves.values(), *dropped)) for end in ("", ".meta")]):
-        for rel in dropped:  # first: the look's own file can go where the shared one was
-            inside(root, rel).unlink(missing_ok=True)
-            inside(root, rel + ".meta").unlink(missing_ok=True)
+        _drop(root, dropped)  # first: the look's own file can go where the shared one was
         for old, new in moves.items():
             _move(inside(root, old), inside(root, new))
         save(root, data)
@@ -1071,12 +1074,6 @@ def _make_lods(root, slot, setting, *, models=None, pending=None, review=None):
         return copies, skipped
 
     return _model_copies(root, slot, "lod", build, pending=pending)
-
-
-def make_lod(root, slot, ratio=0.5, *, models=None):
-    """Make a lower-detail copy of a placed placeholder or final model."""
-    [level], _, credit = make_lods(root, slot, [ratio], models=models)
-    return level["path"], level["original_triangles"], level["triangles"], credit
 
 
 @exclusive

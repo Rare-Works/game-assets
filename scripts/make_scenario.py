@@ -1,23 +1,17 @@
 """Rebuilds scenario-index.json: the models of Scenario's 3D collection on Hugging Face that come with words saying what they are, pinned to its newest commit.
 Run: uv run --with pyarrow python -m scripts.make_scenario   (then run the tests)."""
 import io
-import json
 import re
-import urllib.request
 
 import pyarrow.parquet
 
-from game_assets import licenses, net
+from game_assets import licenses
+from scripts import hub
 from scripts.make_packs import write_lines
 
 DATASET = "scenario-labs/3d-collection"
 # Words that tell the generator how to change or build a picture it was given; they don't say what the model is.
 ORDER = re.compile(r"(?i)^(show|make|create|generate|build|convert|turn|add|remove|change|keep|use|optimi[sz]e|rebuild|reconstruct|split|separate|rover shows|the (image|picture))\b")
-
-
-def get(url):
-    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": net.USER_AGENT}), timeout=60) as r:
-        return r.read()
 
 
 def title_of(prompt):
@@ -28,8 +22,8 @@ def title_of(prompt):
 
 
 def main():
-    commit = json.loads(get(f"https://huggingface.co/api/datasets/{DATASET}"))["sha"]
-    table = pyarrow.parquet.read_table(io.BytesIO(get(f"https://huggingface.co/datasets/{DATASET}/resolve/{commit}/data/train-00000-of-00001.parquet")),
+    commit = hub.newest(DATASET)
+    table = pyarrow.parquet.read_table(io.BytesIO(hub.file(DATASET, commit, "data/train-00000-of-00001.parquet")),
                                        columns=["id", "prompt", "inputs", "outputs", "license", "preview_file"])
     models, seen = {}, set()
     for row in table.to_pylist():

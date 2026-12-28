@@ -2,37 +2,19 @@
 with each file's checksum. Pinned to the dataset's newest commit. kenney.nl itself blocks AI agents and is never contacted.
 Run: uv run python -m scripts.make_kenney_3d   (then run the tests)."""
 import json
-import re
-import urllib.request
 from pathlib import Path
 
-from game_assets import net, sources
+from game_assets import sources
+from scripts import hub
 
 OUT = Path(sources.__file__).parent / "kenney-3d-index.json"
 DATASET = "codepawl/kenney-glb"
 
 
-def get(url):
-    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": net.USER_AGENT}), timeout=60) as r:
-        return r.read(), r.headers.get("Link") or ""
-
-
-def tree(sha, folder):
-    """{path: ("sha1", git checksum) or ("sha256", checksum)} of every file under folder, page by page."""
-    out, url = {}, f"https://huggingface.co/api/datasets/{DATASET}/tree/{sha}/{folder}?recursive=true"
-    while url:
-        body, link = get(url)
-        for f in json.loads(body):
-            if f["type"] == "file":
-                out[f["path"]] = ["sha256", f["lfs"]["oid"]] if f.get("lfs") else ["sha1", f["oid"]]
-        url = next(iter(re.findall(r'<([^>]+)>;\s*rel="next"', link)), "")
-    return out
-
-
 def main():
-    sha = json.loads(get(f"https://huggingface.co/api/datasets/{DATASET}")[0])["sha"]
-    rows = [json.loads(line) for line in get(f"https://huggingface.co/datasets/{DATASET}/resolve/{sha}/metadata.jsonl")[0].decode("utf-8").splitlines() if line.strip()]
-    sums = tree(sha, "engine") | tree(sha, "thumbs")
+    sha = hub.newest(DATASET)
+    rows = hub.lines(DATASET, sha, "metadata.jsonl")
+    sums = {f["path"]: ["sha256", f["lfs"]["oid"]] if f.get("lfs") else ["sha1", f["oid"]] for folder in ("engine", "thumbs") for f in hub.listing(DATASET, sha, folder)}
     models = {}
     for r in rows:
         path, thumb = r["files"]["engine"], r.get("thumbnail") or ""

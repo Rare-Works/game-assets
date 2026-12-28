@@ -128,6 +128,11 @@ def heavy(root, said):
     return out
 
 
+def answer(said):
+    """What a panel says it did, and how the things stand now"""
+    return "\n".join([said["says"], *(f"  {told(r)}" for r in said["things"])])
+
+
 def picture(said):
     """The picture a panel saved with its answer, once."""
     path = Path(said.get("picture") or "")

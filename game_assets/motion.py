@@ -6,6 +6,7 @@ import re
 import struct
 
 from . import AssetError, glb
+from .primitives import cross
 
 FPS = 30
 LIMBS = ("shoulder", "upperarm", "lowerarm", "hand", "thigh", "shin", "foot", "toe")
@@ -37,10 +38,6 @@ def _turn(q, v):
     return _mul(_mul(q, (*v, 0.0)), _back(q))[:3]
 
 
-def _cross(a, b):
-    return (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
-
-
 def _dot(a, b):
     return sum(x * y for x, y in zip(a, b, strict=True))
 
@@ -53,8 +50,8 @@ def _between(a, b):
     """The shortest turn from one direction to another."""
     a, b = _unit(a), _unit(b)
     if _dot(a, b) < -0.9999:
-        return (*_unit(_cross(a, (1, 0, 0) if abs(a[0]) < 0.9 else (0, 1, 0))), 0.0)
-    return _unit((*_cross(a, b), 1 + _dot(a, b)))
+        return (*_unit(cross(a, (1, 0, 0) if abs(a[0]) < 0.9 else (0, 1, 0))), 0.0)
+    return _unit((*cross(a, b), 1 + _dot(a, b)))
 
 
 def _from_axes(x, y, z):
@@ -195,7 +192,7 @@ class Rig:
         n = max(range(3), key=lambda i: abs(up[i]))
         up = tuple(math.copysign(1, up[n]) if i == n else 0.0 for i in range(3))
         left = _unit(_add(left, up, -_dot(left, up)))
-        return _from_axes(left, up, _cross(left, up))
+        return _from_axes(left, up, cross(left, up))
 
     def leg(self):
         ends = [self.at("thigh.l"), self.at("shin.l")] + ([self.at("foot.l")] if "foot.l" in self.part else [])

@@ -101,6 +101,10 @@ class Source:
         """Where exactly the files came from, for the record; {} when the asset's page says it all."""
         return {}
 
+    def _itself(self, asset):
+        """The first of its files as its picture. None for a model, which gets drawn."""
+        return None if asset.kind == "model" else self._read(asset, next(iter(asset.ref["files"].values())))
+
 
 # ---------- word matching shared by the pack and library sources ----------
 
@@ -1418,7 +1422,7 @@ class OpenGameArt(Source):
 
     def thumb(self, asset):
         if "files" in asset.ref:
-            return None if asset.kind == "model" else self._read(asset, next(iter(asset.ref["files"].values())))
+            return self._itself(asset)
         for ext in ("png", "jpg", "gif"):
             try:
                 return net.get(f"{self.RAW}/{asset.ref['repo']}/HEAD/previews/{urllib.parse.quote(asset.ref['entry'])}.{ext}", DAY)
@@ -1548,7 +1552,7 @@ class OpenGameArtBy(OpenGameArt):
 
     def thumb(self, asset):
         if "files" in asset.ref:
-            return None if asset.kind == "model" else self._read(asset, next(iter(asset.ref["files"].values())))
+            return self._itself(asset)
         entry = asset.ref["entry"]
         if picture := next((f for f in self._entries()[entry][6] if f[0].lower().endswith(IMAGE_EXT) and f[4] < 20 * 2**20), None):
             return self._member(entry, picture)
@@ -1558,6 +1562,11 @@ class OpenGameArtBy(OpenGameArt):
             if inside:
                 return self._read(asset, min(inside, key=lambda p: (not re.search(r"preview|sample|screenshot|cover|promo", p, re.I), not re.search(r"sheet|tile|all", p, re.I), p.count("/"), p)))
         raise AssetError("the pack has no picture; open it")
+
+
+def _license_line(readme):
+    """What a dataset states at the top of its page, or """""
+    return next(iter(re.findall(r"(?m)^license: .+$", readme.partition("\n---")[0])), "")
 
 
 class HubCopy(Source):
@@ -1718,7 +1727,7 @@ class Hub3D(HubCopy):
             text = line.partition(link)[2]
         else:
             url = self._url("README.md")
-            text = next(iter(re.findall(r"(?m)^license: .+$", net.get(url).decode("utf-8", "replace").partition("\n---")[0])), "")
+            text = _license_line(net.get(url).decode("utf-8", "replace"))
         return evidence(licenses.classify(text), url, stated_by=f"codepawl's copy on Hugging Face, which names {self._models()[asset.ref['key']][1]}")
 
     def thumb(self, asset):
@@ -1760,7 +1769,7 @@ class Scenario(HubCopy):
 
     def check_license(self, asset):
         url = self._url("README.md")
-        text = next(iter(re.findall(r"(?m)^license: .+$", net.get(url).decode("utf-8", "replace").partition("\n---")[0])), "")
+        text = _license_line(net.get(url).decode("utf-8", "replace"))
         return evidence(licenses.classify(text), url, stated_by="Scenario, on the dataset's page")
 
     def thumb(self, asset):
@@ -1810,7 +1819,7 @@ class Set3D(Source):
             stated = {m["url"]: m["license"] for pack in json.loads(text)["packs"] for m in pack["models"]}
             text = stated.get(self._set()["base"] + asset.ref["file"], "")
         else:  # the line of the README that names it: at the top on Hugging Face, in words on GitHub
-            text = next(iter(re.findall(r"(?m)^license: .+$", text.partition("\n---")[0]) or re.findall(r"(?m)^Models and images: [^.]+(?:\.\d[^.]*)*\.", text)), "")
+            text = _license_line(text) or next(iter(re.findall(r"(?m)^Models and images: [^.]+(?:\.\d[^.]*)*\.", text)), "")
         return evidence(licenses.classify(text), url, stated_by=f"{self.author}, with the set")
 
     def origin(self, asset):
@@ -2965,7 +2974,7 @@ class GodotStore(OpenGameArt):
 
     def thumb(self, asset):
         if "files" in asset.ref:
-            return None if asset.kind == "model" else self._read(asset, next(iter(asset.ref["files"].values())))
+            return self._itself(asset)
         raise AssetError("the pack has no picture; open it")
 
 
@@ -3112,7 +3121,7 @@ class Library(Source):
                 raise AssetError(f"{name} is missing from {Path(asset.ref['zip']).name}.") from e
 
     def thumb(self, asset):
-        return None if asset.kind == "model" else self._read(asset, next(iter(asset.ref["files"].values())))
+        return self._itself(asset)
 
     def fetch(self, asset, fmt, resolution):
         path = Path(asset.ref["zip"])

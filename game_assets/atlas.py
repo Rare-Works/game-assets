@@ -253,9 +253,7 @@ def _textures(doc, others, samplers, first):
 def pack(data, *, join_meshes=False):
     """Build the candidate in memory so the caller can skip it when neither metric improves."""
     try:
-        if len(data) < 20 or struct.unpack_from("<I", data, 8)[0] != len(data):
-            raise ValueError
-        result, details = _pack(*glb.split(data), join_meshes)
+        result, details = _pack(*glb.whole(data), join_meshes)
         return result, details | {"original_bytes": len(data), "bytes": len(result)}
     except (AttributeError, IndexError, KeyError, OSError, OverflowError, TypeError, ValueError, struct.error, Image.DecompressionBombError) as e:
         raise AssetError("Could not read the GLB's embedded PNG or JPEG textures and UVs.") from e

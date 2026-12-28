@@ -7,11 +7,11 @@ import html
 import io
 import json
 import re
-import urllib.request
 from collections import Counter
 from pathlib import Path
 
-from game_assets import licenses, net
+from game_assets import licenses
+from scripts import hub
 from scripts.make_packs import write_lines
 
 DATASET = "Fhrozen/FSD50k"
@@ -46,29 +46,13 @@ def about_the_sound(parts, known, often, asides=(ASIDE, GEAR)):
     return text if len(text) <= LONGEST else re.sub(r"\W*\s\S*$", "", text[:LONGEST]) + "..."
 
 
-def get(url):
-    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": net.USER_AGENT}), timeout=120) as r:
-        return r.read(), r.headers.get("Link") or ""
-
-
-def files(commit, folder):
-    """-> {clip id: (sha256, bytes)}"""
-    url, found = f"https://huggingface.co/api/datasets/{DATASET}/tree/{commit}/{folder}?limit=1000", {}
-    while url:
-        data, link = get(url)
-        found |= {Path(f["path"]).stem: (f["lfs"]["oid"], f["size"]) for f in json.loads(data) if f["path"].endswith(".wav") and f.get("lfs")}
-        url = next(iter(re.findall(r'<([^>]+)>; rel="next"', link)), "")
-    return found
-
-
 def main():
-    commit = json.loads(get(f"https://huggingface.co/api/datasets/{DATASET}")[0])["sha"]
-    base = f"https://huggingface.co/datasets/{DATASET}/resolve/{commit}"
+    commit = hub.newest(DATASET)
     clips, written, limits, seen = {}, {}, {}, Counter()
     for split in ("dev", "eval"):
-        about = json.loads(get(f"{base}/metadata/{split}_clips_info_FSD50K.json")[0])
-        heard = {r["fname"]: r["labels"].replace("_", " ").replace(",", " ") for r in csv.DictReader(io.StringIO(get(f"{base}/labels/{split}.csv")[0].decode()))}
-        there = files(commit, f"clips/{split}")
+        about = json.loads(hub.file(DATASET, commit, f"metadata/{split}_clips_info_FSD50K.json"))
+        heard = {r["fname"]: r["labels"].replace("_", " ").replace(",", " ") for r in csv.DictReader(io.StringIO(hub.file(DATASET, commit, f"labels/{split}.csv").decode()))}
+        there = {Path(f["path"]).stem: (f["lfs"]["oid"], f["size"]) for f in hub.listing(DATASET, commit, f"clips/{split}") if f["path"].endswith(".wav") and f.get("lfs")}
         for key, clip in sorted(about.items(), key=lambda x: int(x[0])):
             got = licenses.classify(clip["license"])
             seen[clip["license"]] += 1

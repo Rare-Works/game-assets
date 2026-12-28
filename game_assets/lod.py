@@ -67,9 +67,7 @@ def _placements(doc, part):
 def _inspect(data):
     """Count triangles and record each texture transform by mesh, primitive and map, independent of material numbering, and what a rig needs."""
     try:
-        if len(data) < 20 or struct.unpack_from("<I", data, 8)[0] != len(data):
-            raise ValueError
-        doc, blob = glb.split(data)
+        doc, blob = glb.whole(data)
         used = set(doc.get("extensionsUsed", []))
         required = set(doc.get("extensionsRequired", []))
         if odd := sorted(used - _KEPT | required - {_TRANSFORM, "EXT_texture_webp"} | required - used):

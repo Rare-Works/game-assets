@@ -117,7 +117,7 @@ def _append(doc, data, raw, spec, stride=None):
     return len(doc["accessors"]) - 1
 
 
-def _cross(a, b):
+def cross(a, b):
     return (a[1]*b[2] - a[2]*b[1], a[2]*b[0] - a[0]*b[2], a[0]*b[1] - a[1]*b[0])
 
 
@@ -126,7 +126,7 @@ class _Transform:
     def __init__(self, matrix):
         self.offset = matrix[12:15]
         a, b, c = self.axes = matrix[:3], matrix[4:7], matrix[8:11]
-        self.cofactors = _cross(b, c), _cross(c, a), _cross(a, b)
+        self.cofactors = cross(b, c), cross(c, a), cross(a, b)
         self.det = sum(x*y for x, y in zip(a, self.cofactors[0], strict=True))
         self.mirrored = self.det < 0
 

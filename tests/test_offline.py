@@ -151,6 +151,12 @@ def library(tmp_path, monkeypatch):
     return add
 
 
+def one_lod(root, slot, ratio=0.5, *, models=None):
+    """One lighter copy. -> (its path, triangles before, triangles after, its credit line)"""
+    [level], _, credit = project.make_lods(root, slot, [ratio], models=models)
+    return level["path"], level["original_triangles"], level["triangles"], credit
+
+
 @pytest.fixture
 def game(tmp_path):
     root = tmp_path / "game"
@@ -1637,7 +1643,7 @@ def test_final_art_from_a_lighter_copy_or_cc0_art_gets_its_line(game, lod_model,
     del data["assets"]["mesh"]["changed"], data["assets"]["mesh"]["credit"]
     (game / project.MANIFEST).write_text(json.dumps(data))
     monkeypatch.setattr(lod, "simplify", lambda data, ratio: (_lod_grid(6), 288, 72))
-    low, *_ = project.make_lod(game, "mesh")
+    low, *_ = one_lod(game, "mesh")
     project.finalize(game, "mesh", str(game / low), "Ann", "CC-BY-4.0", page, "Mesh")
     assert project.load(game)["assets"]["mesh"]["credit"].endswith("(changed for this game)")
 
@@ -1656,7 +1662,7 @@ def test_a_lighter_copy_and_a_made_file_bring_lost_credits_back(game, lod_model,
     (game / project.MANIFEST).write_text(json.dumps(data))
     (game / project.CREDITS).write_text("no credits")
     monkeypatch.setattr(lod, "simplify", lambda data, ratio: (_lod_grid(6), 288, 72))
-    project.make_lod(game, "mesh")
+    one_lod(game, "mesh")
     assert f"- {line}\n" in (game / project.CREDITS).read_text()
     art.write_bytes(_lod_grid(6))
     project.finalize(game, "mesh", str(art), "Sam", "owned", "made here")
@@ -2564,7 +2570,7 @@ def test_an_animation_with_a_file_for_each_frame_is_one_result(monkeypatch):
     nothing, listed = server.asset_search("zeppelin", pack=pack), {a.title for a in sources.in_pack(pack, shown=True)}
     assert set(nothing.partition(", like ")[2].partition(". An empty query")[0].split(", ")) <= listed  # what it names is what an empty query shows
     assert [a.title for a in source.search("golem.png", "sprite") if a.id == f"{pack}:characters/monsters_2/golem.png"]  # a single picture stays one
-    first, hidden = source.rows({"id": "x", "ref": "x", "root": "", "repo": "naurunnahansa/horrd-garden", "ref": source.pack("github/naurunnahansa/horrd-garden")["ref"], "title": "", "tags": ""})
+    first, hidden = source.rows({"id": "x", "root": "", "repo": "naurunnahansa/horrd-garden", "ref": source.pack("github/naurunnahansa/horrd-garden")["ref"], "title": "", "tags": ""})
     assert not first and not hidden
 
 
@@ -3222,7 +3228,7 @@ def test_atlas_and_lod_are_independent_optional_copies(game, atlas_model, monkey
         return _lod_grid(4), 128, 32
 
     monkeypatch.setattr(lod, "simplify", simplify)
-    low, *_ = project.make_lod(game, "shop")
+    low, *_ = one_lod(game, "shop")
     assert project.make_atlas(game, "shop")[0] == copy
     assert scene.art(game, "shop")["files"] == [base]
     for path in (base, low, copy):
@@ -3644,7 +3650,7 @@ def test_lod_levels_move_with_options_and_final_art(game, lod_model, monkeypatch
     assert json.loads(web.read_text()) == {"mesh": paths["mesh"]}
     project.make_lods(game, "mesh", ratios)
     assert all(path.is_file() for path in copies) and project.audit(game)[1] == []
-    project.make_lod(game, "mesh")
+    one_lod(game, "mesh")
     assert copies[0].is_file() and all(not path.exists() for path in copies[1:])
     assert set(json.loads(web.read_text())) == {"mesh", "mesh.lod1"}
     assert "additional_lods" not in project.load(game)["assets"]["mesh"]
@@ -3687,7 +3693,7 @@ def test_lod_levels_protect_old_set_on_failure(game, lod_model, monkeypatch):
     assert snapshot() == previous
     tail.write_bytes(b"edited")
     with pytest.raises(AssetError, match="changed by hand"):
-        project.make_lod(game, "mesh")
+        one_lod(game, "mesh")
     assert tail.read_bytes() == b"edited" and meta.is_file()
 
 
@@ -3697,7 +3703,7 @@ def test_lod_manifest_and_slot_lifecycle(game, lod_model, monkeypatch, tmp_path)
     entry = project.load(game)["assets"]["mesh"]
     credits = (game / project.CREDITS).read_bytes()
     monkeypatch.setattr(lod, "simplify", lambda data, ratio: (_lod_grid(4), 128, 32))
-    low, *counts, _ = project.make_lod(game, "mesh")
+    low, *counts, _ = one_lod(game, "mesh")
     assert counts == [128, 32] and low == "public/assets/models/mesh.lod1.glb"
     assert (game / base).read_bytes() == original and (game / project.CREDITS).read_bytes() == credits
     new = project.load(game)["assets"]["mesh"]
@@ -3705,13 +3711,13 @@ def test_lod_manifest_and_slot_lifecycle(game, lod_model, monkeypatch, tmp_path)
     assert new["lod"]["path"] == low and project.audit(game)[1] == []
     _, removed, *_ = project.place(game, asset, "mesh", replace=True)
     assert removed == [low] and not (game / low).exists()
-    project.make_lod(game, "mesh")
+    one_lod(game, "mesh")
     final = tmp_path / "final.glb"
     final.write_bytes(_lod_grid(2))
     assert project.finalize(game, "mesh", str(final), "Sam", "owned", "made")[0] == [base]
     assert not (game / low).exists()
     project.place(game, asset, "second")
-    second, *_ = project.make_lod(game, "second")
+    second, *_ = one_lod(game, "second")
     assert second in project.remove(game, "second") and project.audit(game)[1] == []
 
 
@@ -3730,7 +3736,7 @@ def test_lod_uses_final_art_and_keeps_its_provenance(game, lod_model, monkeypatc
         return _lod_grid(6), 288, 72
 
     monkeypatch.setattr(lod, "simplify", simplify)
-    low, *_ = project.make_lod(game, "mesh")
+    low, *_ = one_lod(game, "mesh")
     assert art.read_bytes() == (game / base).read_bytes() == final
     assert (game / project.CREDITS).read_bytes() == credits
     after = project.load(game)["assets"]["mesh"]
@@ -3740,7 +3746,7 @@ def test_lod_uses_final_art_and_keeps_its_provenance(game, lod_model, monkeypatc
         project.make_atlas(game, "mesh")
     (game / low).unlink()
     assert "asset_lod" in project.restore(game)[1]["mesh"]
-    project.make_lod(game, "mesh")
+    one_lod(game, "mesh")
     art.write_bytes(original)
     project.finalize(game, "mesh", str(art), "Sam", "owned", "new export")
     assert not (game / low).exists() and "lod" not in project.load(game)["assets"]["mesh"]
@@ -3756,14 +3762,14 @@ def test_lod_requires_the_right_provenance_for_each_status(game, lod_model, stat
     del entry[missing]
     project._save_manifest(game, data)
     with pytest.raises(AssetError, match="license"):
-        project.make_lod(game, "mesh")
+        one_lod(game, "mesh")
 
 
 def test_lod_restore_keeps_the_original_independent(game, lod_model, monkeypatch):
     asset, original = lod_model
     [base], *_ = project.place(game, asset, "mesh")
     monkeypatch.setattr(lod, "simplify", lambda data, ratio: (_lod_grid(4), 128, 32))
-    low, *_ = project.make_lod(game, "mesh")
+    low, *_ = one_lod(game, "mesh")
     assert scene.art(game, "mesh")["files"] == [base]
     (game / base).unlink()
     (game / low).unlink()
@@ -3771,7 +3777,7 @@ def test_lod_restore_keeps_the_original_independent(game, lod_model, monkeypatch
     assert back == [base] and (game / base).read_bytes() == original
     assert "asset_lod" in failed["mesh"]
     assert scene.art(game, "mesh")["files"] == [base]  # the copy is still gone, and the original can go in the scene
-    project.make_lod(game, "mesh")
+    one_lod(game, "mesh")
     assert project.audit(game)[1] == []
     assert json.loads((game / "public/assets/asset-paths.json").read_text()) == {
         "mesh": ["models/mesh.glb"], "mesh.lod1": ["models/mesh.lod1.glb"]}
@@ -3782,7 +3788,7 @@ def test_scene_add_uses_only_the_original_model(game, lod_model, editor, monkeyp
     asset, _ = lod_model
     [base], *_ = project.place(game, asset, "mesh")
     monkeypatch.setattr(lod, "simplify", lambda data, ratio: (_lod_grid(4), 128, 32))
-    low, *_ = project.make_lod(game, "mesh")
+    low, *_ = one_lod(game, "mesh")
     if missing_lod:
         (game / low).unlink()
 
@@ -3798,7 +3804,7 @@ def test_lod_moves_with_selected_look(game, lod_model, monkeypatch):
     placed = {}
     for name in ("retro", "modern"):
         project.place(game, asset, f"{name}/mesh")
-        placed[name], *_ = project.make_lod(game, f"{name}/mesh")
+        placed[name], *_ = one_lod(game, f"{name}/mesh")
     project.rename_option(game, "retro", "classic")
     renamed = project.load(game)["assets"]["classic/mesh"]
     assert renamed["lod"]["path"] in renamed["files"]
@@ -3822,11 +3828,11 @@ def test_lod_web_paths_follow_final_art_and_protect_edits(game, lod_model, monke
     monkeypatch.setattr(lod, "simplify", lambda data, ratio: (_lod_grid(4), 128, 32))
     paths.write_bytes(b"edited")
     with pytest.raises(AssetError, match="asset-paths.json"):
-        project.make_lod(game, "mesh")
+        one_lod(game, "mesh")
     assert paths.read_bytes() == b"edited" and (game / project.MANIFEST).read_bytes() == manifest
     assert not (game / "public/assets/models/mesh.lod1.glb").exists()
     paths.write_bytes(initial)
-    low, *_ = project.make_lod(game, "mesh")
+    low, *_ = one_lod(game, "mesh")
     assert json.loads(paths.read_bytes())["mesh.lod1"] == ["models/mesh.lod1.glb"]
     project.finalize(game, "mesh", str(art), "Sam", "owned", "new export")
     assert paths.read_bytes() == initial and not (game / low).exists()
@@ -3843,20 +3849,20 @@ def test_lod_rolls_back_and_protects_files(game, lod_model, monkeypatch):
     monkeypatch.setattr(lod, "simplify", lambda data, ratio: (_lod_grid(4), 128, 32))
     low.write_bytes(b"by hand")
     with pytest.raises(AssetError, match="already exists"):
-        project.make_lod(game, "mesh")
+        one_lod(game, "mesh")
     assert low.read_bytes() == b"by hand"
     low.unlink()
     with monkeypatch.context() as m:
         m.setattr(project, "_save_manifest", lambda *args: (_ for _ in ()).throw(AssetError("failed save")))
         with pytest.raises(AssetError, match="failed save"):
-            project.make_lod(game, "mesh")
+            one_lod(game, "mesh")
     assert not low.exists() and (game / base).read_bytes() == original
     assert paths.read_bytes() == previous
     assert (game / project.MANIFEST).read_bytes() == manifest and (game / project.CREDITS).read_bytes() == credits
-    project.make_lod(game, "mesh")
+    one_lod(game, "mesh")
     low.write_bytes(b"changed")
     with pytest.raises(AssetError, match="changed by hand"):
-        project.make_lod(game, "mesh")
+        one_lod(game, "mesh")
 
 
 @pytest.mark.parametrize("triangles,light", [(5000, True), (5001, False)])
@@ -3889,11 +3895,11 @@ def test_light_model_with_no_gain_keeps_the_existing_copy(game, lod_model, monke
         Path(command[3]).write_bytes(_lod_grid(4))
 
     monkeypatch.setattr(lod.subprocess, "run", simplify)
-    low, *_ = project.make_lod(game, "mesh")
+    low, *_ = one_lod(game, "mesh")
     previous = (game / low).read_bytes()
     monkeypatch.setattr(lod.subprocess, "run", lambda command, **kwargs: Path(command[3]).write_bytes(_lod_grid()))
     with pytest.raises(AssetError, match="already light"):
-        project.make_lod(game, "mesh")
+        one_lod(game, "mesh")
     assert (game / low).read_bytes() == previous
 
 
@@ -4306,7 +4312,7 @@ def test_lod_takes_only_geometry_from_the_export(game, library, monkeypatch):
     view = doc["bufferViews"][doc["accessors"][sampler["output"]]["bufferView"]]
     struct.pack_into("<f", data, view["byteOffset"], 123)
     _return_lod(monkeypatch, glb.rebuilt(doc, data))
-    low, before, after, _ = project.make_lod(game, "hero")
+    low, before, after, _ = one_lod(game, "hero")
     assert (before, after) == (128, 32)
     assert (game / base).read_bytes() == original and (game / project.CREDITS).read_bytes() == credits
     assert project.load(game)["assets"]["hero"]["license_check"] == entry["license_check"]
@@ -4327,7 +4333,7 @@ def test_lod_takes_only_geometry_from_the_export(game, library, monkeypatch):
     snapshot = project.load(game)
     monkeypatch.setattr(lod.subprocess, "run", fail)
     with pytest.raises(AssetError, match="could not write"):
-        project.make_lod(game, "hero")
+        one_lod(game, "hero")
     assert (game / low).read_bytes() == saved and project.load(game) == snapshot
 
 
@@ -4384,7 +4390,7 @@ def test_lod_rejects_fbx_without_changing_the_slot(game, library, monkeypatch):
     snapshot = project.load(game)
     monkeypatch.setattr(convert, "blender", lambda: None)
     with pytest.raises(AssetError, match="separate slot"):
-        project.make_lod(game, "oak")
+        one_lod(game, "oak")
     assert project.load(game) == snapshot and (game / path).read_bytes() == b"Kaydara FBX Binary"
 
 
@@ -4456,7 +4462,7 @@ def shared_lod(game, library, monkeypatch):
     [asset] = sources.SOURCES["library"].search("bending", "model")
     project.place(game, asset.id, "hero")
     _return_lod(monkeypatch, _split_moving_grid(low=True))
-    path, before, after, _ = project.make_lod(game, "hero")
+    path, before, after, _ = one_lod(game, "hero")
     assert (before, after) == (128, 32)
     return (game / path).read_bytes()
 
@@ -4494,7 +4500,7 @@ def test_lod_rejects_one_mesh_drawing_the_other_half(game, shared_lod, monkeypat
     _return_lod(monkeypatch, glb.rebuilt(doc, blob))
     before = {p: p.read_bytes() for p in game.rglob("*") if p.is_file()}
     with pytest.raises(AssetError, match="vertex attributes"):
-        project.make_lod(game, "hero")
+        one_lod(game, "hero")
     assert {p: p.read_bytes() for p in game.rglob("*") if p.is_file()} == before
 
 
@@ -4605,14 +4611,14 @@ def test_lod_dropped_transform_preserves_previous_copy_and_records(game, library
     [asset] = sources.SOURCES["library"].search("painted", "model")
     [base], *_ = project.place(game, asset.id, "painted")
     _return_lod(monkeypatch, _transformed_grid(8))
-    low, *_ = project.make_lod(game, "painted")
+    low, *_ = one_lod(game, "painted")
     assert (game / base).read_bytes() == original and (game / low).exists()
     previous = {p: p.read_bytes() for p in game.rglob("*") if p.is_file()}
     doc, blob = glb.split(_transformed_grid(4))
     del doc["materials"][0]["pbrMetallicRoughness"]["baseColorTexture"]["extensions"]
     _return_lod(monkeypatch, glb.rebuilt(doc, blob))
     with pytest.raises(AssetError, match=_TRANSFORM):
-        project.make_lod(game, "painted", 0.25)
+        one_lod(game, "painted", 0.25)
     assert previous == {p: p.read_bytes() for p in game.rglob("*") if p.is_file()}
 
 
