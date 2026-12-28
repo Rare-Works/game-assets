@@ -1107,12 +1107,13 @@ def _credit_kept(old, files, title, author, license, source):
     said = _owed(title, author, license, source)
     if not _names_page(source, old["source"]):
         return said  # another work
-    out = {k: old[k] for k in ("made", "license_check", "moves") if old.get(k)}
+    out = {k: old[k] for k in ("made", "license_check", "moves", "stated_author") if old.get(k)}
     before = old.get("changed", "")
     line = old.get("credit", "").removesuffix(f" ({before})")
     if said and not (line and old.get("license_check")):  # no line yet, or only what the user said before: the newest word counts
         line = said["credit"]
         out.pop("license_check", None)  # it was about another license, and would keep a later correction out
+        out.pop("stated_author", None)
     if not line:
         return out
     same = {hashlib.sha256(c).hexdigest() for c in files.values()} <= {old["files"][rel] for rel in original_files(old)}  # a lighter copy beside it is a change
@@ -1203,16 +1204,30 @@ def _by(asset, entry):
     return dataclasses.replace(asset, author=entry["author"]) if entry.get("stated_author") else asset
 
 
-def _renamed(a, who, author):
-    """The record with its maker's name put right when it is by who, (name, page). What the source states stays beside it."""
+def _credited(a):
+    """Who the credit line of a record names. For a changed copy that is the first maker, who can be another than its author."""
+    if f'" by {a["author"]} (' in a.get("credit", ""):
+        return a["author"]
+    named = re.search(r'" by (.+?) \(\w+://', a.get("credit", ""))
+    return named[1] if named else a["author"]
+
+
+def _renamed(a, names, page, author):
+    """The record with author for a maker from page who goes by one of names, in the record and in its line. What the source states stays beside it."""
     if a.get("moves"):
-        a = a | {"moves": _renamed(a["moves"], who, author)}
-    if (a.get("author"), a.get("source")) != who:
+        a = a | {"moves": _renamed(a["moves"], names, page, author)}
+    if not (a["source"] == page or _names_page(a["source"], page) or _names_page(page, a["source"])):
         return a
-    stated = a.get("stated_author") or a["author"]
-    out = {k: v for k, v in a.items() if k != "stated_author"} | {"author": author} | ({"stated_author": stated} if author != stated else {})
-    if a.get("credit"):
-        out["credit"] = a["credit"].replace(f'" by {a["author"]} (', f'" by {author} (', 1)
+    out, maker, stated = dict(a), _credited(a), a.get("stated_author")
+    theirs = maker in names or stated in names
+    if a["author"] in names or theirs and a["author"] == maker:
+        out["author"] = author
+    if theirs and a.get("credit"):
+        out["credit"] = a["credit"].replace(f'" by {maker} (', f'" by {author} (', 1)
+    if theirs and a.get("license_check"):
+        out["stated_author"] = stated or maker
+        if out["stated_author"] == author:
+            del out["stated_author"]
     return out
 
 
@@ -1232,34 +1247,44 @@ def correct(root, slot, **given):
     old = data["assets"].get(slot)
     if not old:
         raise AssetError(f"No slot called {slot}. Slots: {', '.join(data['assets']) or 'none'}.")
-    new = {k: v.strip() for k, v in given.items() if v.strip() and v.strip() != old.get(k)}
+    given = {k: v.strip() for k, v in given.items() if v.strip()}
+    new, author, maker = {k: v for k, v in given.items() if v != old.get(k)}, given.get("author"), _credited(old)
+    names = {old["author"]} | ({old.get("stated_author")} if maker == old["author"] else set())
+    if author == old["author"] != maker:  # said again: the line names the same maker, spelled wrong
+        new["author"], names = author, {maker, old.get("stated_author")}
     if not new:
         raise AssetError("Nothing to do. For final art, give path. To correct a credit, leave path out and give what is wrong: author, title, license or source.")
     final, checked = old["status"] == "final", bool(old.get("license_check"))
     if no := sorted(new.keys() - ({"author", "title", "license", "source"} if final and not checked else {"author", "title"} if final else {"author"})):
         raise AssetError(f"The {' and '.join(no)} of slot {slot} can't be corrected: this tool took that from the source when it checked the license. "
                          "If it is other art, use asset_place with replace=true, or asset_finalize with a path. Nothing was changed.")
-    if old.get("credit") and new.get("author", "").lower() in ("unknown", "anonymous"):
-        raise AssetError("This art asks for credit, so it needs the name of its maker. Nothing was changed.")
     before, made = dict(data["assets"]), data.get("made_from", {})
-    if final and not checked:
-        same = [old.get(k) for k in ("title", "author", "license", "source")]
-        data["assets"][slot] = _restated(old, new)
-        fix = lambda m: _restated(m, new) if [m.get(k) for k in ("title", "author", "license", "source")] == same else m
-    else:  # one maker on one page: the same mistake in every slot from there
-        fix = lambda a: _renamed(a, (old["author"], old["source"]), new.get("author", old["author"]))
-        data["assets"] = {k: fix(a) for k, a in data["assets"].items()}
-        if "title" in new:
-            data["assets"][slot] = data["assets"][slot] | {"title": new["title"]}
-    for rel, m in made.items():
-        if isinstance(m, dict):
-            made[rel] = fix(m)
+    said_same = lambda m: isinstance(m, dict) and all(m.get(k) == old.get(k) for k in ("title", "author", "license", "source"))
+    from_it = [rel for rel, m in made.items() if final and not checked and said_same(m)]
+    nobody = str(author).lower() in ("unknown", "anonymous")
+    if "author" in new and nobody:  # no name to put right elsewhere
+        data["assets"][slot] = _renamed(old, names - {None}, old["source"], author)
+    elif "author" in new:  # one maker on one page: the same mistake wherever their art is
+        data["assets"] = {k: _renamed(a, names - {None}, old["source"], author) for k, a in data["assets"].items()}
+        for rel, m in made.items():
+            if isinstance(m, dict):
+                made[rel] = _renamed(m, names - {None}, old["source"], author)
+    if final and not checked:  # all of it is what the user said, so the line is written again
+        data["assets"][slot] = _restated(data["assets"][slot], new)
+        for rel in from_it:
+            made[rel] = _restated(made[rel], new)
+    elif "title" in new:
+        data["assets"][slot] = data["assets"][slot] | {"title": new["title"]}
+    if data["assets"][slot].get("credit") and _credited(data["assets"][slot]).lower() in ("unknown", "anonymous"):
+        raise AssetError("This license asks for credit, so the art needs the name of its maker. Nothing was changed.")
     save(root, data)
     now, said = data["assets"][slot], []
     if now.get("credit"):
         said.append(f"The game must show this line, which is in {CREDITS}: {now['credit']}")
     elif final and "credit" in (why := licenses.classify(now["license"])["reason"]):
         said.append(f"No credit line was written, look at its license with the user: {why}. For a credit license, give its full name, like CC-BY-4.0.")
+    if (named := _credited(now)) != now["author"]:
+        said.append(f"The line names {named}, who made the work this was made from. Only if that is the same maker as {now['author']}: give the same author again, and the line is corrected too.")
     if now.get("stated_author"):
         said.append(f"Its source says {now['stated_author']}. That stays in {MANIFEST}, and art placed from there later gets that name again.")
     return [k for k, a in data["assets"].items() if a != before[k]], said

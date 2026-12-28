@@ -1661,6 +1661,51 @@ def test_the_credit_of_final_art_is_what_the_user_says_last(library, game, tmp_p
     assert not project.credits(project.load(game)) and server.asset_audit(str(game), short=True)
 
 
+def test_a_correction_reaches_all_art_of_that_maker(library, game, monkeypatch, tmp_path):
+    credit_art(library, monkeypatch, "Sam Le")
+    server.project_style(str(game), credit=True)
+    page, new, slots = "https://example.org/oak", tmp_path / "new.png", lambda: project.load(game)["assets"]
+    new.write_bytes(b"lighter")
+    lines = lambda: project.credits(project.load(game))
+    for slot in ("oak", "elm"):
+        project.place(game, f"library:a:{SHEET}", slot)
+    server.asset_finalize(str(game), "oak", author="Sam Lee")
+    project.place(game, f"library:a:{SHEET}", "fir")  # with the name its source states again
+    assert len(lines()) == 2
+    server.asset_finalize(str(game), "oak", author="Sam Leigh")
+    assert {a["author"] for a in slots().values()} == {"Sam Leigh"} and len(lines()) == 1
+    # a changed copy by someone else: the line keeps naming the first maker
+    server.asset_finalize(str(game), "elm", str(new), "An", "CC-BY-4.0", f"made smaller from {page}")
+    said = server.asset_finalize(str(game), "elm", author="Ann")
+    assert "The line names Sam Leigh" in said and slots()["elm"]["author"] == "Ann" and "Sam Leigh" in slots()["elm"]["credit"] and slots()["oak"]["author"] == "Sam Leigh"
+    server.asset_finalize(str(game), "fir", author="Sam Lee")  # and it follows when that name is corrected
+    assert slots()["elm"]["author"] == "Ann" and "by Sam Lee (" in slots()["elm"]["credit"]
+    # the final copy was given the right name while the line still has the wrong one: saying it again corrects the line
+    server.asset_finalize(str(game), "fir", author="Sam Le")
+    server.asset_finalize(str(game), "oak", str(new), "Sam Lee", "CC-BY-4.0", page)
+    assert "by Sam Le (" in slots()["oak"]["credit"]
+    server.asset_finalize(str(game), "oak", author="Sam Lee")
+    assert all("by Sam Lee (" in a["credit"] for a in slots().values()) and slots()["fir"]["author"] == "Sam Lee" and slots()["elm"]["author"] == "Ann"
+
+
+def test_corrections_of_final_art_look_at_the_new_license(library, game, tmp_path):
+    library("a", {"License.txt": b"Creative Commons Zero, CC0", SHEET: b"one"})
+    (new := tmp_path / "new.png").write_bytes(b"final")
+    for slot in ("oak", "elm"):
+        project.place(game, f"library:a:{SHEET}", slot)
+        server.asset_finalize(str(game), slot, str(new), "unknown", "owned by the studio", "https://example.org/ann", slot)
+    before = project.load(game)
+    with pytest.raises(AssetError, match="needs the name of its maker"):
+        server.asset_finalize(str(game), "oak", license="CC-BY-4.0")
+    assert project.load(game) == before
+    assert "elm, oak" in server.asset_finalize(str(game), "oak", author="An", license="CC-BY-4.0")
+    server.asset_finalize(str(game), "elm", license="CC-BY-4.0")
+    server.asset_finalize(str(game), "elm", author="Ann")  # both slots, and both lines
+    assert [line.count("by Ann (") for line in project.credits(project.load(game))] == [1, 1]
+    server.asset_finalize(str(game), "oak", author="unknown", license="owned by the studio")
+    assert "credit" not in project.load(game)["assets"]["oak"] and "by Ann (" in project.load(game)["assets"]["elm"]["credit"]  # no name is nobody else's
+
+
 @pytest.mark.parametrize("text, same", [
     ("https://example.org/oak", True), ("made from https://example.org/oak/, smaller", True), ("`https://example.org/oak`", True), ("[Oak](https://example.org/oak).", True),
     ("http://www.example.org/oak", True), ("*https://example.org/oak*", True), ("https://example.org/oak#files", True), ("https://example.org/oak: made smaller", True),
