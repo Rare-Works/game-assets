@@ -464,7 +464,7 @@ def test_a_repo_added_as_effects_holds_effects(monkeypatch, tmp_path):
     assert {a.title: (a.kind, a.narrow, "kind" in a.guessed) for a in found} == {"burn.png": ("sprite", "effect", False), "hero.png": ("sprite", "effect", False)}
 
 
-def test_source_find_keeps_effect_and_voice_as_kinds():
+def test_finding_new_places_keeps_effect_and_voice_as_kinds():
     effects = [e[0] for _, e in sources.find_sites("effect")]
     assert "Effekseer sample effects" in effects and "BudgetPixel Sound Effects" not in effects
     assert sources.find_sites("voice") == []                                                    # no site in the catalog offers voices
@@ -2614,7 +2614,7 @@ def test_open_api_ids_never_reach_another_address(web, bad):
     assert not web.asked
 
 
-def test_source_find_suggests_catalog_sites_not_already_searched(monkeypatch):
+def test_finding_new_places_suggests_catalog_sites_not_already_searched(monkeypatch):
     catalog = {"version": "v2026.12.21", "entries": {
         "a": ["Dungeon Tiles", "https://someone.itch.io/dungeon", "CC0", "https://someone.itch.io/dungeon", "2d", "dungeon tileset", "2026-11-18", "16px dungeon tiles."],
         "b": ["Poly Haven Models", "https://polyhaven.com/models", "CC0", "https://polyhaven.com/license", "3d", "dungeon", "2026-11-18", "Already searched."],
@@ -2622,12 +2622,12 @@ def test_source_find_suggests_catalog_sites_not_already_searched(monkeypatch):
     monkeypatch.setattr(sources, "_catalog", lambda: catalog)
     monkeypatch.setattr(sources, "find_repos", lambda query: [])
     assert [e[0] for _, e in sources.find_sites("dungeon")] == ["Dungeon Tiles"]
-    out = server.source_find("dungeon")
+    out = server.asset_sources(find="dungeon")
     assert "GitHub repos: none found." in out and "Dungeon Tiles (CC0, read 2026-11-18): https://someone.itch.io/dungeon" in out
     assert "polyhaven" not in out and "library folder" in out
 
 
-def test_source_find_lists_the_packs_the_user_owns_on_itch(monkeypatch):
+def test_finding_new_places_lists_the_packs_the_user_owns_on_itch(monkeypatch):
     def owned(n, title, kind="assets", text=None):
         return {"id": n, "game_id": n, "game": {"title": title, "url": f"https://a.itch.io/{n}", "classification": kind, "short_text": text}}
     pages, asked = {1: [owned(1, "Dungeon Tiles"), owned(2, "Dungeon Run", "game"), *(owned(n, f"Pack {n}") for n in range(3, 51))], 2: [owned(1, "Dungeon Tiles"), owned(99, "Old Stones", text="For any dungeon")]}, []
@@ -2640,27 +2640,27 @@ def test_source_find_lists_the_packs_the_user_owns_on_itch(monkeypatch):
     monkeypatch.setattr(sources, "find_sites", lambda query: [])
     monkeypatch.setattr(net, "get_json", answer)
     monkeypatch.setattr(keys, "get", lambda name: "")
-    assert "itch.io" not in server.source_find("dungeon") and not asked  # no key, no question
+    assert "itch.io" not in server.asset_sources(find="dungeon") and not asked  # no key, no question
     monkeypatch.setattr(keys, "get", lambda name: "k" if name == "ITCH_API" else "")
-    out = server.source_find("dungeon")
+    out = server.asset_sources(find="dungeon")
     assert out.count("Dungeon Tiles: https://a.itch.io/1") == 1 and "Old Stones" in out and "Dungeon Run" not in out and "Pack 3" not in out and len(asked) == 2
     assert "library folder" in out and "license is checked" in out
-    first, second = server.source_find("itch"), server.source_find("itch", page=2)
+    first, second = server.asset_sources(find="itch"), server.asset_sources(find="itch", page=2)
     assert "in all" not in first and "Old Stones" in first and "itch.io" not in second  # all 50 fit on one page
-    assert "50 in all, 10 a page; page=2 shows more" in server.source_find("pack dungeon") and "Pack 50" in server.source_find("pack dungeon", page=5) and len(asked) == 2  # asked once an hour
+    assert "50 in all, 10 a page; page=2 shows more" in server.asset_sources(find="pack dungeon") and "Pack 50" in server.asset_sources(find="pack dungeon", page=5) and len(asked) == 2  # asked once an hour
     monkeypatch.setattr(keys, "get", lambda name: "another" if name == "ITCH_API" else "")
     pages[1], pages[2] = [owned(200, "Castle Dungeon")], []
-    assert "Castle Dungeon" in server.source_find("dungeon") and "Old Stones" not in server.source_find("dungeon")  # another account
+    assert "Castle Dungeon" in server.asset_sources(find="dungeon") and "Old Stones" not in server.asset_sources(find="dungeon")  # another account
     pages[1] = [owned(n, f"Pack {n}") for n in range(50)]
     pages |= {p: [owned(p * 50 + n, f"Pack {p}-{n}") for n in range(50)] for p in range(2, 45)} | {45: [owned(9999, "The Last Dungeon")]}
     monkeypatch.setattr(keys, "get", lambda name: "big" if name == "ITCH_API" else "")
-    assert "The Last Dungeon" in server.source_find("dungeon")  # however many there are
+    assert "The Last Dungeon" in server.asset_sources(find="dungeon")  # however many there are
     monkeypatch.setattr(keys, "get", lambda name: "wrong" if name == "ITCH_API" else "")
     monkeypatch.setattr(net, "get_json", lambda *_, **__: (_ for _ in ()).throw(AssetError("invalid key")))
-    assert "itch.io packs: invalid key" in server.source_find("dungeon")
+    assert "itch.io packs: invalid key" in server.asset_sources(find="dungeon")
 
 
-def test_source_find_kind_words_built_in_repos_and_github_down(monkeypatch):
+def test_finding_new_places_kind_words_built_in_repos_and_github_down(monkeypatch):
     catalog = {"version": "v2026.12.21", "entries": {
         "a": ["Gun Models", "https://guns.example.org", "CC0", "https://guns.example.org", "3d", "weapons", "2026-11-18", "Guns."],
         "b": ["Cave Tiles", "https://caves.example.org", "CC0", "https://caves.example.org", "2d", "tiles cave", "2026-11-18", "Cave tileset."],
@@ -2675,7 +2675,7 @@ def test_source_find_kind_words_built_in_repos_and_github_down(monkeypatch):
     def down(query):
         raise AssetError("Download failed: https://api.github.com/search: HTTP Error 403: rate limit exceeded")
     monkeypatch.setattr(sources, "find_repos", down)
-    out = server.source_find("tileset")
+    out = server.asset_sources(find="tileset")
     assert "GitHub repos: the search failed" in out and "Cave Tiles (CC0" in out
 
 
@@ -2693,10 +2693,39 @@ def test_every_tool_input_is_described_and_every_tool_says_what_it_changes():
         assert t.description and all(p.get("description") for p in t.input_schema.get("properties", {}).values()), t.name
         assert t.annotations.read_only_hint is not None and t.annotations.open_world_hint is not None, t.name
     hints = {t.name: t.annotations for t in tools}
-    assert hints["asset_audit"].read_only_hint and hints["style_pick"].destructive_hint and hints["asset_place"].open_world_hint
+    assert hints["asset_audit"].read_only_hint and hints["style_option"].destructive_hint and hints["asset_place"].open_world_hint
     assert hints["asset_label"].open_world_hint and hints["asset_sources"].open_world_hint and not hints["asset_audit"].open_world_hint
     for name in ("asset_lod", "asset_atlas"):
         assert hints[name].destructive_hint and not hints[name].open_world_hint
+
+
+def test_a_deprecated_tool_goes_away_in_time():
+    # Each says when, and from that version on this fails until it is taken out: a version with a leftover can't be released.
+    root = Path(__file__).parent.parent
+    now, readme = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"], (root / "README.md").read_text(encoding="utf-8")
+    old = {t.name: t.description for t in asyncio.run(server.mcp.list_tools()) if "deprecated" in t.description.lower()}
+    for name, said in old.items():
+        gone = re.fullmatch(r"Deprecated: use (\w+)\(.+ Goes away in (\d+)\.(\d+)\.(\d+)\.", said)
+        assert gone and hasattr(server, gone[1]) and f"| `{name}` | `{gone[1]}`" in readme, name
+        assert tuple(map(int, now.split("."))) < tuple(map(int, gone.groups()[1:])), f"{name} was to go away by now: take it out, with its line in the README"
+        assert name not in server.INSTRUCTIONS and not any(name in t.description for t in asyncio.run(server.mcp.list_tools()) if t.name != name)
+    assert ("### Tools that go away" in readme) == bool(old)
+
+
+def test_the_old_names_answer_like_the_new_ones(monkeypatch, game):
+    monkeypatch.setattr(server, "_places", lambda query, page: f"{query} {page}")
+    assert server.source_find("itch", page=2) == server.asset_sources(find="itch", page=2) == "itch 2"
+    with pytest.raises(AssetError, match="give one of them"):
+        server.asset_sources("kaykit", find="tileset")
+    for look in ("ink", "neon"):
+        server.style_option(str(game), look, notes=look)
+    for wrong in ({"pick": True, "remove": True}, {"pick": True, "rename": "x"}, {"pick": True, "notes": "x"}):
+        with pytest.raises(AssetError, match="go alone"):
+            server.style_option(str(game), "ink", **wrong)
+    with pytest.raises(AssetError, match="why goes with pick"):
+        server.style_option(str(game), "ink", why="warm")
+    monkeypatch.setattr(server.games, "pick", lambda root, option, why: ({"asset_dir": "assets"}, [f"{option} {why}"], []))
+    assert server.style_pick(str(game), "ink", why="warm") == server.style_option(str(game), "ink", pick=True, why="warm") and "ink warm" in server.style_pick(str(game), "ink", why="warm")
 
 
 def _atlas_model(tiled=False, extra_map=False, **changes):
@@ -5928,7 +5957,7 @@ def test_why_a_style_was_picked_is_kept(library, game):
         server.style_option(str(game), option, notes=option)
         server.asset_place(str(game), "library:a:tree.png", "tree", option=option)
     assert "why" not in json.loads(server.style_option(str(game), "one"))["one"]
-    server.style_pick(str(game), "one", why="the user likes the warm colors")
+    server.style_option(str(game), "one", pick=True, why="the user likes the warm colors")
     assert style()["why"] == "the user likes the warm colors" and style()["notes"] == "one"
 
 

@@ -1177,7 +1177,7 @@ def pack_paths(p):
     return [f[len(p["root"]):] for f in repo_tree(p["repo"], p["ref"]) if f.startswith(p["root"])]
 
 
-# Sites this tool already searches, so source_find doesn't suggest them again.
+# Sites this tool already searches, so asset_sources(find=...) doesn't suggest them again.
 SEARCHED_HOSTS = ("polyhaven.com", "ambientcg.com", "lazytextures.com", "texturecan.com", "poly.pizza", "quaternius.com", "kenney.nl", "opengameart.org", "game-icons.net", "clevelandart.org",
                   "si.edu", "opensourceavatars.com", "mint.gg", "antgames.ai", "openvfx.ai", "3dassets.dev", "spritefetch.dev", "freegameui.net", "polyfork.dev", "grab3d.com", "gobkit.com",
                   "icosa.gallery", "metmuseum.org", "autosprite.io")
@@ -1189,7 +1189,7 @@ def _catalog():
     return json.loads((Path(__file__).parent / "catalog-index.json").read_text(encoding="utf-8"))
 
 
-# A kind word in a source_find query must match: match() drops these words, so "tileset" alone would rank every site the same.
+# A kind word in what asset_sources is asked to find must match: match() drops these words, so "tileset" alone would rank every site the same.
 # Each: (words in the name, tags or summary, catalog categories). Categories are compared whole: tokens() splits "3d" into "3" and "d".
 _SITE_KINDS = {"tileset": ({"tileset", "tile"}, set()), "texture": ({"texture", "material", "pbr"}, set()),
                "model": ({"model"}, {"3d", "characters", "environment"}), "sprite": ({"sprite"}, {"2d"}),

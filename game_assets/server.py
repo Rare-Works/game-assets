@@ -69,12 +69,12 @@ c. The game loads from one base path, <asset_dir>/options/<option>/, and has a v
    (base path, colors, light), never the rules or the layout. A slot can be one picture in one look and several, or a model, in another: a web game reads asset-paths.json
    in each look's folder, {slot: [its files]}, kept up to date by every placement, and <asset_dir>/asset-paths.json for what all looks share. Never type those paths into the code.
 d. Show a screenshot of every option and say which you would pick and why. The user picks; mixing parts of two is fine (asset_place with replace).
-e. style_pick: the winner moves to the normal paths and the others are removed. Then take the switch and the other looks' data out of the code.
+e. style_option with pick=true: the winner moves to the normal paths and the others are removed. Then take the switch and the other looks' data out of the code.
 
 Only CC0 gets in, checked on every placement, unless the user agrees to credit the makers: then project_style(credit=true) also lets in CC-BY and OGA-BY art,
 and the tool writes each credit line in ASSET_CREDITS.md for the game's credits screen. Never copy art into a game around this tool, and never call a license CC0 without proof.
 "AI-made" in a result means the maker says so. Tell the user before using one: stores like Steam ask for it, and some people don't want it.
-Nothing fits? source_find looks for more CC0 repos on GitHub (source_add makes one searchable) and suggests other free-art sites the user can download from. Look at what is in a repo before adding it: a CC0 label
+Nothing fits? asset_sources(find=...) looks for more CC0 repos on GitHub (source_add makes one searchable) and suggests other free-art sites the user can download from. Look at what is in a repo before adding it: a CC0 label
 on art that came from someone else is worth nothing. kenney.nl and opengameart.org block AI agents, so don't fetch from them;
 the opengameart source reads a public mirror on GitHub instead, and opengameart_by the CC-BY copies on Hugging Face. Their licenses are what each uploader stated,
 so look twice at art that resembles a known game.
@@ -258,7 +258,7 @@ def asset_search(query: Annotated[str, _about("Short plain words, like 'barrel' 
                  moves: Annotated[str, _about("Characters only: the moves the game needs, like 'walk, attack, die'. Looks inside the best matches, and those that have most of them come first.")] = "",
                  brief: Annotated[bool, _about("One short line for each result: id, name, kind, how heavy, big or long it is where that is stated, and what could rule it out. For a long shopping list.")] = False) -> str:
     """Search free game art and sounds: models, textures, skies (hdri), tilesets, sprites, backgrounds, ui, audio, fonts. CC0; with credit=true also CC-BY and OGA-BY, which placing needs project_style(credit=true) for.
-    Use it first for any art a game needs, and asset_preview the good ones before choosing. asset_choices when the request is too vague to search for, source_find only when nothing here fits.
+    Use it first for any art a game needs, and asset_preview the good ones before choosing. asset_choices when the request is too vague to search for, asset_sources(find=...) only when nothing here fits.
     
     What to ask: a broad request like "water containers" is a list of things you know, "bucket, barrel, bottle, jug", up to 8; the results are mixed, some of each. More art that goes with a pick: like, with a query like "chair" for chairs that go with it.
     A color goes in color, not in the query: few titles say one. The user gave a screenshot or a sketch? Look at it yourself, search for what it shows, and pass it as picture.
@@ -763,7 +763,7 @@ def _searched(query, kind="", project="", source="", limit=24, option="", pack="
         some = list(dict.fromkeys(a.title for a in sources.some_of(pack, 12)[0]))
         out.append(f"The pack holds {', '.join(f'{n} {k}' for k, n in kinds.most_common())}, like {', '.join(some)}. An empty query lists all of it.")
     elif not found:
-        out.append("Try one plain word (tree, wall, sword), another kind, or no kind. source_find looks for more repos on GitHub.")
+        out.append("Try one plain word (tree, wall, sword), another kind, or no kind. asset_sources(find=...) looks for more repos on GitHub.")
     return "\n".join(out), shown, problems
 
 
@@ -958,20 +958,36 @@ def project_style(project: Project, look: Look = "", view: View = "",
     return json.dumps(style | ({"options": data["options"]} if data.get("options") else {}) | ({"user_tastes": f"The user {liked}."} if liked else {}) | ({"pace": pace} if pace else {}), indent=2, ensure_ascii=False)
 
 
+def _picked(root, option, why):
+    style, files, passed = games.pick(root, option, why)
+    base = style["asset_dir"]
+    return "\n".join([f"{option} is now the style. Its files:", *(f"  {f}" for f in files),
+                      f"In the code, change {base}/options/{option}/ to {base}/ and take out the switch and the other looks' data.",
+                      f"Passed over, listed in game-assets.json: {', '.join(passed) or 'none'}",
+                      "Did the user say what they like about it, or not about the others? Offer to remember that for their next games (user_tastes). Only save it when they say yes."])
+
+
 @tool(destructive=True)
 def style_option(project: Project, option: Annotated[str, _about("The look's name, like 'medieval'. An existing name is changed.")],
                  look: Look = "", view: View = "", tile_px: TilePx = 0,
                  notes: Annotated[str, _about("What makes this look different: theme, palette, mood.")] = "",
                  without: Annotated[list[str] | None, _about("Slots this look does without, like ['floor', 'wall'] when its tileset holds them: asset_audit stops naming them.")] = None,
                  rename: Annotated[str, _about("A new name for this look. Its folder changes with it.")] = "",
-                 remove: Annotated[bool, _about("Take this look out, with its placeholder files. Only when the user doesn't want it any more.")] = False) -> str:
-    """Add or change one of several looks to compare, only while the user hasn't decided the style. Make 2 to 4 that really differ.
-    Fill each with asset_place(option=...), using the same slot names in every option; style_pick ends the comparison.
-    It writes game-assets.json and ASSET_CREDITS.md only, and returns every option. rename moves the look's files too, and remove deletes them: never final art or a file changed by hand."""
+                 remove: Annotated[bool, _about("Take this look out, with its placeholder files. Only when the user doesn't want it any more.")] = False,
+                 pick: Annotated[bool, _about("The user chose this look: it becomes the project's style and the other looks go. Only after they said so.")] = False,
+                 why: Annotated[str, _about("With pick: one line on why the user chose it, in their words. Kept for the next session.")] = "") -> str:
+    """Compare looks while the user hasn't decided the style: add one or change it, and pick=true once they have chosen. Make 2 to 4 that really differ.
+    Fill each with asset_place(option=...), using the same slot names in every option. This writes game-assets.json and ASSET_CREDITS.md only, and returns every option.
+    pick ends the comparison: the look's files move to the normal paths, and the other looks' placeholders are removed (the manifest keeps what they were made of).
+    rename moves the look's files too, and remove deletes them. None of these ever removes final art, and rename and remove leave files changed by hand alone."""
     root, changes = games.root_of(project), {"look": look, "view": view, "tile_px": tile_px, "notes": notes}
-    if rename or remove:
-        if rename and remove or without is not None or any(changes.values()):
-            raise AssetError("rename and remove go alone, one at a time.")
+    if why and not pick:
+        raise AssetError("why goes with pick=true: it says why the user chose this look. For what makes a look different, use notes.")
+    if rename or remove or pick:
+        if bool(rename) + remove + pick > 1 or without is not None or any(changes.values()):
+            raise AssetError("rename, remove and pick go alone, one at a time.")
+        if pick:
+            return _picked(root, option, why)
         if remove:
             gone = games.remove_option(root, option)
             return "\n".join([f"Took out {option}; game-assets.json still says what it was made of. Take it out of the game's switch. Deleted:", *(f"  {f}" for f in gone)])
@@ -985,14 +1001,8 @@ def style_option(project: Project, option: Annotated[str, _about("The look's nam
 @tool(destructive=True)
 def style_pick(project: Project, option: Annotated[str, _about("The look the user chose, by its style_option name.")],
                why: Annotated[str, _about("One line on why the user chose it, in their words. Kept for the next session.")] = "") -> str:
-    """End a comparison of looks: the one the user chose becomes the project's style, its files move to the normal paths, and the other options' placeholders are removed
-    (the manifest keeps what they were made of). Only call this when the user has picked; while they are still choosing, style_option adds, changes or removes a look. Final art is never removed."""
-    style, files, passed = games.pick(games.root_of(project), option, why)
-    base = style["asset_dir"]
-    return "\n".join([f"{option} is now the style. Its files:", *(f"  {f}" for f in files),
-                      f"In the code, change {base}/options/{option}/ to {base}/ and take out the switch and the other looks' data.",
-                      f"Passed over, listed in game-assets.json: {', '.join(passed) or 'none'}",
-                      "Did the user say what they like about it, or not about the others? Offer to remember that for their next games (user_tastes). Only save it when they say yes."])
+    """Deprecated: use style_option(option=..., pick=true, why=...), which does the same. Goes away in 0.90.0."""
+    return style_option(project, option, pick=True, why=why)
 
 
 _WAITS = "The user looks at every set of cards and chooses: show one set with asset_preview, say what it is for and which you would take, then stop and wait for their answer before the next set or asset_place."
@@ -1449,39 +1459,8 @@ def scene_change(project: Project, thing: Annotated[str, _about("Its name, as sc
     return scene.answer(said)
 
 
-@tool(read_only=True, online=True)
-def asset_sources(source: Annotated[str, _about("quaternius, kaykit, superpowers, github, kenney3d or iconify, to list its packs. Empty: every source and the library.")] = "") -> str:
-    """List the sources asset_search reads, the packs of one source, and the zips in the library folder with the license found in each.
-    Use it to pick a source or pack for asset_search(source=..., pack=...), or to check what the user put in the library folder. For places that asset_search doesn't read yet, source_find."""
-    if source:
-        packs = getattr(sources.SOURCES.get(source), "packs", None)
-        if not packs:
-            raise AssetError(f"Packs are listed for: {', '.join(n for n, s in sources.SOURCES.items() if hasattr(s, 'packs'))}.")
-        return "\n".join(f"{p['id']}: {p['title']} by {p['author']}, {len(sources.SOURCES[source].index(p))} assets" + (f", {p['made']}" if p.get("made") else "")
-                         for p in packs)
-    off = tastes.off()
-    out = [f"{s.name}: {'SWITCHED OFF by the user. ' if s.name in off else ''}{s.label}" for s in sources.SOURCES.values()]
-    library = sources.SOURCES["library"]
-    out.append(f"\nLibrary folder: {LIBRARY}" + "".join(f"\nAlso read: {f}" + ("" if f.is_dir() else " (gone)") for f in library.folders()))
-    for key, path in library.zips().items():
-        try:
-            count, packs = len(library.scan(path)[1]), {t[0] for t in library.scan(path)[2]}
-            if len(packs) > 1:
-                out.append(f"  {key}: {len(packs)} packs, {count} assets, license checked per pack")
-                continue
-            got = library.pack_license(path, next(iter(packs), "") + "/x")
-            out.append(f"  {key}: {got['license'] or 'BLOCKED, ' + got['reason']}, {count} assets")
-        except AssetError as e:
-            out.append(f"  {key}: {e}")
-    return "\n".join(out)
-
-
-@tool(read_only=True, online=True)
-def source_find(query: Annotated[str, _about("Plain words, like 'tileset' or 'pixel font'.")],
-                page: Annotated[int, _about("The next part of a long list of itch.io packs.")] = 1) -> str:
-    """Look for more places with free art, when asset_search has nothing that fits: always try that first. It adds nothing by itself.
-    Lists packs the user owns on itch.io ("itch" lists them all; needs `game-assets key itch`), GitHub repos whose owner put them under CC0 (source_add makes one searchable), then other sites with free art from the
-    Free Game Dev Assets catalog: those the user downloads in a browser and puts in the library folder (library_note for the license)."""
+def _places(query, page):
+    """More places with free art than asset_search reads."""
     sites = sources.find_sites(query)[:10]
     out = []
     try:
@@ -1509,8 +1488,51 @@ def source_find(query: Annotated[str, _about("Plain words, like 'tileset' or 'pi
     return "\n".join(out)
 
 
+@tool(read_only=True, online=True)
+def asset_sources(source: Annotated[str, _about("quaternius, kaykit, superpowers, github, kenney3d or iconify, to list its packs. Empty: every source and the library.")] = "",
+                  find: Annotated[str, _about("Look for places asset_search doesn't read yet, in plain words like 'tileset' or 'pixel font'.")] = "",
+                  page: Annotated[int, _about("With find: the next part of a long list of the user's itch.io packs.")] = 1) -> str:
+    """List the sources asset_search reads, the packs of one source, and the zips in the library folder with the license found in each.
+    Use it to pick a source or pack for asset_search(source=..., pack=...), or to check what the user put in the library folder.
+    find looks for more places with free art instead, when asset_search has nothing that fits: always try that first. It adds nothing by itself. It lists packs the user owns on itch.io
+    ("itch" lists them all; needs `game-assets key itch`), GitHub repos whose owner put them under CC0 (source_add makes one searchable), then other sites with free art from the
+    Free Game Dev Assets catalog: those the user downloads in a browser and puts in the library folder (library_note for the license)."""
+    if find:
+        if source:
+            raise AssetError("source lists what is in a source that is already searched, find looks for new places: give one of them.")
+        return _places(find, page)
+    if source:
+        packs = getattr(sources.SOURCES.get(source), "packs", None)
+        if not packs:
+            raise AssetError(f"Packs are listed for: {', '.join(n for n, s in sources.SOURCES.items() if hasattr(s, 'packs'))}.")
+        return "\n".join(f"{p['id']}: {p['title']} by {p['author']}, {len(sources.SOURCES[source].index(p))} assets" + (f", {p['made']}" if p.get("made") else "")
+                         for p in packs)
+    off = tastes.off()
+    out = [f"{s.name}: {'SWITCHED OFF by the user. ' if s.name in off else ''}{s.label}" for s in sources.SOURCES.values()]
+    library = sources.SOURCES["library"]
+    out.append(f"\nLibrary folder: {LIBRARY}" + "".join(f"\nAlso read: {f}" + ("" if f.is_dir() else " (gone)") for f in library.folders()))
+    for key, path in library.zips().items():
+        try:
+            count, packs = len(library.scan(path)[1]), {t[0] for t in library.scan(path)[2]}
+            if len(packs) > 1:
+                out.append(f"  {key}: {len(packs)} packs, {count} assets, license checked per pack")
+                continue
+            got = library.pack_license(path, next(iter(packs), "") + "/x")
+            out.append(f"  {key}: {got['license'] or 'BLOCKED, ' + got['reason']}, {count} assets")
+        except AssetError as e:
+            out.append(f"  {key}: {e}")
+    return "\n".join(out)
+
+
+@tool(read_only=True, online=True)
+def source_find(query: Annotated[str, _about("Plain words, like 'tileset' or 'pixel font'.")],
+                page: Annotated[int, _about("The next part of a long list of itch.io packs.")] = 1) -> str:
+    """Deprecated: use asset_sources(find=...), which gives the same answer. Goes away in 0.90.0."""
+    return asset_sources(find=query, page=page)
+
+
 @tool(idempotent=True, online=True)
-def source_add(repo: Annotated[str, _about("owner/name of a GitHub repo, like one source_find listed.")], look: Look = "", view: View = "", tile_px: TilePx = 0,
+def source_add(repo: Annotated[str, _about("owner/name of a GitHub repo, like one asset_sources(find=...) listed.")], look: Look = "", view: View = "", tile_px: TilePx = 0,
                tags: Tags = "", kind: Annotated[str, _about("What its pictures are, like texture or ui, if not sprites.")] = "",
                only: Annotated[str, _about("A regular expression for the paths to use, to leave out screenshots and the like.")] = "",
                remove: Annotated[bool, _about("Take a repo out again that was added with this tool. Goes with repo alone.")] = False) -> str:

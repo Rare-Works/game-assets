@@ -1,6 +1,13 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.86.0 - 2026-12-28
+### Changed
+- Picking a look is part of `style_option` now, with `pick=true`, and looking for new places with free art is part of `asset_sources`, with `find="tileset"` (#289). An agent reads the whole list of tools before it starts, and this makes it shorter.
+
+### Deprecated
+- `style_pick` and `source_find` still work, say what to use instead, and go away in 0.90.0 (#290).
+
 ## 0.85.0 - 2026-12-28
 ### Added
 - `moves` also fits clips to animals on four legs (#287): a husky, a cow or a sheep can sit, sleep, bow, trot or graze with the clips of another animal. Legs with one bone or seven, and paws that hang on the root, are fine, and the paws stay on the ground. An animal whose bones have names that say nothing is refused, and so are a person's moves on an animal.

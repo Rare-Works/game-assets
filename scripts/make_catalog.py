@@ -1,5 +1,5 @@
 """Rebuilds catalog-index.json: the sites in the Free Game Dev Assets catalog (TMHSDigital, its data is CC0) whose art is public domain or
-only asks for credit, for source_find to suggest. The tool doesn't download from them: a person does, then puts the zip in the library.
+only asks for credit, for asset_sources(find=...) to suggest. The tool doesn't download from them: a person does, then puts the zip in the library.
 Run: uv run python -m scripts.make_catalog   (then run the tests)."""
 import json
 from pathlib import Path

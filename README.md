@@ -86,6 +86,14 @@ From 0.56.0 on, your agent tells you once per session when a newer version is ou
 
 It looks on PyPI once a day, and says nothing when you are offline. `GAME_ASSETS_NO_UPDATE_CHECK=1` in its environment turns that off.
 
+### Tools that go away
+Two tools became part of another one in 0.86.0, so agents have a shorter list to read. The old names work until 0.90.0 ([#290](https://github.com/Rare-Works/game-assets/issues/290)). Agents see the new ones by themselves; only an old name you wrote in your own instructions or list of allowed tools needs a change.
+
+| Old | Use this |
+|---|---|
+| `style_pick` | `style_option` with `pick=true` |
+| `source_find` | `asset_sources` with `find="tileset"` |
+
 ## API keys
 Every source works without a key except two:
 
@@ -170,7 +178,7 @@ Not sure? Ask your AI "what can I ask for?" and it shows you this list (`asset_c
 
 **A site you don't want?** Say "never use Sketchfab" and it stays out of every search in all of your games, until you say otherwise. Any source works, by the names `asset_sources` lists.
 
-**Style not decided yet?** The agent adds 2 to 4 looks with `style_option` and fills the same slots in each, so you can switch between them in the running game. A look can be renamed or taken out on the way. When you pick one, `style_pick` moves it to the normal paths and removes the other placeholders. A web game reads `asset-paths.json` in each look's folder, so its code is the same for a look made of pictures and one made of models. Final art and files changed by hand are never deleted.
+**Style not decided yet?** The agent adds 2 to 4 looks with `style_option` and fills the same slots in each, so you can switch between them in the running game. A look can be renamed or taken out on the way. When you pick one, `pick=true` moves it to the normal paths and removes the other placeholders. A web game reads `asset-paths.json` in each look's folder, so its code is the same for a look made of pictures and one made of models. Final art and files changed by hand are never deleted.
 
 In the game's folder it writes `game-assets.json` (style, slots, file hashes, license proof) and `ASSET_CREDITS.md`, and for a web game `asset-paths.json` beside the art. Commit them. It never overwrites a file it did not place, or one changed by hand since.
 
@@ -433,13 +441,13 @@ No. game-assets is free and open source, and you don't need an account. Two of t
 | [Godot's Asset Store](https://store.godotengine.org) (`godotstore`) | 47 CC0 art packs, for any engine: Quaternius' MegaKits, rocks, food, furniture, swords, pixel effects, UI, icons, sounds. Code and tools are left out | the license the store states now; a pack whose own text says otherwise is refused |
 | Library | optional: packs you already have: zips, folders and Unity packages in `~/.game-assets/library`, or in a folder you add with `uvx game-assets folder D:/Art` (it is only read). `library_note` writes down a pack's look, author and license when its files don't say | the license file in the pack |
 
-`asset_sources` with a source name lists its packs. `source_find` searches GitHub for more CC0 repos, and `source_add` adds one for all your projects (`remove=true` takes it out again). It also suggests other sites with free art from the [Free Game Dev Assets](https://github.com/TMHSDigital/Free-Game-Dev-Assets) catalog (176 CC0 and CC-BY sites, with the license as the catalog read it): the tool can't download from those, so you download a pack in a browser and put it in the library folder. GitHub packs are pinned to a commit and every file is checked against its checksum.
+`asset_sources` with a source name lists its packs. `find="tileset"` searches GitHub for more CC0 repos, and `source_add` adds one for all your projects (`remove=true` takes it out again). It also suggests other sites with free art from the [Free Game Dev Assets](https://github.com/TMHSDigital/Free-Game-Dev-Assets) catalog (176 CC0 and CC-BY sites, with the license as the catalog read it): the tool can't download from those, so you download a pack in a browser and put it in the library folder. GitHub packs are pinned to a commit and every file is checked against its checksum.
 
 **Do you make art yourself?** It can be in this list: see [the guide for artists](https://github.com/Rare-Works/game-assets/blob/main/docs/artists.md).
 
 ## What it runs, fetches and writes
 - It runs on your computer, and starts Blender only to draw a model that has no picture, to draw one from behind, to compare a model with its LOD, or to turn one into GLB. If you installed glTF Transform, it starts that to make a [lower-detail copy](#optional-lower-detail-models).
-- It sends your search words to Poly Haven, ambientCG, Poly Pizza, the Smithsonian, the Cleveland Museum of Art, 3dassets.dev, Spritefetch, Free Game 3D Assets, Polyfork, Icosa Gallery, Sketchfab (when you saved a token), the Metropolitan Museum of Art and GitHub (`source_find`), and downloads lists, pictures and files from the sources above. Once a day it asks PyPI for its own newest version ([you can turn that off](#staying-up-to-date)). Nothing else leaves your computer: no tracking, no project files, no accounts. What your agent sees goes to the AI service you use it with, as always.
+- It sends your search words to Poly Haven, ambientCG, Poly Pizza, the Smithsonian, the Cleveland Museum of Art, 3dassets.dev, Spritefetch, Free Game 3D Assets, Polyfork, Icosa Gallery, Sketchfab (when you saved a token), the Metropolitan Museum of Art and GitHub (`asset_sources` with `find`), and downloads lists, pictures and files from the sources above. Once a day it asks PyPI for its own newest version ([you can turn that off](#staying-up-to-date)). Nothing else leaves your computer: no tracking, no project files, no accounts. What your agent sees goes to the AI service you use it with, as always.
 - It writes to the asset folder and the two record files in your game, and to `~/.game-assets`.
 
 ## What to expect
