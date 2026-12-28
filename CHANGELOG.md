@@ -10,7 +10,7 @@ Version numbers follow [Semantic Versioning](https://semver.org): while it start
   - ambientCG: the real size where it is given, and whether a texture is a scan or made in a program.
   - Grab3D: which parts of a model can move, like a lid or a door.
   - The Cleveland Museum of Art: what the object is made of.
-- Sketchfab, Poly Pizza, Poly Haven and Cleveland results are also sorted by their categories and descriptions.
+- Sketchfab and Poly Pizza results are also sorted by their categories and descriptions.
 - `source_add(remove=true)` takes a GitHub repo you added out of your sources again. Art from it stays in the games that have it.
 
 ### Changed

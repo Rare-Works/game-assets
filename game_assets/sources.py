@@ -875,7 +875,7 @@ class PolyPizza(Source):
     def search(self, query, kind):
         if kind not in ("", "model") or not query.strip() or not keys.get(self.KEY):
             return []
-        out = {}
+        out, told = {}, telling(query)
         # A free key has 3,000 requests a month, so as few as will do: PSX Pizza only when its look is asked for, and the CC0 ones by themselves (License=1) only when the
         # first 32 are not all there is. The names are case-sensitive; a wrong one is ignored without an error.
         for site in ("", "psx") if {"psx", "ps1", "retro"} & set(tokens(query)) else ("",):
@@ -884,7 +884,8 @@ class PolyPizza(Source):
             rows = got_back["results"] + (self._ask(f"{url}&License=1", WEEK)["results"] if got_back.get("total", 0) > len(got_back["results"]) else [])
             for d in rows:
                 if (got := licenses.classify(d["Licence"]))["license"] or got["credit"]:
-                    out.setdefault(d["ID"], self._asset(d, max(match(query, d["Title"], " ".join(d.get("Tags") or [])), 0.5), site))
+                    a = self._asset(d, site=site)
+                    out.setdefault(d["ID"], replace(a, score=max(match_told(query, told, a.title, a.tags, a.about), 0.5)))  # their search found it, by words we may not see
         return list(out.values())
 
     _refused = {}  # {key: until when it isn't asked again}
