@@ -2714,7 +2714,7 @@ def test_a_deprecated_tool_goes_away_in_time():
 
 def test_the_old_names_answer_like_the_new_ones(monkeypatch, game):
     monkeypatch.setattr(server, "_places", lambda query, page: f"{query} {page}")
-    assert server.source_find("itch", page=2) == server.asset_sources(find="itch", page=2) == "itch 2"
+    assert server.source_find("itch", page=2) == server.asset_sources(find="itch", page=2) == "itch 2" and server.source_find("") == " 1"  # without words it still looks for places
     with pytest.raises(AssetError, match="give one of them"):
         server.asset_sources("kaykit", find="tileset")
     for look in ("ink", "neon"):

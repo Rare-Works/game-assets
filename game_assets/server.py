@@ -1528,7 +1528,7 @@ def asset_sources(source: Annotated[str, _about("quaternius, kaykit, superpowers
 def source_find(query: Annotated[str, _about("Plain words, like 'tileset' or 'pixel font'.")],
                 page: Annotated[int, _about("The next part of a long list of itch.io packs.")] = 1) -> str:
     """Deprecated: use asset_sources(find=...), which gives the same answer. Goes away in 0.90.0."""
-    return asset_sources(find=query, page=page)
+    return _places(query, page)
 
 
 @tool(idempotent=True, online=True)
