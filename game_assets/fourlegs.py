@@ -9,7 +9,7 @@ from .motion import Rig, _add, _back, _between, _dot, _from_axes, _in, _mul, _tu
 LEGS = ("front.l", "front.r", "back.l", "back.r")
 _FRONT, _BACK = re.compile(r"front|fore|(?:^|_)f(?:_|$)"), re.compile(r"back|hind|rear|(?:^|_)b(?:_|$)")
 _ARM, _LEG = re.compile(r"arm|hand|wrist|elbow|humerus|scapula"), re.compile(r"leg|thigh|shin|calf|knee|foot|feet|paw|hoof|ankle|toe|pastern|hock|femur|tibia")
-_NO_LEG = re.compile(r"(?:^|_)ik|pole|target|control|ctrl|ear|eye|wing|fin(?:_|$)|horn|brow|cheek|lip")
+_NO_LEG = re.compile(r"pole|target|control|ctrl|wing|(?:^|_)(?:ik|ear|eye|fin(?:_|$)|horn|brow|cheek|lip)")
 _ABOVE = re.compile(r"shoulder|clavicle|collar|scapula|pelvis|hip|humerus")
 STILL = (0.0, 0.0, 0.0, 1.0)
 

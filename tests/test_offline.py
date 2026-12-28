@@ -5691,6 +5691,11 @@ def test_an_animal_on_four_legs_moves_like_another(how):
     assert abs(low[0]) < 1e-3 and abs(low[1] - min(source.points(leg, theirs)[-1][1] for leg in fourlegs.LEGS) / source.high) < 0.05
 
 
+def test_hind_legs_that_are_called_rear_are_no_ears():
+    names = {f"BackLeg{i}.{s}": f"rear_leg_{n}_{s.lower()}" for n, i in enumerate("ABC") for s in "LR"}
+    assert [len(leg) for leg in motion.rigged(animal(names, 3)).legs.values()] == [3] * 4
+
+
 def test_moves_go_to_the_same_kind_of_body():
     walk = ("Walk", {"Hips": (0, 0, 0, 1)})
     with pytest.raises(AssetError, match="character stands on two legs and the animation is for one that goes on four legs"):
@@ -5748,6 +5753,9 @@ def test_mesh2motion_joins_a_model_and_its_clips(monkeypatch, game):
     assert motion.clips(made) == ["Walk", "Sit"] == source.get("fox").ref["clips"] and "2 clips: Walk, Sit" in source.get("fox").detail
     assert [c["target"]["path"] for a in glb.document(made)["animations"] for c in a["channels"]] == ["rotation"] * 2
     assert source.check_license(source.get("fox"))["license"] == "CC0-1.0"
+    fox, moves = source.get("fox"), source.get("animal-moves")
+    monkeypatch.setattr(sources.Mesh2Motion, "SETS", {"animal-moves": source.SETS["animal-moves"]})
+    assert (fox.triangles, fox.view, fox.also, moves.narrow) == (12, "3d", "animation", "animation") and {fox.id, moves.id} <= {a.id for a in source.search("animal", "animation")}
     with pytest.raises(AssetError, match="Unknown asset id"):
         source.get("sophia")
 
