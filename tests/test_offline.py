@@ -1618,7 +1618,7 @@ def test_a_wrong_credit_is_put_right_without_the_art(library, game, monkeypatch,
     server.project_style(str(game), credit=True)
     paths = [project.place(game, f"library:a:{SHEET}", slot)[0][0] for slot in ("oak", "elm")]
     data = json.loads((game / project.MANIFEST).read_text())
-    data["made_from"] = {"public/icon.png": "oak"}
+    data["made_from"] = {"public/icon.png": "oak", "public/by-hand.png": {"slot": "elm"}}
     (game / project.MANIFEST).write_text(json.dumps(data))
     page, art = "https://example.org/oak", [(game / p).read_bytes() for p in paths]
     out = server.asset_finalize(str(game), "oak", author="Sam Lee")
@@ -7400,8 +7400,8 @@ def test_english_is_never_read_as_another_language():
 def editor(game, tmp_path, monkeypatch):
     """Stands in for the panel in Unity or Godot: answers each question with what a test puts in says."""
     monkeypatch.setattr(scene, "EDITORS", tmp_path / "editors")
-    monkeypatch.setattr(scene, "TAKEN", 0.4)
-    monkeypatch.setattr(scene, "DONE", 0.4)
+    monkeypatch.setattr(scene, "TAKEN", 20)  # a busy computer can be slow to answer: only a test about silence makes these short
+    monkeypatch.setattr(scene, "DONE", 20)
     box, stop = tmp_path / "editors" / "godot-1", threading.Event()
     panel = types.SimpleNamespace(box=box, asked=[], says=lambda question: {"says": "Done:", "things": []}, takes=True)
     net.write_atomic(box / "open.json", json.dumps({"project": str(game), "editor": "godot"}).encode())
@@ -7535,19 +7535,21 @@ def test_the_agent_puts_placed_art_in_the_scene(library, game, editor):
     assert len(editor.asked) == before  # the editor never hears of any of these
 
 
-def test_an_editor_that_is_closed_silent_or_says_no(game, editor, tmp_path):
+def test_an_editor_that_is_closed_silent_or_says_no(game, editor, tmp_path, monkeypatch):
     editor.says = lambda question: {"error": "Floor is the user's to change."}
     with pytest.raises(AssetError, match="the user's to change"):
         server.scene_change(str(game), "Floor", remove=True)
     editor.says = lambda question: None
-    with pytest.raises(AssetError, match="didn't say how it went"):
+    with monkeypatch.context() as short, pytest.raises(AssetError, match="didn't say how it went"):
+        short.setattr(scene, "DONE", 0.4)
         server.scene_look(str(game))
     editor.says = lambda question: shutil.rmtree(editor.box)
     with pytest.raises(AssetError, match="switched this off"):
         server.scene_look(str(game))
     net.write_atomic(editor.box / "open.json", json.dumps({"project": str(game), "editor": "godot"}).encode())
     editor.takes = False
-    with pytest.raises(AssetError, match="nothing was changed"):
+    with monkeypatch.context() as short, pytest.raises(AssetError, match="nothing was changed"):
+        short.setattr(scene, "TAKEN", 0.4)
         server.scene_look(str(game))
     assert not list(editor.box.glob("*.ask"))  # taken back, so it does not happen later
     old = time.time() - 600

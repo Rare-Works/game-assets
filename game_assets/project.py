@@ -1273,7 +1273,7 @@ def correct(root, slot, **given):
     elif "author" in new:  # one maker on one page: the same mistake wherever their art is
         data["assets"] = {k: _renamed(a, names - {None}, old["source"], author) for k, a in data["assets"].items()}
         for rel, m in made.items():
-            if isinstance(m, dict):
+            if isinstance(m, dict) and m.get("author") and m.get("source"):
                 made[rel] = _renamed(m, names - {None}, old["source"], author)
     if final and not checked:  # all of it is what the user said, so the line is written again
         data["assets"][slot] = _restated(data["assets"][slot], new)
