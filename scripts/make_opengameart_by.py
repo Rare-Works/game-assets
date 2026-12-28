@@ -1,22 +1,32 @@
 """Rebuilds opengameart-by-index.json: OpenGameArt's CC-BY and OGA-BY entries as the nyuuzyou datasets on Hugging Face keep them,
 and where each of their files sits inside the datasets' zips. Pinned to each dataset's newest commit.
+Also opengameart-words.json: what the uploaders wrote about these and the CC0 entries of the mirror, and the tags of the CC0 ones.
 Run: uv run python -m scripts.make_opengameart_by   (then run the tests).
 Reads the zips' file lists and the entry lists, both at the same commit, a few MB in all."""
 import io
 import json
+import re
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
+from collections import Counter
 from pathlib import Path
 
 import zstandard
 
 from game_assets import net, sources
+from scripts.make_fsd50k import LIMITS, about_the_sound, sentences
+from scripts.make_packs import write_lines
 
 OUT = Path(sources.__file__).parent / "opengameart-by-index.json"
+WORDS = OUT.with_name("opengameart-words.json")
 DATASETS = ("OpenGameArt-CC-BY-3.0", "OpenGameArt-CC-BY-4.0", "OpenGameArt-OGA-BY-3.0")
+# Sentences that say nothing about the art: thanks, links, names, terms, and what it was made with.
+ASIDE = re.compile(r"""https?:|www\.|\.(com|org|net|de|io|jp)\b|\S@\S|(?<!\S)@[a-z]{3}|\b(thanks?|thankyou|thx|hope|enjoy|donat\w*|paypal|patreon|support me|feel free|free to|use (it|this|them)|credits?|attribut\w*|licen[cs]\w*|cc-?0|cc-?by|gpl|public domain
+    |commercial\w*|copyright|royalt\w+|download\w*|upload\w*|comments?|messages?|e-?mail|contact|let me know|please|youtube|soundcloud|facebook|twitter|instagram|bandcamp|website|my name|follow|subscribe|visit|by the way|cheers|welcome|request\w*|feedback|criticism
+    |gimp|inkscape|photoshop|blender|krita|aseprite|audacity|fl studio|sfxr|bfxr|edit|update[ds]?|changelog|version|opengameart|oga|discord|kickstarter|steam)\b""", re.I | re.X)
 SKIP = {"document"}  # rules and design documents, not art
 
 
@@ -90,7 +100,7 @@ def rows(dataset, sha, tree):
 
 
 def main():
-    datasets, entries, missing = [], {}, 0
+    datasets, entries, texts, missing = [], {}, {}, 0
     for dataset in DATASETS:
         sha = get_json(f"https://huggingface.co/api/datasets/nyuuzyou/{dataset}")["sha"]
         tree = get_json(f"https://huggingface.co/api/datasets/nyuuzyou/{dataset}/tree/{sha}")
@@ -110,8 +120,31 @@ def main():
                 entry = row["url"].removeprefix("https://opengameart.org/content/")
                 entries[entry] = [len(datasets) - 1, row["licenses"][0], row["title"].strip(), (row["author"] or "").strip(), row["split"],
                                   " ".join(row["tags"][:12]), files]
+                texts[entry] = "", f"{row['title']} {' '.join(row['tags'][:12])}", sentences(row["description"] or "")
     OUT.write_text(json.dumps({"datasets": datasets, "entries": entries}, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
     print(f"{len(entries)} entries, {sum(len(e[-1]) for e in entries.values())} files; {missing} files not in the zips")
+    words_of(texts)
+
+
+def words_of(texts):
+    """texts: {entry: (tags the index doesn't have yet, what the index has, its sentences)} of the CC-BY and OGA-BY ones"""
+    dataset, held = "OpenGameArt-CC0", sources.SOURCES["opengameart"]._entries()
+    sha = get_json(f"https://huggingface.co/api/datasets/nyuuzyou/{dataset}")["sha"]
+    for row in rows(dataset, sha, get_json(f"https://huggingface.co/api/datasets/nyuuzyou/{dataset}/tree/{sha}")):
+        entry = row["url"].removeprefix("https://opengameart.org/content/")
+        if entry in held:
+            tags = " ".join(row["tags"][:12])
+            texts[entry] = tags, f"{row['title']} {tags}", sentences(row["description"] or "")
+    often = Counter(s.lower() for _, _, said in texts.values() for s in set(said))
+    out = {}
+    for entry, (tags, known, said) in sorted(texts.items()):
+        if limits := LIMITS.search(" ".join(said)):
+            print(f"READ {entry}: {limits[0]}")
+        about = about_the_sound(said, known, often, [ASIDE])
+        if tags or about:
+            out[entry] = [tags, about]
+    write_lines(WORDS.name, out)
+    print(f"{len(out)} entries with words, {sum(bool(t) for t, _ in out.values())} with tags, {sum(bool(a) for _, a in out.values())} with sentences, {WORDS.stat().st_size // 1024} KB")
 
 
 if __name__ == "__main__":

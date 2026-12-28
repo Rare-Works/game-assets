@@ -35,12 +35,12 @@ def sentences(text):
     return [re.sub(r"\s+", " ", s).strip(" -*_=~") for s in re.split(r"(?<=[.!?])\s+|[\r\n]+", text)]
 
 
-def about_the_sound(parts, known, often):
+def about_the_sound(parts, known, often, asides=(ASIDE, GEAR)):
     """What the uploader wrote about the sound itself, without what the name and labels already say or what stands under many clips."""
     known, kept = set(re.findall(r"[a-z]+", known.lower())) | {"a", "the", "of", "in", "on", "and", "is", "this", "sound", "my"}, []
     for part in parts:
         words = re.findall(r"[^\W\d_]+", part.lower())
-        if len(words) > 1 and set(words) - known and often[part.lower()] <= 25 and not ASIDE.search(part) and not GEAR.search(part):
+        if len(words) > 1 and set(words) - known and often[part.lower()] <= 25 and not any(a.search(part) for a in asides):
             kept.append(part)
     text = " ".join(kept).replace('"', "'")
     return text if len(text) <= LONGEST else re.sub(r"\W*\s\S*$", "", text[:LONGEST]) + "..."

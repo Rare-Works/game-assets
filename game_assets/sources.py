@@ -194,6 +194,22 @@ def match(query, name, context):
     return score / len(words) - min(0.05 * extra, 0.3) if score else 0
 
 
+_LITTLE = frozenset("a an the of in on at to from by into onto with is are and or".split())  # not "up" or "over": level up, game over
+
+
+def telling(query):
+    """The words of a search that a sentence can be searched for: every sentence has some of the others."""
+    return " ".join(w for w in query.split() if w.lower() not in _LITTLE)
+
+
+def match_told(query, told, name, context, about):
+    """match(), for art its maker also wrote about. Its name and tags come first. A word that only stands in the sentences counts less: "recorded while a dog slept" is no dog. told: telling(query)"""
+    called = match(query, name, context)
+    if not about or not told or not (described := match(told, name, f"{context} {about}")):
+        return called
+    return called + 0.4 * max(described - match(told, name, context), 0)  # both without the little words, so only the sentences make a difference
+
+
 # Words that start what an asset is for, where it goes or what happens to it: "a lamp FOR my city", "a chest THAT opens".
 _TURNS = frozenset("for that which who where when while with without in on at to from near behind beside under over around through toward towards into onto between after before because so i you we they he she it the".split())
 _FILLER = frozenset("""i you we they he she it me my our your their his her its this these there someone somebody something anything thing everybody people
@@ -1239,6 +1255,18 @@ def add_repo(repo, look="", view="", tile_px=0, tags="", kind="", only=""):
     return pack, counts
 
 
+def remove_repo(repo):
+    """Takes a repo out of the user's own list. -> what was in it"""
+    with net.locked(MY_REPOS):
+        mine = json.loads(MY_REPOS.read_text(encoding="utf-8")) if MY_REPOS.exists() else []
+        gone = next((p for p in mine if p["repo"].lower() == repo.lower()), None)
+        if not gone:
+            raise AssetError(f"{repo} is not a repo the user added. " + (f"Added: {', '.join(p['repo'] for p in mine)}." if mine else "None was added.")
+                             + " To switch off a source of the tool itself: user_tastes(sources_off=...).")
+        net.write_atomic(MY_REPOS, json.dumps([p for p in mine if p is not gone], indent=1).encode())
+    return gone
+
+
 # ---------- OpenGameArt, through a public mirror on GitHub ----------
 
 class OpenGameArt(Source):
@@ -1261,24 +1289,41 @@ class OpenGameArt(Source):
         """{entry: [repo, title, author, how many files, how many of them are fonts]}"""
         return json.loads((Path(__file__).parent / "opengameart-index.json").read_text(encoding="utf-8"))
 
+    @staticmethod
+    @lru_cache(maxsize=1)
+    def _words():
+        """{entry: [its tags, what its maker wrote about it]}, from the nyuuzyou copies on Hugging Face (April 2025): the mirror keeps neither. For the CC-BY and OGA-BY entries too, whose tags are in their own index."""
+        return json.loads((Path(__file__).parent / "opengameart-words.json").read_text(encoding="utf-8"))
+
+    def _told(self, entry):
+        return self._words().get(entry, ("", ""))
+
+    @staticmethod
+    def _wrote(about):
+        """The start of it, for a list: what the name doesn't say, like the size or what is in the pack."""
+        return f'its maker wrote: "{about if len(about) <= 120 else re.sub(r"[^\w]*\s\S*$", "", about[:120]) + "..."}"' if about else ""
+
     def _pack(self, entry, score=0.0):
         repo, title, author, files, fonts = self._entries()[entry]
+        tags, about = self._told(entry)
 
-        def guess(table, default=""):
-            return next((name for name, rx in table if re.search(rx, title, re.I)), default)
+        def guess(table, default="", text=f"{title} {tags}"):
+            return next((name for name, rx in table if re.search(rx, text, re.I)), default)
         group = re.sub(r"^(kenney|quaternius)-|-\d+$", "", repo)
         model = group == "3d-art"
-        size = re.search(r"\b(8|16|24|32|48|64)(?:px| ?x ?\1\b)", title)
+        size = re.search(r"\b(8|16|24|32|48|64)(?:px| ?x ?\1\b)", f"{title} {tags}")
         known_kind = self.KINDS.get(group)
         return Asset(f"opengameart:{entry}", self.name, title, known_kind or guess(self.GUESS, "sprite"), author, f"https://opengameart.org/content/{entry}",
                      look=guess(self.LOOK), view="3d" if model else guess(self.VIEW), tile_px=int(size.group(1)) if size and not model else 0,
-                     guessed=frozenset({"look", "tile_px"} | ({"view"} if not model else set()) | ({"kind"} if not known_kind else set())),
-                     detail=f"pack of {files} file{'s' * (files != 1)}" + (f", {fonts} font file{'s' * (fonts != 1)}" if fonts else ", letters as pictures, no font file" if re.search(self.GUESS[0][1], title, re.I) else ""), score=score, ref={"repo": f"opengameart-{repo}", "entry": entry})
+                     guessed=frozenset({"look", "tile_px"} | ({"view"} if not model else set()) | ({"kind"} if not known_kind else set())), tags=tags, about=about,
+                     detail=f"pack of {files} file{'s' * (files != 1)}" + (f", {fonts} font file{'s' * (fonts != 1)}" if fonts else ", letters as pictures, no font file" if re.search(self.GUESS[0][1], title, re.I) else "") + (f", {self._wrote(about)}" if about else ""), score=score, ref={"repo": f"opengameart-{repo}", "entry": entry})
 
     def search(self, query, kind):
         # A font made of pictures has no font file to count, but its name says what it is.
+        told = telling(query)
         found = [self._pack(e, score) for e, (_, title, author, _, fonts) in self._entries().items()
-                 if (kind != "font" or fonts or {"font", "typeface", "alphabet"} & set(tokens(f"{title} {e}"))) and (score := match(query, title, f"{author} {e}"))]
+                 if (kind != "font" or fonts or {"font", "typeface", "alphabet"} & set(tokens(f"{title} {e}")))
+                 and (score := match_told(query, told, title, f"{author} {self._told(e)[0]} {e}", self._told(e)[1]))]
         # A 2D pack can hold tiles, ui, backgrounds and fonts without its title saying so.
         return of_kind(found, kind)
 
@@ -1397,6 +1442,7 @@ class OpenGameArtBy(OpenGameArt):
 
     def _pack(self, entry, score=0.0):
         _, license, title, author, group, tags, _ = self._entries()[entry]
+        about = self._told(entry)[1]
 
         def guess(table, default=""):
             return next((name for name, rx in table if re.search(rx, f"{title} {tags}", re.I)), default)
@@ -1406,7 +1452,7 @@ class OpenGameArtBy(OpenGameArt):
         return Asset(f"{self.name}:{entry}", self.name, title, known_kind or guess(self.GUESS, "sprite"), author, f"https://opengameart.org/content/{entry}",
                      look=guess(self.LOOK), view="3d" if model else guess(self.VIEW), tile_px=int(size.group(1)) if size and not model else 0,
                      guessed=frozenset({"look", "tile_px"} | ({"view"} if not model else set()) | ({"kind"} if not known_kind else set())),
-                     tags=tags, credit=licenses.classify(license)["credit"] or "", detail="pack", score=score,
+                     tags=tags, about=about, credit=licenses.classify(license)["credit"] or "", detail="pack" + (f", {self._wrote(about)}" if about else ""), score=score,
                      ref={"entry": entry})
 
     @staticmethod
@@ -1415,7 +1461,9 @@ class OpenGameArtBy(OpenGameArt):
         return any(f[0].lower().endswith(labels.FONT_EXT) for f in row[6]) or {"font", "typeface", "alphabet"} & set(tokens(f"{row[2]} {row[5]} {entry}"))
 
     def search(self, query, kind):
-        found = [self._pack(e, score) for e, row in self._entries().items() if (score := match(query, row[2], f"{row[3]} {row[5]} {e}")) and (kind != "font" or self._has_font(e, row))]
+        told = telling(query)
+        found = [self._pack(e, score) for e, row in self._entries().items()
+                 if (score := match_told(query, told, row[2], f"{row[3]} {row[5]} {e}", self._told(e)[1])) and (kind != "font" or self._has_font(e, row))]
         return of_kind(found, kind)
 
     def _member(self, entry, file):
@@ -1776,7 +1824,6 @@ class Set3D(Source):
 class Fsd50k(HubCopy):
     """Recorded sounds that people uploaded to Freesound, sorted by a university; only the clips under CC0 or CC-BY."""
     name = "fsd50k"
-    LITTLE = frozenset("a an the of in on at to by from into onto with is are and or".split())  # not "up" or "over": level up, game over
 
     @staticmethod
     @lru_cache(maxsize=1)
@@ -1793,15 +1840,6 @@ class Fsd50k(HubCopy):
         return Asset(f"{self.name}:{key}", self.name, title, "audio", maker, f"https://freesound.org/s/{key}/", tags=words, about=about, formats=["wav"], credit=credit,
                      detail=f"{seconds:g} s, recorded" + (f', its maker wrote: "{about}"' if about else ""), score=score, ref={"key": key})
 
-    @staticmethod
-    def _score(query, telling, clip):
-        """Its name and labels first. A word that only stands in what its maker wrote counts less: "recorded while a dog slept" is no dog."""
-        title, words, about = clip[0], clip[1], clip[7]
-        called = match(query, title, words)
-        if not about or not telling or not (described := match(telling, title, f"{words} {about}")):
-            return called
-        return called + 0.4 * max(described - match(telling, title, words), 0)  # both without the filler, so only the description makes a difference
-
     def _file(self, asset):
         split, half = self._index()["clips"][asset.ref["key"]][4:6]
         return f"clips/{split}/{asset.ref['key']}.wav", "half of sha256", half
@@ -1809,8 +1847,8 @@ class Fsd50k(HubCopy):
     def search(self, query, kind):
         if kind not in ("", "audio"):
             return []
-        telling = " ".join(w for w in query.split() if w.lower() not in self.LITTLE)  # every sentence has some of these
-        return [self._asset(k, score) for k, c in self._index()["clips"].items() if (score := self._score(query, telling, c))]
+        told = telling(query)
+        return [self._asset(k, score) for k, c in self._index()["clips"].items() if (score := match_told(query, told, c[0], c[1], c[7]))]
 
     def get(self, rest):
         if rest not in self._index()["clips"]:
