@@ -6466,6 +6466,15 @@ def test_opengameart_is_found_by_its_tags_and_what_the_maker_wrote(monkeypatch):
     assert (found[1].look, found[1].tile_px) == ("pixel", 16) and found[1].detail == 'pack of 2 files, its maker wrote: "Opens in four frames"' and found[0].detail == "pack of 2 files"
 
 
+def test_poly_pizza_sorts_by_category_and_description(monkeypatch):
+    source = sources.SOURCES["polypizza"]
+    row = {"Creator": {"Username": "Ann"}, "Licence": "CC0 1.0", "Tags": [], "Title": "Thing", "Category": "", "Description": None}
+    monkeypatch.setattr(sources.keys, "get", lambda name: "key")
+    monkeypatch.setattr(source, "_ask", lambda url, age: {"total": 3, "results": [row | {"ID": "none"}, row | {"ID": "told", "Description": "An old barrel made of wood"}, row | {"ID": "kind", "Category": "Barrel wood"}]})
+    found = sorted(source.search("barrel wood", "model"), key=lambda a: -a.score)
+    assert [a.id for a in found] == ["polypizza:kind", "polypizza:told", "polypizza:none"] and found[2].score == 0.5 < found[1].score
+
+
 def test_results_say_what_their_source_knows():
     S = sources.SOURCES
     sky = S["polyhaven"]._asset("dawn", {"type": 0, "name": "Dawn", "authors": {"Ann": "All"}, "tags": ["hill"], "attributes": {"time_of_day": "sunrise", "weather": "partly_cloudy", "contrast": "high"}, "description": "A hill"})
