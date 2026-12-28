@@ -410,7 +410,7 @@ def moves_of(asset, end=math.inf):
 
 def knows_moves(asset):
     """Whether moves_of can tell without a download."""
-    return asset.id in _animations() or "clips" in asset.ref
+    return asset.id in _animations() or asset.ref.get("clips") is not None
 
 
 def with_moves(names, wanted):
@@ -1021,11 +1021,12 @@ class GitPacks(Source):
         narrow = p.get("kind") if kind in NARROW.get(p.get("kind"), ()) else ""  # the user said what the pack holds: no guess
         if kind in NAMED_KINDS and kind != p.get("kind") and not narrow:
             guessed.add("kind")
+        about = p.get("about", {}).get(key, "")
         return Asset(f"{p['id']}:{key}", self.name, self._title(p, key), kind, p["author"], p["page"], look=p["look"],
                      view=view, guessed=frozenset(guessed),
                      tile_px=p["tile_px"] if kind == "tileset" else 0, pack_tile_px=p["tile_px"], pack=p["title"], tags=" ".join(filter(None, [p["tags"], p.get("words", {}).get(key)])), formats=formats_of(kind, files),
-                     made=p.get("made", ""), credit=p.get("credit", ""), narrow=narrow, triangles=triangles, metres=tuple(metres), detail=_metres(metres) if metres else "",
-                     about=p.get("about", {}).get(key, ""), score=score, ref={"pack": p, "files": files})
+                     made=p.get("made", ""), credit=p.get("credit", ""), narrow=narrow, triangles=triangles, metres=tuple(metres), detail=", ".join(filter(None, [_metres(metres) if metres else "", wrote(about)])),
+                     about=about, score=score, ref={"pack": p, "files": files})
 
     def search(self, query, kind):
         out, told = [], telling(query)
@@ -2066,7 +2067,7 @@ class AutoSprite(Source):
         side = "side" if sheet.endswith("-side") else "isometric" if turns else "side" if len(d["sheets"]) > 1 else "front" if sheet == "motion" else ""
         return Asset(f"{self.name}:{key}" + (f"/{sheet}" if sheet != next(iter(d["sheets"])) else ""), self.name, d["title"] + (f" ({sheet.replace('-', ' ')})" if others else ""), "sprite", "AutoSprite", f"{self.SITE}/{d['page']}",
                      look=d["look"], view=side, tags=" ".join([*d["tags"], "animated"]), about=d["about"], formats=["png"], made="AI", narrow="effect" if "effect" in d["tags"] else "", score=score,
-                     detail="; ".join(s for s in said if s), ref={"key": key, "sheet": sheet, "frame": [w, h], "zoomed": True, "loop": frames, "once": not loops, "clips": list(d["sheets"]) if "character" in d["tags"] else []})
+                     detail="; ".join(s for s in said if s), ref={"key": key, "sheet": sheet, "frame": [w, h], "zoomed": True, "loop": frames, "once": not loops, "clips": list(d["sheets"]) if "character" in d["tags"] else None})
 
     def _model(self, key, score):
         d = self._index()[key]
@@ -2751,7 +2752,7 @@ class TextureCan(Source):
 
     def _asset(self, key, score=0.0):
         title, name, tags, about = self._index()[key]
-        return Asset(f"{self.name}:{key}", self.name, title, "texture", "TextureCan", f"{self.SITE}/details/{key}/", look="realistic", view="3d", tags=tags, about=about, score=score, ref={"name": name})
+        return Asset(f"{self.name}:{key}", self.name, title, "texture", "TextureCan", f"{self.SITE}/details/{key}/", look="realistic", view="3d", tags=tags, about=about, detail=wrote(about), score=score, ref={"name": name})
 
     def search(self, query, kind):
         if kind not in ("", "texture"):

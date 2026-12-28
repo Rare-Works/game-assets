@@ -4767,6 +4767,7 @@ def test_a_search_for_moves_also_takes_the_clips_it_knows_further_down(monkeypat
     found = [model(n) for n in range(14)] + [model(14, clips=["Flying"]), model(15)]
     monkeypatch.setattr(sources, "moves_of", lambda a, end: a.ref.get("clips"))
     best, said = server._by_moves(found, ["fly"])
+    assert not sources.knows_moves(model(16, clips=None))  # its source says nothing about moves, which is not the same as none
     assert best[0].id == "polypizza:14" and "1 of 13 characters have all of them" in said and "3 further down were not looked at" in said
 
 
@@ -6542,6 +6543,8 @@ def test_packs_are_found_by_what_the_repo_says_about_a_file():
     github = sources.SOURCES["github"]
     [coin] = [a for a in github.search("bright metallic chime", "audio") if a.id.endswith("game_coin.wav")]
     assert coin.about.startswith("Bright metallic chime") and coin.score < 1  # only its sentence says so
+    assert 'its maker wrote: "Bright metallic chime' in server._line(coin)
+    assert all(f'its maker wrote: "{a.about[:40]}' in a.detail for a in sources.SOURCES["texturecan"].search("wood", "") if a.about)
     assert github.search("thatched cottage", "")[0].id and max(github.search("thatched cottage", ""), key=lambda a: a.score).title.startswith("01-00-thatched-cottage")
     for p in github._bundled:
         for told in ("words", "about"):
