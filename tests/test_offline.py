@@ -10000,7 +10000,7 @@ def test_openassets_surfaces_looks_and_what_ai_made(monkeypatch):
     orm = io.BytesIO()
     Image.new("RGB", (2, 2), (255, 90, 200)).save(orm, "PNG")
     rows[3]["sha256"] = hashlib.sha256(orm.getvalue()).hexdigest()
-    monkeypatch.setattr(net, "get", lambda url, *a: _openassets_list({"pack": ("texture", rows)}) if url == sources.OpenAssets.LIST else b"{}" if url == sources.OpenAssets.THERE else orm.getvalue() if "-orm" in url else url.rpartition("/")[2].removesuffix(".png").encode())
+    monkeypatch.setattr(net, "get", lambda url, *a, **k: _openassets_list({"pack": ("texture", rows)}) if url == sources.OpenAssets.LIST else b"{}" if url == sources.OpenAssets.THERE else orm.getvalue() if "-orm" in url else url.rpartition("/")[2].removesuffix(".png").encode())
     source = sources.OpenAssets()
     found = {a.title: a for a in source.all().values()}
     assert set(found) == {"Marble carrara", "knight", "noise", "fox"}
