@@ -3,7 +3,7 @@ Version numbers follow [Semantic Versioning](https://semver.org): while it start
 
 ## 0.89.0 - 2026-12-29
 ### Added
-- Undo a swap (#301): when `asset_place` or `asset_finalize` puts other art in a slot, what was there is kept on your computer, outside the game. `asset_restore(slot="barrel")` shows old and new side by side, and `earlier=1` puts the old one back at its path with its license record and credit line, also final art. The last 5 of each slot are kept, up to 2 GB for all games.
+- Undo a swap (#301): when `asset_place` or `asset_finalize` puts other art in a slot, what was there is kept on your computer, outside the game. `asset_restore(slot="barrel")` shows old and new side by side, and `earlier=1` puts the old one back at its path with its license record and credit line, also final art. The last 5 of each slot are kept, up to 2 GB for all games: placeholders for 90 days, final art without a time limit. `uvx game-assets kept` shows how much that is, and `--clear` deletes it, for one game or for all.
 - New source: Poly by Hoze (`hoze`), 4,810 plain low-poly CC0 models in real-world size and one look (#302).
 - New source: GameAssets.co (`gameassetsco`), the free CC0 web versions of 114 realistic street props (#302).
 - Kids Game UI, 177 soft 3D pictures, icons and letters for children's games, for projects that allow credit (#302).

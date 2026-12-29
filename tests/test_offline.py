@@ -1688,6 +1688,66 @@ def test_only_the_last_few_are_kept_and_final_art_the_longest(library, game, tmp
     assert [undo.read(p)[0]["title"] for p in undo.earlier(game, "barrel")] == ["gold.png"]
 
 
+def test_kept_art_ages_and_can_be_cleared(library, game, tmp_path):
+    art = barrels(library, game, "red", "blue")
+    (mine := tmp_path / "mine.png").write_bytes(png_of(Image.new("RGBA", (24, 24), "green")))
+    server.asset_finalize(str(game), "barrel", str(mine), "Sam", "owned", "made here")
+    server.asset_restore(str(game), "barrel", earlier=2)  # kept now: blue, and Sam's
+    undo.too_old(time.time_ns() + undo.AGE - 60 * 10**9)
+    assert len(undo.earlier(game, "barrel")) == 2
+    undo.too_old(time.time_ns() + undo.AGE)
+    assert [undo.read(p)[0]["author"] for p in undo.earlier(game, "barrel")] == ["Sam"]
+    (other := tmp_path / "other").mkdir()
+    project.set_style(other, {"look": "pixel", "view": "topdown", "engine": "web"})
+    barrels(library, other, "red", "blue")
+    said = server._kept("", False)
+    assert f"{game}: 1 kept, 1 of them final art" in said and f"{other}: 1 kept, 0 of them" in said and "--clear" in said
+    assert "cleared" in server._kept(str(other), True) and undo.earlier(other, "barrel") == [] and len(undo.earlier(game, "barrel")) == 1
+    assert "cleared" in server._kept("", True) and server._kept("", False) == "No old art is kept." and list(undo.KEPT.glob("*")) == []
+    assert (game / "public/assets/sprites/barrel.png").read_bytes() == art["red"]
+
+
+def test_undo_still_works_after_a_look_is_renamed_and_picked(library, game):
+    library("a", {"License.txt": KENNEY, "Tiles/red.png": (red := png_of(Image.new("RGBA", (24, 24), "red"))), "Tiles/blue.png": (blue := png_of(Image.new("RGBA", (24, 24), "blue")))})
+    server.style_option(str(game), "medieval", "pixel", "topdown")
+    for color in ("red", "blue"):
+        server.asset_place(str(game), f"library:a:Tiles/{color}.png", "barrel", option="medieval", replace=color == "blue")
+    project.rename_option(game, "medieval", "castle")
+    server.asset_restore(str(game), "barrel", option="castle", earlier=1)
+    assert (game / "public/assets/options/castle/sprites/barrel.png").read_bytes() == red
+    project.pick(game, "castle")
+    path = game / "public/assets/sprites/barrel.png"
+    assert path.read_bytes() == red and "blue.png" in server.asset_restore(str(game), "barrel")[0]
+    server.asset_restore(str(game), "barrel", earlier=1)
+    entry = project.load(game)["assets"]["barrel"]
+    assert path.read_bytes() == blue and list(entry["files"]) == ["public/assets/sprites/barrel.png"] and project.audit(game)[1] == []
+    assert not {"own", "folder", "game"} & set(entry)
+
+
+def test_undo_says_when_it_could_not_keep_what_was_there(library, game):
+    art = barrels(library, game, "red", "blue")
+    path = game / "public/assets/sprites/barrel.png"
+    path.unlink()
+    assert "isn't kept" in server.asset_restore(str(game), "barrel", earlier=1) and path.read_bytes() == art["red"]
+    path.unlink()
+    assert "is kept" not in server.asset_place(str(game), "library:a:Tiles/blue.png", "barrel", replace=True)
+
+
+def test_undo_keeps_a_material_changed_in_unity_for_the_way_back(game):
+    (game / "ProjectSettings").mkdir()
+    (game / "ProjectSettings/ProjectVersion.txt").write_text("6000")
+    project.set_style(game, {"engine": "unity", "asset_dir": "Assets/GameAssets"})
+    for title in ("Bricks", "Wood"):
+        pic = png_of(Image.new("RGB", (8, 8), "red" if title == "Wood" else "blue"))
+        project._place(game, project.load(game), "wall", "texture", {"color.png": pic, "normal.png": pic} | ({"ao.png": pic} if title == "Wood" else {}),
+                       {"title": title, "author": "x", "license": "CC0-1.0", "source": "x", "status": "placeholder"})
+    mat = game / "Assets/GameAssets/textures/wall" / unity.MATERIAL
+    mat.write_bytes(mine := mat.read_bytes().replace(b"_Color: {r: 1,", b"_Color: {r: 0.5,") + b"# shinier\n")
+    assert "with any change you made" in server.asset_restore(str(game), "wall", earlier=1) and mat.read_bytes() != mine
+    server.asset_restore(str(game), "wall", earlier=1)
+    assert mat.read_bytes() == mine and project.load(game)["assets"]["wall"]["title"] == "Wood"
+
+
 def test_a_kept_file_that_broke_stops_no_swap(library, game):
     art = barrels(library, game, "red", "blue", "green")
     undo.earlier(game, "barrel")[0].write_bytes(b"half a zip")

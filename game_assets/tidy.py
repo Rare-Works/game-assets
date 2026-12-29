@@ -1,11 +1,11 @@
-"""Cleans up after the tool: copies on the disk that nobody used for a while, and the lists of all sources in the memory of a session that sits idle.
+"""Cleans up after the tool: copies on the disk that nobody used for a while, placeholders kept for undo that were swapped long ago, and the lists of all sources in the memory of a session that sits idle.
 Only what can be fetched or made again. Art in a game, keys, labels, tastes and the user's own library are somewhere else and never touched."""
 import gc
 import os
 import threading
 import time
 
-from . import CACHE, languages, net, packs, sources
+from . import CACHE, languages, net, packs, sources, undo
 
 DAY = 86400
 UNUSED = 30 * DAY
@@ -47,6 +47,7 @@ def _daily():
             return
         net.write_atomic(done, b"")  # first, so that no other session starts too
         disk()
+        undo.too_old()
     except OSError:
         pass
 

@@ -182,7 +182,11 @@ Not sure? Ask your AI "what can I ask for?" and it shows you this list (`asset_c
 
 In the game's folder it writes `game-assets.json` (style, slots, file hashes, license proof) and `ASSET_CREDITS.md`, and for a web game `asset-paths.json` beside the art. Commit them. It never overwrites a file it did not place, or one changed by hand since.
 
-**A swap that turned out worse?** Say "put the old barrel back". When `asset_place` or `asset_finalize` swaps the art of a slot, what was there is kept: `asset_restore(slot="barrel")` shows old and new side by side, and `earlier=1` puts the old one back at its path, with its license record and credit line. That is a swap too, so you can turn it around again. The last 5 of each slot are kept in `~/.game-assets/swapped` on your computer, never in the game's folder; over 2 GB the oldest go first, placeholders before final art.
+**A swap that turned out worse?** Say "put the old barrel back". When `asset_place` or `asset_finalize` swaps the art of a slot, what was there is kept: `asset_restore(slot="barrel")` shows old and new side by side, and `earlier=1` puts the old one back at its path, with its license record and credit line. That is a swap too, so you can turn it around again. The last 5 of each slot are kept in `~/.game-assets/swapped` on your computer, never in the game's folder; free placeholders for 90 days, final art without a time limit. Over 2 GB for all games together the oldest go first, placeholders before final art. See how much that is, and clear it for one game or for all:
+```
+uvx game-assets kept
+uvx game-assets kept --clear --project path/to/game
+```
 
 **The art too big for your repo, or a file deleted by mistake?** `game-assets.json` is enough to get the same files again, for a teammate or on another computer:
 ```

@@ -1179,7 +1179,7 @@ _KEPT = "What was here before is kept on this computer. asset_restore with the s
 
 def _placed(project, asset_id, slot, format, resolution, replace, option, why, moves, clips, cut, pieces, play, max_px, sound="", lod=None):
     """Fills one slot. -> what to say about it, line by line"""
-    lod_notes = []
+    lod_notes, had = [], undo.earlier(games.root_of(project), f"{option}/{slot}" if option else slot)[:1]
     files, gone, asset, proof = games.place(games.root_of(project), asset_id, f"{option}/{slot}" if option else slot,
                                            format.lower(), resolution, replace, why, moves, clips, cut, pieces, play, max_px, sound,
                                            lod_setting=lod, lod_notes=lod_notes)
@@ -1243,7 +1243,7 @@ def _placed(project, asset_id, slot, format, resolution, replace, option, why, m
         out += [f"{f}: {said}." for f in files if (said := fonts.warning(games.inside(games.root_of(project), f).read_bytes()))]
     out += games.measures(games.root_of(project), f"{option}/{slot}" if option else slot)
     out += lod_notes
-    if replace and undo.earlier(games.root_of(project), f"{option}/{slot}" if option else slot):
+    if undo.earlier(games.root_of(project), f"{option}/{slot}" if option else slot)[:1] != had:
         out.append(_KEPT)
     if gone:
         out += ["Removed with the old placeholder (check the code for these paths):", *(f"  {f}" for f in games.rows(gone))]
@@ -1346,9 +1346,11 @@ def asset_remove(project: Project, slot: Annotated[str, _about("A placeholder sl
 def _swapped(root, slot, earlier):
     """Shows what a slot held before, or puts it back."""
     if earlier:
+        had = undo.earlier(root, slot)[:1]
         entry, gone = games.put_back(root, slot, earlier)
         out = [f"{entry['title']} by {entry['author']} is back in slot {slot}:", *(f"  {f}" for f in games.rows(games.original_files(entry))),
-               f"Its record is as it was: {entry['status']}, {entry['license']}.", "What it replaced is kept as earlier=1."]
+               f"Its record is as it was: {entry['status']}, {entry['license']}.",
+               "What it replaced is kept as earlier=1, with any change you made to its material or import settings." if undo.earlier(root, slot)[:1] != had else "What it replaced was not all there any more, so it isn't kept."]
         if entry.get("credit"):
             out.append("It asks for credit: the game must show the line in ASSET_CREDITS.md under 'Credits the game must show'. The user has to know that.")
         if gone:
@@ -1367,7 +1369,7 @@ def asset_restore(project: Project, slot: Annotated[str, _about("One slot whose 
                   earlier: Annotated[int, _about("With slot: put this one of its earlier art back, by its number in that picture. 1 is the last one it held. 0: only look.")] = 0):
     """Bring back art: files that are missing, or what a slot held before it was swapped.
     With slot: undo a swap. Look at old and new first, then pass earlier=1. The old art comes back at its path with its record and credit line as they were, also final art, and what it replaces is kept in its place, so this can be turned around too.
-    The last 5 of each slot are kept on this computer, outside the game.
+    The last 5 of each slot are kept on this computer, outside the game: placeholders for 90 days, final art without a time limit. The user wants them gone? `uvx game-assets kept --clear` in a terminal, with --project for one game.
     Without slot: placeholders whose files are missing from the game: after a clone without the art, on another computer, or when a file was deleted. asset_audit names what is missing.
     It fetches them from where they came from, by the list in game-assets.json. Each must be the same as when it was placed and its license is checked again: a slot that fails either is not written, and the answer says why, while the others come back.
     Files that are there are never touched, also when they were changed. Final art can't be fetched: only its maker has it."""
@@ -1407,8 +1409,9 @@ def asset_finalize(project: Project, slot: Annotated[str, _about("A placeholder 
             raise AssetError("feet and lod go with path. Nothing was changed.")
         slots, said = games.correct(games.root_of(project), slot, author=author, license=license, source=source, title=title)
         return "\n".join([f"Credit corrected in {', '.join(slots)}. No art was changed.", *said])
+    had = undo.earlier(games.root_of(project), slot)[:1]
     files, said = games.finalize(games.root_of(project), slot, path, author, license, source, title, feet, lod_setting=lod)
-    return "\n".join([f"Slot {slot} now holds the final art:", *(f"  {f}" for f in files), *said, *([_KEPT] if undo.earlier(games.root_of(project), slot) else [])])
+    return "\n".join([f"Slot {slot} now holds the final art:", *(f"  {f}" for f in files), *said, *([_KEPT] if undo.earlier(games.root_of(project), slot)[:1] != had else [])])
 
 
 @tool(read_only=True)
@@ -1674,6 +1677,9 @@ def main():
     place.add_argument("--engine", default="", help="web, unity, godot, unreal, roblox or other; needed the first time in a game")
     place.add_argument("--credit", action="store_true", help="from now on, also allow art in this game that needs a credit line")
     commands.add_parser("restore", help="fetch a game's missing placeholders again, from its game-assets.json").add_argument("--project", default=".")
+    kept = commands.add_parser("kept", help="show how much old art is kept to undo swaps, and clear it")
+    kept.add_argument("--project", default="", help="only of this game")
+    kept.add_argument("--clear", action="store_true", help="delete it, final art too; those swaps can't be undone any more. The art in your games stays")
     page = commands.add_parser("browse", help="look through the art on a page in your own browser")
     page.add_argument("--project", default="", help="the game's folder: adds a button that places art in it")
     page.add_argument("--engine", default="", help="web, unity, godot, unreal, roblox or other; needed the first time in a game")
@@ -1728,6 +1734,19 @@ def _browse(args):
     browse.serve(search, place, game, args.port, not args.no_open)
 
 
+def _kept(project, clear):
+    """What is kept to undo swaps, game by game, and clears it when asked."""
+    some = undo.games(Path(project) if project else None)
+    if not some:
+        return "No old art is kept."
+    out = []
+    for game, files in some:
+        size, final = sum(p.stat().st_size for p in files), sum(p.stem.endswith("-final") for p in files)
+        left = undo.clear(files) if clear else 0
+        out.append(f"{game}: {len(files)} kept, {final} of them final art, {size / 2**20:.1f} MB" + (f", cleared{f' except {left} that another program has open' if left else ''}" if clear else ""))
+    return "\n".join(out + ([] if clear else ["Add --clear to delete it, with --project for one game. The art in your games stays."]))
+
+
 def _command(args):
     if args.command == "key":
         keys.ask_and_save(args.site, args.clipboard)
@@ -1744,6 +1763,8 @@ def _command(args):
         _browse(args)
     elif args.command == "restore":
         print(asset_restore(str(Path(args.project).resolve())))
+    elif args.command == "kept":
+        print(_kept(args.project and str(Path(args.project).resolve()), args.clear))
     elif args.command == "folder":
         found = sources.SOURCES["library"].add_folder(args.path)
         print(f"Added. {len(found)} packs found" + (f": {', '.join(found[:20])}" + (" ..." if len(found) > 20 else "") if found else ". It is searched as soon as it holds zips, Unity packages or art."))

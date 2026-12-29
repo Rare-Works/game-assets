@@ -3,6 +3,7 @@ It lies on this computer and outside the game, so old art is never committed or 
 import hashlib
 import io
 import json
+import shutil
 import time
 import zipfile
 from contextlib import contextmanager
@@ -13,6 +14,7 @@ from .sources import AUDIO_EXT, IMAGE_EXT, MODEL_EXT, Asset, Source
 KEPT = HOME / "swapped"
 MOST = 5  # for each slot
 ROOM = 2 * 2**30  # bytes for all games together
+AGE = 90 * 86400 * 10**9  # for placeholders, which can be fetched again. Final art has no time limit
 _FILES = "files/"
 
 
@@ -76,13 +78,14 @@ def _make_room(new):
 
 
 @contextmanager
-def keeping(root, slot, entry, own, contents, taken=None):
+def keeping(root, slot, entry, own, contents, folder, taken=None):
     """Around a swap: keeps what the slot holds until now, and lets go of it again when the swap fails.
-    own: the slot's own files, without copies that can be made again. contents: {path in the game: bytes} of all that is there. taken: the kept one that goes back into the game."""
+    own: the slot's own files, without copies that can be made again. contents: {path in the game: bytes} of all that is there.
+    folder: where files of its kind are now, because a look that is picked moves. taken: the kept one that goes back into the game."""
     same = _same(entry, own)
     path = _folder(root, slot) / f"{time.time_ns()}{'-final' if entry['status'] == 'final' else ''}.zip"
     with zipfile.ZipFile(data := io.BytesIO(), "w", zipfile.ZIP_DEFLATED, compresslevel=1) as z:
-        z.writestr("record.json", json.dumps(entry | {"own": own}))
+        z.writestr("record.json", json.dumps(entry | {"own": own, "folder": folder, "game": str(root)}))
         for rel, content in contents.items():
             z.writestr(_FILES + rel, content)
     net.write_atomic(path, data.getvalue())
@@ -96,6 +99,44 @@ def keeping(root, slot, entry, own, contents, taken=None):
         _make_room(path)
     except OSError:  # another session took one out at the same time. The swap itself is done
         pass
+
+
+def moved(root, slots):
+    """{slot: its new name}: a look was picked or got another name, and what its slots held before goes along."""
+    for old, new in slots.items():
+        for path in earlier(root, old):
+            try:
+                (there := _folder(root, new)).mkdir(parents=True, exist_ok=True)
+                path.replace(there / path.name)
+            except OSError:  # the look has moved by now, and that is what counts
+                pass
+
+
+def too_old(now=None):
+    """Takes out placeholders that were swapped long ago. Runs once a day, so also what a deleted game left behind goes."""
+    _drop([p for p in KEPT.glob("*/*/*.zip") if not p.stem.endswith("-final") and (now or time.time_ns()) - _when(p) > AGE])
+
+
+def games(root=None):
+    """[(the game's folder, its kept files)], of one game or of all"""
+    out = []
+    for folder in [_folder(root, "x").parent] if root else sorted(KEPT.glob("*")):
+        if files := sorted(folder.glob("*/*.zip"), key=_when):
+            try:
+                name = read(files[-1])[0].get("game", "")
+            except AssetError:
+                name = ""
+            out.append((name or str(root or folder), files))
+    return out
+
+
+def clear(files):
+    """-> how many are still there, because another program holds them"""
+    _drop(files)
+    for folder in {p.parent for p in files} | {p.parent.parent for p in files}:
+        if folder.is_dir() and not any(p.is_file() for p in folder.rglob("*")):
+            shutil.rmtree(folder, ignore_errors=True)
+    return sum(p.exists() for p in files)
 
 
 class Shelf(Source):

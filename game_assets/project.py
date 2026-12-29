@@ -255,6 +255,7 @@ def rename_option(root, option, new):
     data["assets"] = {k: a for k, a in data["assets"].items() if k not in mine} | {
         f"{new}/{k.partition('/')[2]}": _moved(a, moves) for k, a in mine.items()}
     _without_option(root, data, option, moves, [])
+    undo.moved(root, {k: f"{new}/{k.partition('/')[2]}" for k in mine})
     return old_folder, new_folder
 
 
@@ -349,6 +350,7 @@ def pick(root, option, why=""):
         for old, new in moves.items():
             _move(inside(root, old), inside(root, new))
         save(root, data)
+    undo.moved(root, {f"{option}/{slot}": slot for slot in mine})
     folder = inside(root, f"{base}/options")
     for d in sorted((p for p in folder.rglob("*") if p.is_dir()), reverse=True) + [folder]:
         if d.is_dir() and not any(d.iterdir()):
@@ -644,7 +646,7 @@ def _kept(root, slot, old, new, taken=None):
     there = _contents(root, old) if old else {}
     if not own or not set(own) <= set(there) or not taken and sorted(old["files"][rel] for rel in own) == sorted(new["files"][rel] for rel in original_files(new)):
         return contextlib.nullcontext()
-    return undo.keeping(root, slot, old, own, there, taken)
+    return undo.keeping(root, slot, old, own, there, _folder(load(root), slot.rpartition("/")[0], old["kind"]), taken)
 
 
 def swapped(root, slot):
@@ -672,11 +674,9 @@ def put_back(root, slot, which):
         raise AssetError(f"Slot {slot} has {len(kept) or 'no'} earlier art on this computer. Nothing was changed.")
     _unchanged(root, now, slot, stays=True)
     entry, files = undo.read(kept[which - 1])
-    del entry["own"]
-    option, _, name = slot.rpartition("/")
-    folder = f"{_folder(data, option, entry['kind'])}/{name}"
-    if not all(rel.startswith((f"{folder}.", f"{folder}/")) for rel in entry["files"]):
-        raise AssetError(f"The art of this game had another folder then, so {entry['title']} can't go back to its path. Nothing was changed.")
+    folder = _folder(data, slot.rpartition("/")[0], entry["kind"])  # another one than then, when its look was picked since
+    moves = {rel: folder + rel.removeprefix(entry["folder"]) for rel in (*entry["files"], *files)}
+    entry, files = _moved({k: v for k, v in entry.items() if k not in ("own", "folder", "game")}, moves), {moves[rel]: c for rel, c in files.items()}
     if entry["status"] != "final":  # the user can have changed what this game takes since
         for e in filter(None, (entry, entry.get("moves"))):
             free = e["license"] == "CC0-1.0"
