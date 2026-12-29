@@ -1734,6 +1734,23 @@ def test_undo_takes_out_files_only_the_new_art_had(library, game):
     assert (game / f"{folder}/barrel.obj").read_bytes() == b"the user's own" and (game / f"{folder}/barrel.glb").read_bytes() == box
 
 
+def test_undo_brings_lighter_copies_back_too(library, game):
+    folder, box = game / "public/assets/models", boxes_glb(((0, 0, 0), (1, 1, 1)))
+    library("a", {"License.txt": KENNEY, "Models/one.glb": box, "Models/two.glb": boxes_glb(((0, 0, 0), (2, 2, 2)))})
+    project.place(game, "library:a:Models/one", "barrel")
+    data, light = project.load(game), "public/assets/models/barrel.lod1.glb"
+    (game / light).write_bytes(b"glTF lighter")
+    data["assets"]["barrel"] |= {"lod": {"path": light, "ratio": 0.5}, "files": data["assets"]["barrel"]["files"] | {light: hashlib.sha256(b"glTF lighter").hexdigest()}}
+    project.save(game, data)
+    project.place(game, "library:a:Models/two", "barrel", replace=True)
+    assert not (game / light).exists() and "lod" not in project.load(game)["assets"]["barrel"]
+    server.asset_restore(str(game), "barrel", earlier=1)
+    assert (game / light).read_bytes() == b"glTF lighter" and (folder / "barrel.glb").read_bytes() == box and project.load(game) == data
+    assert "barrel.lod1" in json.loads((game / "public/assets/asset-paths.json").read_text())
+    server.asset_restore(str(game), "barrel", earlier=1)
+    assert not (game / light).exists()
+
+
 def test_a_wrong_credit_is_put_right_without_the_art(library, game, monkeypatch, tmp_path):
     credit_art(library, monkeypatch, "Sam Le")
     server.project_style(str(game), credit=True)
