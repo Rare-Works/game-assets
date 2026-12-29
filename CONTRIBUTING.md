@@ -34,7 +34,7 @@ To try your branch in a client, point it at your copy: `claude mcp add game-asse
 | `game_assets/choices.py`, `languages.py`, `alike.py`, `famous.py` | What a user can ask for, searches in other languages, how alike two pictures are, and names of known games |
 | `game_assets/packs.py`, `updates.py` | Packs the user already has, and the word that a newer version is out |
 | `game_assets/materials.py` | Turns the old kind of material in a model into today's |
-| `README.zh-CN.md`, `README.fr.md`, `README.de.md`, `README.ru.md` | The README in Chinese, French, German and Russian, shorter. Corrections are welcome |
+| `README.zh-CN.md`, `README.ja.md`, `README.ko.md`, `README.fr.md`, `README.de.md`, `README.es.md`, `README.pt-BR.md`, `README.ru.md` | The README in eight other languages, shorter. Corrections are welcome |
 | `game_assets/net.py`, `keys.py` | Every download goes through `net.py`; API keys are read and saved in `keys.py` |
 | `game_assets/tidy.py` | Takes out old downloads, and lets go of memory when a session sits idle |
 | `game_assets/tastes.py`, `labels.py` | What the user likes, and labels for art that doesn't state its look |
@@ -52,7 +52,7 @@ To try your branch in a client, point it at your copy: `claude mcp add game-asse
 
 ## Pull requests
 - Add tests for what you change: offline tests for logic, a live test if you touch a source.
-- Update the README, and the guide in `docs/` it belongs to, in the same PR: a new tool, input or file isn't done until it is written down. A test checks that every tool and every file is named.
+- Update the README, and the guide in `docs/` it belongs to, in the same PR: a new tool, input or file isn't done until it is written down. A test checks that every tool and every file is named. Does the change touch something the short READMEs in other languages say too? Then those change with it, all eight. You don't have to translate: say so in the PR and we do it. A test checks that they keep the same sections, commands, downloads and links.
 - **Don't bump the version or edit CHANGELOG.md.** The maintainers do that when they release.
 - Tick "Allow edits by maintainers" so small fixes can go straight onto your branch.
 - Every PR gets an automatic review (Greptile) and the tests on Windows, macOS and Linux. Your first PR waits for a maintainer to start the checks.

@@ -1,6 +1,6 @@
 # game-assets
 
-[English](README.md) | [简体中文](README.zh-CN.md) | [Français](README.fr.md) | Deutsch | [Русский](README.ru.md)
+[English](README.md) | [简体中文](README.zh-CN.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [Français](README.fr.md) | Deutsch | [Español](README.es.md) | [Português (Brasil)](README.pt-BR.md) | [Русский](README.ru.md)
 
 > Dies ist eine gekürzte Übersetzung der [englischen README](README.md), und die englische Fassung gilt. Die Übersetzung entstand mit Hilfe von KI. Etwas ist falsch oder klingt holprig? [Erstelle ein Issue](https://github.com/Rare-Works/game-assets/issues) oder schick gleich einen PR.
 

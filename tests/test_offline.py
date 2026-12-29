@@ -10315,3 +10315,38 @@ def test_a_cover_says_the_tune_is_someone_elses():
     assert some("Old march (NES Cover)") and some("StarControl 2 Tribute") and not famous.named(old)
     assert "A COVER" in server._short([old], {})[0] and "folk song" in "".join(server._shared([old])) and "LOOK TWICE" not in "".join(server._shared([old]))
     assert not some("Bloody Tribute") and not some("Forest theme (remix)") and not some("Drain cover", "texture") and not some("Take cover") and not some("Under cover")
+
+
+def test_the_readmes_in_other_languages_keep_up():
+    """The short READMEs have the same sections, commands and links, and say nothing the English one no longer does."""
+    root = Path(__file__).resolve().parent.parent
+    text = {p.name: p.read_text(encoding="utf-8") for p in root.glob("README*.md")}
+    english = text["README.md"]
+    short = {name: words for name, words in text.items() if name != "README.md"}
+    assert len(short) >= 8
+    headings = re.findall(r"(?m)^#+ (.+)$", re.sub(r"```.*?```", "", english, flags=re.S))
+    anchors = {re.sub(r"[^\w\- ]", "", h.lower()).strip().replace(" ", "-") for h in headings}
+
+    def parts(words):
+        links = set(re.findall(r"\]\(([^)]+)\)", words.split("\n", 3)[3]))
+        return {"sections": len(re.findall(r"(?m)^## ", words)), "commands": re.findall(r"```.*?```", words, flags=re.S), "links": links}
+
+    model = parts(short["README.zh-CN.md"])
+    for name, words in short.items():
+        assert parts(words) == model, f"{name} and README.zh-CN.md don't say the same"
+    for name, words in text.items():
+        line = words.split("\n")[2]
+        named = {link.rsplit("/", 1)[-1] for link in re.findall(r"\]\(([^)]+)\)", line)}
+        assert named == set(text) - {name}, f"{name} doesn't link to every other language"
+    for block in model["commands"]:
+        for command in block.split("\n")[1:-1]:
+            assert command in english, f"not in the English README any more: {command}"
+    for link in model["links"]:
+        file, _, anchor = link.partition("#")
+        if not link.startswith("http"):
+            assert (root / file).exists(), link
+            assert not anchor or anchor in anchors, f"gone from the English README: {link}"
+        elif "/releases/" in link:
+            assert link in english, f"not in the English README any more: {link}"
+    for version in re.findall(r"(?m)^\| (?:Blender|Godot|Unity|Unreal) [\d.]+", short["README.zh-CN.md"]):
+        assert version[2:] in english and all(version in words for words in short.values()), version

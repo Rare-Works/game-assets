@@ -1,6 +1,6 @@
 # game-assets
 
-[English](README.md) | [简体中文](README.zh-CN.md) | Français | [Deutsch](README.de.md) | [Русский](README.ru.md)
+[English](README.md) | [简体中文](README.zh-CN.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | Français | [Deutsch](README.de.md) | [Español](README.es.md) | [Português (Brasil)](README.pt-BR.md) | [Русский](README.ru.md)
 
 > Ceci est une traduction abrégée du [README anglais](README.md), qui fait foi. Elle a été réalisée avec l'aide d'une IA. Une erreur ou une phrase maladroite ? [Ouvrez une issue](https://github.com/Rare-Works/game-assets/issues) ou envoyez directement une PR.
 

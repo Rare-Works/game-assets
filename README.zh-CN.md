@@ -1,6 +1,6 @@
 # game-assets
 
-[English](README.md) | 简体中文 | [Français](README.fr.md) | [Deutsch](README.de.md) | [Русский](README.ru.md)
+[English](README.md) | 简体中文 | [日本語](README.ja.md) | [한국어](README.ko.md) | [Français](README.fr.md) | [Deutsch](README.de.md) | [Español](README.es.md) | [Português (Brasil)](README.pt-BR.md) | [Русский](README.ru.md)
 
 > 这是 [英文 README](README.md) 的简要翻译，以英文版为准。译文由 AI 辅助完成，如有错误或不通顺的地方，欢迎[提交 issue](https://github.com/Rare-Works/game-assets/issues) 或直接发 PR 改正。
 
@@ -89,7 +89,7 @@ uvx game-assets key sketchfab
 - 自动生成轻量副本默认关闭。`project_style(lod="auto")` 会在以后放入或换成正式模型时，为超过 5,000 个三角形的 GLB 尝试生成一个保留一半三角形的副本。用 `asset_place(lod=[0.75, 0.5])` 可指定比例，不限模型大小，批量放入时对所有模型生效。`lod="off"` 可关闭。换成正式模型时沿用该位置的设置，未单独设置时使用项目当前的偏好，也可以用 `asset_finalize` 的 `lod` 参数覆盖。生成失败不会影响已放入的原模型和署名。
 - 游戏可以自动切换到轻量版本，走近时再切回原模型，角色动画不会中断。Three.js 网页游戏用[辅助脚本](docs/web-lod.md)，Godot 用插件面板里的[按钮](docs/godot-lod.md)，Unity 用[菜单](docs/unity-lods.md)生成标准的 LOD Group，Unreal 5.9 用需要 C++ 编译的[可选插件](docs/unreal-lod.md)。
 - Three.js 网页游戏里有很多相同的静态物件（例如栅栏、书架）时，可以用[辅助脚本](docs/web-instancing.md)把它们合并绘制，减少绘制次数。
-- “把这个模型的贴图按类型合成图集。”会把兼容的贴图按类型分别打包，原文件不变。只适用于没有动画的 GLB 模型。只有预计绘制次数减少或文件变小时，才会在原文件旁边生成副本。需要时还可以把共用贴图的部件合并，进一步减少绘制次数。
+- “把这个模型的贴图按类型合成图集。”会把兼容的贴图按类型分别打包，原文件不变。只适用于没有动画的 GLB 模型（[详情](README.md#optional-texture-atlases)）。只有预计绘制次数减少或文件变小时，才会在原文件旁边生成副本。需要时还可以把共用贴图的部件合并，进一步减少绘制次数。
 
 ## 换成正式素材
 正式素材做好后，`asset_finalize` 会把它放到同一个路径。如果精灵图的脚的位置变了，或者 3D 模型的原点、大小、朝向、动画或骨骼和原来的不一样，它会告诉你；经你同意后，它可以把位置、原点和大小调整回来。你自己的文件不会被修改。如果正式素材是 CC-BY 素材的修改版（例如更轻量的模型），署名会保留；其他需要署名的正式素材也会写入署名列表。如果作者的名字写错了，直接告诉它：不给 `path` 时，它只更正署名，不改动素材。
