@@ -1688,6 +1688,17 @@ def test_only_the_last_few_are_kept_and_final_art_the_longest(library, game, tmp
     assert [undo.read(p)[0]["title"] for p in undo.earlier(game, "barrel")] == ["gold.png"]
 
 
+def test_a_kept_file_that_broke_stops_no_swap(library, game):
+    art = barrels(library, game, "red", "blue", "green")
+    undo.earlier(game, "barrel")[0].write_bytes(b"half a zip")
+    for look in (0, 1):
+        with pytest.raises(AssetError, match="can't be read"):
+            server.asset_restore(str(game), "barrel", earlier=look)
+    server.asset_place(str(game), "library:a:Tiles/blue.png", "barrel", replace=True)  # the next swap clears it away
+    assert [undo.read(p)[0]["title"] for p in undo.earlier(game, "barrel")] == ["green.png", "red.png"]
+    assert (game / "public/assets/sprites/barrel.png").read_bytes() == art["blue"]
+
+
 def test_undo_goes_by_what_the_game_takes_now(library, game, monkeypatch):
     credit_art(library, monkeypatch, "Sam Lee")
     server.project_style(str(game), credit=True)

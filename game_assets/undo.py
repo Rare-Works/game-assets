@@ -7,7 +7,7 @@ import time
 import zipfile
 from contextlib import contextmanager
 
-from . import HOME, labels, net
+from . import HOME, AssetError, labels, net
 from .sources import AUDIO_EXT, IMAGE_EXT, MODEL_EXT, Asset, Source
 
 KEPT = HOME / "swapped"
@@ -36,12 +36,24 @@ def earlier(root, slot):
 
 def read(path):
     """-> (its record in game-assets.json, {path in the game: bytes})"""
-    with zipfile.ZipFile(path) as z:
-        return json.loads(z.read("record.json")), {n.removeprefix(_FILES): z.read(n) for n in z.namelist() if n.startswith(_FILES)}
+    try:
+        with zipfile.ZipFile(path) as z:
+            return json.loads(z.read("record.json")), {n.removeprefix(_FILES): z.read(n) for n in z.namelist() if n.startswith(_FILES)}
+    except (OSError, zipfile.BadZipFile, KeyError, ValueError) as e:
+        raise AssetError(f"The art kept in {path} can't be read: {e}. Nothing was changed. Without that file, the others of this slot still work.") from e
 
 
 def _same(entry, own):
     return sorted(entry["files"][rel] for rel in own)
+
+
+def _holds(path, same):
+    """Whether it is that art, or can't be read any more: neither is worth its room."""
+    try:
+        entry = read(path)[0]
+    except AssetError:
+        return True
+    return _same(entry, entry["own"]) == same
 
 
 def _drop(paths):
@@ -79,8 +91,11 @@ def keeping(root, slot, entry, own, contents, taken=None):
     except BaseException:
         _drop([path])
         raise
-    _drop([p for p in earlier(root, slot) if p == taken or p != path and _same(r := read(p)[0], r["own"]) == same])  # the same art once
-    _make_room(path)
+    _drop([p for p in earlier(root, slot) if p == taken or p != path and _holds(p, same)])  # the same art once
+    try:
+        _make_room(path)
+    except OSError:  # another session took one out at the same time. The swap itself is done
+        pass
 
 
 class Shelf(Source):
