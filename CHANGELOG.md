@@ -1,6 +1,16 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.89.0 - 2026-12-29
+### Added
+- Undo a swap (#301): when `asset_place` or `asset_finalize` puts other art in a slot, what was there is kept on your computer, outside the game. `asset_restore(slot="barrel")` shows old and new side by side, and `earlier=1` puts the old one back at its path with its license record and credit line, also final art. The last 5 of each slot are kept, up to 2 GB for all games.
+- New source: Poly by Hoze (`hoze`), 4,810 plain low-poly CC0 models in real-world size and one look (#302).
+- New source: GameAssets.co (`gameassetsco`), the free CC0 web versions of 114 realistic street props (#302).
+- Kids Game UI, 177 soft 3D pictures, icons and letters for children's games, for projects that allow credit (#302).
+
+### Fixed
+- A file that its site replaced is fetched again. Before, the copy kept from an earlier download could make placing it fail as damaged (#302).
+
 ## 0.88.0 - 2026-12-28
 ### Added
 - A still animal that stands on four legs gets a skeleton when it is placed with `moves` (#294), so a cow, dog, horse or elephant that comes without bones can walk, run, sit and sleep: `moves="mesh2motion:animal-moves"`. The tool makes it from the shape of the model, whichever way that is turned, and the credit line says that a skeleton was made. A model that sits or lies down, doesn't have four separate legs or has more than 100,000 triangles is refused with the reason. Compressed models need glTF Transform to be opened.
