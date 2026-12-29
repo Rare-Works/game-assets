@@ -1,6 +1,6 @@
 # game-assets
 
-[English](README.md) | 简体中文
+[English](README.md) | 简体中文 | [Français](README.fr.md) | [Deutsch](README.de.md) | [Русский](README.ru.md)
 
 > 这是 [英文 README](README.md) 的简要翻译，以英文版为准。译文由 AI 辅助完成，如有错误或不通顺的地方，欢迎[提交 issue](https://github.com/Rare-Works/game-assets/issues) 或直接发 PR 改正。
 

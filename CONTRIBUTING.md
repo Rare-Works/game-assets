@@ -34,7 +34,7 @@ To try your branch in a client, point it at your copy: `claude mcp add game-asse
 | `game_assets/choices.py`, `languages.py`, `alike.py`, `famous.py` | What a user can ask for, searches in other languages, how alike two pictures are, and names of known games |
 | `game_assets/packs.py`, `updates.py` | Packs the user already has, and the word that a newer version is out |
 | `game_assets/materials.py` | Turns the old kind of material in a model into today's |
-| `README.zh-CN.md` | The README in Chinese, shorter. Corrections are welcome |
+| `README.zh-CN.md`, `README.fr.md`, `README.de.md`, `README.ru.md` | The README in Chinese, French, German and Russian, shorter. Corrections are welcome |
 | `game_assets/net.py`, `keys.py` | Every download goes through `net.py`; API keys are read and saved in `keys.py` |
 | `game_assets/tidy.py` | Takes out old downloads, and lets go of memory when a session sits idle |
 | `game_assets/tastes.py`, `labels.py` | What the user likes, and labels for art that doesn't state its look |

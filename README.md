@@ -1,6 +1,6 @@
 # game-assets
 
-English | [简体中文](https://github.com/Rare-Works/game-assets/blob/main/README.zh-CN.md)
+English | [简体中文](https://github.com/Rare-Works/game-assets/blob/main/README.zh-CN.md) | [Français](https://github.com/Rare-Works/game-assets/blob/main/README.fr.md) | [Deutsch](https://github.com/Rare-Works/game-assets/blob/main/README.de.md) | [Русский](https://github.com/Rare-Works/game-assets/blob/main/README.ru.md)
 
 An MCP server that lets an AI agent (Claude, Codex, Cursor and others) find free game art that fits your game (CC0, and CC-BY when you agree to credit the makers), show it to you, and put it in the project as a placeholder. When the final art is ready it goes in at the same path, so no code changes. The license and source of every file are checked and written down.
 
