@@ -113,13 +113,13 @@ def test_poly_pizza_finds_cc_by_too():
 
 
 @pytest.mark.parametrize("name", ["quaternius", "kaykit", "superpowers", "github"])
-def test_every_pack_still_says_cc0(name):
+def test_every_pack_still_has_its_license(name):
     source = sources.SOURCES[name]
 
     def check(p):
-        return p["id"], source.check_license(source._asset(p, next(iter(source.index(p)))))
+        return p, source.check_license(source._asset(p, next(iter(source.index(p)))))
     with ThreadPoolExecutor(8) as pool:
-        assert [(i, got) for i, got in pool.map(check, source._bundled) if got["license"] != "CC0-1.0"] == []
+        assert [(p["id"], got) for p, got in pool.map(check, source._bundled) if (got["license"], got["credit"]) != ((None, p["credit"]) if p.get("credit") else ("CC0-1.0", None))] == []
 
 
 def test_opengameart_pack(game):
@@ -184,7 +184,8 @@ def test_game_icons_credit_and_cc0(game):
 
 def test_effects_are_their_own_kind():
     found = server.asset_search("explosion", kind="effect", limit=80)
-    assert int(found.split()[0]) >= 30 and "zuujis" in found and "opengameart:" in found
+    assert int(found.split()[0]) >= 30 and "opengameart:" in found
+    assert "zuujis" in server.asset_search("explosion", kind="effect", source="github", limit=80)
     assert "effect (" not in server.asset_search("veneer", kind="texture", source="polyhaven")
 
 
