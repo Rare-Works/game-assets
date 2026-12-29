@@ -10340,7 +10340,7 @@ def test_the_readmes_in_other_languages_keep_up():
         assert named == set(text) - {name}, f"{name} doesn't link to every other language"
     for block in model["commands"]:
         for command in block.split("\n")[1:-1]:
-            assert command in english, f"not in the English README any more: {command}"
+            assert command in english.split("\n"), f"not in the English README any more: {command}"
     for link in model["links"]:
         file, _, anchor = link.partition("#")
         if not link.startswith("http"):
