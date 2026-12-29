@@ -37,6 +37,7 @@ ALLOWED = {
     "lazytextures.net", "www.lazytextures.com", "www.texturecan.com",
     "api.itch.io", "api.sketchfab.com", "media.sketchfab.com", "sketchfab-prod-media.s3.amazonaws.com",
     "www.autosprite.io", "pub-63ab27389d044634a73e89c1a0c6d4a6.r2.dev",  # AutoSprite's pages and where it keeps its files
+    "poly.hoze.studio", "assets.hoze.studio", "gameassets.co",  # Hoze keeps its files on the second one
     "pypi.org",  # only to see whether a newer version of this tool is out
     "collectionapi.metmuseum.org", "images.metmuseum.org", "images2.metmuseum.org",
 }

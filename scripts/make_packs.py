@@ -76,6 +76,14 @@ def sticker_words(repo, ref):
     return {s["file"].removeprefix("sprites/"): " ".join(s["tags"]) for s in json.loads(at_commit(repo, ref, "sprites.json"))["sprites"]}
 
 
+def kids_words(repo, ref):
+    return {a["file"]: " ".join([a["category"], *a["tags"]]) for a in json.loads(at_commit(repo, ref, "skills/kids-game-ui/assets/catalog.json"))["assets"]}
+
+
+KIDS_UI = {"author": "HeyHappy Studio", "credit": "CC-BY-4.0", "license_file": "skills/kids-game-ui/assets/LICENSE.md", "root": "skills/kids-game-ui/assets/", "only": r"\.webp$", "words": kids_words,
+           "license_line": r"The 3D sprites and scenes in this folder[^()]*\(https://creativecommons\.org/[^()]*\)", "look": "painted", "tags": "kids children cute 3d bubble soft"}
+
+
 def clay_words(repo, ref):
     """Its README has a table: picture, name, file, category, tags."""
     rows = re.findall(r"^\| !.*?\| .*? \| `(.+?)` \| (.+?) \| (.+?) \|", at_commit(repo, ref, "README.md"), re.M)
@@ -207,6 +215,10 @@ REPOS = {
     "SpriteCook/spritecook-free-game-assets": {"title": "SpriteCook", "author": "SpriteCook", "made": "AI", "root": "examples/", "named_by": "folder", "words": lambda repo, ref: SPELLS,
                                                "skip": r"\.webp$|^(detailed-splash-art|logo-names-art|pixel-art-characters)/|monster_hunter", "tags": "fantasy game"},
     "SabrinaBedjera/sticker-library": {"title": "Sticker Library", "author": "Sabrina Bedjera", "made": "AI", "root": "sprites/", "words": sticker_words, "tags": "sticker"},
+    # Looked at on 2026-12-29. Its license leaves out the name and character of the makers' own app; neither is in this folder.
+    # The license file also names a font under another license, which is left out, so only its sentence about the pictures counts.
+    "Happyazondekon/kids-game-ui": KIDS_UI | {"title": "Kids Game UI", "skip": r"^(icons|map)/"},
+    "Happyazondekon/kids-game-ui#icons": KIDS_UI | {"title": "Kids Game UI icons", "kind": "ui", "skip": r"^(?!(icons|map)/)"},
     "tuki0918/clay-icons": {"title": "Clay Icons", "author": "tuki0918", "made": "AI", "words": clay_words, "root": "icons/", "kind": "ui", "look": "painted", "tags": "clay 3d icon soft"},
     "oreo-design/human-avatar": {"title": "Human Avatars", "author": "Oreo Design", "made": "AI", "root": "avatars/512/", "only": r"\.webp$", "look": "realistic", "view": "front", "words": avatar_words,
                                  "tags": "portrait person face avatar character npc photo"},

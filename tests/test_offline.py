@@ -2449,6 +2449,43 @@ def grab3d(**new):
             "rigged": {"animations": ["walk", "run"], "files": [glb | {"url": "https://grab3d.com/dl/ogre-rigged/ogre-rigged.glb"}]}} | new
 
 
+def test_hoze_shows_each_model_once_and_standing_up(monkeypatch):
+    chair = {"id": "chair_cafe", "name": "Café chair \u2014 oak", "family": "chair", "kit": "coffee_house", "dims_m": [0.4, 0.46, 0.9], "faces": 86, "glb": "assets/chair_cafe.glb", "thumb": "assets/thumbs/chair_cafe.webp?v=1"}
+    asked = []
+    monkeypatch.setattr(net, "get_json", lambda url, max_age=None: {"items": [chair, chair | {"id": "chair_cafe_b", "variant_of": "chair_cafe"}, {k: v for k, v in chair.items() if k != "kit"} | {"id": "stool"}]})
+    monkeypatch.setattr(net, "get", lambda url, *a, **k: asked.append(url) or b"Free low-poly 3D assets (glTF/GLB, CC0)")
+    source = sources.Hoze()
+    found = {a.id: a for a in source.search("chair", "model")}
+    assert set(found) == {"hoze:chair_cafe", "hoze:stool"}
+    a = found["hoze:chair_cafe"]
+    assert (a.title, a.metres, a.pack, a.triangles) == ("Café chair, oak", (0.4, 0.9, 0.46), "coffee house", 0) and "86 faces" in a.detail  # faces have four corners and more, so they aren't a number of triangles
+    assert source.check_license(a)["license"] == "CC0-1.0" and asked == ["https://poly.hoze.studio/llms.txt"]
+
+
+def test_gameassetsco_only_has_the_free_props(monkeypatch):
+    glb = {"url": "https://gameassets.co/files/bench/bench_lod1_web.glb", "sha256": hashlib.sha256(b"glTF").hexdigest()}
+    bench = {"slug": "bench", "name": "Park Bench", "group": "Seating", "tags": ["park"], "description": "Eleven slats.", "page_url": "https://gameassets.co/assets/bench/", "collection": {"name": "Street Furniture"},
+             "dimensions_m": [1.8, 0.66, 0.85], "tris": [14958, 6930, 1592], "free": [glb, glb | {"url": "https://gameassets.co/files/bench/bench_lod2_web.glb"}], "renders": {"beauty_800": "https://gameassets.co/b.webp"}}
+    says = {"free": "CC0 1.0", "pro": "https://gameassets.co/license/#pro"}
+    monkeypatch.setattr(net, "get_json", lambda url, max_age=None: {"assets": [bench, bench | {"slug": "fox", "free": []}]} if url.endswith("catalog.json") else {"license": says})
+    monkeypatch.setattr(net, "get", lambda url, *a, **k: b"glTF")
+    source = sources.GameAssetsCo()
+    [a] = source.search("bench", "model")
+    assert (a.triangles, a.metres) == (6930, (1.8, 0.85, 0.66)) and source.fetch(a, "glb", "1k") == {"model.glb": b"glTF"}
+    assert source.check_license(a)["license"] == "CC0-1.0"
+    says["free"] = "Royalty-free, no resale"
+    assert not source.check_license(a)["license"]
+    monkeypatch.setattr(net, "get", lambda url, *a, **k: b"glTF, changed on the way")
+    with pytest.raises(AssetError, match="Damaged"):
+        source.fetch(a, "glb", "1k")
+
+
+def test_kids_game_ui_is_found_by_its_own_words():
+    source = sources.SOURCES["github"]
+    found = [a for a in source.search("kids fruit", "") if a.id.startswith("github/Happyazondekon/kids-game-ui")]
+    assert found and {a.credit for a in found} == {"CC-BY-4.0"} and {a.author for a in found} == {"HeyHappy Studio"}
+
+
 def test_grab3d_light_full_and_rigged(monkeypatch, game):
     source, asked, record = sources.Grab3D(), [], grab3d()
     monkeypatch.setitem(sources.SOURCES, "grab3d", source)

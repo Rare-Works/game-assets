@@ -36,7 +36,7 @@ ANIMATION_WORDS = _NARROW_WORDS["animation"]
 # Materials and museum pictures: a "smoke" there is a wood color and "sparks" a photograph, never an effect.
 _NEVER_NARROW = ("polyhaven", "ambientcg", "cleveland", "lazytextures", "texturecan")
 # Sites with single models and no files of clips: asked for an animation once, by the words of the search, but not again with related words.
-_SINGLE_MODELS = ("polypizza", "polyfork", "3dassets", "freegame3d", "mint", "grab3d", "openassets", "avatars", "spritefetch", "sketchfab", "scenario", "lowpolyworld", "scandihome", "gobkit", "sint")
+_SINGLE_MODELS = ("polypizza", "polyfork", "3dassets", "freegame3d", "mint", "grab3d", "openassets", "avatars", "spritefetch", "sketchfab", "scenario", "lowpolyworld", "scandihome", "gobkit", "sint", "hoze", "gameassetsco")
 MODEL_EXT = ("glb", "gltf", "fbx", "obj", "blend", "dae")
 STILL_EXT = ("png", "jpg", "jpeg", "webp", "svg")  # also usable as the pages of a sheet or the pictures beside a model
 IMAGE_EXT = (*STILL_EXT, "gif")
@@ -1180,7 +1180,7 @@ def pack_paths(p):
 # Sites this tool already searches, so asset_sources(find=...) doesn't suggest them again.
 SEARCHED_HOSTS = ("polyhaven.com", "ambientcg.com", "lazytextures.com", "texturecan.com", "poly.pizza", "quaternius.com", "kenney.nl", "opengameart.org", "game-icons.net", "clevelandart.org",
                   "si.edu", "opensourceavatars.com", "mint.gg", "antgames.ai", "openvfx.ai", "3dassets.dev", "spritefetch.dev", "freegameui.net", "polyfork.dev", "grab3d.com", "gobkit.com",
-                  "icosa.gallery", "metmuseum.org", "autosprite.io")
+                  "icosa.gallery", "metmuseum.org", "autosprite.io", "hoze.studio", "gameassets.co")
 
 
 @lru_cache(maxsize=1)
@@ -2531,6 +2531,47 @@ class Avatars(Catalog):
         return evidence(licenses.classify(self._projects()[asset.ref["project"]]["license"]), self.LICENSE)
 
 
+class Hoze(Catalog):
+    name = "hoze"
+    label = "Poly by Hoze (poly.hoze.studio), over 4,800 plain low-poly CC0 models in real-world size: shops, streets, rooms, farms, stations and what belongs in them"
+    SITE = "https://poly.hoze.studio"
+    LICENSE = f"{SITE}/llms.txt"
+
+    def load(self):
+        """Each model once: the list also has every one of them in other sizes and colors."""
+        out = []
+        for d in net.get_json(f"{self.SITE}/catalog.json", DAY)["items"]:
+            if d.get("variant_of"):
+                continue
+            wide, deep, high = d["dims_m"]  # the list has z up, the files have y up
+            kit = (d.get("kit") or "").replace("_", " ")
+            out.append(Asset(f"hoze:{d['id']}", self.name, re.sub(r"\s*[\u2013\u2014]\s*", ", ", d["name"]), "model", "Hoze", f"{self.SITE}/library#/asset/{d['id']}", look="lowpoly", view="3d", pack=kit, tags=f"{kit} {d['family'].replace('_', ' ')} flat plain",
+                             formats=["glb"], metres=(wide, high, deep), detail=f"{_metres((wide, high, deep))}, {d['faces']} faces", ref={"url": f"{self.SITE}/{d['glb']}", "ext": "glb", "thumb": f"{self.SITE}/{d['thumb']}"}))
+        return out
+
+
+class GameAssetsCo(Catalog):
+    name = "gameassetsco"
+    label = "GameAssets.co, the CC0 web versions of its 114 realistic North American street props in real-world size: lamps, signs, benches, roadworks, gas station, playground"
+    SITE = "https://gameassets.co"
+
+    def load(self):
+        out = []
+        for d in net.get_json(f"{self.SITE}/catalog.json", DAY)["assets"]:
+            if not d.get("free"):  # its characters are only sold
+                continue
+            file, (wide, deep, high) = d["free"][0], d["dimensions_m"]
+            out.append(Asset(f"{self.name}:{d['slug']}", self.name, d["name"], "model", "GameAssets.co", d["page_url"], look="realistic", view="3d", pack=d["collection"]["name"],
+                             tags=f"{d['group']} street city {' '.join(d['tags'])}", about=d["description"], formats=["glb"], triangles=d["tris"][1], metres=(wide, high, deep), detail=_metres((wide, high, deep)),
+                             ref={"slug": d["slug"], "url": file["url"], "sha256": file["sha256"], "ext": "glb", "thumb": d["renders"]["beauty_800"]}))
+        return out
+
+    def check_license(self, asset):
+        """From the prop's own record: the free files have another license than the paid ones."""
+        url = f"{self.SITE}/api/v1/assets/{asset.ref['slug']}"
+        return evidence(licenses.classify(net.get_json(url, max_age=0)["license"]["free"]), url, stated_by="GameAssets.co, for the free files in the prop's record")
+
+
 # ---------- libraries with an open JSON API, one record per asset ----------
 
 def _metres(sizes):
@@ -3539,7 +3580,7 @@ class Iconify(Source):
 BRANDS = "can show a real brand"
 SOURCES = {s.name: s for s in (
     PolyHaven(), AmbientCG(), PolyPizza(), OpenAssets(), Mint(), Avatars(), Smithsonian(), OpenGameArt(), OpenGameArtBy(), GodotStore(), Kenney3D(), Cleveland(),
-    ThreeDAssets(), Spritefetch(), FreeGame3D(), Polyfork(), Grab3D(), Icosa(), Sketchfab(), TheMet(), Scenario(), Fsd50k(), PurpleMaple(), PixelGrove(), Mesh2Motion(), AutoSprite(), LazyTextures(), TextureCan(),
+    ThreeDAssets(), Spritefetch(), FreeGame3D(), Polyfork(), Grab3D(), Icosa(), Sketchfab(), TheMet(), Scenario(), Fsd50k(), PurpleMaple(), PixelGrove(), Mesh2Motion(), AutoSprite(), LazyTextures(), TextureCan(), Hoze(), GameAssetsCo(),
     Hub3D("googlepoly", "Google Poly, the models its makers shared before it closed", look="lowpoly", credit="CC-BY-3.0"),
     Hub3D("abo", "Amazon Berkeley Objects, furniture and household products in real size", look="realistic", credit="CC-BY-4.0", note=BRANDS),
     Hub3D("simready", "NVIDIA SimReady, props, tools and food", look="realistic", credit="CC-BY-4.0", note=BRANDS),
@@ -3566,7 +3607,7 @@ SOURCES = {s.name: s for s in (
 
 # Whose word the license is where a placement checks it. "a copy": someone who passes the art on repeats what the maker said.
 SAID_BY = {name: who for who, names in {
-    "the maker": "polyhaven ambientcg openassets mint scenario lazytextures texturecan polyfork quaternius kaykit superpowers lowpolyworld scandihome gobkit sint purplemaple pixelgrove autosprite mesh2motion",
+    "the maker": "polyhaven ambientcg openassets mint scenario lazytextures texturecan polyfork quaternius kaykit superpowers lowpolyworld scandihome gobkit sint purplemaple pixelgrove autosprite mesh2motion hoze gameassetsco",
     "the uploader": "opengameart opengameart_by godotstore fsd50k icosa sketchfab",
     "the museum": "smithsonian cleveland themet",
     "the site": "polypizza avatars 3dassets spritefetch freegame3d grab3d iconify",

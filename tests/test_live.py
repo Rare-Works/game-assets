@@ -250,7 +250,8 @@ def test_an_animal_gets_the_moves_of_another(game):
                                                ("freegame3d", "gold matcap", "texture"), ("polyfork", "barrel", "model"), ("grab3d", "barrel", "model"),
                                                ("icosa", "barrel", "model"), ("themet", "helmet", "sprite"), ("scenario", "helmet", "model"), ("fsd50k", "thunder", "audio"), ("purplemaple", "boss battle", "audio"), ("pixelgrove", "knight", "sprite"), ("objaverse", "barrel", "model"), ("lazytextures", "wood", "texture"), ("texturecan", "wood", "texture"), ("iconify", "sword", "ui"),
                                                ("khronos", "lamp", "model"), ("github", "bench art", "model"),
-                                               ("lowpolyworld", "lighthouse", "model"), ("scandihome", "armchair", "model"), ("sint", "mushroom house", "model"), ("autosprite", "campfire", "sprite")])
+                                               ("lowpolyworld", "lighthouse", "model"), ("scandihome", "armchair", "model"), ("sint", "mushroom house", "model"), ("autosprite", "campfire", "sprite"),
+                                               ("hoze", "barrel", "model"), ("gameassetsco", "park bench", "model"), ("github", "kids balloon bubble", "sprite"), ("github", "kids trophy bubble", "ui")])
 def test_open_api_sources(game, name, query, kind):
     project.set_style(game, {"credit": True})
     found = sorted(sources.SOURCES[name].search(query, kind), key=lambda a: -a.score)
