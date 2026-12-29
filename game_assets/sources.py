@@ -2268,8 +2268,12 @@ class Cleveland(Source):
 
 def checked(ref, name):
     """The file at ref's url, when it is the one its catalog names."""
+    def right(data):
+        return ref.get("sha256", "") in ("", hashlib.sha256(data).hexdigest())
     data = net.get(ref["url"])
-    if ref.get("sha256", "") not in ("", hashlib.sha256(data).hexdigest()):
+    if not right(data):
+        data = net.get(ref["url"], max_age=0)  # the site can have changed the file since it was cached
+    if not right(data):
         raise AssetError(f"Damaged download (checksum differs): {name}")
     return data
 

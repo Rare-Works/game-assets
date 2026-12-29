@@ -2475,6 +2475,8 @@ def test_gameassetsco_only_has_the_free_props(monkeypatch):
     assert source.check_license(a)["license"] == "CC0-1.0"
     says["free"] = "Royalty-free, no resale"
     assert not source.check_license(a)["license"]
+    monkeypatch.setattr(net, "get", lambda url, max_age=None: b"glTF" if max_age == 0 else b"glTF of before the site changed it")
+    assert source.fetch(a, "glb", "1k") == {"model.glb": b"glTF"}
     monkeypatch.setattr(net, "get", lambda url, *a, **k: b"glTF, changed on the way")
     with pytest.raises(AssetError, match="Damaged"):
         source.fetch(a, "glb", "1k")
