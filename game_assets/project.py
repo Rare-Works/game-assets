@@ -5,6 +5,7 @@ A placeholder and the final art that replaces it share the slot, so the code nev
 
 While the look is still open, a project can hold options: named looks with the same slots in each, kept apart as option/slot and under
 <asset_dir>/options/<option>/. pick() moves the chosen one to the normal paths and clears the others out."""
+import contextlib
 import dataclasses
 import datetime
 import hashlib
@@ -16,8 +17,9 @@ from collections import Counter, deque
 from contextlib import contextmanager
 from functools import wraps
 from pathlib import Path
+from types import SimpleNamespace
 
-from . import AssetError, atlas, fbx, feet, fonts, glb, labels, licenses, lod, materials, motion, net, play, sheets, smaller, sources, swap, unity
+from . import AssetError, atlas, fbx, feet, fonts, glb, labels, licenses, lod, materials, motion, net, play, sheets, smaller, sources, swap, undo, unity
 
 MANIFEST = "game-assets.json"
 CREDITS = "ASSET_CREDITS.md"
@@ -612,7 +614,7 @@ def _place(root, data, slot, kind, files, entry, lod_setting=None, lod_notes=Non
     pending = {}
     if rebuild and old and original_files(old) == list(placed):
         pending = {level["path"]: old_files[level["path"]] for level in _lods(old) if level["path"] in gone}
-    with all_or_nothing(root, [*placed, *metas, *gone, *(f"{rel}.meta" for rel in gone)]):
+    with _kept(root, slot, old, data["assets"][slot]), all_or_nothing(root, [*placed, *metas, *gone, *(f"{rel}.meta" for rel in gone)]):
         for rel, content in (metas | placed).items():  # the .meta first, so Unity never makes up its own
             net.write_atomic(inside(root, rel), content)
         for rel in gone:
@@ -629,6 +631,73 @@ def _place(root, data, slot, kind, files, entry, lod_setting=None, lod_notes=Non
             lod_notes.append(f"Skipped LODs for {slot}. Only GLB models can have lower-detail copies.")
     _tidy(root, gone)
     return list(placed), gone
+
+
+def _contents(root, entry):
+    """{path in the game: bytes} of what is there of a slot, with Unity's .meta files"""
+    return {rel: path.read_bytes() for file in entry["files"] for rel in (file, f"{file}.meta") if (path := inside(root, rel)).exists()}
+
+
+def _kept(root, slot, old, new, taken=None):
+    """Around a swap: keeps the old art for put_back. Not when the art stays the same or isn't all there."""
+    own = original_files(old) if old else []
+    there = _contents(root, old) if old else {}
+    if not own or not set(own) <= set(there) or not taken and sorted(old["files"][rel] for rel in own) == sorted(new["files"][rel] for rel in original_files(new)):
+        return contextlib.nullcontext()
+    return undo.keeping(root, slot, old, own, there, taken)
+
+
+def swapped(root, slot):
+    """What a slot holds now and held before, for the preview. -> ([(source, asset)], [the records])"""
+    entry = load(root)["assets"].get(slot)
+    if not entry:
+        raise AssetError(f"No slot called {slot}. Slots: {', '.join(load(root)['assets']) or 'none'}.")
+    shelf, records = undo.Shelf(), [entry]
+    items = [shelf.add(entry, original_files(entry), _contents(root, entry), "in the game now")]
+    for n, path in enumerate(undo.earlier(root, slot), 1):
+        record, files = undo.read(path)
+        items.append(shelf.add(record, record["own"], files, f"earlier={n}"))
+        records.append(record)
+    return items, records
+
+
+@exclusive
+def put_back(root, slot, which):
+    """Swaps in what the slot held before, with its record. What it holds now is kept in its place. which: 1 for the newest. -> (its record, [files that are gone])"""
+    data = load(root)
+    now, kept = data["assets"].get(slot), undo.earlier(root, slot)
+    if not now:
+        raise AssetError(f"No slot called {slot}. Slots: {', '.join(data['assets']) or 'none'}.")
+    if not 1 <= which <= len(kept):
+        raise AssetError(f"Slot {slot} has {len(kept) or 'no'} earlier art on this computer. Nothing was changed.")
+    _unchanged(root, now, slot, stays=True)
+    entry, files = undo.read(kept[which - 1])
+    del entry["own"]
+    option, _, name = slot.rpartition("/")
+    folder = f"{_folder(data, option, entry['kind'])}/{name}"
+    if not all(rel.startswith((f"{folder}.", f"{folder}/")) for rel in entry["files"]):
+        raise AssetError(f"The art of this game had another folder then, so {entry['title']} can't go back to its path. Nothing was changed.")
+    if entry["status"] != "final":  # the user can have changed what this game takes since
+        for e in filter(None, (entry, entry.get("moves"))):
+            free = e["license"] == "CC0-1.0"
+            _check_allowed(data, SimpleNamespace(title=e["title"], made=e.get("made", "")), {"license": e["license"] if free else None, "credit": None if free else e["license"], "reason": f"it is under {e['license']}",
+                                                                                           "checked": e.get("license_check", {}).get("checked", e["source"])})
+    if taken := [rel for rel in entry["files"] if rel in files and rel not in now["files"] and inside(root, rel).exists()]:
+        raise AssetError(f"{taken[0]} already exists and this tool did not put it there. Nothing was changed.")
+    # The import settings go back too, but never another id than the file has now: Unity's scenes know it by that.
+    metas = {rel: c for rel, c in files.items() if rel.endswith(".meta") and (not (path := inside(root, rel)).exists() or unity.guid_in(path.read_bytes()) == unity.guid_in(c))}
+    art = {rel: c for rel, c in files.items() if not rel.endswith(".meta")}
+    gone = [rel for rel in now["files"] if rel not in entry["files"]]
+    data["assets"][slot] = entry
+    with _kept(root, slot, now, entry, kept[which - 1]), all_or_nothing(root, [*files, *gone, *(f"{rel}.meta" for rel in gone)]):
+        for rel, content in (metas | art).items():  # the .meta first, so Unity never makes up its own
+            net.write_atomic(inside(root, rel), content)
+        for rel in gone:
+            inside(root, rel).unlink(missing_ok=True)
+            inside(root, f"{rel}.meta").unlink(missing_ok=True)
+        save(root, data)
+    _tidy(root, gone)
+    return entry, gone
 
 
 def _placed_lods(root, slot, setting, pending):

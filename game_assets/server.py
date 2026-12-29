@@ -24,7 +24,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import CallToolResult, TextContent, ToolAnnotations
 from pydantic import BaseModel, Field
 
-from . import CACHE, LIBRARY, AssetError, alike, browse, choices, famous, fonts, glb, keys, labels, languages, licenses, lod, lod_quality, net, preview, project as games, scene, sheets, smaller, sources, tastes, tidy, updates
+from . import CACHE, LIBRARY, AssetError, alike, browse, choices, famous, fonts, glb, keys, labels, languages, licenses, lod, lod_quality, net, preview, project as games, scene, sheets, smaller, sources, tastes, tidy, undo, updates
 from .play import for_code
 
 INSTRUCTIONS = """Free game art (CC0, and credit-only CC-BY when the user allows it), for any game project. Use it whenever a game needs tilesets, models, textures, skies, sprites, effects, UI, sounds, voices or animations,
@@ -47,6 +47,7 @@ Don't leave grey boxes or build stand-in art in code when something here fits.
    A character without the moves the game needs? Pass moves=<id of an animation asset> and clips="Walk_Loop, Sword_Attack": they are fitted to its body.
    The set stops looking like one? asset_audit lists those reasons: find the piece picked for another one.
 5. asset_finalize swaps in the final art at the same path, so no code changes. It says when a sprite or model would float or sink: ask the user, then feet=true. asset_audit lists the placeholders still left; asset_remove takes out one the game no longer needs.
+   The old art was better? asset_restore with the slot shows both and puts it back.
    For heavy GLBs seen at a distance, especially in web games, asset_lod makes lighter copies with glTF Transform. Pass ratios=[0.75, 0.5, 0.25] for several levels.
    With Blender installed, pass compare=true to check the result. Use the original up close. Skip it when the engine already handles LODs.
    If the user wants LODs with placement and final art, set lod="auto" or a list of ratios on asset_place or project_style. Otherwise use asset_lod again after asset_finalize.
@@ -1059,7 +1060,7 @@ _PLAYS = {
 def asset_place(project: Project, asset_id: Annotated[str, _about("An id from asset_search, after looking at it with asset_preview. With slots of separate files: the pack they are in, or empty.")] = "", slot: Slot = "",
                 format: Annotated[str, _about("Models: glb (default, one file; made with Blender, if it is installed, when a model only has fbx or obj), fbx (default for Unity) or obj. Pictures: webp or jpg, for a smaller download in a web or Godot game; clear, for an svg icon without the solid square behind it. Sounds: mp3, for WAV or FLAC in a web or Godot game. By default FLAC becomes WAV, a still GIF becomes PNG and a moving GIF becomes sheet.png with frame times in sheet.json.")] = "",
                 resolution: Annotated[str, _about("1k, 2k or 4k, for Poly Haven, ambientCG, LazyTextures and TextureCan. For Grab3D and the Met, 2k takes the full file instead of the light one.")] = "1k",
-                replace: Annotated[bool, _about("Swap the placeholder already in this slot; its old files are deleted.")] = False, option: Option = "",
+                replace: Annotated[bool, _about("Swap the placeholder already in this slot. The old one is kept outside the game: asset_restore puts it back.")] = False, option: Option = "",
                 why: Annotated[str, _about("One line on why this one fits the game: the look, colors, size or pack it was matched on. asset_audit lists it.")] = "",
                 moves: Annotated[str, _about("Characters only: the id of another asset, like an animation library, whose clips to put on this one. Both need two arms and two legs, or both go on four legs (for a dog, a cow or a horse: mesh2motion:animal-moves or mesh2motion:horse-moves). An animal that stands on four legs needs no skeleton: it gets one.")] = "",
                 clips: Annotated[str, _about("Which clips, like 'Walk_Loop, Sword_Attack'. With moves: those to put on it, and any of its own it should keep; empty: one each for standing, walking, running, attacking, getting hit and dying. Without moves: the only ones of its own the model keeps, so it can be a fraction of the size.")] = "",
@@ -1173,6 +1174,9 @@ def _meant_for(asset_id, format, max_px, sound):
     return how
 
 
+_KEPT = "What was here before is kept on this computer. asset_restore with the slot shows old and new side by side, and with earlier=1 puts the old one back."
+
+
 def _placed(project, asset_id, slot, format, resolution, replace, option, why, moves, clips, cut, pieces, play, max_px, sound="", lod=None):
     """Fills one slot. -> what to say about it, line by line"""
     lod_notes = []
@@ -1239,6 +1243,8 @@ def _placed(project, asset_id, slot, format, resolution, replace, option, why, m
         out += [f"{f}: {said}." for f in files if (said := fonts.warning(games.inside(games.root_of(project), f).read_bytes()))]
     out += games.measures(games.root_of(project), f"{option}/{slot}" if option else slot)
     out += lod_notes
+    if replace and undo.earlier(games.root_of(project), f"{option}/{slot}" if option else slot):
+        out.append(_KEPT)
     if gone:
         out += ["Removed with the old placeholder (check the code for these paths):", *(f"  {f}" for f in games.rows(gone))]
     out += games.fits(games.root_of(project), f"{option}/{slot}" if option else slot)
@@ -1337,12 +1343,39 @@ def asset_remove(project: Project, slot: Annotated[str, _about("A placeholder sl
     return "\n".join([f"Removed slot{'s' * (len(slots) > 1)} {', '.join(slots)}. Deleted (take these paths out of the game code):", *(f"  {f}" for f in gone)])
 
 
-@tool(online=True, idempotent=True)
-def asset_restore(project: Project) -> str:
-    """Bring back placeholders whose files are missing from the game: after a clone without the art, on another computer, or when a file was deleted. asset_audit names what is missing.
+def _swapped(root, slot, earlier):
+    """Shows what a slot held before, or puts it back."""
+    if earlier:
+        entry, gone = games.put_back(root, slot, earlier)
+        out = [f"{entry['title']} by {entry['author']} is back in slot {slot}:", *(f"  {f}" for f in games.rows(games.original_files(entry))),
+               f"Its record is as it was: {entry['status']}, {entry['license']}.", "What it replaced is kept as earlier=1."]
+        if entry.get("credit"):
+            out.append("It asks for credit: the game must show the line in ASSET_CREDITS.md under 'Credits the game must show'. The user has to know that.")
+        if gone:
+            out += ["Removed with what it replaced (check the code for these paths):", *(f"  {f}" for f in games.rows(gone))]
+        return "\n".join(out)
+    items, records = games.swapped(root, slot)
+    if len(items) == 1:
+        return f"Slot {slot} holds {records[0]['title']}. Nothing it held before is kept on this computer."
+    png, notes = preview.sheet(items)
+    out = [f"{n}. {r['title']} by {r['author']}, {r['license']}, {r['status']}: {f'earlier={n - 1} puts it back' if n > 1 else 'in the game now'}" for n, r in enumerate(records, 1)]
+    return ["\n".join([f"Slot {slot}, now and before:", *out, *(n for n in notes if "ids=['" not in n)]), Image(data=png, format="png")]
+
+
+@tool(online=True)
+def asset_restore(project: Project, slot: Annotated[str, _about("One slot whose art was swapped: shows what it holds now beside what it held before, and changes nothing yet. Empty: all files that are missing.")] = "", option: Option = "",
+                  earlier: Annotated[int, _about("With slot: put this one of its earlier art back, by its number in that picture. 1 is the last one it held. 0: only look.")] = 0):
+    """Bring back art: files that are missing, or what a slot held before it was swapped.
+    With slot: undo a swap. Look at old and new first, then pass earlier=1. The old art comes back at its path with its record and credit line as they were, also final art, and what it replaces is kept in its place, so this can be turned around too.
+    The last 5 of each slot are kept on this computer, outside the game.
+    Without slot: placeholders whose files are missing from the game: after a clone without the art, on another computer, or when a file was deleted. asset_audit names what is missing.
     It fetches them from where they came from, by the list in game-assets.json. Each must be the same as when it was placed and its license is checked again: a slot that fails either is not written, and the answer says why, while the others come back.
     Files that are there are never touched, also when they were changed. Final art can't be fetched: only its maker has it."""
     root = games.root_of(project)
+    if slot:
+        return _swapped(root, f"{option}/{slot}" if option else slot, earlier)
+    if earlier:
+        raise AssetError("earlier goes with slot. Nothing was changed.")
     back, failed = games.restore(root)
     out = [f"{len(back)} files are back:", *(f"  {f}" for f in back)] if back else ["Nothing was written." if failed else "No file is missing."]
     out += [f"Not back, slot {slot}: {why}" for slot, why in failed.items()]
@@ -1361,7 +1394,7 @@ def asset_finalize(project: Project, slot: Annotated[str, _about("A placeholder 
                    title: Annotated[str, _about("A name for it. Empty: the slot's name.")] = "",
                    feet: Annotated[bool, _about("Move a sprite's drawing inside its picture, so its feet stand where the old ones stood. A model (glb): give it the pivot and the size of the old one. Only with the user's yes.")] = False,
                    lod: LodSetting = None) -> str:
-    """Swap a placeholder for the final art at the same path, so the game code stays as it is. The placeholder's files are overwritten.
+    """Swap a placeholder for the final art at the same path, so the game code stays as it is. The placeholder is kept outside the game: asset_restore puts it back.
     Use it when someone made or generated the real art; asset_place is for free placeholders. author, license and source are recorded
     as given: ask the user if you don't know them, don't guess. asset_audit then counts the slot as final.
     The answer says when a sprite's feet, or a model's pivot and size, are not what the old ones were, so it would float or sink: feet=true puts that right.
@@ -1375,7 +1408,7 @@ def asset_finalize(project: Project, slot: Annotated[str, _about("A placeholder 
         slots, said = games.correct(games.root_of(project), slot, author=author, license=license, source=source, title=title)
         return "\n".join([f"Credit corrected in {', '.join(slots)}. No art was changed.", *said])
     files, said = games.finalize(games.root_of(project), slot, path, author, license, source, title, feet, lod_setting=lod)
-    return "\n".join([f"Slot {slot} now holds the final art:", *(f"  {f}" for f in files), *said])
+    return "\n".join([f"Slot {slot} now holds the final art:", *(f"  {f}" for f in files), *said, *([_KEPT] if undo.earlier(games.root_of(project), slot) else [])])
 
 
 @tool(read_only=True)
@@ -1684,7 +1717,7 @@ def _browse(args):
         data = games.load(games.root_of(game))
         used = data["assets"].get(slot)
         if used and used["status"] != "final" and not replace:
-            return {"ask": "replace", "says": f"{slot} is already {used['title']} by {used['author']}. Its files are deleted if you swap it."}
+            return {"ask": "replace", "says": f"{slot} is already {used['title']} by {used['author']}. If you swap it, it is kept on this computer, and asset_restore can put it back."}
         asset = sources.find(asset_id)[1]
         if asset.credit and not data["style"].get("credit"):
             if not credit:

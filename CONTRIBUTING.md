@@ -27,6 +27,7 @@ To try your branch in a client, point it at your copy: `claude mcp add game-asse
 | `game_assets/glb.py`, `meshopt.py`, `motion.py`, `fourlegs.py`, `skeleton.py`, `blender_*.py` | Models: packing to .glb, unpacking compressed ones, putting animations on another character or animal, making a skeleton for a still animal, renders |
 | `game_assets/sheets.py`, `joins.py`, `play.py` | Sprite sheets and tilesets: cutting them up, which piece goes where, animations for the engine |
 | `game_assets/smaller.py`, `feet.py`, `swap.py` | Smaller files for the web, and sprites and models that stay on the ground when the art is swapped |
+| `game_assets/undo.py` | Keeps what a slot held before a swap, outside the game, so it can be put back |
 | `game_assets/lod.py`, `rig_lod.py`, `lod_quality.py` | Lower-detail GLBs, rig checks and optional visual comparisons with Blender |
 | `game_assets/atlas.py` | Packing material maps into atlases with a shared UV layout |
 | `game_assets/primitives.py` | Joining compatible atlas triangles, applying node transforms for optional cross-mesh joins and estimating draw calls |

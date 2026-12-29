@@ -1,0 +1,112 @@
+"""Keeps the art a slot held before it was swapped, so a swap can be looked at again and turned around.
+It lies on this computer and outside the game, so old art is never committed or shipped by accident."""
+import hashlib
+import io
+import json
+import time
+import zipfile
+from contextlib import contextmanager
+
+from . import HOME, labels, net
+from .sources import AUDIO_EXT, IMAGE_EXT, MODEL_EXT, Asset, Source
+
+KEPT = HOME / "swapped"
+MOST = 5  # for each slot
+ROOM = 2 * 2**30  # bytes for all games together
+_FILES = "files/"
+
+
+def _folder(root, slot):
+    return KEPT / hashlib.sha256(str(root).encode()).hexdigest()[:16] / slot.replace("/", ".")
+
+
+def _when(path):
+    return int(path.stem.partition("-")[0])
+
+
+def _out_first(path):
+    """Final art goes last: a placeholder can be fetched again, what someone made perhaps not."""
+    return path.stem.endswith("-final"), _when(path)
+
+
+def earlier(root, slot):
+    """What the slot held before, the newest first."""
+    return sorted(_folder(root, slot).glob("*.zip"), key=_when, reverse=True)
+
+
+def read(path):
+    """-> (its record in game-assets.json, {path in the game: bytes})"""
+    with zipfile.ZipFile(path) as z:
+        return json.loads(z.read("record.json")), {n.removeprefix(_FILES): z.read(n) for n in z.namelist() if n.startswith(_FILES)}
+
+
+def _same(entry, own):
+    return sorted(entry["files"][rel] for rel in own)
+
+
+def _drop(paths):
+    for path in paths:
+        try:
+            path.unlink(missing_ok=True)
+        except OSError:  # another session reads it right now: next time
+            pass
+
+
+def _make_room(new):
+    _drop(sorted((p for p in new.parent.glob("*.zip") if p != new), key=_out_first)[:-(MOST - 1)])
+    sizes = {p: p.stat().st_size for p in KEPT.glob("*/*/*.zip") if p.exists()}
+    total = sum(sizes.values())
+    for path in sorted(sizes.keys() - {new}, key=_out_first):
+        if total <= ROOM:
+            break
+        total -= sizes[path]
+        _drop([path])
+
+
+@contextmanager
+def keeping(root, slot, entry, own, contents, taken=None):
+    """Around a swap: keeps what the slot holds until now, and lets go of it again when the swap fails.
+    own: the slot's own files, without copies that can be made again. contents: {path in the game: bytes} of all that is there. taken: the kept one that goes back into the game."""
+    same = _same(entry, own)
+    path = _folder(root, slot) / f"{time.time_ns()}{'-final' if entry['status'] == 'final' else ''}.zip"
+    with zipfile.ZipFile(data := io.BytesIO(), "w", zipfile.ZIP_DEFLATED, compresslevel=1) as z:
+        z.writestr("record.json", json.dumps(entry | {"own": own}))
+        for rel, content in contents.items():
+            z.writestr(_FILES + rel, content)
+    net.write_atomic(path, data.getvalue())
+    try:
+        yield
+    except BaseException:
+        _drop([path])
+        raise
+    _drop([p for p in earlier(root, slot) if p == taken or p != path and _same(r := read(p)[0], r["own"]) == same])  # the same art once
+    _make_room(path)
+
+
+class Shelf(Source):
+    """Art of one slot, as a source the preview can draw: what the game has now, and what it had before."""
+    name = "swapped"
+
+    def __init__(self):
+        self.files = {}
+
+    def add(self, entry, own, contents, said):
+        files = {rel.rpartition("/")[2]: contents[rel] for rel in own if rel in contents}
+        ext = {f.rpartition(".")[2].lower() for f in files}
+        kind = "model" if ext & set(MODEL_EXT) else "audio" if ext & set(AUDIO_EXT) else "font" if ext & set(labels.FONT_EXT) else entry["kind"]
+        if kind == "model" and len(files) == 1:
+            files = {f"model.{next(iter(ext))}": next(iter(files.values()))}
+        asset = Asset("swapped:" + hashlib.sha256("".join(_same(entry, own)).encode()).hexdigest()[:16], self.name, entry["title"], "sprite" if kind == "effect" else kind, entry["author"], "",
+                      pack=said, formats=sorted(ext))
+        self.files[asset.id] = files
+        return self, asset
+
+    def thumb(self, asset):
+        files = self.files[asset.id]
+        if asset.kind == "model":
+            return None
+        pictures = [f for f in files if asset.kind == "font" or f.lower().endswith((*IMAGE_EXT, "hdr", "exr"))]
+        return files[min(pictures, key=lambda f: (not f.startswith("color."), f))] if pictures else next(iter(files.values()))
+
+    def fetch(self, asset, fmt, resolution):
+        return self.files[asset.id]

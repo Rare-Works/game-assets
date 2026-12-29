@@ -342,7 +342,7 @@ func put(agreed: Array = []) -> void:
 	if a.is_pack:
 		look(1, a.id)
 	elif used and not "swap" in agreed:
-		question("%s is already %s by %s. Its files are deleted if you swap it." % [name, used.title, used.author], "Swap it", agreed + ["swap"])
+		question("%s is already %s by %s. If you swap it, it is kept on this computer, and asset_restore can put it back." % [name, used.title, used.author], "Swap it", agreed + ["swap"])
 	elif a.asks_credit and not game.get("style", {}).get("credit", false) and not "credit" in agreed:
 		question("%s asks for credit (%s). Your game then has to show the line in ASSET_CREDITS.md. This allows such art in this game from now on." % [a.author, a.license], "I will credit them", agreed + ["credit"])
 	else:

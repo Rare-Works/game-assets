@@ -229,7 +229,7 @@ namespace RareWorks.GameAssets
             var name = slot.Trim();
             var game = Tool.Listed();
             var used = (game["assets"] as JObject)?[name];
-            if (used != null && !Ask($"{name} is already {used["title"]} by {used["author"]}. Its files are deleted if you swap it.", "Swap it")) return Task.CompletedTask;
+            if (used != null && !Ask($"{name} is already {used["title"]} by {used["author"]}. If you swap it, it is kept on this computer, and asset_restore can put it back.", "Swap it")) return Task.CompletedTask;
             var pay = a.asksCredit && !((bool?)game["style"]?["credit"] ?? false);
             if (pay && !Ask($"{a.author} asks for credit ({a.license}). Your game then has to show the line in ASSET_CREDITS.md. This allows such art in this game from now on.", "I will credit them")) return Task.CompletedTask;
             return Work($"Getting {a.title}...", async () =>

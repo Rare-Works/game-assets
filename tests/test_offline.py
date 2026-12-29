@@ -37,7 +37,7 @@ from pathlib import Path
 import pytest
 from PIL import Image, ImageDraw, ImageFont, PngImagePlugin
 
-from game_assets import AssetError, alike, atlas, browse, choices, convert, famous, fbx, fonts, fourlegs, glb, joins, keys, labels, languages, licenses, lod, lod_quality, materials, meshopt, motion, net, packs, preview, project, scene, server, sheets, skeleton as skeletons, smaller, sources, swap, tastes, tidy, unity, updates
+from game_assets import AssetError, alike, atlas, browse, choices, convert, famous, fbx, fonts, fourlegs, glb, joins, keys, labels, languages, licenses, lod, lod_quality, materials, meshopt, motion, net, packs, preview, project, scene, server, sheets, skeleton as skeletons, smaller, sources, swap, tastes, tidy, undo, unity, updates
 
 KENNEY = "Tiny Town (1.1)\nCreated/distributed by Kenney (www.kenney.nl)\nLicense: (Creative Commons Zero, CC0)\nhttp://creativecommons.org/publicdomain/zero/1.0/"
 
@@ -123,6 +123,7 @@ SHARED = labels.shared  # the real one, for the tests of shared labels
 @pytest.fixture(autouse=True)
 def own_home(tmp_path, monkeypatch):
     monkeypatch.setattr(net, "HOME", tmp_path / "home")
+    monkeypatch.setattr(undo, "KEPT", tmp_path / "home" / "swapped")
     monkeypatch.setattr(labels, "LABELS", tmp_path / "home" / "labels.json")
     monkeypatch.setattr(tastes, "TASTES", tmp_path / "home" / "tastes.json")
     monkeypatch.setattr(server, "_slow", {})
@@ -1611,6 +1612,126 @@ def test_final_art_keeps_the_credit_it_owes(library, game, monkeypatch):
     assert "No credit line was written" in server.asset_finalize(str(game), "oak", str(art), "Bo", "CC-BY", page + "-3")
     assert "credit" not in server.asset_finalize(str(game), "oak", str(art), "Ann", "owned by the studio", "drawn by hand")
     assert not shown()
+
+
+def barrels(library, game, *colors, engine="web", first=0):
+    """One slot that held each of these, the last one now. -> {color: the bytes}"""
+    art = {c: png_of(Image.new("RGBA", (24, 24), c)) for c in colors}
+    library("a", {"License.txt": KENNEY} | {f"Tiles/{c}.png": data for c, data in art.items()})
+    project.set_style(game, {"engine": engine})
+    for n, c in enumerate(colors[first:], first):
+        server.asset_place(str(game), f"library:a:Tiles/{c}.png", "barrel", replace=n > 0, why=f"the {c} one")
+    return art
+
+
+def test_a_swap_can_be_seen_and_undone(library, game):
+    art = barrels(library, game, "red")
+    before, path = (game / project.MANIFEST).read_text(), game / "public/assets/sprites/barrel.png"
+    assert "Nothing it held before" in server.asset_restore(str(game), "barrel")
+    art = barrels(library, game, "red", "blue", first=1)
+    assert path.read_bytes() == art["blue"] and [p.name for p in game.rglob("*.zip")] == []
+    now = (game / project.MANIFEST).read_text()
+    said, picture = server.asset_restore(str(game), "barrel")
+    assert "1. blue.png" in said and "2. red.png" in said and "earlier=1 puts it back" in said and picture.data
+    assert (game / project.MANIFEST).read_text() == now  # looking changes nothing
+    out = server.asset_restore(str(game), "barrel", earlier=1)
+    assert "red.png by Kenney is back in slot barrel" in out and path.read_bytes() == art["red"]
+    assert json.loads((game / project.MANIFEST).read_text())["assets"] == json.loads(before)["assets"]
+    server.asset_restore(str(game), "barrel", earlier=1)  # and around again
+    assert path.read_bytes() == art["blue"] and json.loads((game / project.MANIFEST).read_text())["assets"] == json.loads(now)["assets"]
+    assert len(undo.earlier(game, "barrel")) == 1
+    for slot, n in (("barrel", 2), ("barrel", -1), ("crate", 1), ("crate", 0), ("", 1)):
+        with pytest.raises(AssetError):
+            server.asset_restore(str(game), slot, earlier=n)
+    path.write_bytes(b"painted over")
+    with pytest.raises(AssetError, match="changed by hand"):
+        server.asset_restore(str(game), "barrel", earlier=1)
+    assert path.read_bytes() == b"painted over"
+
+
+def test_final_art_can_go_back_and_forth(library, game, tmp_path):
+    art = barrels(library, game, "red")
+    (mine := tmp_path / "mine.png").write_bytes(png_of(Image.new("RGBA", (24, 24), "green")))
+    assert "asset_restore" in server.asset_finalize(str(game), "barrel", str(mine), "Sam", "owned", "made here")
+    path = game / "public/assets/sprites/barrel.png"
+    server.asset_restore(str(game), "barrel", earlier=1)
+    assert path.read_bytes() == art["red"] and project.load(game)["assets"]["barrel"]["status"] == "placeholder"
+    server.asset_restore(str(game), "barrel", earlier=1)
+    entry = project.load(game)["assets"]["barrel"]
+    assert path.read_bytes() == mine.read_bytes() and (entry["status"], entry["author"]) == ("final", "Sam") and "own" not in entry
+
+
+def test_a_swap_that_fails_keeps_nothing_and_loses_nothing(library, game, monkeypatch):
+    art = barrels(library, game, "red", "blue")
+    path, kept, manifest = game / "public/assets/sprites/barrel.png", undo.earlier(game, "barrel"), (game / project.MANIFEST).read_text()
+
+    def full(*_):
+        raise OSError(28, "No space left on device", "x")
+    monkeypatch.setattr(project, "_save_manifest", full)
+    with pytest.raises(AssetError):
+        server.asset_restore(str(game), "barrel", earlier=1)
+    assert path.read_bytes() == art["blue"] and undo.earlier(game, "barrel") == kept and (game / project.MANIFEST).read_text() == manifest
+
+
+def test_only_the_last_few_are_kept_and_final_art_the_longest(library, game, tmp_path, monkeypatch):
+    colors = ["red", "blue", "green", "white", "black", "pink", "gray", "gold"]
+    barrels(library, game, *colors)
+    assert [undo.read(p)[0]["title"] for p in undo.earlier(game, "barrel")] == [f"{c}.png" for c in ("gray", "pink", "black", "white", "green")]
+    server.asset_place(str(game), "library:a:Tiles/pink.png", "barrel", replace=True)  # one it had: no second copy of it later
+    server.asset_place(str(game), "library:a:Tiles/gold.png", "barrel", replace=True)
+    assert [undo.read(p)[0]["title"] for p in undo.earlier(game, "barrel")].count("pink.png") == 1
+    (mine := tmp_path / "mine.png").write_bytes(png_of(Image.new("RGBA", (24, 24), "green")))
+    server.asset_finalize(str(game), "barrel", str(mine), "Sam", "owned", "made here")
+    server.asset_restore(str(game), "barrel", earlier=1)
+    monkeypatch.setattr(undo, "ROOM", 1)  # nothing fits: what was just swapped out stays all the same
+    server.asset_place(str(game), "library:a:Tiles/red.png", "barrel", replace=True)
+    assert [undo.read(p)[0]["title"] for p in undo.earlier(game, "barrel")] == ["gold.png"]
+
+
+def test_undo_goes_by_what_the_game_takes_now(library, game, monkeypatch):
+    credit_art(library, monkeypatch, "Sam Lee")
+    server.project_style(str(game), credit=True)
+    project.place(game, f"library:a:{SHEET}", "oak")
+    line = project.credits(project.load(game))
+    library("b", {"License.txt": KENNEY, "Tiles/elm.png": png_of(Image.new("RGBA", (24, 24), "red"))})
+    project.place(game, "library:b:Tiles/elm.png", "oak", replace=True)
+    server.project_style(str(game), credit=False)
+    with pytest.raises(AssetError, match="asks only for credit"):
+        server.asset_restore(str(game), "oak", earlier=1)
+    server.project_style(str(game), credit=True)
+    assert "asks for credit" in server.asset_restore(str(game), "oak", earlier=1)
+    assert project.credits(project.load(game)) == line and line
+
+
+def test_undo_brings_unitys_settings_back_under_the_same_id(library, game):
+    barrels(library, game, "red", engine="unity")
+    path = next(game.rglob("barrel.png"))
+    meta = path.with_name("barrel.png.meta")
+    meta.write_text("guid: " + "a" * 32 + "\nfilterMode: 0\n")
+    server.asset_place(str(game), "library:a:Tiles/red.png", "barrel", replace=True)
+    assert undo.earlier(game, "barrel") == []  # the same art again is no swap
+    library("a", {"License.txt": KENNEY, "Tiles/blue.png": png_of(Image.new("RGBA", (24, 24), "blue"))})
+    server.asset_place(str(game), "library:a:Tiles/blue.png", "barrel", replace=True)
+    meta.write_text("guid: " + "a" * 32 + "\nfilterMode: 1\n")
+    server.asset_restore(str(game), "barrel", earlier=1)
+    assert "filterMode: 0" in meta.read_text()
+    meta.write_text("guid: " + "b" * 32 + "\n")  # another id by now: scenes go by that one
+    server.asset_restore(str(game), "barrel", earlier=1)
+    assert "b" * 32 in meta.read_text()
+
+
+def test_undo_takes_out_files_only_the_new_art_had(library, game):
+    folder = "public/assets/models"
+    library("a", {"License.txt": KENNEY, "Models/one.glb": (box := boxes_glb(((0, 0, 0), (1, 1, 1)))), "Models/two.obj": b"v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n"})
+    project.place(game, "library:a:Models/one", "barrel")
+    project.place(game, "library:a:Models/two", "barrel", fmt="obj", replace=True)
+    assert not (game / f"{folder}/barrel.glb").exists()
+    out = server.asset_restore(str(game), "barrel", earlier=1)
+    assert "Removed with what it replaced" in out and (game / f"{folder}/barrel.glb").read_bytes() == box and not (game / f"{folder}/barrel.obj").exists()
+    (game / f"{folder}/barrel.obj").write_bytes(b"the user's own")
+    with pytest.raises(AssetError, match="did not put it there"):
+        server.asset_restore(str(game), "barrel", earlier=1)
+    assert (game / f"{folder}/barrel.obj").read_bytes() == b"the user's own" and (game / f"{folder}/barrel.glb").read_bytes() == box
 
 
 def test_a_wrong_credit_is_put_right_without_the_art(library, game, monkeypatch, tmp_path):

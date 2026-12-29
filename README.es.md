@@ -91,7 +91,7 @@ El agente busca con palabras clave en inglés, porque la mayoría de los recurso
 Para cambiar automáticamente a las copias ligeras: [three.js](docs/web-lod.md), [Godot](docs/godot-lod.md), [Unity](docs/unity-lods.md), [Unreal](docs/unreal-lod.md). Si un juego de three.js tiene muchos objetos fijos iguales, como vallas, [este script auxiliar](docs/web-instancing.md) los dibuja juntos.
 
 ## Poner los recursos finales
-Cuando la versión final está lista, `asset_finalize` la pone en la misma ruta. Te avisa si los pies de un sprite ya no están en el mismo sitio, si un modelo 3D tiene otro punto de origen, tamaño u orientación, o si le faltan animaciones o huesos. Si estás de acuerdo, corrige la posición, el origen y el tamaño en la copia del juego. Tu propio archivo no se modifica. La versión modificada de un recurso CC-BY conserva su crédito. ¿El nombre de un autor está mal escrito? Dilo: sin `path`, la herramienta solo corrige el crédito.
+Cuando la versión final está lista, `asset_finalize` la pone en la misma ruta. Te avisa si los pies de un sprite ya no están en el mismo sitio, si un modelo 3D tiene otro punto de origen, tamaño u orientación, o si le faltan animaciones o huesos. Si estás de acuerdo, corrige la posición, el origen y el tamaño en la copia del juego. Tu propio archivo no se modifica. La versión modificada de un recurso CC-BY conserva su crédito. ¿El nombre de un autor está mal escrito? Dilo: sin `path`, la herramienta solo corrige el crédito. ¿Era mejor el anterior? `asset_restore` muestra el antiguo y el nuevo uno al lado del otro y vuelve a poner el antiguo en su sitio.
 
 ## Sin agente
 Para ver y elegir recursos en el navegador:

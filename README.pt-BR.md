@@ -91,7 +91,7 @@ O agente pesquisa com palavras-chave em inglês, porque a maioria dos assets tem
 Para trocar automaticamente para as cópias leves: [three.js](docs/web-lod.md), [Godot](docs/godot-lod.md), [Unity](docs/unity-lods.md), [Unreal](docs/unreal-lod.md). Se um jogo em three.js tem muitos objetos fixos iguais, como cercas, [este script auxiliar](docs/web-instancing.md) desenha todos juntos.
 
 ## Trocar pelos assets finais
-Quando a versão final fica pronta, o `asset_finalize` a coloca no mesmo caminho. Ele avisa se os pés de um sprite não estão mais no mesmo lugar, se um modelo 3D tem outro ponto de origem, tamanho ou direção, ou se faltam animações ou ossos. Se você concordar, ele corrige a posição, a origem e o tamanho na cópia do jogo. O seu próprio arquivo não é alterado. A versão modificada de um asset CC-BY mantém o crédito. O nome de um autor está errado? É só dizer: sem `path`, a ferramenta corrige apenas o crédito.
+Quando a versão final fica pronta, o `asset_finalize` a coloca no mesmo caminho. Ele avisa se os pés de um sprite não estão mais no mesmo lugar, se um modelo 3D tem outro ponto de origem, tamanho ou direção, ou se faltam animações ou ossos. Se você concordar, ele corrige a posição, a origem e o tamanho na cópia do jogo. O seu próprio arquivo não é alterado. A versão modificada de um asset CC-BY mantém o crédito. O nome de um autor está errado? É só dizer: sem `path`, a ferramenta corrige apenas o crédito. O anterior era melhor? O `asset_restore` mostra o antigo e o novo lado a lado e coloca o antigo de volta no lugar.
 
 ## Sem agente
 Para ver e escolher assets no navegador:

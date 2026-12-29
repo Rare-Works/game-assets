@@ -91,7 +91,7 @@ L'agent traduit votre demande en mots-clés anglais, car la plupart des ressourc
 Pour passer automatiquement aux copies légères : [three.js](docs/web-lod.md), [Godot](docs/godot-lod.md), [Unity](docs/unity-lods.md), [Unreal](docs/unreal-lod.md). Si un jeu three.js contient beaucoup d'objets fixes identiques, comme des clôtures, [cet assistant](docs/web-instancing.md) les dessine ensemble.
 
 ## Passer aux ressources finales
-Quand la version finale est prête, `asset_finalize` la met au même chemin. L'outil vous prévient si les pieds d'un sprite ne sont plus au même endroit, ou si un modèle 3D a un autre point d'origine, une autre taille ou orientation, ou s'il lui manque des animations ou des os. Avec votre accord, il corrige la position, l'origine et la taille dans la copie du jeu. Votre propre fichier n'est jamais modifié. La version modifiée d'une ressource CC-BY garde son crédit. Le nom d'un auteur est mal écrit ? Dites-le : sans `path`, l'outil corrige seulement le crédit.
+Quand la version finale est prête, `asset_finalize` la met au même chemin. L'outil vous prévient si les pieds d'un sprite ne sont plus au même endroit, ou si un modèle 3D a un autre point d'origine, une autre taille ou orientation, ou s'il lui manque des animations ou des os. Avec votre accord, il corrige la position, l'origine et la taille dans la copie du jeu. Votre propre fichier n'est jamais modifié. La version modifiée d'une ressource CC-BY garde son crédit. Le nom d'un auteur est mal écrit ? Dites-le : sans `path`, l'outil corrige seulement le crédit. L'ancienne version était mieux ? `asset_restore` montre l'ancienne et la nouvelle côte à côte et remet l'ancienne à sa place.
 
 ## Sans agent
 Pour parcourir et choisir des ressources dans le navigateur :
