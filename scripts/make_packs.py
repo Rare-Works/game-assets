@@ -93,7 +93,7 @@ def hoakit(repo, ref, folder):
 def hoakit_facts(file, a):
     """What their catalog measured, in a few words."""
     if a["kind"] == "sound":
-        return f"{a['seconds']:g} seconds{', loops' if a['loop'] else ''}"
+        return f"{a['seconds']:g} s{', loops' if a['loop'] else ''}"
     if a["kind"] == "effect":
         return f"{a['frames']} frames of {a['frame_size']}x{a['frame_size']}px at {a['fps']} a second{', loops' if a['loop'] else ', plays once'}"
     if a["kind"] == "background":

@@ -3009,7 +3009,8 @@ def test_hoakit_says_what_its_catalog_measured():
     assert not [i for i in one if i.endswith((".gif", ".jpg", ".fnt", "HoaKitPixel.png"))]  # pictures of the art and a second copy of the font
     bed = one["psx-horror-props:hospital_bed"]
     assert bed.metres == (0.95, 1.066, 2.087) and bed.triangles == 412  # its catalog has z up, the file has y up
-    assert one["psx-horror-sounds:ambience/amb_hospital_calm.ogg"].detail == "20 seconds, loops"
+    calm = one["psx-horror-sounds:ambience/amb_hospital_calm.ogg"]
+    assert calm.detail == "20 s, loops" and server._short([calm], {})[0].endswith(" | 20 s")
     boom = one["pixel-vfx:explosions/explosion_large.png"]
     assert boom.narrow == "effect" and boom.detail == "12 frames of 64x64px at 12 a second, plays once"
     assert one["psx-horror-monsters:patient"].detail == "clips: idle, walk, attack, scream, hit, death"
