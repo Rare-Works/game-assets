@@ -3208,6 +3208,16 @@ class Library(Source):
             net.write_atomic(FOLDERS, json.dumps(sorted({str(p) for p in [*self.folders(), path]}), indent=1, ensure_ascii=False).encode())
         return [key for key, p in self.zips().items() if p.is_relative_to(path)]
 
+    def remove_folder(self, path):
+        """Stops reading a folder the user added, also one that is gone by now. Nothing in it is touched. -> the folder"""
+        path = Path(path).expanduser().resolve()
+        with net.locked(FOLDERS):
+            added = self.folders()
+            if path not in added:
+                raise AssetError(f"{path} is not a folder the user added. " + (f"Added: {', '.join(map(str, added))}." if added else "None was added."))
+            net.write_atomic(FOLDERS, json.dumps([str(p) for p in added if p != path], indent=1, ensure_ascii=False).encode())
+        return path
+
     def zips(self):
         return packs.find(LIBRARY, self.folders(), lambda name: bool(kind_of(name)) or bool(license_files([name])))
 

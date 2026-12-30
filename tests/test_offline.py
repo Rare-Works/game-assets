@@ -6818,6 +6818,35 @@ def test_a_folder_somewhere_else(library, game, tmp_path, monkeypatch, capsys):
     with pytest.raises(AssetError, match="Not a folder"):
         sources.SOURCES["library"].add_folder(tmp_path / "nothing")
 
+    def without(folder):
+        monkeypatch.setattr(sys, "argv", ["game-assets", "folder", str(folder), "--remove"])
+        server.main()
+    without(art)
+    assert "no longer searched" in capsys.readouterr().out and sorted(art.rglob("*")) == before
+    assert set(sources.SOURCES["library"].zips()) == {"One Pack"}
+    with pytest.raises(AssetError, match="not a folder the user added. Added: .*One Pack"):
+        sources.SOURCES["library"].remove_folder(art)
+    sources.SOURCES["library"].add_folder(art)  # what was noted on its packs is still known
+    assert sources.find("library:My Art/Rocks:PNG/oak rock.png")[1].look == "pixel"
+    one.rename(tmp_path / "Moved")  # a folder that is gone can be taken out too
+    without(one)
+    assert sources.SOURCES["library"].folders() == [art]
+
+
+def test_a_note_on_a_pack_can_be_deleted(library, game):
+    library("Loot", {"torch.png": PNG})
+    server.library_note("Loot", look="pixel", license="CC0", page="https://example.com/loot", stated_by="the user")
+    with pytest.raises(AssetError, match="alone. Nothing was changed"):
+        server.library_note("Loot", look="pixel", remove=True)
+    assert project.place(game, "library:Loot:torch.png", "torch")
+    assert "BLOCKED" in server.library_note("Loot", remove=True)  # its license was only in the note
+    assert not list(sources.LIBRARY.glob("*.source.json")) and "Loot" in sources.SOURCES["library"].zips()
+    assert all((game / f).exists() for f in project.load(game)["assets"]["torch"]["files"])
+    with pytest.raises(AssetError, match="no license"):
+        project.place(game, "library:Loot:torch.png", "torch2")
+    with pytest.raises(AssetError, match="no note on Loot"):
+        server.library_note("Loot", remove=True)
+
 
 def test_a_unity_package_never_fills_the_drive(library, monkeypatch):
     path = sources.LIBRARY / "Huge.unitypackage"

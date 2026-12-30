@@ -1064,7 +1064,8 @@ def asset_place(project: Project, asset_id: Annotated[str, _about("An id from as
                 max_px: Annotated[int, _about("Make a picture, or the pictures on a model, at most this many pixels long, like 1024. For big paintings, textures and models; not for pixel art. 0: as it is.")] = 0,
                 slots: Annotated[dict[str, str] | None, _about("Instead of slot: several slots at once. With cut, the pieces of one sheet: {'floor': '272-279', 'chest': '573, 574'}. Without cut, a separate file for each: {'chest': 'chest.glb', 'coin': 'coin.glb'} with the pack as asset_id, or full asset ids. The end of a name is enough when one file fits, and {'walk': 'walk_000-018'} fills walk-000 to walk-018. format, max_px, why and the rest then go for all of them.")] = None,
                 lod: LodSetting = None) -> str:
-    """Check an asset's license at its source, then download it into the game as a placeholder and record its source and license (game-assets.json, ASSET_CREDITS.md).
+    """Put one asset or many in the game, in one call: slot for one, slots for a whole list, also from different packs and sources.
+    It checks each license at its source, then downloads the files into the game as placeholders and records where they came from (game-assets.json, ASSET_CREDITS.md).
     Use it once the pick is made; point the game code at the path it returns. Final art goes in with asset_finalize instead.
     Anything that is not clearly CC0 is refused, except credit-only art when project_style has credit=true.
     lod overrides the project for these models. The originals stay placed if the optional copies fail."""
@@ -1592,17 +1593,28 @@ def library_note(zip_name: Annotated[str, _about("The pack's name as asset_sourc
                  tags: Tags = "", author: Annotated[str, _about("Who made the art.")] = "",
                  page: Annotated[str, _about("The https link the license was read on.")] = "",
                  license: Annotated[str, _about("Only for a pack with no license file: what the download page says, like CC0 or CC-BY 4.0.")] = "",
-                 stated_by: Annotated[str, _about("Who read the license on that page, like 'the user'.")] = "") -> str:
+                 stated_by: Annotated[str, _about("Who read the license on that page, like 'the user'.")] = "",
+                 remove: Annotated[bool, _about("Delete the note on this pack, with all it says. Goes with zip_name alone.")] = False) -> str:
     """Describe a pack the user downloaded themselves: a zip, folder or Unity package in the library folder, or in a folder added with `game-assets folder`. For art from the online sources, use asset_label instead.
     look, view, tile_px and tags make it easier to find: set them after a preview. Calling it again changes only what you give.
     It writes a note file in the library folder, never in the pack. license, page and stated_by are only for a pack with no license file inside:
     the user reads the license on the download page and says what it is.
     CC0, or a credit-only license (CC-BY, OGA-BY 3.0) that a project can allow with project_style(credit=true).
-    Never fill those in from a guess or from memory. A license file inside the pack always wins."""
+    Never fill those in from a guess or from memory. A license file inside the pack always wins.
+    remove=true deletes the note, when it is wrong or no longer wanted. The pack itself stays, and so does its art in games."""
     library = sources.SOURCES["library"]
     path = library.zips().get(zip_name)
     if not path:
         raise AssetError(f"No pack called {zip_name}. There are: {', '.join(library.zips()) or 'none yet'}.")
+    if remove:
+        if any([look, view, tile_px, tags, author, page, license, stated_by]):
+            raise AssetError("remove goes with zip_name alone. Nothing was changed.")
+        with net.locked(library.note_path(path)):
+            if not library.note_path(path).exists():
+                raise AssetError(f"There is no note on {zip_name}.")
+            library.note_path(path).unlink()
+        got = library.pack_license(path, next((t[1] for t in library.scan(path)[2]), ""))
+        return f"Deleted the note on {zip_name}. The pack is still there. License: {got['license'] or got['credit'] or 'BLOCKED, ' + got['reason']}"
     look, view = _labels(look, view)
     if license:
         if not (page.startswith("https://") and stated_by.strip()):
@@ -1674,6 +1686,7 @@ def main():
     page.add_argument("--no-open", action="store_true", help="only print the address")
     folder = commands.add_parser("folder", help="also search the packs in a folder of yours; nothing in it is changed")
     folder.add_argument("path")
+    folder.add_argument("--remove", action="store_true", help="stop searching a folder you added; the folder itself stays as it is")
     commands.add_parser("sources", help="list the sources")
     key = commands.add_parser("key", help="save or remove an API key in this computer's password store")
     key.add_argument("site", choices=keys.SITES)
@@ -1752,6 +1765,8 @@ def _command(args):
         print(asset_restore(str(Path(args.project).resolve())))
     elif args.command == "kept":
         print(_kept(args.project and str(Path(args.project).resolve()), args.clear))
+    elif args.command == "folder" and args.remove:
+        print(f"{sources.SOURCES['library'].remove_folder(args.path)} is no longer searched. Nothing in it was changed, art from it stays in your games, and notes on its packs come back if you add it again.")
     elif args.command == "folder":
         found = sources.SOURCES["library"].add_folder(args.path)
         print(f"Added. {len(found)} packs found" + (f": {', '.join(found[:20])}" + (" ..." if len(found) > 20 else "") if found else ". It is searched as soon as it holds zips, Unity packages or art."))
