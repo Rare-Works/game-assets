@@ -85,6 +85,7 @@ class Source:
     museum = False  # photos and scans of real objects
     at_once = 4  # questions a live site gets at a time, from all searches together
     credit_only = False  # all or nearly all it has asks for credit: a game that takes only CC0 needn't wait for it
+    only_placed = False  # its maker counts every model that is sent, so one is fetched to be placed and never just to look at it
     live = False  # a site that is asked for every search, not a catalog that is read once: a search waits only so long for it
 
     def ready(self, kind):
@@ -104,6 +105,18 @@ class Source:
     def _itself(self, asset):
         """The first of its files as its picture. None for a model, which gets drawn."""
         return None if asset.kind == "model" else self._read(asset, next(iter(asset.ref["files"].values())))
+
+
+def too_soon(source, asset):
+    """Whether looking at this model would be a download that its maker gives only for a placement."""
+    return getattr(source, "only_placed", False) and asset.kind == "model" and not net.kept(asset.ref["url"], None)
+
+
+def peek(source, asset, fmt, resolution):
+    """The files of an asset, only to look at them."""
+    if too_soon(source, asset):
+        raise AssetError(f"{asset.author} sends the model only when it is placed. Until then there is its picture.")
+    return source.fetch(asset, fmt, resolution)
 
 
 # ---------- word matching shared by the pack and library sources ----------
@@ -395,7 +408,7 @@ def moves_of(asset, end=math.inf):
         if "glb" not in asset.formats or "entry" in asset.ref and "files" not in asset.ref:
             return None
         with net.light(25 * 2**20, end):  # not every source says how big a model is
-            files = SOURCES[asset.source].fetch(asset, "glb", "1k")
+            files = peek(SOURCES[asset.source], asset, "glb", "1k")
         return next(([c[0] for c in glb.motion(data)["clips"]] for name, data in files.items() if name.endswith(".glb")), None)
     if asset.kind != "sprite" or not hasattr(SOURCES[asset.source], "in_pack"):
         return None
@@ -2579,6 +2592,7 @@ class GameAssetsCo(Catalog):
 class Horrd(Catalog):
     """Its maker said yes to this in issue 243: the list and the pictures are free to read, and a model is fetched only when somebody places it."""
     name = "horrd"
+    only_placed = True
     label = "Horrd (horrd.com), its own CC0 models in real-world size, all marked AI-made: furniture, kitchens, bathrooms, food, tools, street props, shops and buildings, very detailed"
     SITE = "https://horrd.com"
     SIZE = re.compile(r"(\d[\d.,]*?) [x×] (\d[\d.,]*?) [x×] (\d[\d.,]*)(?P<mm> mm)?")

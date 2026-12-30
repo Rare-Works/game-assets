@@ -2696,6 +2696,21 @@ def test_horrd_has_its_own_models_in_real_size(monkeypatch):
     assert source.fetch(a, "glb", "1k") == {"model.glb": b"glTF"}
 
 
+def test_a_model_that_is_only_for_placing_is_never_fetched_to_look_at_it(monkeypatch, tmp_path):
+    monkeypatch.setattr(net, "CACHE", tmp_path)
+    url, asked = "https://horrd.com/assets/files/home-1-model.glb", []
+    monkeypatch.setattr(net, "get", lambda url, *a, **k: asked.append(url) or png_of(Image.new("RGB", (8, 8))) if url.endswith(".png") else pytest.fail(f"fetched {url}"))
+    source = sources.Horrd()
+    a = sources.Asset("horrd:home-1", "horrd", "Wall hood", "model", "Horrd", "https://horrd.com/asset/home-1", formats=["glb"], ref={"key": "home-1", "url": url, "sha256": "", "ext": "glb", "thumb": "https://horrd.com/assets/files/home-1-preview.png"})
+    _, notes = preview.sheet([(source, a)])
+    assert any("only when it is placed" in n for n in notes) and len(asked) == 1
+    with pytest.raises(AssetError, match="only when it is placed"):
+        sources.moves_of(a)
+    net.write_atomic(net._cached(url), b"glTF")  # on this computer already, from a placement
+    monkeypatch.setattr(net, "get", lambda url, *a, **k: b"glTF")
+    assert not sources.too_soon(source, a) and sources.peek(source, a, "glb", "1k") == {"model.glb": b"glTF"}
+
+
 @pytest.mark.parametrize("says, wait, words", [("50", 50, "50 seconds"), ("18000", 18000, "5 hours"), ("9999999", net.LONGEST_WAIT, "25 hours"), ("date", 600, "10 minutes")])
 def test_a_site_that_says_how_long_to_wait_is_left_alone_until_then(monkeypatch, tmp_path, says, wait, words):
     asked = []

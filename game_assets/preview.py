@@ -43,7 +43,7 @@ def _render_models(todo, behind=False):
         if not fmt:
             return asset, None, f"only comes as {', '.join(asset.formats)}" if asset.formats else "a pack with no picture; open it to see its models"
         try:
-            return asset, {f: materials.fixed(asset, glb.healed(c)) if f.endswith(".glb") else c for f, c in source.fetch(asset, fmt, "1k").items()}, ""
+            return asset, {f: materials.fixed(asset, glb.healed(c)) if f.endswith(".glb") else c for f, c in sources.peek(source, asset, fmt, "1k").items()}, ""
         except AssetError as e:
             return asset, None, str(e)
         except Exception as e:  # as in pictures(): one odd record must not take the others with it
@@ -358,7 +358,7 @@ def _backs(models):
 def _seen_from(asset, source, back=None):
     """Drawings of a model that show which way it points: from above and from its side, then its back: the picture given, or one in gray. A list of (picture, where it is seen from, what it shows)."""
     try:
-        data = next(c for f, c in source.fetch(asset, "glb", "1k").items() if f.endswith(".glb"))
+        data = next(c for f, c in sources.peek(source, asset, "glb", "1k").items() if f.endswith(".glb"))
         faces = glb.solid(glb.healed(data))
     except (AssetError, OSError, StopIteration, ValueError, LookupError, TypeError, struct.error):
         faces = []
@@ -415,6 +415,8 @@ def _inside(source, asset):
     """Lines on the parts and clips of a model, which its picture doesn't show."""
     if not {"glb", "gltf"} & set(asset.formats):
         return []
+    if sources.too_soon(source, asset):
+        return [f"{asset.author} sends the model only when it is placed, so this is its picture alone"]
     try:
         came = next(c for f, c in source.fetch(asset, "glb", "1k").items() if f.endswith(".glb"))
         whole = glb.healed(came)

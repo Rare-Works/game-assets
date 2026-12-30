@@ -145,7 +145,7 @@ def app(search, place, project=""):
                 if asset.kind != "model":
                     raise ValueError
                 with nullcontext() if "glb" in asset.formats else _drawing:  # others are turned into glb by Blender
-                    files = source.fetch(asset, "glb", "1k")
+                    files = sources.peek(source, asset, "glb", "1k")
                 return self.answer(next(data for name, data in files.items() if name.endswith(".glb")), "model/gltf-binary")
             if path == "/sheet":
                 source, asset = sources.find(ask["id"])
