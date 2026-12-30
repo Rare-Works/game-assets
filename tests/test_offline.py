@@ -7753,6 +7753,50 @@ def test_a_chat_that_can_gets_cards_to_pick_from(library, monkeypatch):
     assert [c.type for c in plain.content] == ["text", "image"] and "cards" not in plain.content[0].text and not (plain.meta or {}).get("game-assets/gallery")
 
 
+def test_the_end_of_a_job_shows_what_went_into_the_game(library, game, monkeypatch):
+    import asyncio
+
+    from mcp.client import Client, advertise
+    from mcp.server.apps import APP_MIME_TYPE, EXTENSION_ID
+    Image.new("RGB", (64, 32), "red").save(red := io.BytesIO(), "PNG")
+    library("Kit", {"License.txt": KENNEY, "torch.png": red.getvalue(), "lamp.png": red.getvalue(), "step_1.wav": wav(0.2)})
+    server.asset_place(str(game), "library:Kit:torch.png", "walk", cut="32x32", slots=None, why="the red set")
+    server.asset_place(str(game), "library:Kit:lamp.png", "lights-lamp", why="the red set")
+    server.asset_place(str(game), "library:Kit:step_1.wav", "steps")
+    before = (game / "game-assets.json").read_bytes()
+
+    async def ask(extensions, **more):
+        async with Client(server.mcp, extensions=extensions) as c:
+            return await c.call_tool("asset_preview", {"project": str(game), **more})
+    shows = [advertise(EXTENSION_ID, {"mimeTypes": [APP_MIME_TYPE]})]
+    got = asyncio.run(ask(shows, placed=["*"]))
+    shown = got.meta["game-assets/gallery"]
+    assert [c["slot"] for c in shown["cards"]][-1] == "steps" and "lights-lamp" in [c["slot"] for c in shown["cards"]]  # a sound comes last
+    assert shown["placed"] and all(c["change"] and c["picture"] for c in shown["cards"]) and [c.type for c in got.content] == ["text"]
+    said = got.content[0].text
+    assert f"set {shown['set']}" in said and "library:Kit:lamp.png" in said and "replace=true" in said and said.count("the red set") == 1
+    plain = asyncio.run(ask([], placed=["lights-*"]))
+    assert [c.type for c in plain.content] == ["text", "image"] and "1. lights-lamp" in plain.content[0].text and "steps" not in plain.content[0].text
+    (game / next(iter(project.load(game)["assets"]["lights-lamp"]["files"]))).unlink()  # one that is gone doesn't take the others with it
+    assert [bool(c["picture"]) for c in asyncio.run(ask(shows, placed=["lights-lamp", "steps"])).meta["game-assets/gallery"]["cards"]] == [False, True]
+    assert (game / "game-assets.json").read_bytes() == before
+    for wrong, words in (({"placed": ["nope"]}, "No slot called nope"), ({"placed": ["*"], "ids": ["library:Kit:lamp.png"]}, "project alone"), ({"placed": ["*"], "project": ""}, "needs project"), ({}, "1 to 16")):
+        assert words in asyncio.run(ask(shows, **wrong)).content[0].text
+
+
+def test_cards_of_a_game_take_16_at_a_time_and_leave_final_art_alone(library, game, tmp_path):
+    library("Kit", {"License.txt": KENNEY, **{f"thing{chr(97 + n)}.png": PNG for n in range(18)}, **{f"walk_{n}.png": PNG for n in range(3)}})
+    server.asset_place(str(game), "library:Kit", slots={"walk": "walk_0-2"})
+    for n in range(17):
+        project.place(game, f"library:Kit:thing{chr(97 + n)}.png", f"thing-{chr(97 + n)}")
+    (tmp_path / "mine.png").write_bytes(PNG)
+    server.asset_finalize(str(game), "thing-a", str(tmp_path / "mine.png"), "Ann", "proprietary", "made for this game")
+    got = server._in_game(game, ["*"], True)
+    cards = {c["slot"]: c for c in got.meta["game-assets/gallery"]["cards"]}
+    assert len(cards) == 16 and "more slots: " in got.content[0].text and "thing-q" in got.content[0].text
+    assert not cards["thing-a"]["change"] and cards["thing-b"]["change"]
+
+
 def test_browse_hands_over_models_and_frames(page, library, game, monkeypatch):
     sheet = Image.new("RGBA", (128, 32))
     for x in range(4):

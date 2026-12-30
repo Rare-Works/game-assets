@@ -84,6 +84,7 @@ El agente busca con palabras clave en inglés, porque la mayoría de los recurso
 **También puedes decir:**
 - «Me encanta el neón, no me gustan los garabatos y no quiero nada hecho con IA». El agente te ofrece recordar esos gustos para todos tus juegos. Se guardan solo en tu ordenador.
 - «Más despacio». Entonces te enseña un grupo cada vez y espera tu respuesta. Con «más rápido» vuelve al ritmo normal.
+- «Enséñame lo que hay en mi juego». Verás los assets colocados como tarjetas, cada una con un botón «Change this» para cambiarlo. Al terminar un trabajo, el agente las muestra por su cuenta.
 - «No uses nunca más Sketchfab». Esa fuente no vuelve a salir en las búsquedas hasta que cambies de idea.
 - «Busca un personaje que camine, ataque y muera». Los que tienen esas animaciones salen primero.
 - «Haz que esta vaca camine». Si un modelo de animal inmóvil y sin esqueleto está de pie sobre cuatro patas separadas, la herramienta le crea un esqueleto a partir de su forma. Después puede caminar, correr, sentarse o dormir con una biblioteca de animaciones gratuita.

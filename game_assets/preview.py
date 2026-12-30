@@ -471,9 +471,10 @@ def _inside(source, asset):
 _told = set()  # the assets whose long list of clips was given since this program started
 
 
-def sheet(items, references=(), drawn=0, made=None):
+def sheet(items, references=(), drawn=0, made=None, closer=True):
     """items: [(source, asset)]; references: image paths from the game; drawn: also show each one this many pixels high, 0: don't.
-    made: what pictures(items) gave, when that is there already. -> (png bytes, notes)"""
+    made: what pictures(items) gave, when that is there already. closer: say and show more of each when they are few. -> (png bytes, notes)"""
+    few = closer and len(items) <= 4
     cells, notes, small, labeled = [], [], {}, labels.load() if drawn else {}
     clips = {}  # {a list of clips: the number of the model that had it first}
     for path in references:
@@ -505,7 +506,7 @@ def sheet(items, references=(), drawn=0, made=None):
         if im and size == im.size and asset.kind in ("sprite", "ui", "background", "tileset"):
             for side, many in sheets.strips(im).items():
                 notes.append(f"{n}. {asset.title}: a plain white strip of {many}px along its {side} side, probably a mistake in the file: cut='around ...' leaves it out")
-        if asset.kind == "model" and len(items) <= 4:
+        if asset.kind == "model" and few:
             for line in _inside(source, asset):
                 if (first := clips.setdefault(line, n)) != n and " clips: " in line:
                     line = f"the same {line.partition(':')[0]} as {first}"
@@ -540,9 +541,9 @@ def sheet(items, references=(), drawn=0, made=None):
             if wrong:
                 notes.append(f"{n}. {asset.title}: {wrong}")
 
-    if len(items) > 4 and any(a.kind == "model" for _, a in items):
+    if closer and not few and any(a.kind == "model" for _, a in items):
         notes.append("Which of these models have a skeleton, clips or parts is only said for up to 4 at a time: look at the ones you like again.")
-    if len(items) <= 4:
+    if few:
         models = [(source, asset) for source, asset in items if asset.kind == "model" and {"glb", "gltf"} & set(asset.formats)]
         backs = _backs(models)
         for n, (source, asset) in enumerate(items, 1):

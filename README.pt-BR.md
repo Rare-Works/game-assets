@@ -84,6 +84,7 @@ O agente pesquisa com palavras-chave em inglês, porque a maioria dos assets tem
 **Você também pode dizer:**
 - "Adoro neon, não gosto de rabiscos e não quero nada feito com IA." O agente se oferece para lembrar esses gostos em todos os seus jogos. Eles ficam só no seu computador.
 - "Mais devagar." Aí ele mostra um grupo por vez e espera a sua resposta. "Mais rápido" volta ao ritmo normal.
+- "Mostre o que está no meu jogo." Você vê os assets colocados como cartões, cada um com um botão "Change this" para trocar. Ao terminar um trabalho, o agente mostra os cartões por conta própria.
 - "Nunca mais use o Sketchfab." Essa origem some das pesquisas até você mudar de ideia.
 - "Encontre um personagem que ande, ataque e morra." Os que têm essas animações aparecem primeiro.
 - "Faça esta vaca andar." Se um modelo de animal parado e sem esqueleto estiver em pé sobre quatro patas separadas, a ferramenta cria um esqueleto a partir da forma dele. Depois ele pode andar, correr, sentar ou dormir com uma biblioteca de animações gratuita.

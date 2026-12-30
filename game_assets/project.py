@@ -8,6 +8,7 @@ While the look is still open, a project can hold options: named looks with the s
 import contextlib
 import dataclasses
 import datetime
+import fnmatch
 import hashlib
 import json
 import math
@@ -661,6 +662,25 @@ def swapped(root, slot):
         items.append(shelf.add(record, record["own"], files, f"earlier={n}"))
         records.append(record)
     return items, records
+
+
+_HEARD = ("audio", "voice", "font")  # what a picture says little about
+
+
+def in_game(root, names):
+    """What slots hold now, for cards. names: slots, or patterns like 'car-*'. The numbered slots of one piece of art, like the frames of a walk, are one.
+    -> [(their slots, the record, (source, asset) drawn from the game's own files)], what is heard or read last"""
+    data, order = load(root)["assets"], []
+    for name in names:
+        some = [name] if name in data else fnmatch.filter(data, name)
+        if not some:
+            raise AssetError(f"No slot called {name}. Slots: {', '.join(data) or 'none'}.")
+        order += some
+    alike, shelf = {}, undo.Shelf()
+    for slot in sorted(dict.fromkeys(order), key=lambda s: data[s]["kind"] in _HEARD):
+        entry = data[slot]
+        alike.setdefault((entry.get("asset_id") or slot, re.sub(r"[-_]?\d+$", "", slot)), []).append(slot)
+    return [(slots, data[slots[0]], lambda e=data[slots[0]]: shelf.add(e, original_files(e), _contents(root, e), "in the game now")) for slots in alike.values()]
 
 
 @exclusive

@@ -44,24 +44,27 @@ function dress(context = {}) {
   for (const [name, value] of Object.entries(context.styles?.variables ?? {})) if (name.startsWith("--") && value) document.documentElement.style.setProperty(name, value);
 }
 
-function card(a, n, set) {
+function card(a, n, set, placed) {
   const box = make("article", "", $("grid")), frame = make("div", a.picture ? "" : "No picture", box), about = make("div", "", box);
   frame.className = "frame"; about.className = "about";
   if (a.picture) { const im = make("img", "", frame); im.alt = ""; im.src = a.picture; }
-  make("h2", `${n}. ${a.title}`, about);
+  make("h2", `${n}. ${placed ? a.slot : a.title}`, about);  // in a game its own name says more than the name of a file
+  if (placed) make("p", a.title, about);
   const who = make("p", `by ${a.author}${a.site && " on "}`, about);
   if (a.site && can.openLinks && /^https:/.test(a.page)) { const b = make("button", a.site, who); b.type = "button"; b.className = "link"; b.onclick = () => ask("ui/open-link", {url: a.page}).catch(() => {}); } else who.append(a.site);
   make("p", a.license + (a.stated_by && ", says " + a.stated_by) + (a.asks_credit ? ", asks for credit" : ""), about);
   const facts = [a.ai_made && "AI-made", a.triangles && a.triangles.toLocaleString() + " triangles"].filter(Boolean).join(", ");
   if (facts) make("p", facts, about);
-  const use = make("button", "Use this one", about); use.type = "button"; use.className = "use"; use.setAttribute("aria-label", `Use number ${n}, ${a.title}`);
+  if (placed && !a.change) return;  // the user's own final art
+  const [offer, does] = placed ? ["Change this", "Change"] : ["Use this one", "Use"];
+  const use = make("button", offer, about); use.type = "button"; use.className = "use"; use.setAttribute("aria-label", `${does} number ${n}, ${placed ? a.slot : a.title}`);
   use.onclick = async () => {
     use.disabled = true;
     try {  // no title or id: those can hold a stranger's words, and this counts as the user's
-      const r = await ask("ui/message", {role: "user", content: [{type: "text", text: `Use number ${n} of card set ${set}.`}]});
+      const r = await ask("ui/message", {role: "user", content: [{type: "text", text: `${does} number ${n} of card set ${set}.`}]});
       if (r?.isError) throw Error();
-      use.textContent = "Told the chat"; setTimeout(() => { use.textContent = "Use this one"; use.disabled = false; }, 4000);
-    } catch { use.textContent = `Type: use number ${n} of set ${set}`; }
+      use.textContent = "Told the chat"; setTimeout(() => { use.textContent = offer; use.disabled = false; }, 4000);
+    } catch { use.textContent = `Type: ${does.toLowerCase()} number ${n} of set ${set}`; }
   };
 }
 
@@ -85,8 +88,8 @@ function pace(waits) {
 function show(result) {
   const got = result._meta?.["game-assets/gallery"], picture = result.content?.find(c => c.type === "image");
   $("grid").replaceChildren(); $("whole").hidden = true; $("says").hidden = true; $("how").hidden = !got;
-  if (got) pace(!!got.waits);
-  got?.cards.forEach((a, i) => card(a, i + 1, got.set));
+  if (got?.placed) { $("pace").textContent = "This is in your game now. Want another one? Click Change this."; $("other").hidden = true; } else if (got) { $("other").hidden = false; pace(!!got.waits); }
+  got?.cards.forEach((a, i) => card(a, i + 1, got.set, got.placed));
   // The sheet also has the game's own pictures and the sizes on screen.
   if (picture && !result.isError && (!got || got.sheet)) { $("whole").src = `data:${picture.mimeType};base64,${picture.data}`; $("whole").hidden = false; }
   else if (!got) { $("says").textContent = result.content?.find(c => c.type === "text")?.text || "No pictures came."; $("says").hidden = false; }

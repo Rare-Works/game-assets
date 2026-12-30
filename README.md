@@ -170,6 +170,8 @@ Not sure? Ask your AI "what can I ask for?" and it shows you this list (`asset_c
 
 **Too fast to follow?** An agent that builds a game looks at many sets of art, and by default it picks and goes on. Say "slow down", or click it on the cards: then it shows one set at a time, says which it would take, and waits for your answer. "Speed up" turns it back.
 
+**What went in?** When a job is done, the agent ends with cards of the art it put in your game, each with a "Change this" button. Click it, and the agent shows others for that place and swaps in the one you choose. So you can walk away while it works, and change what you don't like when you're back. You can also ask at any time: "show me what's in my game". In an app that can't show cards you get a picture with numbers: "change number 3".
+
 **A site you don't want?** Say "never use Sketchfab" and it stays out of every search in all of your games, until you say otherwise. Any source works, by the names `asset_sources` lists.
 
 **Style not decided yet?** The agent adds 2 to 4 looks with `style_option` and fills the same slots in each, so you can switch between them in the running game. A look can be renamed or taken out on the way. When you pick one, `pick=true` moves it to the normal paths and removes the other placeholders. A web game reads `asset-paths.json` in each look's folder, so its code is the same for a look made of pictures and one made of models. Final art and files changed by hand are never deleted.

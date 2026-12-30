@@ -52,6 +52,8 @@ Don't leave grey boxes or build stand-in art in code when something here fits.
    With Blender installed, pass compare=true to check the result. Use the original up close. Skip it when the engine already handles LODs.
    If the user wants LODs with placement and final art, set lod="auto" or a list of ratios on asset_place or project_style. Otherwise use asset_lod again after asset_finalize.
    Web games can look up <slot>.lod1, <slot>.lod2 and so on in asset-paths.json. The answer says how the game switches between them by itself (three.js, Godot, Unity, Unreal). asset_atlas packs textures into a copy for fewer draws.
+6. The job the user gave you is done, and more than one or two pieces went in? End with asset_preview and placed=[the slots you filled]: the user sees them together, each with a button to change it.
+   Then say in a few lines what went where and why it fits, and that any piece can be changed. Don't wait for an answer.
 
 The user has the game open in Unity, Godot or Unreal, or a scene in Blender, and wants the art in the scene, not only in the project ("put three barrels by the door")? scene_look shows what is there and where, scene_add puts a slot's art in it,
 scene_change moves, turns, scales or takes out what was added. Look again afterwards: does it stand on the floor, face the right way and fit in size?
@@ -843,9 +845,50 @@ def _check_drawn(px):
         raise AssetError(f"The size on screen must be 8 to {preview.CELL} pixels.")
 
 
+_CHANGE = ("'Change number n' means: find other art for that slot (asset_search with like=its id), show it with asset_preview, and let the user choose this once. "
+           "Then asset_place with replace=true in the same slot, so no code changes. What stands before a / in a slot is its option.")
+
+
+def _in_game(root, names, cards):
+    """The end of a job: what went into the game, for the user. cards: the chat app shows them, so the agent needs no picture."""
+    all_of = games.in_game(root, names)
+    some, rest = all_of[:16], [slot for slots, *_ in all_of[16:] for slot in slots]
+
+    def item(one):
+        _, entry, own = one
+        if entry["kind"] == "model" and entry["status"] != "final":  # the picture it was picked by. Anything else can be cut or changed, so its own file is drawn
+            try:
+                return sources.find(entry["asset_id"])
+            except (AssetError, OSError):
+                pass
+        return own()
+    items = net.side_by_side(item, some, 6)
+    made = preview.pictures(items)
+    if lost := [n for n, (im, *_) in enumerate(made) if not im and items[n][1].source != "swapped"]:
+        for n, got in zip(lost, preview.pictures([some[n][2]() for n in lost]), strict=True):
+            made[n] = got
+    said, shown, whys = [], [], set()
+    for n, ((slots, entry, _), picture) in enumerate(zip(some, preview.small(made), strict=True), 1):
+        where = slots[0] + (f" and {len(slots) - 1} more" if len(slots) > 1 else "")
+        said.append(f"{n}. {where}: {entry['title']} by {entry['author']}, {entry['license']}" + (f", {entry['asset_id']}" if entry.get("asset_id") else "") + (", final art" if entry["status"] == "final" else "")
+                    + (f". Picked because: {entry['why']}" if entry.get("why", "") not in {"", *whys} else ""))
+        whys.add(entry.get("why", ""))  # one reason often holds for several
+        shown.append({"title": entry["title"], "author": entry["author"], "page": entry["source"], "site": _site(entry["source"]), "license": entry["license"], "asks_credit": bool(entry.get("credit")),
+                      "stated_by": "", "ai_made": entry.get("made") == "AI", "triangles": 0, "slot": where, "change": entry["status"] != "final", "picture": picture})
+    if rest:
+        said.append(f"Not shown, {len(rest)} more slots: {', '.join(rest[:40])}{', ...' if len(rest) > 40 else ''}. Pass them in placed for the next set.")
+    if not cards:
+        png, _ = preview.sheet([(source, replace(asset, title=its["slot"])) for (source, asset), its in zip(items, shown, strict=True)], made=made, closer=False)
+        return ["\n".join(["In the game now:", *said, f"Give the user this list with the numbers: they may not see the picture. {_CHANGE}"]), Image(data=png, format="png")]
+    code = hashlib.sha256("\n".join(["placed", *(s for slots, *_ in some for s in slots)]).encode()).hexdigest()[:4]
+    return CallToolResult(content=[TextContent(type="text", text="\n".join(["In the game now:", *said, f"The user sees these as cards, set {code}, each with a button to change it. {_CHANGE} Don't wait for a click."]))],
+                          _meta={"game-assets/gallery": {"set": code, "sheet": False, "waits": False, "placed": True, "cards": shown}})
+
+
 @tool(read_only=True, online=True, page=GALLERY)
-def asset_preview(ids: Annotated[list[str], _about("1 to 16 asset ids from asset_search, in the order to number them. Or one pack: 16 of its files from all its folders.")],
+def asset_preview(ids: Annotated[list[str], _about("1 to 16 asset ids from asset_search, in the order to number them. Or one pack: 16 of its files from all its folders.")] = [],
                   project: Annotated[str, _about("Full path of the game's folder, to show its own reference pictures first. Empty: none.")] = "",
+                  placed: Annotated[list[str], _about("Instead of ids, with project: slots of the game, to show the user what is in it now. 'car-*' takes all that start so, '*' the whole game.")] = [],
                   drawn_px: Annotated[int, _about("How many pixels high the game shows this art on screen, like 48. Each sprite, icon, model and font is then also shown at that size. 0: not shown.")] = 0,
                   cut: Annotated[str, _about("Sprite sheets and tilesets: show one sheet cut into its pieces, numbered. frames (the size it seems to have), a size like 32x32 or 16x16 gap 1 margin 1 (gap 1x0 margin 4x2: across x down), or box 10,20,64,48 (exactly that: x,y,width,height, more after a space), or drawings (each one by itself, whatever its size), or around 10,20 90,140 (the drawing roughly in that box; more points make a line around it), or parts, or parts around 10,20 90,140 (a character's loose parts each by itself, so the game can move them; parts.json says where each one goes). Or only look closer: zoom 0,0 800,600 shows that part of a big picture.")] = "",
                   pieces: Annotated[str, _about("With cut: show only these, like '1-40'. Or rows of numbers to see them laid out as the game would, 0 for nothing there: '1 2 3 / 4 0 5 / 6 7 8'.")] = "",
@@ -856,7 +899,14 @@ def asset_preview(ids: Annotated[list[str], _about("1 to 16 asset ids from asset
     cut shows how one sheet falls into pieces, with their numbers: do that before asset_place with the same cut.
     A tileset with corners, ends and crossings? joins='sides' tells which piece goes where, so don't work that out by eye.
     Before you write the code that draws a room, lay a small one with a doorway out: pieces='1 2 3 / 4 0 5'. Pieces that don't line up are marked.
+    At the end of a job, placed shows the user what went into the game. In chat apps that can, each piece is a card with a button to change it.
     With drawn_px a note says which art turns blurry or uneven at that size. It downloads only what the picture needs and changes nothing in the game."""
+    if placed:
+        if ids or drawn_px or cut or pieces or joins:
+            raise AssetError("placed goes with project alone.")
+        if not project:
+            raise AssetError("placed needs project, the folder of the game.")
+        return _in_game(games.root_of(project), placed, bool(ctx and client_supports_apps(ctx)))
     if not 1 <= len(ids) <= 16:
         raise AssetError("Give 1 to 16 ids.")
     _check_drawn(drawn_px)
