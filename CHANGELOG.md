@@ -35,7 +35,7 @@ Version numbers follow [Semantic Versioning](https://semver.org): while it start
 - Picking a look is part of `style_option` now, with `pick=true`, and looking for new places with free art is part of `asset_sources`, with `find="tileset"` (#289). An agent reads the whole list of tools before it starts, and this makes it shorter.
 
 ### Deprecated
-- `style_pick` and `source_find` still work, say what to use instead, and go away in 0.90.0 (#290).
+- ~~`style_pick` and `source_find` still work, say what to use instead, and go away in 0.90.0 (#290).~~ Gone since 0.90.0.
 
 ## 0.85.0 - 2026-12-28
 ### Added
