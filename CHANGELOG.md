@@ -5,9 +5,11 @@ Version numbers follow [Semantic Versioning](https://semver.org): while it start
 ### Added
 - New source: Horrd (`horrd`), 1,402 very detailed CC0 models in real-world size, all marked AI-made: furniture, kitchens, bathrooms, food, tools, offices, street props, shops and buildings (#307). Their maker, Himashi (@naurunnahansa), offered the API for it. A model is only fetched when it is placed.
 - `asset_preview` measures up to 4 models whose maker states no size, and says that it is the size in the file and seldom metres (#309).
+- `library_note` with `remove=true` deletes the note on a pack, and `game-assets folder D:/Art --remove` stops searching a folder you added. The packs and folders themselves are never touched (#310).
 
 ### Changed
 - When a site refuses because it was asked too often and says how long to wait, the tool leaves that kind of file on that site alone until then, also in the next session, and tells how long it takes (#307).
+- `asset_place` says in its first line that it takes a whole list in one call, with `slots` (#310).
 
 ## 0.90.0 - 2026-12-29
 ### Removed
