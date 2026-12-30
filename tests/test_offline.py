@@ -2689,7 +2689,7 @@ def test_horrd_has_its_own_models_in_real_size(monkeypatch):
     assert (a.title, a.pack, a.metres, a.triangles) == ("Wall hood", "Universal Home", (1.35, 0.008, 0.5), 29984) and (b.title, b.pack, b.metres, b.triangles) == ("Bike dock", "Universal City", (2.5, 1.6, 0.5), 27184)
     assert (c.title, c.pack, c.metres, c.triangles) == ("Cove Chair", "Horrd", (0.5744, 0.806, 0.5009), 9)
     assert source.search("appliances", "model") and source.search("rental", "model") and not source.search("bark", "model") and not source.search("interior", "model")
-    assert source.check_license(a)["license"] == "CC0-1.0"
+    assert source.check_license(a)["license"] == "CC0-1.0" and source.check_license(a)["stated_by"].startswith("Horrd")
     says["license"] = "CC-BY-NC-4.0"
     assert not source.check_license(a)["license"]
     monkeypatch.setattr(net, "get", lambda url, *a, **k: b"glTF" if url == "https://horrd.com/assets/files/home-1-model.glb" else b"")
@@ -2730,11 +2730,17 @@ def test_a_site_that_says_how_long_to_wait_is_left_alone_until_then(monkeypatch,
     with pytest.raises(AssetError):
         net.get("https://horrd.com/assets/files/a.png")  # a limit on models doesn't stop the pictures
     assert len(asked) == 2
+    for part in (lambda url: net.get_range(url, 0, 10), net.size):  # one file out of a big zip waits too
+        with pytest.raises(net.Later):
+            part("https://horrd.com/assets/files/c.glb")
+        with pytest.raises(net.Later):
+            part("https://horrd.com/assets/files/c.zip")
+    assert len(asked) == 3  # the first .zip was asked for, and it said to wait
     now = time.time()
     monkeypatch.setattr(net.time, "time", lambda: now + wait + 5)
     with pytest.raises(AssetError):
         net.get("https://horrd.com/assets/files/b.glb")
-    assert len(asked) == 3
+    assert len(asked) == 4
 
 
 def test_a_refusal_without_a_time_is_as_before(monkeypatch, tmp_path):

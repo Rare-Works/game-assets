@@ -2619,7 +2619,7 @@ class Horrd(Catalog):
 
     def check_license(self, asset):
         url = f"{self.SITE}/v1/assets/{asset.ref['key']}"
-        return evidence(licenses.classify(net.get_json(url, max_age=0)["license"]), url)
+        return evidence(licenses.classify(net.get_json(url, max_age=0)["license"]), url, stated_by="Horrd, in the model's record")
 
 
 # ---------- libraries with an open JSON API, one record per asset ----------

@@ -260,6 +260,10 @@ def _asks_to_wait(url, e):
     return Later(url, wait)
 
 
+def _failed(url, e):
+    return _asks_to_wait(url, e) or AssetError(f"Download failed: {url}: {e}")
+
+
 def get(url, max_age=None, keep=True):
     """Bytes at url. max_age: seconds a cached copy stays good; None keeps it for good. keep=False never reads or writes a copy, for links that are only good for a moment."""
     check_url(url)
@@ -281,9 +285,7 @@ def get(url, max_age=None, keep=True):
         with _opener.open(request, timeout=60) as r:
             data, size, packed = _read(r, url, MAX_BYTES), int(r.headers.get("Content-Length") or 0), r.headers.get("Content-Encoding") == "gzip"
     except (urllib.error.URLError, http.client.HTTPException, TimeoutError, ConnectionError) as e:
-        if later := _asks_to_wait(url, e):
-            raise later from e
-        raise AssetError(f"Download failed: {url}: {e}") from e
+        raise _failed(url, e) from e
     if len(data) > MAX_BYTES:
         raise AssetError(f"{url} is over {MAX_BYTES // 2**20} MB. Pick a lower resolution.")
     if len(data) < size:
@@ -319,6 +321,7 @@ def get_range(url, start, size, known_as=""):
     if path.exists():
         used(path)
         return path.read_bytes()
+    _left_alone(url)
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Range": f"bytes={start}-{start + size - 1}"})
     try:
         with _opener.open(request, timeout=60) as r:
@@ -326,7 +329,7 @@ def get_range(url, start, size, known_as=""):
                 raise AssetError(f"{url} does not send part of a file.")
             data = _read(r, url, size)
     except (urllib.error.URLError, http.client.HTTPException, TimeoutError, ConnectionError) as e:
-        raise AssetError(f"Download failed: {url}: {e}") from e
+        raise _failed(url, e) from e
     if len(data) != size:
         raise AssetError(f"Download cut off: {url}. Try again.")
     write_atomic(path, data)
@@ -340,11 +343,12 @@ def size(url, known_as=""):
     if path.exists():
         used(path)
         return int(path.read_bytes())
+    _left_alone(url)
     try:
         with _opener.open(urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Range": "bytes=0-0"}), timeout=60) as r:
             total = (r.headers.get("Content-Range") or "").rpartition("/")[2]
     except (urllib.error.URLError, http.client.HTTPException, TimeoutError, ConnectionError) as e:
-        raise AssetError(f"Download failed: {url}: {e}") from e
+        raise _failed(url, e) from e
     if not total.isdigit():
         raise AssetError(f"{url} does not send part of a file.")
     write_atomic(path, total.encode())
