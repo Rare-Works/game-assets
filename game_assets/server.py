@@ -1146,10 +1146,11 @@ def _in_turn(site, busy, fill, *args, **kwargs):
         except AssetError as e:
             if "HTTP Error 429" not in str(e):
                 raise
-            if not wait:
+            told = getattr(e, "wait", 0)  # how long the site itself says
+            if not wait or told > max(WAITS_FOR):
                 busy.add(site)
-                raise AssetError(f"{site} was asked too often for now. Place this one again in a few minutes.") from e
-            time.sleep(wait)
+                raise AssetError(str(e) if told else f"{site} was asked too often for now. Place this one again in a few minutes.") from e
+            time.sleep(max(wait, told))
 
 
 def _meant_for(asset_id, format, max_px, sound):
