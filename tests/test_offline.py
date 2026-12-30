@@ -8448,6 +8448,16 @@ def test_a_sky_in_a_list_of_pictures_stays_as_it_is(game, monkeypatch):
     assert asked == {"sky": ("", 0), "wall": ("webp", 512)}
 
 
+def test_a_model_without_a_stated_size_is_measured_in_its_file(monkeypatch):
+    cat = sources.Asset("x:1", "x", "Cat", "model", "Ann", "https://x", formats=["glb"])
+    monkeypatch.setattr(glb, "bounds", lambda data, moving=False: ((-0.95, 0, -0.25), (0.95, 1.43, 0.25)))
+    [said] = preview._measured(cat, b"")
+    assert "1.9 wide, 1.43 high, 0.5 deep" in said and "don't take those for metres" in said
+    assert not preview._measured(replace(cat, metres=(0.1, 0.25, 0.46)), b"")  # its maker says it
+    monkeypatch.setattr(glb, "bounds", lambda data, moving=False: None)
+    assert not preview._measured(cat, b"")
+
+
 def test_the_preview_says_when_moves_cannot_be_put_on():
     source = types.SimpleNamespace(fetch=lambda *_: {"m.glb": rigged(["Hips", "Leg"], mesh=False)})
     man = sources.Asset("x:1", "x", "Zombie", "model", "Ann", "https://x", formats=["glb"])

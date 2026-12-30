@@ -852,7 +852,7 @@ def asset_preview(ids: Annotated[list[str], _about("1 to 16 asset ids from asset
                   joins: Annotated[str, _about("With cut and pieces: these are one set of walls, floors, roads or water edges that join up. sides says which piece goes where and builds sample rooms from them. swap: the same with the other color as the wall.")] = "", ctx: Context = None):
     """A picture of up to 16 assets side by side, numbered in the order given. Pass project to see the game's own reference pictures first
     (marked YOUR GAME). 3D models are rendered with Blender, about a second or two each the first time. Always look before asset_place or asset_label.
-    A sound shows as its waveform, with its length, how loud it is and how it sounds in a few measured words. Up to 4 models at a time also get their parts and clips listed. A sprite sheet with see-through gaps gets a note with the frame size it seems to have: check it against the picture.
+    A sound shows as its waveform, with its length, how loud it is and how it sounds in a few measured words. Up to 4 models at a time also get their parts and clips listed, and their size in the file when the maker states no real one. A sprite sheet with see-through gaps gets a note with the frame size it seems to have: check it against the picture.
     cut shows how one sheet falls into pieces, with their numbers: do that before asset_place with the same cut.
     A tileset with corners, ends and crossings? joins='sides' tells which piece goes where, so don't work that out by eye.
     Before you write the code that draws a room, lay a small one with a doorway out: pieces='1 2 3 / 4 0 5'. Pieces that don't line up are marked.

@@ -411,6 +411,20 @@ def _can_stand(data):
     return "no skeleton, but it stands on four legs: asset_place with moves='mesh2motion:animal-moves' gives it one, so it can walk"
 
 
+def _measured(asset, data):
+    """How big a model is in its file, when its maker states no size. Those are seldom metres: some sites make every model as long as the next, a cat and a car alike."""
+    if asset.metres:
+        return []
+    try:
+        reach = glb.bounds(data, True)
+    except (ValueError, LookupError, TypeError, struct.error):
+        return []
+    if not reach:
+        return []
+    wide, high, deep = (f"{b - a:.3g}" for a, b in zip(*reach, strict=True))
+    return [f"measured in its file: {wide} wide, {high} high, {deep} deep. Its maker states no real size, so don't take those for metres: scale it to what it shows"]
+
+
 def _inside(source, asset):
     """Lines on the parts and clips of a model, which its picture doesn't show."""
     if not {"glb", "gltf"} & set(asset.formats):
@@ -446,7 +460,7 @@ def _inside(source, asset):
         first.append("some of its points are broken, and a game would not draw it; asset_place puts them right")
     if materials.mended(whole) != whole:
         first.append("its materials are of an old kind that three.js no longer reads; asset_place turns them into today's")
-    first += glb.needs(data) + glb.costs(data)
+    first += _measured(asset, data) + glb.needs(data) + glb.costs(data)
     said = first + ([f"{len(parts)} parts: {', '.join(parts[:30])}{', ...' if len(parts) > 30 else ''}"] if len(parts) > 1 else [])
     held = [p for p in parts if HELD.search(p)]
     if len(held) > 1 and clips:
