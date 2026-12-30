@@ -1,7 +1,7 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
-## Unreleased
+## 0.93.0 - 2026-12-30
 ### Added
 - New source: HoaKit's free CC0 packs, 1,451 pieces: 453 sounds, 255 textures, 138 pixel effects, icons, button prompts, 144 PS1-style models, parallax backgrounds and interface kits (#318). Results say how long a sound is and whether it loops, and how many frames an effect has.
 
