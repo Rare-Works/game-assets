@@ -88,14 +88,6 @@ From 0.56.0 on, your agent tells you once per session when a newer version is ou
 
 It looks on PyPI once a day, and says nothing when you are offline. `GAME_ASSETS_NO_UPDATE_CHECK=1` in its environment turns that off.
 
-### Tools that go away
-Two tools became part of another one in 0.86.0, so agents have a shorter list to read. The old names work until 0.90.0 ([#290](https://github.com/Rare-Works/game-assets/issues/290)). Agents see the new ones by themselves; only an old name you wrote in your own instructions or list of allowed tools needs a change.
-
-| Old | Use this |
-|---|---|
-| `style_pick` | `style_option` with `pick=true` |
-| `source_find` | `asset_sources` with `find="tileset"` |
-
 ## API keys
 Every source works without a key except two:
 

@@ -3042,7 +3042,7 @@ def test_catalog_index_is_sane():
 def test_every_tool_input_is_described_and_every_tool_says_what_it_changes():
     import asyncio
     tools = asyncio.run(server.mcp.list_tools())
-    assert len(tools) == 22
+    assert len(tools) == 20
     for t in tools:
         assert t.description and all(p.get("description") for p in t.input_schema.get("properties", {}).values()), t.name
         assert t.annotations.read_only_hint is not None and t.annotations.open_world_hint is not None, t.name
@@ -3066,9 +3066,9 @@ def test_a_deprecated_tool_goes_away_in_time():
     assert ("### Tools that go away" in readme) == bool(old)
 
 
-def test_the_old_names_answer_like_the_new_ones(monkeypatch, game):
+def test_finding_places_and_picking_a_look_are_part_of_another_tool(monkeypatch, game):
     monkeypatch.setattr(server, "_places", lambda query, page: f"{query} {page}")
-    assert server.source_find("itch", page=2) == server.asset_sources(find="itch", page=2) == "itch 2" and server.source_find("") == " 1"  # without words it still looks for places
+    assert server.asset_sources(find="itch", page=2) == "itch 2"
     with pytest.raises(AssetError, match="give one of them"):
         server.asset_sources("kaykit", find="tileset")
     for look in ("ink", "neon"):
@@ -3079,7 +3079,7 @@ def test_the_old_names_answer_like_the_new_ones(monkeypatch, game):
     with pytest.raises(AssetError, match="why goes with pick"):
         server.style_option(str(game), "ink", why="warm")
     monkeypatch.setattr(server.games, "pick", lambda root, option, why: ({"asset_dir": "assets"}, [f"{option} {why}"], []))
-    assert server.style_pick(str(game), "ink", why="warm") == server.style_option(str(game), "ink", pick=True, why="warm") and "ink warm" in server.style_pick(str(game), "ink", why="warm")
+    assert "ink warm" in server.style_option(str(game), "ink", pick=True, why="warm")
 
 
 def _atlas_model(tiled=False, extra_map=False, **changes):
@@ -3738,7 +3738,7 @@ def test_placement_lod_defaults_and_auto_threshold(game, library, monkeypatch):
     assert len(calls) == 2 and project.audit(game)[1] == []
 
 
-def test_placement_lod_override_survives_style_pick_and_finalization(game, lod_model, monkeypatch, tmp_path):
+def test_placement_lod_override_survives_picking_a_look_and_finalization(game, lod_model, monkeypatch, tmp_path):
     asset, original = lod_model
     final = tmp_path / "final.glb"
     final.write_bytes(_lod_grid(10))

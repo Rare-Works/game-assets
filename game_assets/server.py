@@ -1000,13 +1000,6 @@ def style_option(project: Project, option: Annotated[str, _about("The look's nam
     return "\n".join([said, *filter(None, more)])
 
 
-@tool(destructive=True)
-def style_pick(project: Project, option: Annotated[str, _about("The look the user chose, by its style_option name.")],
-               why: Annotated[str, _about("One line on why the user chose it, in their words. Kept for the next session.")] = "") -> str:
-    """Deprecated: use style_option(option=..., pick=true, why=...), which does the same. Goes away in 0.90.0."""
-    return style_option(project, option, pick=True, why=why)
-
-
 _WAITS = "The user looks at every set of cards and chooses: show one set with asset_preview, say what it is for and which you would take, then stop and wait for their answer before the next set or asset_place."
 _SET_SECONDS = 5  # a set that comes sooner after the last one was not waited for
 _last_set = [-_SET_SECONDS]  # when the last one was shown
@@ -1572,13 +1565,6 @@ def asset_sources(source: Annotated[str, _about("quaternius, kaykit, superpowers
         except AssetError as e:
             out.append(f"  {key}: {e}")
     return "\n".join(out)
-
-
-@tool(read_only=True, online=True)
-def source_find(query: Annotated[str, _about("Plain words, like 'tileset' or 'pixel font'.")],
-                page: Annotated[int, _about("The next part of a long list of itch.io packs.")] = 1) -> str:
-    """Deprecated: use asset_sources(find=...), which gives the same answer. Goes away in 0.90.0."""
-    return _places(query, page)
 
 
 @tool(idempotent=True, online=True)

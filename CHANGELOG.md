@@ -1,6 +1,10 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.90.0 - 2026-12-29
+### Removed
+- The old tool names `style_pick` and `source_find` (#290), deprecated since 0.86.0. Use `style_option(option=..., pick=true)` and `asset_sources(find=...)`. Agents see the new ones by themselves. Only an old name in your own instructions, scripts or list of allowed tools needs a change.
+
 ## 0.89.0 - 2026-12-29
 ### Added
 - Undo a swap (#301): when `asset_place` or `asset_finalize` puts other art in a slot, what was there is kept on your computer, outside the game. `asset_restore(slot="barrel")` shows old and new side by side, and `earlier=1` puts the old one back at its path with its license record and credit line, also final art. The last 5 of each slot are kept, up to 2 GB for all games: placeholders for 90 days, final art without a time limit. `uvx game-assets kept` shows how much that is, and `--clear` deletes it, for one game or for all.
