@@ -20,6 +20,8 @@ A ferramenta também cria [cópias mais leves](README.md#optional-lower-detail-m
 
 Quer ver o resultado? Em [ga.rare-works.com](https://ga.rare-works.com) estão os jogos de teste feitos com a ferramenta, cada um com o seu prompt. A maioria roda no navegador.
 
+**[Entre no nosso Discord](https://discord.gg/wACuQ84bZr).** Mostre o que você está criando, peça ajuda a quem desenvolve a ferramenta e vote no que vamos adicionar em seguida.
+
 ## Instalação
 Você precisa do [uv](https://docs.astral.sh/uv/getting-started/installation/) e do Python 3.12 ou mais recente (se não tiver, execute `uv python install 3.12`).
 

@@ -20,6 +20,8 @@ También puede crear [copias más ligeras](README.md#optional-lower-detail-model
 
 ¿Quieres ver el resultado? En [ga.rare-works.com](https://ga.rare-works.com) están los juegos de prueba hechos con la herramienta, cada uno con su prompt. La mayoría se juega en el navegador.
 
+**[Únete a nuestro Discord](https://discord.gg/wACuQ84bZr).** Muestra lo que estás creando, pide ayuda a la persona que desarrolla la herramienta y vota qué añadimos después.
+
 ## Instalación
 Necesitas [uv](https://docs.astral.sh/uv/getting-started/installation/) y Python 3.12 o posterior (si no lo tienes, ejecuta `uv python install 3.12`).
 

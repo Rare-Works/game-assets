@@ -20,6 +20,8 @@ Außerdem erstellt das Tool [leichtere Kopien](README.md#optional-lower-detail-m
 
 Willst du sehen, was dabei herauskommt? Auf [ga.rare-works.com](https://ga.rare-works.com) findest du die Testspiele, die mit dem Tool entstanden sind, jeweils mit dem Prompt. Die meisten laufen direkt im Browser.
 
+**[Komm auf unseren Discord-Server](https://discord.gg/wACuQ84bZr).** Zeig, woran du arbeitest, hol dir Hilfe direkt von der Person, die das Tool entwickelt, und stimm ab, was als Nächstes dazukommt.
+
 ## Installation
 Du brauchst [uv](https://docs.astral.sh/uv/getting-started/installation/) und Python 3.12 oder neuer (falls es fehlt: `uv python install 3.12`).
 

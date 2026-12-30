@@ -20,6 +20,8 @@
 
 想看实际效果？[ga.rare-works.com](https://ga.rare-works.com) 上有用它做的测试游戏，可以直接在浏览器里玩，也能看到每个游戏所用的提示词。
 
+**[加入我们的 Discord](https://discord.gg/wACuQ84bZr)**：展示你正在做的游戏，向工具作者求助，并投票决定接下来添加什么。
+
 ## 安装
 需要先安装 [uv](https://docs.astral.sh/uv/getting-started/installation/) 和 Python 3.12 或更新版本（没有的话运行 `uv python install 3.12`）。
 

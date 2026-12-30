@@ -20,6 +20,8 @@ AI エージェント（Claude、Codex、Cursor など）が、あなたのゲ�
 
 実際の結果は [ga.rare-works.com](https://ga.rare-works.com) で見られます。このツールで作ったテスト用ゲームが、使ったプロンプトと一緒に並んでいます。ほとんどはブラウザーで遊べます。
 
+**[Discord に参加](https://discord.gg/wACuQ84bZr)**：作っているゲームを見せたり、ツールの作者に質問したり、次に追加するものに投票したりできます。
+
 ## インストール
 [uv](https://docs.astral.sh/uv/getting-started/installation/) と Python 3.12 以降が必要です（ない場合は `uv python install 3.12` を実行してください）。
 

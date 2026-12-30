@@ -16,6 +16,8 @@ It can also make [lighter copies](#optional-lower-detail-models) of heavy 3D mod
 
 **[Play the games it built](https://ga.rare-works.com/).** To test the tool, we let Claude build whole games from one prompt, fix what went wrong, and run the same prompt again. Every version is there to play, with its prompt, its art checklist and the list of problems. For a short look at the tool, see [its page on rare-works.com](https://rare-works.com/game-assets.html).
 
+**[Join us on Discord](https://discord.gg/wACuQ84bZr).** Show what you're making, get help from the person who makes the tool, and vote on what we add next.
+
 <!-- mcp-name: io.github.Rare-Works/game-assets -->
 
 [![game-assets MCP server](https://glama.ai/mcp/servers/Rare-Works/game-assets/badges/card.svg)](https://glama.ai/mcp/servers/Rare-Works/game-assets)
@@ -483,6 +485,8 @@ Everything it keeps lives in `~/.game-assets` (move it with `GAME_ASSETS_HOME`).
 
 ## Support the project
 The tool is free and stays free. If it saved you some time, you can [buy us a coffee](https://buymeacoffee.com/rareworks). None of the tips are used for personal gain: they go to testing and to the services we use to build and provide the tool. A star, a bug report or a pull request helps just as much.
+
+Made something with it? [Show us on Discord](https://discord.gg/wACuQ84bZr). We'd love to see it.
 
 ## Credits
 **People who sent code.** Thank you! [Yours is welcome too](https://github.com/Rare-Works/game-assets/blob/main/CONTRIBUTING.md).
