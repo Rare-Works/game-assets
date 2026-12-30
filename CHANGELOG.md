@@ -1,6 +1,10 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.92.0 - 2026-12-29
+### Added
+- When a job is done, the agent shows cards of the art it put in the game, each with a "Change this" button. Click it, and the agent shows others for that place and swaps in the one you choose. It doesn't wait for an answer, so you can walk away while it works. In an app that can't show cards you get a picture with numbers. Ask "show me what's in my game" to see it at any time (`asset_preview` with `placed`, #313).
+
 ## 0.91.0 - 2026-12-29
 ### Added
 - New source: Horrd (`horrd`), 1,402 very detailed CC0 models in real-world size, all marked AI-made: furniture, kitchens, bathrooms, food, tools, offices, street props, shops and buildings (#307). Their maker, Himashi (@naurunnahansa), offered the API for it. A model is only fetched when it is placed.
