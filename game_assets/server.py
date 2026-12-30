@@ -1613,8 +1613,12 @@ def library_note(zip_name: Annotated[str, _about("The pack's name as asset_sourc
             if not library.note_path(path).exists():
                 raise AssetError(f"There is no note on {zip_name}.")
             library.note_path(path).unlink()
-        got = library.pack_license(path, next((t[1] for t in library.scan(path)[2]), ""))
-        return f"Deleted the note on {zip_name}. The pack is still there. License: {got['license'] or got['credit'] or 'BLOCKED, ' + got['reason']}"
+        gone = f"Deleted the note on {zip_name}. The pack is still there."
+        try:
+            got = library.pack_license(path, next((t[1] for t in library.scan(path)[2]), ""))
+        except (AssetError, OSError):
+            return f"{gone} It can't be read right now."
+        return f"{gone} License: {got['license'] or got['credit'] or 'BLOCKED, ' + got['reason']}"
     look, view = _labels(look, view)
     if license:
         if not (page.startswith("https://") and stated_by.strip()):

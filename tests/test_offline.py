@@ -6844,6 +6844,9 @@ def test_a_note_on_a_pack_can_be_deleted(library, game):
     assert all((game / f).exists() for f in project.load(game)["assets"]["torch"]["files"])
     with pytest.raises(AssetError, match="no license"):
         project.place(game, "library:Loot:torch.png", "torch2")
+    server.library_note("Loot", look="pixel")
+    (sources.LIBRARY / "Loot.zip").write_bytes(b"broken since")
+    assert "can't be read right now" in server.library_note("Loot", remove=True)
     with pytest.raises(AssetError, match="no note on Loot"):
         server.library_note("Loot", remove=True)
 
