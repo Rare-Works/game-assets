@@ -681,7 +681,7 @@ def in_game(root, names):
     alike, shelf = {}, undo.Shelf()
     for slot in sorted(dict.fromkeys(order), key=lambda s: data[s]["kind"] in _HEARD):
         entry = data[slot]
-        art, name = entry.get("asset_id") or slot, re.sub(r"[-_]?\d+$", "", slot)
+        art, name = entry.get("asset_id") or f"{slot}.png", re.sub(r"[-_]?\d+$", "", slot)
         row, frame = alike.setdefault((_FRAME.sub("", art) if entry["kind"] in ("sprite", "effect", "ui", "background") else art, entry["status"], name), []), _FRAME.search(art)
         row.append((int(slot[len(name):].strip("-_") or 0), int(frame[0]) if frame else 0, art, slot))
     out = []

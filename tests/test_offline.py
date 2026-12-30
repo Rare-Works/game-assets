@@ -7804,7 +7804,7 @@ def test_cards_of_a_game_take_16_at_a_time_and_leave_final_art_alone(library, ga
 
 
 @pytest.mark.parametrize("kind, ids, cards", [("audio", ["fsd50k:100", "fsd50k:256"], 2), ("audio", ["library:a:step_1.wav", "library:a:step_2.wav"], 2), ("sprite", ["cleveland:100", "cleveland:256"], 2),
-                                              ("sprite", ["library:a:monsters/5.png", "library:a:monsters/2.png"], 2), ("sprite", ["library:a:9.png", "library:a:10.png"], 1), ("sprite", ["library:a:sheet.png"] * 2, 1),
+                                              ("sprite", ["library:a:monsters/5.png", "library:a:monsters/2.png"], 2), ("sprite", ["library:a:9.png", "library:a:10.png"], 1), ("sprite", ["library:a:sheet.png"] * 2, 1), ("sprite", [None, None], 1),
                                               ("model", ["library:a:tree_1.glb", "library:a:tree_2.glb"], 2)])
 def test_only_frames_of_one_piece_share_a_card(game, kind, ids, cards):
     project.set_style(game, {"look": "pixel", "view": "side", "engine": "web"})
