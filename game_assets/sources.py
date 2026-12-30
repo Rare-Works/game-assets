@@ -109,7 +109,11 @@ class Source:
 
 def too_soon(source, asset):
     """Whether looking at this model would be a download that its maker gives only for a placement."""
-    return getattr(source, "only_placed", False) and asset.kind == "model" and not net.kept(asset.ref["url"], None)
+    if not getattr(source, "only_placed", False) or asset.kind != "model":
+        return False
+    if not net.kept(asset.ref["url"]):
+        return True
+    return asset.ref["sha256"] not in ("", hashlib.sha256(net.get(asset.ref["url"])).hexdigest())  # a damaged copy would be fetched again
 
 
 def peek(source, asset, fmt, resolution):

@@ -2709,6 +2709,7 @@ def test_a_model_that_is_only_for_placing_is_never_fetched_to_look_at_it(monkeyp
     net.write_atomic(net._cached(url), b"glTF")  # on this computer already, from a placement
     monkeypatch.setattr(net, "get", lambda url, *a, **k: b"glTF")
     assert not sources.too_soon(source, a) and sources.peek(source, a, "glb", "1k") == {"model.glb": b"glTF"}
+    assert sources.too_soon(source, replace(a, ref=a.ref | {"sha256": "0" * 64}))  # a damaged copy: looking would fetch it again
 
 
 @pytest.mark.parametrize("says, wait, words", [("50", 50, "50 seconds"), ("18000", 18000, "5 hours"), ("9999999", net.LONGEST_WAIT, "25 hours"), ("date", 600, "10 minutes")])
