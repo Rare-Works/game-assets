@@ -1,6 +1,14 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.91.0 - 2026-12-29
+### Added
+- New source: Horrd (`horrd`), 1,402 very detailed CC0 models in real-world size, all marked AI-made: furniture, kitchens, bathrooms, food, tools, offices, street props, shops and buildings (#307). Their maker, Himashi (@naurunnahansa), offered the API for it. A model is only fetched when it is placed.
+- `asset_preview` measures up to 4 models whose maker states no size, and says that it is the size in the file and seldom metres (#309).
+
+### Changed
+- When a site refuses because it was asked too often and says how long to wait, the tool leaves that kind of file on that site alone until then, also in the next session, and tells how long it takes (#307).
+
 ## 0.90.0 - 2026-12-29
 ### Removed
 - The old tool names `style_pick` and `source_find` (#290), deprecated since 0.86.0. Use `style_option(option=..., pick=true)` and `asset_sources(find=...)`. Agents see the new ones by themselves. Only an old name in your own instructions, scripts or list of allowed tools needs a change.
