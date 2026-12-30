@@ -7795,6 +7795,8 @@ def test_cards_of_a_game_take_16_at_a_time_and_leave_final_art_alone(library, ga
     cards = {c["slot"]: c for c in got.meta["game-assets/gallery"]["cards"]}
     assert len(cards) == 16 and "more slots: " in got.content[0].text and "thing-q" in got.content[0].text
     assert not cards["thing-a"]["change"] and cards["thing-b"]["change"]
+    row = server._in_game(game, ["walk-*"], True)  # frames that are a file each are one card, and change together
+    assert [c["slot"] for c in row.meta["game-assets/gallery"]["cards"]] == ["walk-000 and 2 more"] and "1. walk-000 to walk-002, 3 slots: " in row.content[0].text
 
 
 def test_browse_hands_over_models_and_frames(page, library, game, monkeypatch):

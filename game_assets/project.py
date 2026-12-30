@@ -679,7 +679,10 @@ def in_game(root, names):
     alike, shelf = {}, undo.Shelf()
     for slot in sorted(dict.fromkeys(order), key=lambda s: data[s]["kind"] in _HEARD):
         entry = data[slot]
-        alike.setdefault((entry.get("asset_id") or slot, re.sub(r"[-_]?\d+$", "", slot)), []).append(slot)
+        art = entry.get("asset_id") or slot
+        if entry["kind"] not in ("model", "texture"):  # frames can each be a file: walk_000.png, walk_001.png
+            art = re.sub(r"\d+(?=\D*$)", "", art)
+        alike.setdefault((art, entry["status"], re.sub(r"[-_]?\d+$", "", slot)), []).append(slot)
     return [(slots, data[slots[0]], lambda e=data[slots[0]]: shelf.add(e, original_files(e), _contents(root, e), "in the game now")) for slots in alike.values()]
 
 

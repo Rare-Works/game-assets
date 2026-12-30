@@ -846,7 +846,7 @@ def _check_drawn(px):
 
 
 _CHANGE = ("'Change number n' means: find other art for that slot (asset_search with like=its id), show it with asset_preview, and let the user choose this once. "
-           "Then asset_place with replace=true in the same slot, so no code changes. What stands before a / in a slot is its option.")
+           "Then asset_place with replace=true in the same slot, so no code changes. A number with several slots is one set, like the frames of a walk: change them all together, with slots in one call. What stands before a / in a slot is its option.")
 
 
 def _in_game(root, names, cards):
@@ -870,7 +870,7 @@ def _in_game(root, names, cards):
     said, shown, whys = [], [], set()
     for n, ((slots, entry, _), picture) in enumerate(zip(some, preview.small(made), strict=True), 1):
         where = slots[0] + (f" and {len(slots) - 1} more" if len(slots) > 1 else "")
-        said.append(f"{n}. {where}: {entry['title']} by {entry['author']}, {entry['license']}" + (f", {entry['asset_id']}" if entry.get("asset_id") else "") + (", final art" if entry["status"] == "final" else "")
+        said.append(f"{n}. {slots[0]}{f' to {slots[-1]}, {len(slots)} slots' if len(slots) > 1 else ''}: {entry['title']} by {entry['author']}, {entry['license']}" + (f", {entry['asset_id']}" if entry.get("asset_id") else "") + (", final art" if entry["status"] == "final" else "")
                     + (f". Picked because: {entry['why']}" if entry.get("why", "") not in {"", *whys} else ""))
         whys.add(entry.get("why", ""))  # one reason often holds for several
         shown.append({"title": entry["title"], "author": entry["author"], "page": entry["source"], "site": _site(entry["source"]), "license": entry["license"], "asks_credit": bool(entry.get("credit")),
