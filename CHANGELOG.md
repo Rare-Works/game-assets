@@ -1,6 +1,13 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## Unreleased
+### Added
+- New source: HoaKit's free CC0 packs, 1,451 pieces: 453 sounds, 255 textures, 138 pixel effects, icons, button prompts, 144 PS1-style models, parallax backgrounds and interface kits (#318). Results say how long a sound is and whether it loops, and how many frames an effect has.
+
+### Fixed
+- `cut="frames"` also reads a list that calls its pieces `parts`, as some interface kits do (#318).
+
 ## 0.92.0 - 2026-12-29
 ### Added
 - When a job is done, the agent shows cards of the art it put in the game, each with a "Change this" button. Click it, and the agent shows others for that place and swaps in the one you choose. It doesn't wait for an answer, so you can walk away while it works. In an app that can't show cards you get a picture with numbers. Ask "show me what's in my game" to see it at any time (`asset_preview` with `placed`, #313).

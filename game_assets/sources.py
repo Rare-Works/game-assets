@@ -1042,7 +1042,7 @@ class GitPacks(Source):
         return Asset(f"{p['id']}:{key}", self.name, self._title(p, key), kind, p["author"], p["page"], look=p["look"],
                      view=view, guessed=frozenset(guessed),
                      tile_px=p["tile_px"] if kind == "tileset" else 0, pack_tile_px=p["tile_px"], pack=p["title"], tags=" ".join(filter(None, [p["tags"], p.get("words", {}).get(key)])), formats=formats_of(kind, files),
-                     made=p.get("made", ""), credit=p.get("credit", ""), narrow=narrow, triangles=triangles, metres=tuple(metres), detail=", ".join(filter(None, [_metres(metres) if metres else "", wrote(about)])),
+                     made=p.get("made", ""), credit=p.get("credit", ""), narrow=narrow, triangles=triangles, metres=tuple(metres), detail=", ".join(filter(None, [_metres(metres) if metres else "", p.get("facts", {}).get(key), wrote(about)])),
                      about=about, score=score, ref={"pack": p, "files": files})
 
     def search(self, query, kind):

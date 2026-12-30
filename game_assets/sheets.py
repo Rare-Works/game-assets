@@ -85,7 +85,8 @@ def listed(files):
         if not name.lower().endswith(".json"):
             continue
         try:
-            some = json.loads(data)["frames"]
+            whole = json.loads(data)
+            some = whole["frames" if "frames" in whole else "parts"]  # the parts of an interface kit
             some = [{"name": k} | v for k, v in some.items()] if isinstance(some, dict) else some
             found = []
             for f in some:

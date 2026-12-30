@@ -2997,8 +2997,31 @@ def test_a_repo_that_states_its_models_sizes(monkeypatch):
     seen = []
     monkeypatch.setattr(source, "_read", lambda p, path: seen.append(p["root"] + path) or b"picture")
     assert source.thumb(lemon) == b"picture" and seen == ["previews/lemon-tree.webp"]
-    others = [a for a in source.search("bench", "model") if "horrd" not in a.id]
+    others = [a for a in source.search("bench", "model") if "horrd" not in a.id and "hoa-git" not in a.id]
     assert others and all(a.triangles == 0 and a.metres == () and a.detail == "" for a in others)
+
+
+def test_hoakit_says_what_its_catalog_measured():
+    source, home = sources.SOURCES["github"], "github/hoa-git/cc0-game-assets/"
+    packs = {p["id"].removeprefix(home): source.in_pack(p["id"]) for p in source.packs if p["id"].startswith(home)}
+    assert len(packs) == 16 and all(a.author == "HoaKit" and a.made == "AI-written code" for found in packs.values() for a in found)
+    one = {a.id.removeprefix(home): a for found in packs.values() for a in found}
+    assert not [i for i in one if i.endswith((".gif", ".jpg", ".fnt", "HoaKitPixel.png"))]  # pictures of the art and a second copy of the font
+    bed = one["psx-horror-props:hospital_bed"]
+    assert bed.metres == (0.95, 1.066, 2.087) and bed.triangles == 412  # its catalog has z up, the file has y up
+    assert one["psx-horror-sounds:ambience/amb_hospital_calm.ogg"].detail == "20 seconds, loops"
+    boom = one["pixel-vfx:explosions/explosion_large.png"]
+    assert boom.narrow == "effect" and boom.detail == "12 frames of 64x64px at 12 a second, plays once"
+    assert one["psx-horror-monsters:patient"].detail == "clips: idle, walk, attack, scream, hit, death"
+    assert one["parallax-backgrounds:pine_valley_day/2_clouds.png"].detail == "layer clouds, moves at 0.08 of the camera's speed"
+    assert one["pixel-ui:font/HoaKitPixel.ttf"].kind == "font"
+    best = max(source.search("fireball rolls into dark smoke", "effect"), key=lambda a: a.score)
+    assert best.id == boom.id  # found by what the catalog says it shows
+
+
+def test_a_list_can_call_its_pieces_parts():
+    atlas = {"kit.png": b"", "kit.json": json.dumps({"image": "kit.png", "parts": {"dot": {"x": 101, "y": 4, "w": 8, "h": 8, "slice": None}, "pill": {"x": 88, "y": 4, "w": 12, "h": 9}}}).encode()}
+    assert sheets.by_list(atlas, (128, 32)) == ("box 101,4,8,8 88,4,12,9", ["dot", "pill"], 0)
 
 
 def test_an_animation_with_a_file_for_each_frame_is_one_result(monkeypatch):
@@ -7260,7 +7283,7 @@ def test_packs_are_found_by_what_the_repo_says_about_a_file():
     assert all(f'its maker wrote: "{a.about[:40]}' in a.detail for a in sources.SOURCES["texturecan"].search("wood", "") if a.about)
     assert github.search("thatched cottage", "")[0].id and max(github.search("thatched cottage", ""), key=lambda a: a.score).title.startswith("01-00-thatched-cottage")
     for p in github._bundled:
-        for told in ("words", "about"):
+        for told in ("words", "about", "facts"):
             assert set(p.get(told, {})) <= set(github.index(p)) and not any(sources.reads_like_orders(said) for said in p.get(told, {}).values()), p["id"]
     robot = sources.SOURCES["quaternius3d"].get("animatedrobot__Robot")
     assert robot.detail.startswith("animated: Dance, ") and robot.detail.endswith(", rigged")

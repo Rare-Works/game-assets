@@ -84,6 +84,55 @@ KIDS_UI = {"author": "HeyHappy Studio", "credit": "CC-BY-4.0", "license_file": "
            "license_line": r"The 3D sprites and scenes in this folder[^()]*\(https://creativecommons\.org/[^()]*\)", "look": "painted", "tags": "kids children cute 3d bubble soft"}
 
 
+def hoakit(repo, ref, folder):
+    """-> [(art file inside the folder, its record in their catalog)]. A model goes by its name without the ending, like everywhere."""
+    records = [a for a in json.loads(at_commit(repo, ref, "skills/cc0-game-assets/catalog.json"))["assets"] if a["pack"] == folder]
+    return [(re.sub(r"\.glb$", "", f.removeprefix(f"assets/{folder}/")), a) for a in records for f in a["files"] if not f.endswith((".json", ".jpg"))]
+
+
+def hoakit_facts(file, a):
+    """What their catalog measured, in a few words."""
+    if a["kind"] == "sound":
+        return f"{a['seconds']:g} seconds{', loops' if a['loop'] else ''}"
+    if a["kind"] == "effect":
+        return f"{a['frames']} frames of {a['frame_size']}x{a['frame_size']}px at {a['fps']} a second{', loops' if a['loop'] else ', plays once'}"
+    if a["kind"] == "background":
+        layer = next((x for x in a["layers"] if file.endswith(f"/{x['file']}")), None)
+        return f"layer {layer['name']}, moves at {layer['speed']:g} of the camera's speed" if layer else f"all {len(a['layers'])} layers in one picture"
+    if "animations" in a:
+        return f"clips: {', '.join(a['animations'])}"
+    return ""
+
+
+def hoakit_pack(folder, title, **more):
+    """One of HoaKit's packs. Their models state width, depth and height; the files have y up."""
+    return f"hoa-git/cc0-game-assets#{folder}", {
+        "title": f"HoaKit {title}", "author": "HoaKit", "made": "AI-written code", "root": f"assets/{folder}/", "skip": r"\.(jpg|gif|fnt)$|^font/.*\.png$",
+        "words": lambda repo, ref: {f: " ".join([a["text"], *(["loop"] if a.get("loop") else []), *a.get("animations", ())]) for f, a in hoakit(repo, ref, folder)}, "facts": lambda repo, ref: {f: hoakit_facts(f, a) for f, a in hoakit(repo, ref, folder)}} | more | (
+        {"models": lambda repo, ref: {f: [a["triangles"], [a["size_m"][0], a["size_m"][2], a["size_m"][1]]] for f, a in hoakit(repo, ref, folder) if "size_m" in a}} if folder.endswith("props") else {})
+
+
+# Looked at on 2026-12-30. Only what the repo gives away: the full packs are sold on itch.io.
+HOAKIT = dict([
+    hoakit_pack("ui-sounds", "interface sounds", tags="ui interface sound effect"),
+    hoakit_pack("retro-sounds", "8-bit sounds", tags="retro 8bit arcade sound effect"),
+    hoakit_pack("psx-horror-sounds", "PS1 horror sounds", tags="horror psx sound effect"),
+    hoakit_pack("ui-icons", "interface icons", kind="ui", only=r"\.svg$", tags="icon vector"),
+    hoakit_pack("rpg-item-icons", "RPG item icons", kind="ui", look="pixel", tags="rpg inventory icon 16x16"),
+    hoakit_pack("input-prompts", "button prompts", kind="ui", look="pixel", tags="key keyboard mouse controller gamepad xbox playstation switch prompt 16x16"),
+    hoakit_pack("seamless-textures", "stylized textures", kind="texture", look="painted", tags="tiling"),
+    hoakit_pack("pixel-textures", "pixel textures", kind="texture", look="pixel", tags="tiling 32x32"),
+    hoakit_pack("psx-horror-textures", "PS1 horror textures", kind="texture", look="lowpoly", view="3d", tags="psx retro low resolution"),
+    hoakit_pack("pixel-vfx", "pixel effects", kind="effect", look="pixel", tags="animated"),
+    hoakit_pack("pixel-spells", "pixel spells", kind="effect", look="pixel", tags="animated magic spell"),
+    hoakit_pack("psx-props", "PS1 props", look="lowpoly", view="3d", tags="psx retro prop"),
+    hoakit_pack("psx-horror-props", "PS1 horror props", look="lowpoly", view="3d", tags="psx retro prop"),
+    hoakit_pack("psx-horror-monsters", "PS1 horror monsters", look="lowpoly", view="3d", tags="psx retro character"),
+    hoakit_pack("parallax-backgrounds", "parallax backgrounds", kind="background", look="pixel", view="side", tags="layer"),
+    hoakit_pack("pixel-ui", "pixel interface kits", kind="ui", look="pixel", tags="hud menu 9-slice font"),
+])
+
+
 def clay_words(repo, ref):
     """Its README has a table: picture, name, file, category, tags."""
     rows = re.findall(r"^\| !.*?\| .*? \| `(.+?)` \| (.+?) \| (.+?) \|", at_commit(repo, ref, "README.md"), re.M)
@@ -124,7 +173,7 @@ def avatar_words(repo, ref):
     return {f"{a['id']}.webp": f"{a['collection']} {a['tone']} {a['light']} light {a['setting']}" for a in json.loads(at_commit(repo, ref, "manifest.json"))["avatars"]}
 
 
-TOLD = ("words", "about")  # what a repo says about each file: words count like a name, sentences less
+TOLD = ("words", "about", "facts")  # what a repo says about each file: words count like a name, sentences less, facts are only shown
 
 REPOS = {
     "proofofplay/piratenation-art": {"title": "Pirate Nation", "author": "Proof of Play", "look": "lowpoly", "view": "3d", "root": "Voxel Game Assets/", "lfs": True, "once": True,
@@ -219,6 +268,7 @@ REPOS = {
     # The license file also names a font under another license, which is left out, so only its sentence about the pictures counts.
     "Happyazondekon/kids-game-ui": KIDS_UI | {"title": "Kids Game UI", "skip": r"^(icons|map)/"},
     "Happyazondekon/kids-game-ui#icons": KIDS_UI | {"title": "Kids Game UI icons", "kind": "ui", "skip": r"^(?!(icons|map)/)"},
+    **HOAKIT,
     "tuki0918/clay-icons": {"title": "Clay Icons", "author": "tuki0918", "made": "AI", "words": clay_words, "root": "icons/", "kind": "ui", "look": "painted", "tags": "clay 3d icon soft"},
     "oreo-design/human-avatar": {"title": "Human Avatars", "author": "Oreo Design", "made": "AI", "root": "avatars/512/", "only": r"\.webp$", "look": "realistic", "view": "front", "words": avatar_words,
                                  "tags": "portrait person face avatar character npc photo"},
@@ -436,7 +486,7 @@ def collections():
 
 
 def told(about, repo, ref):
-    """What the repo says about the files the pack shows: {"words": {file: words}, "about": {file: sentences}}"""
+    """What the repo says about the files the pack shows: {"words": {file: words}, "about": {file: sentences}, "facts": {file: facts}}"""
     return {k: {f: said for f, said in about[k](repo, ref).items() if said and sources.chosen(about, f)} for k in TOLD if k in about}
 
 
