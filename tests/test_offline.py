@@ -7796,7 +7796,22 @@ def test_cards_of_a_game_take_16_at_a_time_and_leave_final_art_alone(library, ga
     assert len(cards) == 16 and "more slots: " in got.content[0].text and "thing-q" in got.content[0].text
     assert not cards["thing-a"]["change"] and cards["thing-b"]["change"]
     row = server._in_game(game, ["walk-*"], True)  # frames that are a file each are one card, and change together
-    assert [c["slot"] for c in row.meta["game-assets/gallery"]["cards"]] == ["walk-000 and 2 more"] and "1. walk-000 to walk-002, 3 slots: " in row.content[0].text
+    assert [c["slot"] for c in row.meta["game-assets/gallery"]["cards"]] == ["walk-000 and 2 more"] and "1. walk-000, walk-001, walk-002: " in row.content[0].text
+    data = project.load(game)
+    data["assets"]["walk-001"]["asset_id"] = "library:Other:walk_1.png"  # one was swapped: it is a card of its own
+    (game / "game-assets.json").write_text(json.dumps(data), encoding="utf-8")
+    assert [slots for slots, *_ in project.in_game(game, ["walk-*"])] == [["walk-000", "walk-002"], ["walk-001"]]
+
+
+@pytest.mark.parametrize("kind, ids, cards", [("audio", ["fsd50k:100", "fsd50k:256"], 2), ("audio", ["library:a:step_1.wav", "library:a:step_2.wav"], 2), ("sprite", ["cleveland:100", "cleveland:256"], 2),
+                                              ("sprite", ["library:a:monsters/5.png", "library:a:monsters/2.png"], 2), ("sprite", ["library:a:9.png", "library:a:10.png"], 1), ("sprite", ["library:a:sheet.png"] * 2, 1),
+                                              ("model", ["library:a:tree_1.glb", "library:a:tree_2.glb"], 2)])
+def test_only_frames_of_one_piece_share_a_card(game, kind, ids, cards):
+    project.set_style(game, {"look": "pixel", "view": "side", "engine": "web"})
+    data = project.load(game)
+    data["assets"] = {f"thing-{n}": {"kind": kind, "asset_id": i, "status": "placeholder", "files": {}} for n, i in enumerate(ids, 9)}
+    (game / "game-assets.json").write_text(json.dumps(data), encoding="utf-8")
+    assert len(project.in_game(game, ["*"])) == cards
 
 
 def test_browse_hands_over_models_and_frames(page, library, game, monkeypatch):

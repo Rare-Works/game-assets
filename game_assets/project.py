@@ -10,6 +10,7 @@ import dataclasses
 import datetime
 import fnmatch
 import hashlib
+import itertools
 import json
 import math
 import re
@@ -665,6 +666,7 @@ def swapped(root, slot):
 
 
 _HEARD = ("audio", "voice", "font")  # what a picture says little about
+_FRAME = re.compile(r"\d+(?=\.\w+$)")  # the number of a frame that is a file of its own: walk_001.png
 
 
 def in_game(root, names):
@@ -679,11 +681,17 @@ def in_game(root, names):
     alike, shelf = {}, undo.Shelf()
     for slot in sorted(dict.fromkeys(order), key=lambda s: data[s]["kind"] in _HEARD):
         entry = data[slot]
-        art = entry.get("asset_id") or slot
-        if entry["kind"] not in ("model", "texture"):  # frames can each be a file: walk_000.png, walk_001.png
-            art = re.sub(r"\d+(?=\D*$)", "", art)
-        alike.setdefault((art, entry["status"], re.sub(r"[-_]?\d+$", "", slot)), []).append(slot)
-    return [(slots, data[slots[0]], lambda e=data[slots[0]]: shelf.add(e, original_files(e), _contents(root, e), "in the game now")) for slots in alike.values()]
+        art, name = entry.get("asset_id") or slot, re.sub(r"[-_]?\d+$", "", slot)
+        row, frame = alike.setdefault((_FRAME.sub("", art) if entry["kind"] in ("sprite", "effect", "ui", "background") else art, entry["status"], name), []), _FRAME.search(art)
+        row.append((int(slot[len(name):].strip("-_") or 0), int(frame[0]) if frame else 0, art, slot))
+    out = []
+    for row in alike.values():
+        row.sort()
+        if len({art for *_, art, _ in row}) == 1 or all(a[1] < b[1] for a, b in itertools.pairwise(row)):  # one sheet, or files numbered like their slots
+            out.append([slot for *_, slot in row])
+        else:
+            out += [[slot] for *_, slot in row]
+    return [(slots, data[slots[0]], lambda e=data[slots[0]]: shelf.add(e, original_files(e), _contents(root, e), "in the game now")) for slots in out]
 
 
 @exclusive

@@ -870,7 +870,7 @@ def _in_game(root, names, cards):
     said, shown, whys = [], [], set()
     for n, ((slots, entry, _), picture) in enumerate(zip(some, preview.small(made), strict=True), 1):
         where = slots[0] + (f" and {len(slots) - 1} more" if len(slots) > 1 else "")
-        said.append(f"{n}. {slots[0]}{f' to {slots[-1]}, {len(slots)} slots' if len(slots) > 1 else ''}: {entry['title']} by {entry['author']}, {entry['license']}" + (f", {entry['asset_id']}" if entry.get("asset_id") else "") + (", final art" if entry["status"] == "final" else "")
+        said.append(f"{n}. {', '.join(slots)}: {entry['title']} by {entry['author']}, {entry['license']}" + (f", {entry['asset_id']}" if entry.get("asset_id") else "") + (", final art" if entry["status"] == "final" else "")
                     + (f". Picked because: {entry['why']}" if entry.get("why", "") not in {"", *whys} else ""))
         whys.add(entry.get("why", ""))  # one reason often holds for several
         shown.append({"title": entry["title"], "author": entry["author"], "page": entry["source"], "site": _site(entry["source"]), "license": entry["license"], "asks_credit": bool(entry.get("credit")),
