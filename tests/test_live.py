@@ -278,3 +278,10 @@ def test_length_loop_skeleton_and_face_filters_on_the_real_sources():
                               ("king", {"moving_face": True}, "HAS a face that can move")):
         said = server.asset_search(query, brief=True, limit=10, **asked)
         assert has in said, (query, said)
+
+
+@pytest.mark.parametrize(("source", "query"), [("polyhaven", "partly cloudy sky"), ("ambientcg", "sky"), ("lightmaps", "sky")])
+def test_a_live_sky_becomes_six_pictures(source, query, tmp_path):
+    project.set_style(tmp_path, {"engine": "roblox"})
+    files, *_ = project.place(tmp_path, sources.SOURCES[source].search(query, "hdri")[0].id, "sky", "cube")
+    assert sorted(Path(f).stem for f in files) == ["SkyboxBk", "SkyboxDn", "SkyboxFt", "SkyboxLf", "SkyboxRt", "SkyboxUp"]

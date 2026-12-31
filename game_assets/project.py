@@ -21,7 +21,7 @@ from functools import wraps
 from pathlib import Path
 from types import SimpleNamespace
 
-from . import AssetError, atlas, fbx, feet, fonts, glb, labels, licenses, lod, materials, motion, net, play, sheets, smaller, sources, swap, undo, unity
+from . import AssetError, atlas, cube, fbx, feet, fonts, glb, labels, licenses, lod, materials, motion, net, play, sheets, smaller, sources, swap, undo, unity
 
 MANIFEST = "game-assets.json"
 CREDITS = "ASSET_CREDITS.md"
@@ -897,7 +897,7 @@ def _own_clips(files, title, clips):
 
 def _fetch(source, asset, other, fmt, resolution, clips, cut, pieces, plays="", max_px=0, form="", tiles=True, sound="", png=False):
     """The files of an asset the way the game gets them. tiles: whether cut=frames may go by the tiles of its pack. -> (files, names of the clips put on it, their names at the source, the cut with its frame size, the fingerprint of what was downloaded when the tool made something else of it, {"heard": what was done to a sound, "kept": the own clips it keeps when not all, "lacks": what neither the character nor the library has a clip for, "bones": whether it got a skeleton here})"""
-    files, added, took, more = source.fetch(asset, fmt, resolution), [], [], {"heard": [], "kept": [], "lacks": [], "bones": False}
+    files, added, took, more = source.fetch(asset, cube.CUBE if form.startswith(cube.CUBE) else fmt, resolution), [], [], {"heard": [], "kept": [], "lacks": [], "bones": False}
     came, came_as = [c for _, c in sorted(files.items())], files
     whole = {f: glb.healed(c) if f.lower().endswith(".glb") else c for f, c in files.items()}
     files = {f: materials.fixed(asset, c) if f.lower().endswith(".glb") else c for f, c in whole.items()}
@@ -938,6 +938,8 @@ def _fetch(source, asset, other, fmt, resolution, clips, cut, pieces, plays="", 
         if made == files:
             form = ""
         files = made
+    elif form.startswith(cube.CUBE):
+        files = cube.made(files, form, max_px)
     elif max_px or form in smaller.FORMATS:
         files = smaller.made(files, max_px, form)
     elif mended := {f: new for f, c in files.items() if f.lower().endswith(labels.FONT_EXT) and (new := fonts.mended(c)) != c}:
@@ -955,7 +957,7 @@ def place(root, asset_id, slot, fmt="", resolution="1k", replace=False, why="", 
     other = _found(data, moves) if moves else None
     if clips and not moves and asset.kind != "model":
         raise AssetError(f"clips names animations of a 3D model, and this is a {asset.kind}.")
-    form = fmt if fmt in (*smaller.FORMATS, smaller.CLEAR, smaller.MP3) else ""
+    form = fmt if fmt in (*smaller.FORMATS, smaller.CLEAR, smaller.MP3, cube.CUBE) else ""
     if sound:
         if unknown := {w for w in re.split(r"[,\s]+", sound.lower()) if w} - {smaller.EVEN, smaller.TRIM}:
             raise AssetError(f"sound takes even, trim or both, not {', '.join(sorted(unknown))}.")
@@ -963,7 +965,11 @@ def place(root, asset_id, slot, fmt="", resolution="1k", replace=False, why="", 
             raise AssetError(f"sound is for sounds, and this is a {asset.kind}.")
         # Unreal reads no mp3. This word is kept with the slot, so asset_restore makes the same file.
         sound = ", ".join([w for w in (smaller.EVEN, smaller.TRIM) if w in sound.lower()] + ([smaller.WAV] if data["style"].get("engine") == "unreal" else []))
-    if form == smaller.CLEAR:
+    if form == cube.CUBE:
+        if asset.kind != "hdri":
+            raise AssetError(f"format=cube makes six pictures of a sky, and this is a {asset.kind}.")
+        form, resolution = cube.form_for(data["style"].get("engine")), "4k" if resolution.lower() == "1k" else resolution  # a side is a quarter as wide as the sky
+    elif form == smaller.CLEAR:
         if "svg" not in asset.formats or cut or max_px:
             raise AssetError("format=clear takes the solid square out from behind an svg icon, by itself: not with cut or max_px.")
     elif form == smaller.MP3:
@@ -979,7 +985,7 @@ def place(root, asset_id, slot, fmt="", resolution="1k", replace=False, why="", 
         raise AssetError(f"jpg and webp make a download smaller. {data['style']['engine'].capitalize()} packs its pictures itself when the game is built, so keep the file as it comes; max_px still helps.")
     if (max_px or form) and plays:
         raise AssetError("A sheet with animations keeps its size and format: play goes by its pixels.")
-    if max_px and asset.kind not in (*labels.PICTURES, "model"):
+    if max_px and asset.kind not in (*labels.PICTURES, "model") and not form.startswith(cube.CUBE):
         raise AssetError(f"max_px is for pictures and models, and this is a {asset.kind}.")
     if form:
         fmt = ""
@@ -1015,7 +1021,7 @@ def place(root, asset_id, slot, fmt="", resolution="1k", replace=False, why="", 
     if more["kept"]:
         changed.append("some of its animations left out")
     if max_px or form:
-        changed.append("pictures made smaller" if max_px else "the square behind it taken out" if form == smaller.CLEAR else f"turned into {form}")
+        changed.append("six square pictures made of the wide sky, without its real light" if form.startswith(cube.CUBE) else "pictures made smaller" if max_px else "the square behind it taken out" if form == smaller.CLEAR else f"turned into {form}")
     if more.get("png"):
         changed.append("its WebP pictures turned into png, which this engine reads in a model")
     if more["healed"]:
@@ -1652,7 +1658,7 @@ def for_roblox(root, slot):
             if heavy > ROBLOX_TRIANGLES:
                 out.append(f"TOO HEAVY for Roblox: one mesh in {rel} has {heavy:,} triangles and the limit is {ROBLOX_TRIANGLES:,}. Pick a lighter one: asset_search with max_triangles={ROBLOX_TRIANGLES}.")
     if wrong := [rel for rel in entry["files"] if rel.lower().endswith(ROBLOX_REFUSES)]:
-        out.append(f"Roblox takes pictures only as png, jpg, bmp or tga, so not {', '.join(wrong)}.")
+        out.append(f"Roblox takes pictures only as png, jpg, bmp or tga, so not {', '.join(wrong)}." + (" Place this sky again with format=cube and replace=true: Roblox wants it as six pictures." if entry["kind"] == "hdri" else ""))
     return out
 
 
