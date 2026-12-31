@@ -3083,7 +3083,7 @@ def test_repo_pictures_and_lfs_stubs(monkeypatch):
 
 
 @pytest.mark.parametrize("bad", ["3dassets:../licenses", "spritefetch:knight", "freegame3d:red-brick", "freegame3d:addon/x", "polyfork:a/b?free=0",
-                                 "icosa:../users/me", "themet:1/../2", "iconify:solar:no-such-icon", "scenario:nothing", "fsd50k:../dev/63", "purplemaple:../x-loop", "pixelgrove:../../x-iso", "mesh2motion:../fox", "autosprite:witch/../../x", "autosprite:barrel-3d/x", "gobkit:../api/keys", "sint:nothing"])
+                                 "icosa:../users/me", "themet:1/../2", "iconify:solar:no-such-icon", "scenario:nothing", "fsd50k:../dev/63", "purplemaple:../x-loop", "freepd:../pieces", "lightmaps:../../train", "pixelgrove:../../x-iso", "mesh2motion:../fox", "autosprite:witch/../../x", "autosprite:barrel-3d/x", "gobkit:../api/keys", "sint:nothing"])
 def test_open_api_ids_never_reach_another_address(web, bad):
     with pytest.raises(AssetError, match="Unknown asset id"):
         sources.find(bad)
@@ -7231,6 +7231,37 @@ def test_music_says_where_it_loops_and_whose_credit_it_asks(monkeypatch):
     assert not source.check_license(whole)["license"] and not source.check_license(source.get("pm-02-astral-vanguard"))["license"]
     with pytest.raises(AssetError, match="checksum differs"):
         source.fetch(whole, "", "1k")
+
+
+def test_freepd_leaves_out_who_sells_the_same_songs_elsewhere(monkeypatch):
+    from scripts import make_freepd
+    source = sources.SOURCES["freepd"]
+    songs = source._index()["songs"]
+    assert len(songs) > 150 and not {s[0] for s in songs.values()} & make_freepd.NOT_FREE and all(len(s[5]) == 64 and s[4].endswith(".mp3") for s in songs.values())
+    assert source.search("horror", "model") == [] and all(not a.credit for a in source.search("horror", "audio"))
+    song = source.get("Horroriffic")
+    said = {"license": "https://creativecommons.org/publicdomain/zero/1.0/"}
+    monkeypatch.setattr(net, "get", lambda url, max_age=None: ("Filename,Schema\nHorroriffic.mp3," + '"' + json.dumps(said).replace('"', '""') + '"\n').encode())
+    assert source.check_license(song)["license"] == "CC0-1.0"
+    said["license"] = "https://creativecommons.org/licenses/by-nc/4.0/"
+    assert not source.check_license(song)["license"] and not source.check_license(source.get("BeBop for Joey"))["license"]
+    with pytest.raises(AssetError, match="checksum differs"):
+        source.fetch(song, "", "1k")
+
+
+def test_light_maps_say_they_are_coarse_and_leave_out_the_sites_we_read(monkeypatch):
+    source = sources.SOURCES["lightmaps"]
+    maps = source._index()["maps"]
+    assert len(maps) > 2_000 and {m[1] for m in maps.values()} == {"BlenderKit", "CGEES", "Open HDRI"} and all(len(m[6]) == 64 for m in maps.values())
+    found = source.search("sunset", "hdri")
+    assert found and source.search("sunset", "texture") == [] and all("1024 x 512" in a.detail for a in found)
+    said = {"license": "CC0-1.0"}
+    monkeypatch.setattr(net, "get", lambda url, max_age=None: f"id,license\n{found[0].ref['key']},{said['license']}\n".encode())
+    assert source.check_license(found[0])["license"] == "CC0-1.0"
+    said["license"] = "CC-BY-NC-4.0"
+    assert not source.check_license(found[0])["license"] and not source.check_license(found[1])["license"]
+    with pytest.raises(AssetError, match="checksum differs"):
+        source.fetch(found[0], "", "1k")
 
 
 def test_fsd50k_keeps_only_free_clips(monkeypatch, game):

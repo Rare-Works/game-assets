@@ -1,6 +1,11 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.97.0 - 2026-12-31
+### Added
+- 158 pieces of CC0 music from freepd.com, a site that closed in 2025 (`freepd`, #331). Songs by two musicians who sell licenses for them elsewhere are left out.
+- 2,114 CC0 light maps from BlenderKit, CGEES and Open HDRI (`lightmaps`, #331). They are 1024 x 512 pixels: right for light and reflections, coarse as a sky you look at. The results say so, and sharper ones from other sites come first.
+
 ## 0.96.0 - 2026-12-31
 ### Changed
 - Pick several cards and send them together (#325). A click on "Use this one" or "Change this" now marks the card, and one button below the cards sends all the marks in one message. Before, every click was its own message, and Claude asked "Allow once" for each of them.
