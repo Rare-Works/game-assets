@@ -91,6 +91,7 @@ uvx game-assets key sketchfab
 - 「この牛を歩かせて。」スケルトンのない静止した動物モデルでも、4 本の脚が離れて立っていれば、形に合わせてスケルトンを作ります。無料のアニメーション集を使って、歩く、走る、座る、眠るといった動きができます。
 - 「この木の遠景用の軽いバージョンを作って。」元のファイルの隣に、三角形の少ないコピーを作ります。元のファイルは変わりません。無料の [glTF Transform](https://gltf-transform.dev/cli) が必要です。複数の段階、自動作成、制限については[英語版 README](README.md#optional-lower-detail-models) にあります。
 - 「このモデルのテクスチャをアトラスにまとめて。」描画回数を減らせる可能性のあるコピーを、計算上の効果があるときだけ作ります。アニメーションのない GLB モデルが対象です（[詳細](README.md#optional-texture-atlases)）。
+- 「メモリを一番使っているテクスチャはどれ？」大きい順の見積もりと、縦横を半分にしたときに減る量が出ます（[詳細](docs/texture-memory.md)）。エディターを接続して「このシーンは重すぎる？」と聞くと、描画回数と三角形の数、減らせそうな方法がわかります（[詳細](docs/scene-budgets.md)）。
 
 軽量コピーへの自動切り替え：[three.js](docs/web-lod.md)、[Godot](docs/godot-lod.md)、[Unity](docs/unity-lods.md)、[Unreal](docs/unreal-lod.md)。three.js のゲームに柵のような同じ静止物がたくさんあるときは、[補助スクリプト](docs/web-instancing.md)でまとめて描画できます。
 

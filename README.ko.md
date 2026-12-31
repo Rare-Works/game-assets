@@ -91,6 +91,7 @@ uvx game-assets key sketchfab
 - "이 소를 걷게 해 줘." 스켈레톤이 없는 정지된 동물 모델도 네 다리가 서로 떨어져 서 있으면 모양에 맞춰 스켈레톤을 만듭니다. 그러면 무료 애니메이션 모음으로 걷고, 뛰고, 앉고, 잘 수 있습니다.
 - "이 나무를 멀리서 보일 때 쓸 가벼운 버전으로 만들어 줘." 원본 옆에 삼각형 수가 적은 사본을 만들며 원본은 그대로입니다. 무료 [glTF Transform](https://gltf-transform.dev/cli)이 필요합니다. 여러 단계, 자동 생성, 제한은 [영어 README](README.md#optional-lower-detail-models)에 있습니다.
 - "이 모델의 텍스처를 아틀라스로 묶어 줘." 드로 콜을 줄일 수 있는 사본을 만들되, 계산상 이득이 있을 때만 만듭니다. 애니메이션이 없는 GLB 모델에 해당합니다([자세히](README.md#optional-texture-atlases)).
+- "메모리를 가장 많이 쓰는 텍스처는 뭐야?" 큰 것부터 추정치를 보여 주고, 가로세로를 절반으로 줄이면 얼마나 아낄 수 있는지 알려 줍니다([자세히](docs/texture-memory.md)). 에디터를 연결하고 "내 씬이 너무 무거워?"라고 물으면 드로 콜과 삼각형 수, 줄일 만한 방법을 보여 줍니다([자세히](docs/scene-budgets.md)).
 
 가벼운 사본으로 자동 전환하기: [three.js](docs/web-lod.md), [Godot](docs/godot-lod.md), [Unity](docs/unity-lods.md), [Unreal](docs/unreal-lod.md). three.js 게임에 울타리처럼 똑같은 고정 물체가 많다면 [도우미 스크립트](docs/web-instancing.md)로 한꺼번에 그릴 수 있습니다.
 

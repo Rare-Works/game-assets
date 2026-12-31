@@ -1,6 +1,11 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.95.0 - 2026-12-30
+### Added
+- `asset_audit(textures=True)` estimates how much graphics memory the textures of a game take, puts the biggest first, and says what each would save at half the size ([how](docs/texture-memory.md), #315). It reads placed pictures and the ones inside GLB models, and changes no files. Built by @DeBrie in #317. Thank you!
+- `scene_look(budget=True)` says how far the open scene is over its limits for draw calls and triangles, and ranks what could help: drawing copies together, or the lighter copies and atlases you already have ([how](docs/scene-budgets.md), #316). Set your own limits with `draw_budget` and `triangle_budget` in `project_style`. When something in the scene can't be counted, it says how many things. Built by @DeBrie in #319. Thank you!
+
 ## 0.94.0 - 2026-12-30
 ### Added
 - `asset_audit` lists which pieces of a game were made with AI, as their makers say, because stores like Steam ask for it: slots, animations fitted to a character, and files made from placed art (#321).
