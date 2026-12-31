@@ -11306,7 +11306,9 @@ def test_cgbookcase(monkeypatch, game):
 
     def get(url, max_age=None):
         asked.append(url)
-        return json.dumps(said).encode() if url.endswith(".json") else made.getvalue()
+        if url.endswith(".json"):
+            return json.dumps(said).encode()
+        return made.getvalue() if max_age == 0 else b"what was cached before the release got a better file"
     monkeypatch.setattr(net, "get", get)
     project.set_style(game, {"engine": "web"})
     placed, *_ = project.place(game, "cgbookcase:leaf-01", "leaf")
