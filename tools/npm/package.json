@@ -1,6 +1,6 @@
 {
   "name": "@rare-works/game-assets-mcp",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Free game art for AI agents: an MCP server that finds free models, sprites, textures and sounds, checks the license, and puts them in your game.",
   "bin": {
     "game-assets-mcp": "start.js"
