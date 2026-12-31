@@ -5,11 +5,15 @@ import math
 import struct
 from collections import Counter, defaultdict
 
+from PIL import Image, ImageDraw
+
 from . import AssetError, glb
 from .motion import _add, _dot, cross
 
 MOST = 200_000  # triangles: with more it takes too long
 HOLE = 0.08  # of the size of its mesh: a wider opening is a neck, a cup or a sleeve
+VIEWS, SIDE = 8, 300  # from how many sides it is looked at, and how many pixels wide
+SEEN = 0.01  # of the size, or of all faces: less is in most models and nobody sees it
 
 
 def _area(t):
@@ -55,8 +59,14 @@ class _Mesh:
                 else:
                     seen.add(same)
                     self.faces.append((n, own, face))
-        self.turned = self._turned()
-        self.holes = self._holes()
+        self.light = [glb._values(doc, blob, part["attributes"]["NORMAL"]) if "NORMAL" in part["attributes"] else None for part in self.parts]
+        wrong = self._turned()
+        self.turned = set().union(*wrong)
+        holes = self._holes()
+        if wrong or holes:  # most models have neither, and looking takes a while
+            self.turned, self.holes = self._seen(wrong, holes)
+        else:
+            self.holes = []
 
     def _pieces(self):
         """The faces that hang together, as [{face: 1 or -1}]: which ones go the same way round. None for a piece where that can't be said."""
@@ -89,8 +99,14 @@ class _Mesh:
                 out.append(piece)
         return out
 
+    def _lit_so(self, f):
+        """Whether the light of a face comes from the side it points to."""
+        n, own, face = self.faces[f]
+        up = _area([self.at[i] for i in face])
+        return bool(self.light[n]) and sum(_dot(up, self.light[n][i]) for i in own) > 0
+
     def _turned(self):
-        """The faces that point the wrong way."""
+        """The faces that point the wrong way, a set for each piece that has some."""
         found, self.closed = [], []
         for piece in self._pieces():
             shape = {f: [self.at[i] for i in self.faces[f][2]] for f in piece}
@@ -106,16 +122,48 @@ class _Mesh:
                 self.closed.append((set(piece), box))
             else:  # a sheet has no outside: the few go along with the many
                 right = 1 if sum(piece[f] * math.hypot(*_area(t)) for f, t in shape.items()) >= 0 else -1
-            found.append((box, closed, {f for f, sign in piece.items() if sign != right}, len(piece)))
-        out, right = set(), sorted(box for box, _, wrong, many in found if len(wrong) < many)
+            wrong = {f for f, sign in piece.items() if sign != right}
+            if not closed and 2 * sum(self._lit_so(f) for f in wrong) > len(wrong):
+                wrong = set()  # the light agrees with them: a lining, made so
+            found.append((box, closed, wrong, len(piece)))
+        out, right = [], sorted(box for box, _, wrong, many in found if len(wrong) < many)
         for box, closed, wrong, many in found:
             if closed and len(wrong) == many:
                 low, high = box[0]
                 near = right[bisect.bisect_left(right, [(low,)]):bisect.bisect_right(right, [(low + 0.3 * (high - low), math.inf)])]
                 if any(all(a <= c and d <= b and d - c > 0.7 * (b - a) for (a, b), (c, d) in zip(box, other, strict=True)) for other in near):
                     continue  # a drawn outline: a wider copy that is turned inside out on purpose
-            out |= wrong
+            if wrong:
+                out.append(wrong)
         return out
+
+    def _seen(self, wrong, holes):
+        """Only those that somebody sees who walks around it. A lining points inward too, and is seen from the side it points to."""
+        shapes = [(face, 0) for _, _, face in self.faces]
+        for n, some in enumerate(wrong, 1):
+            for f in some:
+                shapes[f] = (shapes[f][0], n)
+        spot = {(n, i): face[k] for n, own, face in self.faces for k, i in enumerate(own)} if holes else {}
+        for n, (part, new) in enumerate(holes, len(wrong) + 1):
+            shapes += [(tuple(spot[part, i] for i in t), n) for t in new]
+        found = Counter()
+        for k in range(VIEWS):
+            turn, up = k * 2 * math.pi / VIEWS + 0.2, (0.35, -0.3)[k % 2]
+            ahead = (math.sin(turn) * math.cos(up), math.sin(up), math.cos(turn) * math.cos(up))  # from it to who looks
+            side = (math.cos(turn), 0.0, -math.sin(turn))
+            over, scale = cross(ahead, side), SIDE / self.size
+            far, x, y = ([scale * (p[0] * d[0] + p[1] * d[1] + p[2] * d[2]) for p in self.at] for d in (ahead, side, over))
+            left, low = min(x), min(y)
+            flat = [(u - left, v - low) for u, v in zip(x, y, strict=True)]
+            shapes.sort(key=lambda s, far=far: far[s[0][0]] + far[s[0][1]] + far[s[0][2]])
+            picture = Image.new("I", (SIDE, SIDE))
+            draw = ImageDraw.Draw(picture).polygon
+            for (i, j, m), n in shapes:  # the near ones over the far ones
+                a, b, c = flat[i], flat[j], flat[m]
+                draw((a, b, c), fill=2 * n + ((b[0] - a[0]) * (c[1] - a[1]) > (b[1] - a[1]) * (c[0] - a[0])))
+            found.update({v: n for n, v in picture.getcolors(SIDE * SIDE)})
+        return (set().union(*(some for n, some in enumerate(wrong, 1) if found[2 * n] > max(found[2 * n + 1], VIEWS))),
+                [hole for n, hole in enumerate(holes, len(wrong) + 1) if found[2 * n + 1] + found[2 * n] >= VIEWS // 2])
 
     def _holes(self):
         """The small holes in what is closed otherwise, each as the new faces that close it: [(part, [three of its own numbers, ...]), ...]"""
@@ -123,7 +171,7 @@ class _Mesh:
         after, own = defaultdict(list), {}
         for f in whole:
             n, mine, face = self.faces[f]
-            if f in self.turned:
+            if f in self.turned:  # as it is after the repair
                 mine, face = mine[::-1], face[::-1]
             for (a, b), (i, j) in zip(_edges(face), _edges(mine), strict=True):
                 if len(self.beside[min(a, b), max(a, b)]) == 1:
@@ -138,7 +186,7 @@ class _Mesh:
                 ring.append(at)
                 at = after[at][0]
             points = [self.at[i] for i in ring]
-            if at != start or len(ring) < 3 or math.dist(*([f(p[k] for p in points) for k in range(3)] for f in (min, max))) > HOLE * self.size:
+            if at != start or len(ring) < 3 or not SEEN * self.size < math.dist(*([f(p[k] for p in points) for k in range(3)] for f in (min, max))) < HOLE * self.size:
                 continue
             part = own.get(ring[0])
             if all((part, i) in own for i in ring) and (new := _filled(ring, self.at)):
@@ -172,6 +220,7 @@ def _read(data):
     if sum(glb.triangles(data)) > MOST:
         raise AssetError(f"This model has more than {MOST:,} triangles, too many to look through.")
     doc, blob = glb.split(data)
+    # A part shown mirrored needs nothing: engines take its other side for the front.
     return doc, blob, [_Mesh(doc, blob, mesh) for mesh in doc.get("meshes", [])]
 
 
@@ -188,14 +237,15 @@ def faults(data):
         return None
 
 
-def told(found):
-    """What is wrong with it in words, "" for nothing."""
+def told(found, every=False):
+    """What is wrong with it in words, "" for nothing. Without every, only what somebody would see."""
     def some(n, one, more):
         return f"{n:,} {one if n == 1 else more}"
+    least = 0 if every else SEEN * found["faces"]
     return "; ".join(filter(None, [
-        found["inward"] and f"{found['inward']:,} of its {found['faces']:,} faces point inward, so you look right through it there, or it is dark",
+        found["inward"] > least and f"{found['inward']:,} of its {found['faces']:,} faces point inward, so you look right through it there, or it is dark",
         found["holes"] and some(found["holes"], "small hole", "small holes"),
-        found["twice"] and some(found["twice"], "face is", "faces are") + " in the same place twice"]))
+        found["twice"] > least and some(found["twice"], "face lies", "faces lie") + " in the same place twice, which can flicker"]))
 
 
 def mended(data):

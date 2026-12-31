@@ -21,7 +21,7 @@ from functools import wraps
 from pathlib import Path
 from types import SimpleNamespace
 
-from . import AssetError, atlas, cube, fbx, feet, fonts, glb, labels, licenses, lod, materials, motion, net, play, sheets, smaller, sources, swap, undo, unity
+from . import AssetError, atlas, cube, fbx, feet, fonts, glb, labels, licenses, lod, materials, motion, net, play, shape, sheets, smaller, sources, swap, undo, unity
 
 MANIFEST = "game-assets.json"
 CREDITS = "ASSET_CREDITS.md"
@@ -1257,8 +1257,8 @@ def _credit_kept(old, files, title, author, license, source):
 
 
 @exclusive
-def finalize(root, slot, path, author, license, source, title="", same_feet=False, *, lod_setting=None):
-    """Swaps a placeholder for the real art, in the same place. same_feet: moves the drawing in its picture, or the model on its pivot, so it stands where the old one stood.
+def finalize(root, slot, path, author, license, source, title="", same_feet=False, *, repair=False, lod_setting=None):
+    """Swaps a placeholder for the real art, in the same place. repair: mends the shape of a model. same_feet: moves the drawing in its picture, or the model on its pivot, so it stands where the old one stood.
     -> (files, lines about where it stands)"""
     lod.check_setting(lod_setting)
     data = load(root)
@@ -1275,6 +1275,8 @@ def finalize(root, slot, path, author, license, source, title="", same_feet=Fals
         files = {p.relative_to(new).as_posix(): p.read_bytes() for p in sorted(new.rglob("*")) if p.is_file() and not p.name.startswith(".")}
     else:
         raise AssetError(f"No such file or folder: {path}")
+    if repair and (old["kind"] != "model" or not any(f.lower().endswith(".glb") for f in files)):
+        raise AssetError("repair is for models as glb. Nothing was replaced.")
     more, said, stood, cut = {}, [], old.get("stood"), old["cut"]["cut"] if old.get("play") else ""
     if old["kind"] == "sprite":
         if not stood and (before := [rel for rel in old["files"] if rel.endswith(feet.KINDS)]) and len(before) == 1 and inside(root, before[0]).exists():
@@ -1289,10 +1291,21 @@ def finalize(root, slot, path, author, license, source, title="", same_feet=Fals
             elif found["off"]:
                 more["stood"] = stood  # for when the user says yes: the old picture is gone by then
     elif old["kind"] == "model" and (model := next((f for f in files if f.lower().endswith(".glb")), None)):
+        faults = []
+        if repair:
+            try:
+                files[model], found = shape.mended(files[model])
+            except AssetError as e:
+                raise AssetError(f"{e} Nothing was replaced. Leave repair out to place it as it is.") from None
+            faults = [f"Repaired in the game's copy: {done}. Their own file is as it was. An opening wider than about a twelfth of the model stays open. Look at it in the game." if (done := shape.told(found, every=True))
+                      else "Nothing was wrong with its shape, so repair changed nothing."]
+        elif (found := shape.faults(files[model])) and (wrong := shape.told(found)):
+            faults = [f"Its shape has faults: {wrong}. Tell the user, and with their yes call asset_finalize again with repair=true: that mends the copy in the game, and their own file stays as it is. "
+                      "Meant to be seen from the inside, like a room or a sky? Then leave it."]
         there = next((inside(root, rel) for rel in original_files(old) if rel.endswith(".glb")), None)
         was = there.read_bytes() if there and there.exists() else b""
         found = swap.compare(stood or (swap.stand(was) if was else None), files[model])
-        said = swap.lost(was, files[model]) if was else []
+        said = faults + (swap.lost(was, files[model]) if was else [])
         if same_feet and not found:
             raise AssetError("Can't tell how the old or the new model stands. Nothing was replaced. Leave feet out and set the offset in the game.")
         if found:
