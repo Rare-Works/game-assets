@@ -31,12 +31,16 @@ class _Mesh:
         self.parts, self.at, self.faces, self.flat, self.twice = [], [], [], [], []  # a face: (part, its three numbers there, the same as places)
         places, raw = {}, []
         for part in mesh["primitives"]:
-            if part.get("mode", 4) != 4:
+            if (mode := part.get("mode", 4)) not in (4, 5, 6):  # points and lines
                 continue
             points = glb._values(doc, blob, part["attributes"]["POSITION"])
             order = [i for (i,) in glb._values(doc, blob, part["indices"]) or ()] if "indices" in part else range(len(points or ()))
             if not points or not order:
                 raise AssetError("This model's data is packed in a way the tool can't look into.")
+            if mode == 5:  # a strip: each point makes a face with the two before it
+                order = [order[k + j] for k in range(len(order) - 2) for j in ((0, 2, 1) if k % 2 else (0, 1, 2))]
+            elif mode == 6:  # a fan: all its faces meet in the first point
+                order = [i for k in range(1, len(order) - 1) for i in (order[k], order[k + 1], order[0])]
             raw.append((part, points, order))
         every = [p for _, points, _ in raw for p in points]
         self.low = [min((p[k] for p in every), default=0) for k in range(3)]
@@ -144,8 +148,8 @@ class _Mesh:
             for f in some:
                 shapes[f] = (shapes[f][0], n)
         spot = {(n, i): face[k] for n, own, face in self.faces for k, i in enumerate(own)} if holes else {}
-        for n, (part, new) in enumerate(holes, len(wrong) + 1):
-            shapes += [(tuple(spot[part, i] for i in t), n) for t in new]
+        for n, hole in enumerate(holes, len(wrong) + 1):
+            shapes += [(tuple(spot[part, i] for i in t), n) for part, new in hole for t in new]
         found = Counter()
         for k in range(VIEWS):
             turn, up = k * 2 * math.pi / VIEWS + 0.2, (0.35, -0.3)[k % 2]
@@ -166,9 +170,9 @@ class _Mesh:
                 [hole for n, hole in enumerate(holes, len(wrong) + 1) if found[2 * n + 1] + found[2 * n] >= VIEWS // 2])
 
     def _holes(self):
-        """The small holes in what is closed otherwise, each as the new faces that close it: [(part, [three of its own numbers, ...]), ...]"""
+        """The small holes in what is closed otherwise, each as the new faces that close it: [[(part, [three of its own numbers, ...]), ...], ...]"""
         out, whole = [], {f for piece, _ in self.closed for f in piece}
-        after, own = defaultdict(list), {}
+        after, own, edge = defaultdict(list), {}, {}
         for f in whole:
             n, mine, face = self.faces[f]
             if f in self.turned:  # as it is after the repair
@@ -177,7 +181,7 @@ class _Mesh:
                 if len(self.beside[min(a, b), max(a, b)]) == 1:
                     after[b].append(a)
                     own[n, a], own[n, b] = i, j
-                    own.setdefault(a, n)
+                    edge[b] = n  # the part of the edge that starts there
         done = set()
         for start in list(after):
             ring, at = [], start
@@ -188,18 +192,29 @@ class _Mesh:
             points = [self.at[i] for i in ring]
             if at != start or len(ring) < 3 or not SEEN * self.size < math.dist(*([f(p[k] for p in points) for k in range(3)] for f in (min, max))) < HOLE * self.size:
                 continue
-            part = own.get(ring[0])
-            if all((part, i) in own for i in ring) and (new := _filled(ring, self.at)):
-                out.append((part, [tuple(own[part, i] for i in t) for t in new]))
+            sides = [(n, ring) for n in dict.fromkeys(edge[i] for i in ring) if all((n, i) in own for i in ring)][:1]
+            if not sides and len(cuts := [k for k in range(len(ring)) if edge[ring[k - 1]] != edge[ring[k]]]) == 2:  # two materials meet in it: each closes its own side
+                a, b = cuts
+                sides = [(edge[ring[a]], ring[a:b + 1]), (edge[ring[b]], ring[b:] + ring[:a + 1])]
+                if _dot(*(_facing([self.at[i] for i in side]) for _, side in sides)) <= 0:
+                    continue
+            new = [(n, [tuple(own[n, i] for i in t) for t in _filled(side, self.at)]) for n, side in sides]
+            if new and all(some for _, some in new):
+                out.append(new)
         return out
+
+
+def _facing(points):
+    """Which way a ring of points faces, by the way it goes round."""
+    up = [0.0, 0.0, 0.0]
+    for a, b in zip(points, points[1:] + points[:1], strict=True):
+        up = _add(up, cross(_add(a, points[0], -1), _add(b, points[0], -1)))
+    return up
 
 
 def _filled(ring, at):
     """The triangles that fill a ring of places, going round as it does."""
-    points = [at[i] for i in ring]
-    up = [0.0, 0.0, 0.0]
-    for a, b in zip(points, points[1:] + points[:1], strict=True):
-        up = _add(up, cross(_add(a, points[0], -1), _add(b, points[0], -1)))
+    up = _facing([at[i] for i in ring])
     if not math.hypot(*up):
         return []
     left, out = list(ring), []
@@ -217,11 +232,14 @@ def _filled(ring, at):
 
 
 def _read(data):
-    if sum(glb.triangles(data)) > MOST:
-        raise AssetError(f"This model has more than {MOST:,} triangles, too many to look through.")
-    doc, blob = glb.split(data)
-    # A part shown mirrored needs nothing: engines take its other side for the front.
-    return doc, blob, [_Mesh(doc, blob, mesh) for mesh in doc.get("meshes", [])]
+    try:
+        if sum(glb.triangles(data)) > MOST:
+            raise AssetError(f"This model has more than {MOST:,} triangles, too many to look through.")
+        doc, blob = glb.split(data)
+        # A part shown mirrored needs nothing: engines take its other side for the front.
+        return doc, blob, [_Mesh(doc, blob, mesh) for mesh in doc.get("meshes", [])]
+    except (KeyError, IndexError, TypeError, ValueError, struct.error):
+        raise AssetError("This model's data is packed in a way the tool can't look into.") from None
 
 
 def _count(meshes):
@@ -230,11 +248,8 @@ def _count(meshes):
 
 
 def faults(data):
-    """{"faces": how many it has, "inward", "holes", "twice"}. None when it can't be read, or has too many triangles."""
-    try:
-        return _count(_read(data)[2])
-    except (AssetError, KeyError, IndexError, TypeError, ValueError, struct.error):
-        return None
+    """{"faces": how many it has, "inward", "holes", "twice"}"""
+    return _count(_read(data)[2])
 
 
 def told(found, every=False):
@@ -250,10 +265,7 @@ def told(found, every=False):
 
 def mended(data):
     """-> (the .glb with all of that put right, what was found)"""
-    try:
-        doc, blob, meshes = _read(data)
-    except (KeyError, IndexError, TypeError, ValueError, struct.error):
-        raise AssetError("This model's data is packed in a way the tool can't look into.") from None
+    doc, blob, meshes = _read(data)
     found, blob = _count(meshes), bytearray(blob)
 
     def written(rows, form, more):
@@ -270,15 +282,16 @@ def mended(data):
             faces[n].append(own[::-1] if f in mesh.turned else own)
             if f in mesh.turned:
                 wrong[n] |= set(own)
-        for n, new in mesh.holes:
+        for n, new in (side for hole in mesh.holes for side in hole):
             faces[n] += new
-        for n in {f[0] for f in mesh.flat + mesh.twice} | set(wrong) | {n for n, _ in mesh.holes}:
+        for n in {f[0] for f in mesh.flat + mesh.twice} | set(wrong) | {n for hole in mesh.holes for n, _ in hole}:
             part = mesh.parts[n]
             if n in wrong and "NORMAL" in part["attributes"]:
                 _lit(doc, blob, part, faces[n], wrong[n], written)
             if not faces[n]:  # nothing but flat faces: a part can't be empty
                 continue
             wide = max(map(max, faces[n])) > 65534
+            part.pop("mode", None)  # a strip or a fan is a plain list of faces now
             part["indices"] = written(faces[n], "<3I" if wide else "<3H", {"componentType": 5125 if wide else 5123, "type": "SCALAR"})
             doc["accessors"][-1]["count"] *= 3
     return glb.rebuilt(doc, bytes(blob)), found
