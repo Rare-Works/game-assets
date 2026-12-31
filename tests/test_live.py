@@ -294,3 +294,20 @@ def test_a_still_person_from_a_real_source_learns_to_walk(game):
     assert entry["clips"] == ["Walk", "Sprint"] and "It had no skeleton, so it got one" in said
     with pytest.raises(AssetError, match="one piece with the base"):
         server.asset_place(str(game), "mint:chibi-goblin", "goblin", moves="mesh2motion:people-locomotion", clips="Walk")
+
+
+def test_a_real_model_turned_inside_out_is_mended(game):
+    placed, *_ = project.place(game, "kenney3d:pirate-kit:barrel", "barrel")
+    doc, blob = glb.split((game / placed[0]).read_bytes())
+    blob = bytearray(blob)
+    for part in (p for mesh in doc["meshes"] for p in mesh["primitives"]):
+        corners = doc["accessors"][part["indices"]]
+        start, form = doc["bufferViews"][corners["bufferView"]].get("byteOffset", 0) + corners.get("byteOffset", 0), {5121: "B", 5123: "H", 5125: "I"}[corners["componentType"]]
+        old = struct.unpack_from(f"<{corners['count']}{form}", blob, start)
+        struct.pack_into(f"<{corners['count']}{form}", blob, start, *[n for i in range(0, len(old), 3) for n in (old[i], old[i + 2], old[i + 1])])
+    final = game / "final.glb"
+    final.write_bytes(glb.rebuilt(doc, bytes(blob)))
+    give = {"path": str(final), "author": "Us", "license": "proprietary", "source": "made for this game"}
+    assert "point inward" in server.asset_finalize(str(game), "barrel", **give)
+    server.asset_finalize(str(game), "barrel", **give, repair=True)
+    assert "point inward" not in server.asset_finalize(str(game), "barrel", path=str(game / placed[0]), **{k: v for k, v in give.items() if k != "path"})
