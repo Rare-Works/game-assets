@@ -261,3 +261,11 @@ def test_open_api_sources(game, name, query, kind):
     if kind == "model":
         glb_ok(game / placed[0])
     assert project.load(game)["assets"]["thing"]["license"] == (found[0].credit or "CC0-1.0")
+
+
+def test_length_loop_skeleton_and_face_filters_on_the_real_sources():
+    for query, asked, has in (("explosion", {"kind": "audio", "max_seconds": 2}, " s"), ("rain", {"kind": "audio", "loop": True, "min_seconds": 5}, " s"),
+                              ("wolf", {"skeleton": "animal"}, "HAS the skeleton of an animal"), ("knight", {"skeleton": "person"}, "HAS the skeleton of a person"),
+                              ("king", {"moving_face": True}, "HAS a face that can move")):
+        said = server.asset_search(query, brief=True, limit=10, **asked)
+        assert has in said, (query, said)

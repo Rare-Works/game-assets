@@ -386,6 +386,16 @@ def rigged(data):
             raise e if "four legs" not in str(e) else other from None
 
 
+def body(data):
+    """The kind of skeleton in a .glb: "person", "animal" (on four legs), "none", or None for one whose bones can't be recognized."""
+    if boneless(data):
+        return "none"
+    try:
+        return "animal" if isinstance(rigged(data), fourlegs.Animal) else "person"
+    except (AssetError, ValueError, LookupError, TypeError, ZeroDivisionError, struct.error):
+        return None
+
+
 def boneless(data):
     """Whether a model has no bones that move its body."""
     return not glb.motion(data)["joints"]

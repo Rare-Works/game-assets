@@ -1,6 +1,12 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.98.0 - 2026-12-31
+### Added
+- `asset_search` can leave out sounds and animations by length (`min_seconds`, `max_seconds`) and keep only those that loop (`loop`), #333. Those that don't state it stay in, marked NOT SURE.
+- `asset_search` finds characters by their skeleton (`skeleton="person"` or `"animal"`, on four legs) and those whose face can move (`moving_face`), #333. For the sources with most of the rigged characters it knows this beforehand. Of the others it opens the best matches, as `moves` does.
+- `asset_preview` says when a character's face can move.
+
 ## 0.97.0 - 2026-12-31
 ### Added
 - 158 pieces of CC0 music from freepd.com, a site that closed in 2025 (`freepd`, #331). Songs by two musicians who sell licenses for them elsewhere are left out.

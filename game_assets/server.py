@@ -230,6 +230,11 @@ def asset_search(query: Annotated[str, _about("Short plain words, like 'barrel' 
                  picture: Annotated[str, _about("Full path of a picture of what is wanted: the best matches for the words are then sorted by how much they look like it.")] = "",
                  color: Annotated[str, _about("A color, like 'red', 'dark green' or '#a0522d': the best matches for the words are then sorted by how much of it they show.")] = "",
                  moves: Annotated[str, _about("Characters only: the moves the game needs, like 'walk, attack, die'. Looks inside the best matches, and those that have most of them come first.")] = "",
+                 min_seconds: Annotated[float, _about("Leave out sounds and animations shorter than this. 0: no limit.")] = 0,
+                 max_seconds: Annotated[float, _about("Leave out sounds and animations longer than this. 0: no limit.")] = 0,
+                 loop: Annotated[bool, _about("Only sounds and animations that can play over and over.")] = False,
+                 skeleton: Annotated[Literal["", "person", "animal"], _about("Only models with the skeleton of a person, or of an animal on four legs. Looks inside the best matches.")] = "",
+                 moving_face: Annotated[bool, _about("Only characters whose face can move: blink, smile, talk. Looks inside the best matches.")] = False,
                  brief: Annotated[bool, _about("One short line for each result: id, name, kind, how heavy, big or long it is where that is stated, and what could rule it out. For a long shopping list.")] = False) -> str:
     """Search free game art and sounds: models, textures, skies (hdri), tilesets, sprites, backgrounds, ui, audio, fonts. CC0; with credit=true also CC-BY and OGA-BY, which placing needs project_style(credit=true) for.
     Use it first for any art a game needs, and asset_preview the good ones before choosing. asset_choices when the request is too vague to search for, asset_sources(find=...) only when nothing here fits.
@@ -238,8 +243,8 @@ def asset_search(query: Annotated[str, _about("Short plain words, like 'barrel' 
     A color goes in color, not in the query: few titles say one. The user gave a screenshot or a sketch? Look at it yourself, search for what it shows, and pass it as picture.
     kind: effect is fire, smoke, sparks and explosions, voice is spoken lines, grunts and announcers, animation is clips for 3D characters (search a clip like "jump").
     
-    What comes back: with project, what fits the game's style comes first. The filters (look, view, tile_px, max_triangles, min_size_m, max_size_m, no_ai) leave out only art that states something else; project_style keeps them for every search.
-    Art that doesn't state it stays in, marked NOT SURE: see asset_label. Results of opengameart and opengameart_by are packs: pass that id as pack, with an empty query to list what is in it. moves takes a little longer: it reads the clips inside the first models.
+    What comes back: with project, what fits the game's style comes first. The filters (look, view, tile_px, max_triangles, min_size_m, max_size_m, min_seconds, max_seconds, loop, skeleton, moving_face, no_ai) leave out only art that states something else; project_style keeps no_ai and max_triangles for every search.
+    Art that doesn't state it stays in, marked NOT SURE: see asset_label. Results of opengameart and opengameart_by are packs: pass that id as pack, with an empty query to list what is in it. moves, skeleton and moving_face take a little longer: they read the first models.
     A hero in a game seen from above walks four ways: choose one with frames that face up, down and sideways. One that only faces the player or the side feels wrong to steer.
     opengameart reads a public mirror on GitHub, opengameart_by the CC-BY copies on Hugging Face. Their licenses are what each uploader stated, so look twice at art that resembles a known game."""
     return _search(**locals())[0]
@@ -394,9 +399,44 @@ def _search(*args, **kwargs):
     return text, found, problems
 
 
+def _by_body(found, unsaid, skeleton, face):
+    """-> (the same without the models that have another skeleton or a stiff face, those that fit first, {id: what is not known}, a line on it)"""
+    asked = [(what, n, value) for what, n, value in (("skeleton", 0, skeleton), ("moving face", 1, face)) if value]
+    seen = {a.id: sources.known_body(a) for a in found}
+    unread = [a for a in found if a.kind == "model" and any(seen[a.id][n] is None for _, n, _ in asked) and all(seen[a.id][n] in (None, value) for _, n, value in asked)]
+    some = unread[:LOOKED_INSIDE]
+    end = time.monotonic() + 2 * LIVE_SECONDS
+
+    def look(a):
+        try:
+            return sources.body_of(a, end)
+        except Exception:  # as in _by_moves
+            return None
+    seen |= {a.id: body for a, body in zip(some, net.side_by_side(look, some, 6, 2 * LIVE_SECONDS), strict=True) if body}
+    name = " and ".join(filter(None, [f"the skeleton of {'a person' if skeleton == 'person' else 'an animal'}" if skeleton else "", "a face that can move" if face else ""]))
+    fits, rest, unsaid, out = [], [], dict(unsaid), 0
+    for a in found:
+        body = seen[a.id]
+        if any(body[n] not in (None, value) for _, n, value in asked):
+            unsaid.pop(a.id, None)
+            out += 1
+            continue
+        if missing := [what for what, n, _ in asked if body[n] is None]:
+            unsaid[a.id] = [*unsaid.get(a.id, []), *missing]
+            rest.append(a)
+        else:
+            fits.append(replace(a, detail=", ".join(filter(None, [a.detail, f"HAS {name}"]))))
+    return fits + rest, unsaid, (f"{len(fits)} have {name}. {out} don't, so they were left out. {len(rest)} are not known"
+                                 + (f": only the best {len(some)} of those were opened, and a narrower search opens others." if len(unread) > len(some) else "."))
+
+
 def _searched(query, kind="", project="", source="", limit=24, option="", pack="", look="", view="", tile_px=0, no_ai=False, max_triangles=0, credit=False, min_size_m=0, max_size_m=0,
-            like="", page=1, picture="", color="", without="", moves="", brief=False):
+            like="", page=1, picture="", color="", without="", moves="", min_seconds=0, max_seconds=0, loop=False, skeleton="", moving_face=False, brief=False):
     """-> (what asset_search says, the assets on this page, what went wrong at a source)"""
+    if skeleton or moving_face:
+        if kind not in ("", "model", "animation"):
+            raise AssetError(f"skeleton and moving_face are for models, not for kind={kind}.")
+        kind = kind or "model"
     look, view = _labels(look, view, kind)
     if picture and color:
         raise AssetError("Give a picture or a color, not both: a picture brings its own colors.")
@@ -456,7 +496,7 @@ def _searched(query, kind="", project="", source="", limit=24, option="", pack="
     if things and not several and not pack:  # a whole sentence: what it is about counts most, and "the players can" says nothing
         query, about = sources.spoken(query)
     asked = {k: v for k, v in {"look": look, "view": view, "tile_px": tile_px, "no_ai": no_ai, "max_triangles": max_triangles, "min_size_m": min_size_m,
-                             "max_size_m": max_size_m, "credit": credit}.items() if v}
+                             "max_size_m": max_size_m, "min_seconds": min_seconds, "max_seconds": max_seconds, "loop": loop, "credit": credit}.items() if v}
     want = games.filters_of(style) | asked | {"kind": kind}
     if seen_from:  # only the order: want is already made
         asked["view"] = seen_from
@@ -625,7 +665,7 @@ def _searched(query, kind="", project="", source="", limit=24, option="", pack="
                     labeled.setdefault(a.id, replace(a, score=a.score - n / 1000))  # so the packs take turns
         labeled = {i: replace(a, score=sources.goes_with(picked, a, packs)) for i, a in labeled.items() if i != picked.id}
     labeled = [replace(a, score=a.score + sources.is_about(about, a)) if about else a for a in labeled.values() if left_in(a) and a.source not in left_sources and not {a.kind, a.narrow, a.also} & left_kinds]
-    if kind in ("model", "") and (moves or {"animated", "rigged"} & set(sources.tokens(query))):  # asked for: the ones whose source says so come first
+    if kind in ("model", "") and (moves or skeleton or moving_face or {"animated", "rigged"} & set(sources.tokens(query))):  # asked for: the ones whose source says so come first
         labeled = [replace(a, score=a.score + (1.5 if re.search(r"\b(?:animated|rigged|clips)\b", a.detail) else -1 if "no skeleton" in a.detail else 0)) if a.kind == "model" else a for a in labeled]
     if kind == "effect" and not pack:  # a pack called Particle Pack has flames and slashes that its name doesn't say
         labeled = [replace(a, score=a.score + (2.5 if "pack" in sources.tokens(a.title) else 1.5)) if "entry" in a.ref and "files" not in a.ref and {"particle", "vfx"} & set(sources.tokens(a.title)) else a for a in labeled]
@@ -665,7 +705,9 @@ def _searched(query, kind="", project="", source="", limit=24, option="", pack="
         found = sorted(found, key=lambda a: "kind" in unsaid.get(a.id, ()))
     found, sizes = sources.one_size(found) if pack else (found, [])
     found = sources.one_font(found)
-    can = ""
+    can = body = ""
+    if skeleton or moving_face:
+        found, unsaid, body = _by_body(found, unsaid, skeleton, moving_face)
     if needed := list(dict.fromkeys(m.strip() for m in moves.split(",") if sources.tokens(m))):
         found, can = _by_moves(found, needed)
     compared, page = 0, max(page, 1)
@@ -706,8 +748,7 @@ def _searched(query, kind="", project="", source="", limit=24, option="", pack="
                    + ("" if compared == looked else "; the others have no picture ready and come after them") + ".")
     if len(things) > 2 and not covers and not pack and not like and (sets := sources.sets_of(found, thing, things)):
         out.append(f"Made to go together, of the {len(things)}: " + "; ".join(f"{name} has {len(has)} ({', '.join(has)}): {ask}" for name, ask, has in sets) + ".")
-    if can:
-        out.append(can)
+    out += filter(None, [body, can])
     if tried:
         out.append("Little is named exactly that, so words that mean about the same were tried too, ranked lower: " + "; ".join(
             f"{word}: {', '.join(near for w, near, _ in tried if w == word)}" for word in dict.fromkeys(w for w, _, _ in tried)))
@@ -719,9 +760,12 @@ def _searched(query, kind="", project="", source="", limit=24, option="", pack="
     if unsaid:
         missing = {field for fields in unsaid.values() for field in fields}
         out.append(f"{len(unsaid)} of them are marked NOT SURE: they don't state what you filter by."
-                   + (" Look at them with asset_preview and save what you see with asset_label." if missing - {"triangles", "size"} else "")
+                   + (" Look at them with asset_preview and save what you see with asset_label." if missing - {"triangles", "size", "length", "loop", "skeleton", "moving face"} else "")
                    + (" A missing triangle count can't be seen or saved: tell the user it is unknown." if "triangles" in missing else "")
-                   + (" A missing size can't be seen either: put the model beside a person in the game to check it." if "size" in missing else ""))
+                   + (" A missing size can't be seen either: put the model beside a person in the game to check it." if "size" in missing else "")
+                   + (" asset_preview says how long a sound is." if "length" in missing else "")
+                   + (" Only listening tells whether a sound loops cleanly: ask the user." if "loop" in missing else "")
+                   + (" asset_preview says what a model has." if {"skeleton", "moving face"} & missing else ""))
     if left_out:
         out.append(f"{filtered_out} left out because they state something else: " + ", ".join(f"{why} {n}" for why, n in left_out.most_common())
                    + (". credit=true shows the ones that ask for credit." if "asks for credit" in left_out else ""))
@@ -1710,6 +1754,11 @@ def main():
     find.add_argument("--without", default="", help="kinds and sources to leave out, like 'audio, iconify'")
     find.add_argument("--brief", action="store_true", help="one short line for each result")
     find.add_argument("--moves", default="", help="characters only: the moves the game needs, like 'walk, attack, die'")
+    find.add_argument("--min-seconds", type=float, default=0, help="sounds and animations: leave out shorter ones")
+    find.add_argument("--max-seconds", type=float, default=0, help="sounds and animations: leave out longer ones")
+    find.add_argument("--loop", action="store_true", help="only sounds and animations that can play over and over")
+    find.add_argument("--skeleton", default="", choices=["person", "animal"], help="only models with this kind of skeleton")
+    find.add_argument("--moving-face", action="store_true", help="only characters whose face can move")
     find.add_argument("--project", default="", help="the game's folder; its style decides the order")
     find.add_argument("--json", action="store_true", help="answer for programs: one JSON object")
     look = commands.add_parser("preview", help="make a picture of up to 16 assets side by side")
@@ -1814,7 +1863,7 @@ def _command(args):
         keys.ask_and_save(args.site, args.clipboard)
     elif args.command == "search":
         updates.look()
-        text, found, problems = _search(args.query, kind=args.kind, source=args.source, look=args.look, like=args.like, picture=args.picture, color=args.color, limit=args.limit, page=args.page, credit=args.credit, no_ai=args.no_ai, pack=args.pack, without=args.without, moves=args.moves, brief=args.brief,
+        text, found, problems = _search(args.query, kind=args.kind, source=args.source, look=args.look, like=args.like, picture=args.picture, color=args.color, limit=args.limit, page=args.page, credit=args.credit, no_ai=args.no_ai, pack=args.pack, without=args.without, moves=args.moves, min_seconds=args.min_seconds, max_seconds=args.max_seconds, loop=args.loop, skeleton=args.skeleton, moving_face=args.moving_face, brief=args.brief,
                               project=str(Path(args.project).resolve()) if args.project else "")
         first, _, rest = text.partition("\n")
         notes = [line for line in rest.split("\n")[:1] if " read as " in line or " could not be read" in line]  # how another language was read
