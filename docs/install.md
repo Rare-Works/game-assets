@@ -3,11 +3,13 @@
 Each one starts the same program: `uvx game-assets@latest`. It needs [uv](https://docs.astral.sh/uv/getting-started/installation/) and Python 3.12 or newer. The steps come from each agent's own docs, read on 2026-12-21. Is one wrong or missing? [Open an issue](https://github.com/Rare-Works/game-assets/issues).
 
 No uv yet? One line installs it. Then open a new terminal.
-```
-# Windows (PowerShell)
-powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
 
-# macOS, Linux
+Windows (PowerShell):
+```
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+```
+macOS, Linux:
+```
 curl -LsSf https://astral.sh/uv/install.sh | sh
 ```
 

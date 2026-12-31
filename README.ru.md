@@ -26,11 +26,13 @@ MCP-сервер, с которым ИИ-агент (Claude, Codex, Cursor и д
 Нужны [uv](https://docs.astral.sh/uv/getting-started/installation/) и Python 3.12 или новее (если его нет, выполните `uv python install 3.12`).
 
 Ещё нет uv? Он ставится одной строкой. Затем откройте новый терминал.
-```
-# Windows (PowerShell)
-powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
 
-# macOS, Linux
+Windows (PowerShell):
+```
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+```
+macOS, Linux:
+```
 curl -LsSf https://astral.sh/uv/install.sh | sh
 ```
 

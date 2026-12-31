@@ -26,11 +26,13 @@ AI エージェント（Claude、Codex、Cursor など）が、あなたのゲ�
 [uv](https://docs.astral.sh/uv/getting-started/installation/) と Python 3.12 以降が必要です（ない場合は `uv python install 3.12` を実行してください）。
 
 uv がまだない場合は、次の1行でインストールできます。その後、新しいターミナルを開いてください。
-```
-# Windows (PowerShell)
-powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
 
-# macOS, Linux
+Windows (PowerShell):
+```
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+```
+macOS, Linux:
+```
 curl -LsSf https://astral.sh/uv/install.sh | sh
 ```
 

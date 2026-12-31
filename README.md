@@ -26,11 +26,13 @@ It can also make [lighter copies](#optional-lower-detail-models) of heavy 3D mod
 It's on [PyPI](https://pypi.org/project/game-assets/) and in the [official MCP Registry](https://registry.modelcontextprotocol.io/?q=Rare-Works/game-assets). Needs [uv](https://docs.astral.sh/uv/getting-started/installation/) and Python 3.12 or newer (`uv python install 3.12` if you have none). See [Staying up to date](#staying-up-to-date) for how each one gets new versions.
 
 No uv yet? One line installs it. Then open a new terminal.
-```
-# Windows (PowerShell)
-powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
 
-# macOS, Linux
+Windows (PowerShell):
+```
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+```
+macOS, Linux:
+```
 curl -LsSf https://astral.sh/uv/install.sh | sh
 ```
 

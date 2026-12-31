@@ -26,11 +26,13 @@ Willst du sehen, was dabei herauskommt? Auf [ga.rare-works.com](https://ga.rare-
 Du brauchst [uv](https://docs.astral.sh/uv/getting-started/installation/) und Python 3.12 oder neuer (falls es fehlt: `uv python install 3.12`).
 
 Noch kein uv? Eine Zeile installiert es. Öffne danach ein neues Terminal.
-```
-# Windows (PowerShell)
-powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
 
-# macOS, Linux
+Windows (PowerShell):
+```
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+```
+macOS, Linux:
+```
 curl -LsSf https://astral.sh/uv/install.sh | sh
 ```
 
