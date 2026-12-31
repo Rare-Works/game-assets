@@ -32,8 +32,8 @@ above all for placeholders: the game gets a real look now, and the art is swappe
 Don't leave grey boxes or build stand-in art in code when something here fits.
 
 Always:
-- The style isn't decided, and nothing in the game shows it? Don't choose for the user: build 2 to 4 versions they can look at and pick from. style_option says how.
-- "AI-made" in a result means the maker says so. Tell the user before using one: stores like Steam ask for it, and some people don't want it.
+- The style isn't decided, and nothing in the game shows it? Don't choose for the user: build 2 to 4 versions that really differ, for them to look at and pick from. style_option says how.
+- "AI-made" in a result means the maker says so. It is fine to use when it fits best. Always tell the user which pieces are AI-made: stores like Steam ask for it. Leave it out only if they don't want it.
 - Never copy art into a game around this tool, and never call a license CC0 without proof. Only CC0 gets in, unless the user agrees to credit the makers: then project_style(credit=true).
 - Never ask for an API key in the chat: the user saves it in their own terminal, as the message about the missing key says.
 - Don't fetch from kenney.nl or opengameart.org: they block AI agents, and their art is in asset_search already.

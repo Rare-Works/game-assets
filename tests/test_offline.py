@@ -3181,7 +3181,7 @@ def test_the_guide_and_every_tool_text_reach_the_agent_whole():
     guide = server.mcp.instructions
     assert guide == server.INSTRUCTIONS and len(guide) <= 4096, len(guide)
     first = guide[:2048]
-    for rule in ("Don't choose for the user", "Tell the user before using one", "Never copy art into a game around this tool", "never call a license CC0 without proof",
+    for rule in ("Don't choose for the user", "that really differ", "It is fine to use when it fits best", "Always tell the user which pieces are AI-made", "Never copy art into a game around this tool", "never call a license CC0 without proof",
                  "Never ask for an API key in the chat", "Don't fetch from kenney.nl or opengameart.org", "1. project_style", "2. asset_search"):
         assert rule in first, rule
     tools = {t.name: t.description for t in asyncio.run(server.mcp.list_tools())}
