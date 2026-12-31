@@ -6,6 +6,7 @@ import io
 import json
 import re
 import sys
+import time
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -19,8 +20,14 @@ OURS = {"Poly Haven", "ambientCG"}
 
 def readable(url):
     """Whether we can make an .hdr of it: its first bytes tell"""
-    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": net.USER_AGENT, "Range": "bytes=0-16000"}), timeout=60) as r:
-        return exr.convertible(r.read())
+    for wait in (2, 10, 60, None):  # over 2,000 are asked for, so one can go wrong
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": net.USER_AGENT, "Range": "bytes=0-16000"}), timeout=60) as r:
+                return exr.convertible(r.read())
+        except OSError:
+            if wait is None:
+                raise
+            time.sleep(wait)
 
 
 def main():
