@@ -38,7 +38,7 @@ from pathlib import Path
 import pytest
 from PIL import Image, ImageDraw, ImageFont, PngImagePlugin
 
-from game_assets import AssetError, alike, atlas, browse, choices, convert, famous, fbx, fonts, fourlegs, glb, joins, keys, labels, languages, licenses, lod, lod_quality, materials, meshopt, motion, net, packs, preview, project, scene, server, sheets, skeleton as skeletons, smaller, sources, swap, tastes, tidy, undo, unity, updates
+from game_assets import AssetError, alike, atlas, browse, choices, convert, exr, famous, fbx, fonts, fourlegs, glb, joins, keys, labels, languages, licenses, lod, lod_quality, materials, meshopt, motion, net, packs, preview, project, scene, server, sheets, skeleton as skeletons, smaller, sources, swap, tastes, tidy, undo, unity, updates
 
 KENNEY = "Tiny Town (1.1)\nCreated/distributed by Kenney (www.kenney.nl)\nLicense: (Creative Commons Zero, CC0)\nhttp://creativecommons.org/publicdomain/zero/1.0/"
 
@@ -3083,7 +3083,7 @@ def test_repo_pictures_and_lfs_stubs(monkeypatch):
 
 
 @pytest.mark.parametrize("bad", ["3dassets:../licenses", "spritefetch:knight", "freegame3d:red-brick", "freegame3d:addon/x", "polyfork:a/b?free=0",
-                                 "icosa:../users/me", "themet:1/../2", "iconify:solar:no-such-icon", "scenario:nothing", "fsd50k:../dev/63", "purplemaple:../x-loop", "pixelgrove:../../x-iso", "mesh2motion:../fox", "autosprite:witch/../../x", "autosprite:barrel-3d/x", "gobkit:../api/keys", "sint:nothing"])
+                                 "icosa:../users/me", "themet:1/../2", "iconify:solar:no-such-icon", "scenario:nothing", "fsd50k:../dev/63", "purplemaple:../x-loop", "freepd:../pieces", "lightmaps:../../train", "pixelgrove:../../x-iso", "mesh2motion:../fox", "autosprite:witch/../../x", "autosprite:barrel-3d/x", "gobkit:../api/keys", "sint:nothing"])
 def test_open_api_ids_never_reach_another_address(web, bad):
     with pytest.raises(AssetError, match="Unknown asset id"):
         sources.find(bad)
@@ -7231,6 +7231,67 @@ def test_music_says_where_it_loops_and_whose_credit_it_asks(monkeypatch):
     assert not source.check_license(whole)["license"] and not source.check_license(source.get("pm-02-astral-vanguard"))["license"]
     with pytest.raises(AssetError, match="checksum differs"):
         source.fetch(whole, "", "1k")
+
+
+def test_freepd_leaves_out_who_sells_the_same_songs_elsewhere(monkeypatch):
+    from scripts import make_freepd
+    source = sources.SOURCES["freepd"]
+    songs = source._index()["songs"]
+    assert len(songs) > 150 and not {s[0] for s in songs.values()} & make_freepd.NOT_FREE and all(len(s[5]) == 64 and s[4].endswith(".mp3") for s in songs.values())
+    assert source.search("horror", "model") == [] and all(not a.credit for a in source.search("horror", "audio"))
+    song = source.get("Horroriffic")
+    said = {"license": "https://creativecommons.org/publicdomain/zero/1.0/"}
+    monkeypatch.setattr(net, "get", lambda url, max_age=None: ("Filename,Schema\nHorroriffic.mp3," + '"' + json.dumps(said).replace('"', '""') + '"\n').encode())
+    assert source.check_license(song)["license"] == "CC0-1.0"
+    said["license"] = "https://creativecommons.org/licenses/by-nc/4.0/"
+    assert not source.check_license(song)["license"] and not source.check_license(source.get("BeBop for Joey"))["license"]
+    with pytest.raises(AssetError, match="checksum differs"):
+        source.fetch(song, "", "1k")
+
+
+def test_light_maps_say_they_are_coarse_and_leave_out_the_sites_we_read(monkeypatch):
+    source = sources.SOURCES["lightmaps"]
+    maps = source._index()["maps"]
+    assert len(maps) > 2_000 and {m[1] for m in maps.values()} == {"BlenderKit", "CGEES", "Open HDRI"} and all(len(m[6]) == 64 for m in maps.values())
+    found = source.search("sunset", "hdri")
+    assert found and source.search("sunset", "texture") == [] and all("1024 x 512" in a.detail for a in found)
+    said = {"license": "CC0-1.0"}
+    monkeypatch.setattr(net, "get", lambda url, max_age=None: f"id,license\n{found[0].ref['key']},{said['license']}\n".encode())
+    assert source.check_license(found[0])["license"] == "CC0-1.0"
+    said["license"] = "CC-BY-NC-4.0"
+    assert not source.check_license(found[0])["license"] and not source.check_license(found[1])["license"]
+    with pytest.raises(AssetError, match="checksum differs"):
+        source.fetch(found[0], "", "1k")
+
+
+def an_exr(rows, half, compression=3):
+    """A picture of the lines of (red, green, blue), packed as OpenEXR does it."""
+    wide, kind = len(rows[0]), "e" if half else "f"
+    entry = lambda name, type_, value: name + b"\0" + type_ + b"\0" + struct.pack("<i", len(value)) + value  # noqa: E731
+    channels = b"".join(n + b"\0" + struct.pack("<iiii", 1 if half else 2, 0, 1, 1) for n in (b"B", b"G", b"R")) + b"\0"
+    head = b"\x76\x2f\x31\x01" + struct.pack("<I", 2) + entry(b"channels", b"chlist", channels) + entry(b"compression", b"compression", bytes([compression])) \
+        + entry(b"dataWindow", b"box2i", struct.pack("<4i", 0, 0, wide - 1, len(rows) - 1)) + b"\0"
+    blocks = []
+    for start in range(0, len(rows), 16):
+        raw = b"".join(struct.pack(f"<{wide}{kind}", *(p[c] for p in row)) for row in rows[start:start + 16] for c in (2, 1, 0))
+        mixed = raw[::2] + raw[1::2]
+        steps = bytes([mixed[0], *((b - a + 128) & 255 for a, b in zip(mixed, mixed[1:]))])
+        packed = min(zlib.compress(steps), raw, key=len)
+        blocks.append(struct.pack("<ii", start, len(packed)) + packed)
+    at = len(head) + 8 * len(blocks)
+    return head + struct.pack(f"<{len(blocks)}Q", *(at + sum(map(len, blocks[:n])) for n in range(len(blocks)))) + b"".join(blocks)
+
+
+@pytest.mark.parametrize("half", [True, False])
+def test_an_exr_becomes_an_hdr_with_the_same_light(half):
+    rows = [[(0.001 * x, y / 4, 900.0 if x == y else 0.5) for x in range(40)] for y in range(20)]
+    data = exr.to_hdr(an_exr(rows, half))
+    head, _, pixels = data.partition(b"-Y 20 +X 40\n")
+    assert head.startswith(b"#?RADIANCE") and len(pixels) == 20 * 40 * 4
+    for n, wanted in enumerate(p for row in rows for p in row):
+        *color, power = pixels[n * 4:n * 4 + 4]
+        assert all(abs(c * 2.0 ** (power - 136) - w) <= max(wanted) / 128 + 1e-6 for c, w in zip(color, wanted, strict=True))
+    assert not exr.convertible(an_exr(rows, half, compression=4)) and exr.convertible(an_exr(rows, half))
 
 
 def test_fsd50k_keeps_only_free_clips(monkeypatch, game):

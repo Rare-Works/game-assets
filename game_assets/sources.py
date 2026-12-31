@@ -1,5 +1,6 @@
 """Where assets come from. Each source gives: search(words, kind) -> Asset list, get(id) -> Asset,
 check_license(asset) -> evidence dict, thumb(asset) -> image bytes or None, fetch(asset, fmt, resolution) -> {filename: bytes}."""
+import csv
 import hashlib
 import html
 import io
@@ -8,6 +9,7 @@ import json
 import math
 import posixpath
 import re
+import struct
 import tarfile
 import time
 import urllib.parse
@@ -22,7 +24,7 @@ from pathlib import Path
 
 from PIL import Image
 
-from . import FOLDERS, LIBRARY, MY_REPOS, AssetError, convert, glb, keys, labels, licenses, meshopt, motion, net, packs
+from . import FOLDERS, LIBRARY, MY_REPOS, AssetError, convert, exr, glb, keys, labels, licenses, meshopt, motion, net, packs
 
 DAY, WEEK = 86400, 7 * 86400
 KINDS = ("model", "texture", "hdri", "tileset", "sprite", "background", "ui", "audio", "font", "effect", "voice", "animation")
@@ -1973,6 +1975,110 @@ class PurpleMaple(HubCopy):
         return None
 
 
+class FreePD(HubCopy):
+    """The music of freepd.com, which closed. Its own list, kept with the copy, gives every song's license."""
+    name = "freepd"
+
+    @staticmethod
+    @lru_cache(maxsize=1)
+    def _index():
+        """{"dataset": "name@commit", "songs": {title: [artist, words, seconds, what the site wrote about it, file, sha256]}}, made by scripts/make_freepd.py"""
+        return json.loads((Path(__file__).parent / "freepd-index.json").read_text(encoding="utf-8"))
+
+    @property
+    def label(self):
+        return f"FreePD (freepd.com, closed in 2025), a copy on Hugging Face, {len(self._index()['songs'])} CC0 pieces of music: comedy, epic, horror, romantic, world, calm"
+
+    def _asset(self, key, score=0.0):
+        artist, words, seconds, about, *_ = self._index()["songs"][key]
+        dataset = self._dataset().split("@")[0]
+        return Asset(f"{self.name}:{key}", self.name, key, "audio", artist, f"https://huggingface.co/datasets/{dataset}", tags=f"music song {words}", about=about, formats=["mp3"],
+                     detail=f"{seconds} s, music" + (f', the site wrote: "{shortened(about, 160)}"' if about else ""), score=score, ref={"key": key})
+
+    def _file(self, asset):
+        *_, path, sha = self._index()["songs"][asset.ref["key"]]
+        return path, "sha256", sha
+
+    def search(self, query, kind):
+        if kind not in ("", "audio"):
+            return []
+        told = telling(query)
+        return [self._asset(k, score) for k, s in self._index()["songs"].items() if (score := match_told(query, told, k, f"music song {s[1]}", s[3]))]
+
+    def get(self, rest):
+        if rest not in self._index()["songs"]:
+            raise AssetError(f"Unknown asset id: {self.name}:{rest}. Use an id from asset_search.")
+        return self._asset(rest)
+
+    def check_license(self, asset):
+        url = self._url("pieces.csv")
+        stated = {d["Filename"]: d["Schema"] for d in csv.DictReader(io.StringIO(net.get(url).decode("utf-8")))}
+        said = json.loads(stated.get(f"{asset.ref['key']}.mp3", "{}").replace("NaN", "null")).get("license", "")
+        return evidence(licenses.classify(said), url, stated_by="freepd.com, in its list of songs")
+
+    def fetch(self, asset, fmt, resolution):
+        data = self._read(*self._file(asset))
+        if data[:3] != b"ID3" and data[:1] != b"\xff":
+            raise AssetError(f"{asset.id} is not an mp3 file.")
+        return {"audio.mp3": data}
+
+    def thumb(self, asset):
+        return None
+
+
+class LightMaps(HubCopy):
+    """Light maps gathered from three sites, as .hdr: the copy has them as .exr, which Unreal doesn't take as a sky. Those of Poly Haven and ambientCG in the same set are left out: we read both at their own site, in full size."""
+    name = "lightmaps"
+
+    @staticmethod
+    @lru_cache(maxsize=1)
+    def _index():
+        """{"dataset": "name@commit", "maps": {id: [title, site, maker or "", what it shows, light, the list it is in, sha256]}}, made by scripts/make_lightmaps.py"""
+        return json.loads((Path(__file__).parent / "lightmaps-index.json").read_text(encoding="utf-8"))
+
+    @property
+    def label(self):
+        return f"Light maps on Hugging Face, {len(self._index()['maps']):,} CC0 ones from BlenderKit, CGEES and Open HDRI: coasts, landscapes, rooms, cities, studios. 1024 x 512 pixels, for light and reflections; coarse as a sky to look at"
+
+    def _asset(self, key, score=0.0):
+        title, site, maker, shows, light, *_ = self._index()["maps"][key]
+        dataset = self._dataset().split("@")[0]
+        return Asset(f"{self.name}:{key}", self.name, title, "hdri", f"{maker} on {site}" if maker else site, f"https://huggingface.co/datasets/{dataset}", look="realistic", view="3d",
+                     tags=f"hdri light map {shows} {light}", formats=["hdr"], detail=f"{shows}, {light}, 1024 x 512: for light and reflections, coarse as a visible sky", score=score, ref={"key": key})
+
+    def _path(self, key, end):
+        return f"data/{self._index()['maps'][key][1].lower().replace(' ', '')}/{key}/{key}_{end}"
+
+    def _file(self, asset):
+        return self._path(asset.ref["key"], "1k.exr"), "sha256", self._index()["maps"][asset.ref["key"]][-1]
+
+    def search(self, query, kind):
+        if kind not in ("", "hdri"):
+            return []
+        # Counts for less than the same words at a site with sharp ones.
+        return [self._asset(k, score * 0.6) for k, m in self._index()["maps"].items() if (score := match(query, m[0], f"hdri light map {m[3]} {m[4]}"))]
+
+    def get(self, rest):
+        if rest not in self._index()["maps"]:
+            raise AssetError(f"Unknown asset id: {self.name}:{rest}. Use an id from asset_search.")
+        return self._asset(rest)
+
+    def check_license(self, asset):
+        url = self._url(f"{self._index()['maps'][asset.ref['key']][5]}.csv")
+        stated = {d["id"]: d["license"] for d in csv.DictReader(io.StringIO(net.get(url).decode("utf-8")))}
+        return evidence(licenses.classify(stated.get(asset.ref["key"], "")), url, stated_by=f"the collection, for this one from {self._index()['maps'][asset.ref['key']][1]}")
+
+    def fetch(self, asset, fmt, resolution):
+        data = self._read(*self._file(asset))
+        try:
+            return {"hdri.hdr": exr.to_hdr(data)}
+        except (ValueError, KeyError, IndexError, struct.error, zlib.error) as e:
+            raise AssetError(f"{asset.id} could not be read: {e}") from e
+
+    def thumb(self, asset):
+        return net.get(self._url(self._path(asset.ref["key"], "preview.jpg")))
+
+
 def first_frame(sheet, size):
     """What a sheet of one movement is shown by: a sheet of 48 would show 48 dots."""
     out = io.BytesIO()
@@ -3644,7 +3750,7 @@ class Iconify(Source):
 BRANDS = "can show a real brand"
 SOURCES = {s.name: s for s in (
     PolyHaven(), AmbientCG(), PolyPizza(), OpenAssets(), Mint(), Avatars(), Smithsonian(), OpenGameArt(), OpenGameArtBy(), GodotStore(), Kenney3D(), Cleveland(),
-    ThreeDAssets(), Spritefetch(), FreeGame3D(), Polyfork(), Grab3D(), Icosa(), Sketchfab(), TheMet(), Scenario(), Fsd50k(), PurpleMaple(), PixelGrove(), Mesh2Motion(), AutoSprite(), LazyTextures(), TextureCan(), Hoze(), GameAssetsCo(), Horrd(),
+    ThreeDAssets(), Spritefetch(), FreeGame3D(), Polyfork(), Grab3D(), Icosa(), Sketchfab(), TheMet(), Scenario(), Fsd50k(), PurpleMaple(), FreePD(), LightMaps(), PixelGrove(), Mesh2Motion(), AutoSprite(), LazyTextures(), TextureCan(), Hoze(), GameAssetsCo(), Horrd(),
     Hub3D("googlepoly", "Google Poly, the models its makers shared before it closed", look="lowpoly", credit="CC-BY-3.0"),
     Hub3D("abo", "Amazon Berkeley Objects, furniture and household products in real size", look="realistic", credit="CC-BY-4.0", note=BRANDS),
     Hub3D("simready", "NVIDIA SimReady, props, tools and food", look="realistic", credit="CC-BY-4.0", note=BRANDS),
@@ -3676,7 +3782,7 @@ SAID_BY = {name: who for who, names in {
     "the museum": "smithsonian cleveland themet",
     "the site": "polypizza avatars 3dassets spritefetch freegame3d grab3d iconify",
     "the repo": "gameicons khronos github",
-    "a copy": "kenney3d googlepoly abo simready scannedobjects objaverse motion100 worldfish pixelatlas quaternius3d",
+    "a copy": "kenney3d googlepoly abo simready scannedobjects objaverse motion100 worldfish pixelatlas quaternius3d freepd lightmaps",
     "": "library"}.items() for name in names.split()}  # library: the pack's own text or the user's note, or nothing yet
 
 
