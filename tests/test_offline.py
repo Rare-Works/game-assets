@@ -38,7 +38,7 @@ from pathlib import Path
 import pytest
 from PIL import Image, ImageDraw, ImageFont, PngImagePlugin
 
-from game_assets import AssetError, alike, atlas, browse, choices, convert, exr, famous, fbx, fonts, fourlegs, glb, joins, keys, labels, languages, licenses, lod, lod_quality, materials, meshopt, motion, net, packs, preview, project, scene, server, sheets, skeleton as skeletons, smaller, sources, swap, tastes, tidy, undo, unity, updates
+from game_assets import AssetError, alike, atlas, browse, choices, convert, cube, exr, famous, fbx, fonts, fourlegs, glb, joins, keys, labels, languages, licenses, lod, lod_quality, materials, meshopt, motion, net, packs, preview, project, scene, server, sheets, skeleton as skeletons, smaller, sources, swap, tastes, tidy, undo, unity, updates
 
 KENNEY = "Tiny Town (1.1)\nCreated/distributed by Kenney (www.kenney.nl)\nLicense: (Creative Commons Zero, CC0)\nhttp://creativecommons.org/publicdomain/zero/1.0/"
 
@@ -11184,3 +11184,102 @@ def test_the_readmes_in_other_languages_keep_up():
             assert link in english, f"not in the English README any more: {link}"
     for version in re.findall(r"(?m)^\| (?:Blender|Godot|Unity|Unreal) [\d.]+", short["README.zh-CN.md"]):
         assert version[2:] in english and all(version in words for words in short.values()), version
+
+
+# ---------- a wide sky as six pictures ----------
+
+def _wide_sky(wide=512, packed=True):
+    """An .hdr whose color says which way you look: red to the right, green up, blue ahead. The sun is a small, very bright spot high up in front."""
+    lines = []
+    for y in range(wide // 2):
+        up = math.pi * (.5 - (y + .5) / (wide // 2))
+        row = [((math.sin(a) * math.cos(up) + 1) / 2, (math.sin(up) + 1) / 2, (math.cos(a) * math.cos(up) + 1) / 2) for a in (((x + .5) / wide - .5) * math.tau for x in range(wide))]
+        four = [bytes(int(c * 127) for c in part) for part in zip(*row, strict=True)] + [bytes([129]) * wide]
+        if packed:
+            line = b"\2\2" + struct.pack(">H", wide)
+            for part in four:
+                line += b"".join(bytes([len(part[i:i + 128])]) + part[i:i + 128] for i in range(0, wide - 128, 128)) if len(set(part)) > 1 else b"".join(bytes([255, part[0]]) for _ in range(wide // 127))
+                line += bytes([128]) + part[-128:] if len(set(part)) > 1 else bytes([128 + wide % 127, part[0]]) if wide % 127 else b""
+        else:
+            line = b"".join(bytes(p) for p in zip(*four, strict=True))
+        lines.append(line)
+    return b"#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y %d +X %d\n" % (wide // 2, wide) + b"".join(lines)
+
+
+def test_six_pictures_meet_at_every_edge():
+    sky = cube.seen(_wide_sky())
+    assert sky.size == (512, 256) and sky.tobytes() == cube.seen(_wide_sky(packed=False)).tobytes()
+    six = {name: cube.side(sky, name, 64) for name in cube.SIDES}
+    # the middle of each picture: right is reddest, up greenest, front bluest
+    red, green, blue = ({n: im.getpixel((32, 32))[c] for n, im in six.items()} for c in range(3))
+    assert (max(red, key=red.get), min(red, key=red.get)) == ("right", "left")
+    assert (max(green, key=green.get), min(green, key=green.get)) == ("up", "down")
+    assert (max(blue, key=blue.get), min(blue, key=blue.get)) == ("front", "back")
+
+    def edge(name, which, back=False):
+        line = {"top": lambda i: (i, 0), "bottom": lambda i: (i, 63), "left": lambda i: (0, i), "right": lambda i: (63, i)}[which]
+        got = [six[name].getpixel(line(i)) for i in range(64)]
+        return got[::-1] if back else got
+    for a, b in ((edge("front", "right"), edge("right", "left")), (edge("right", "right"), edge("back", "left")), (edge("back", "right"), edge("left", "left")), (edge("left", "right"), edge("front", "left")),
+                 (edge("up", "bottom"), edge("front", "top")), (edge("up", "right", True), edge("right", "top")), (edge("up", "top", True), edge("back", "top")), (edge("up", "left"), edge("left", "top")),
+                 (edge("down", "top"), edge("front", "bottom")), (edge("down", "right"), edge("right", "bottom")), (edge("down", "bottom", True), edge("back", "bottom")), (edge("down", "left", True), edge("left", "bottom"))):
+        assert max(abs(p - q) for x, y in zip(a, b, strict=True) for p, q in zip(x, y, strict=True)) <= 6
+
+
+def test_a_sky_named_and_turned_for_each_engine():
+    sky = {"hdri.hdr": _wide_sky()}
+    plain = {n: Image.open(io.BytesIO(c)) for n, c in cube.made(sky, "cube-other").items()}
+    assert set(plain) == {f"{s}.png" for s in cube.SIDES} and {im.size for im in plain.values()} == {(128, 128)}
+    for engine, ups in (("roblox", {"SkyboxFt": ("front", 0), "SkyboxLf": ("right", 0), "SkyboxBk": ("back", 0), "SkyboxRt": ("left", 0), "SkyboxUp": ("up", 90), "SkyboxDn": ("down", 270)}),
+                        ("unity", {"front": ("front", 0), "left": ("right", 0), "right": ("left", 0), "back": ("back", 0), "up": ("up", 0), "down": ("down", 0)}),
+                        ("web", {"nx": ("front", 0), "pz": ("right", 0), "px": ("back", 0), "nz": ("left", 0), "py": ("up", 270), "ny": ("down", 90)})):
+        made = cube.made(sky, cube.form_for(engine))
+        assert set(made) == {f"{n}.png" for n in ups}
+        for name, (side, turn) in ups.items():
+            assert Image.open(io.BytesIO(made[f"{name}.png"])).tobytes() == plain[f"{side}.png"].rotate(turn).tobytes()
+    assert cube.form_for(None) == cube.form_for("other") == "cube-other"
+    for engine in ("godot", "unreal"):
+        with pytest.raises(AssetError, match="as it is"):
+            cube.form_for(engine)
+
+
+@pytest.mark.parametrize(("files", "says"), [({"hdri.hdr": _wide_sky()[:9000]}, "its file is damaged"), ({"hdri.hdr": b"#?RADIANCE\n\n-Y 99999 +X 99999\n"}, "strange size"), ({"hdri.hdr": b"no"}, "could not be made"),
+                                              ({"a.hdr": b"", "b.hdr": b""}, "several files")])
+def test_a_sky_that_can_not_become_six_pictures(files, says):
+    with pytest.raises(AssetError, match=says):
+        cube.made(files, "cube-other")
+
+
+def test_a_cube_only_of_a_sky_that_goes_all_around():
+    held = io.BytesIO()
+    Image.new("RGB", (64, 64)).save(held, "PNG")
+    with pytest.raises(AssetError, match="twice as wide"):
+        cube.made({"a.png": held.getvalue()}, "cube-other")
+
+
+def test_placing_and_restoring_a_cube(tmp_path, monkeypatch):
+    sky = sources.Asset("polyhaven:sky", "polyhaven", "Sky", "hdri", "Ann", "https://polyhaven.com/a/sky")
+    asked = []
+
+    class Site(sources.Source):
+        name = "polyhaven"
+
+        def fetch(self, asset, fmt, resolution):
+            asked.append((fmt, resolution))
+            return {"hdri.hdr": _wide_sky()}
+    proof = {"license": "CC0-1.0", "credit": "", "checked": "https://polyhaven.com/license", "stated_by": "", "quote": "CC0"}
+    monkeypatch.setattr(project, "_found", lambda data, asset_id, cut="": (Site(), sky, proof))
+    project.set_style(tmp_path, {"engine": "roblox"})
+    said = server.asset_place(str(tmp_path), sky.id, "sky", format="cube")
+    assert asked == [("cube", "4k")] and "SkyboxUp.png" in said and "Six pictures of 128 pixels" in said and "coarse" in said and "properties" in said
+    entry = project.load(tmp_path)["assets"]["sky"]
+    assert (entry["picture_format"], entry["resolution"], len(entry["files"])) == ("cube-roblox", "4k", 6)
+    first = {f: (tmp_path / f).read_bytes() for f in entry["files"]}
+    (tmp_path / next(iter(first))).unlink()
+    server.asset_restore(str(tmp_path))
+    assert {f: (tmp_path / f).read_bytes() for f in first} == first and asked[-1] == ("cube", "4k")
+    wide = server.asset_place(str(tmp_path), sky.id, "sky", replace=True)
+    assert "format=cube" in wide and "hdri.hdr" in wide or "sky.hdr" in wide
+    sky.kind = "texture"
+    with pytest.raises(Exception, match="of a sky"):
+        server.asset_place(str(tmp_path), sky.id, "wall", format="cube")

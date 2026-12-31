@@ -1,6 +1,10 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.100.0 - 2026-12-31
+### Added
+- Skies as six square pictures: `asset_place(..., format="cube")` (#337). Roblox takes a sky no other way. The six are named after the fields of the Sky object in Roblox, the 6 Sided skybox in Unity, or the order three.js loads them in, and turned so the edges meet there. It works with skies from Poly Haven, ambientCG and the light maps, up to 1024 pixels a side. The wide file stays the default: only that one holds real light.
+
 ## 0.99.0 - 2026-12-31
 ### Added
 - 87 packs that 68 makers gave away on itch.io (`superrare`, #335), from our own new repo [super-rare-asset-pack](https://github.com/Rare-Works/super-rare-asset-pack): over 900 models, 3,300 pictures and 700 sounds. itch.io can't be read by a tool, so we downloaded the packs, checked each license, cleaned them up and wrote down every change. 45 packs are CC0, 42 show when you allow credit (CC-BY 4.0).

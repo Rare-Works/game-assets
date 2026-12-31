@@ -24,7 +24,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import CallToolResult, TextContent, ToolAnnotations
 from pydantic import BaseModel, Field
 
-from . import CACHE, LIBRARY, AssetError, alike, browse, choices, famous, fonts, glb, keys, labels, languages, licenses, lod, lod_quality, net, preview, project as games, scene, sheets, smaller, sources, tastes, texture_memory, tidy, undo, updates
+from . import CACHE, LIBRARY, AssetError, alike, browse, choices, cube, famous, fonts, glb, keys, labels, languages, licenses, lod, lod_quality, net, preview, project as games, scene, sheets, smaller, sources, tastes, texture_memory, tidy, undo, updates
 from .play import for_code
 
 INSTRUCTIONS = """Free game art (CC0, and credit-only CC-BY when the user allows it), for any game project. Use it whenever a game needs tilesets, models, textures, skies, sprites, effects, UI, sounds, voices or animations,
@@ -1130,7 +1130,7 @@ _PLAYS = {
 
 @tool(destructive=True, online=True)
 def asset_place(project: Project, asset_id: Annotated[str, _about("An id from asset_search, after looking at it with asset_preview. With slots of separate files: the pack they are in, or empty.")] = "", slot: Slot = "",
-                format: Annotated[str, _about("Models: glb (default, one file; made with Blender, if it is installed, when a model only has fbx or obj), fbx (default for Unity) or obj. Pictures: webp or jpg, for a smaller download in a web or Godot game; clear, for an svg icon without the solid square behind it. Sounds: mp3, for WAV or FLAC in a web or Godot game. By default FLAC becomes WAV, a still GIF becomes PNG and a moving GIF becomes sheet.png with frame times in sheet.json.")] = "",
+                format: Annotated[str, _about("Models: glb (default, one file; made with Blender, if it is installed, when a model only has fbx or obj), fbx (default for Unity) or obj. Pictures: webp or jpg, for a smaller download in a web or Godot game; clear, for an svg icon without the solid square behind it. Skies: cube, for six square pictures, the only sky Roblox takes. Sounds: mp3, for WAV or FLAC in a web or Godot game. By default FLAC becomes WAV, a still GIF becomes PNG and a moving GIF becomes sheet.png with frame times in sheet.json.")] = "",
                 resolution: Annotated[str, _about("1k, 2k or 4k, for Poly Haven, ambientCG, LazyTextures and TextureCan. For Grab3D and the Met, 2k takes the full file instead of the light one.")] = "1k",
                 replace: Annotated[bool, _about("Swap the placeholder already in this slot. The old one is kept outside the game: asset_restore puts it back.")] = False, option: Option = "",
                 why: Annotated[str, _about("One line on why this one fits the game: the look, colors, size or pack it was matched on. asset_audit lists it.")] = "",
@@ -1244,8 +1244,8 @@ def _meant_for(asset_id, format, max_px, sound):
     if asset.kind in ("audio", "font"):
         how |= {"format": format if asset.kind == "audio" and format.lower() == smaller.MP3 else "", "max_px": 0}
     elif asset.kind == "hdri":
-        how |= {"format": "", "max_px": 0}
-    elif format.lower() == smaller.MP3 or format.lower() == smaller.CLEAR and "svg" not in asset.formats:
+        how |= {} if format.lower() == cube.CUBE else {"format": "", "max_px": 0}
+    elif format.lower() in (smaller.MP3, cube.CUBE) or format.lower() == smaller.CLEAR and "svg" not in asset.formats:
         how["format"] = ""
     return how
 
@@ -1303,6 +1303,10 @@ def _placed(project, asset_id, slot, format, resolution, replace, option, why, m
         for f in files:
             if (long := smaller.seconds(games.inside(games.root_of(project), f).read_bytes()) or 0) > LONG_SOUND:
                 out.append(f"It lasts {long:.0f} seconds, long for a sound effect: stop it in code, or choose a shorter one.")
+    if (form := entry.get("picture_format", "")).startswith(cube.CUBE):
+        wide = cube.width(games.inside(games.root_of(project), files[0]).read_bytes())
+        out.append(f"Six pictures of {wide} pixels a side. They hold no real light: for light and reflections use the wide file, placed without format." + (" That is coarse, because this sky comes no bigger." if wide < 512 and not max_px else ""))
+        out.append(cube.HOW[form.removeprefix(f"{cube.CUBE}-")])
     if format.lower() == smaller.MP3 and "picture_format" not in entry:
         out.append("Kept as it comes: as an mp3 it would not be smaller.")
     if entry.get("picture_format") == smaller.MP3 or sound and "mp3" not in asset.formats and any(f.endswith(".mp3") for f in files):

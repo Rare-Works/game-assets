@@ -918,7 +918,7 @@ class AmbientCG(Source):
         with zipfile.ZipFile(io.BytesIO(data)) as z:
             for n in z.namelist():
                 stem, _, ext = posixpath.basename(n).rpartition(".")
-                if asset.kind == "hdri" and ext.lower() in ("hdr", "exr"):
+                if asset.kind == "hdri" and (stem.endswith("_TONEMAPPED") and ext.lower() == "jpg" if fmt == "cube" else ext.lower() in ("hdr", "exr")):  # the maker's own normal picture of the sky, for a cube
                     out[f"hdri.{ext.lower()}"] = read_member(z, n)
                 elif asset.kind == "texture" and stem.rsplit("_", 1)[-1] in self.MAPS:
                     out[f"{self.MAPS[stem.rsplit('_', 1)[-1]]}.{ext.lower()}"] = read_member(z, n)
