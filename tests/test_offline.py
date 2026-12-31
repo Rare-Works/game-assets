@@ -3190,9 +3190,14 @@ def test_the_audit_lists_what_was_made_with_ai(tmp_path):
     # animations fitted to a character nobody made with AI, and files made from AI-made art
     data["assets"] = {"hero": slot | {"moves": slot | {"made": "AI", "clips": ["Walk"]}}, "stove": slot | {"made": "AI"}}
     old = {k: slot[k] for k in ("title", "author", "license", "source")} | {"slot": "stove"}  # as 0.93 kept it
-    data["made_from"] = {"art/icon.png": "stove", "art/old.png": old, "art/rock.png": old | {"source": "https://example.com/rock"}}
+    data["made_from"] = {"art/icon.png": "stove", "art/old.png": old, "art/rock.png": old | {"source": "https://example.com/rock"},
+                         "art/hero.png": "hero", "art/hero2.GLB": "hero"}
     (tmp_path / project.MANIFEST).write_text(json.dumps(data))
-    assert "made with AI, as their makers say: 4. Stores like Steam ask for this.\n  by AI: hero (its animations), stove, art/icon.png, art/old.png\n" in server.asset_audit(str(tmp_path))
+    assert "made with AI, as their makers say: 5. Stores like Steam ask for this.\n  by AI: hero (its animations), stove, art/icon.png, art/old.png, art/hero2.GLB (its animations)\n" in server.asset_audit(str(tmp_path))
+    # a record someone broke by hand is reported, it doesn't stop the audit
+    del data["assets"]["stove"]["source"]
+    (tmp_path / project.MANIFEST).write_text(json.dumps(data))
+    assert "problems: 0" not in server.asset_audit(str(tmp_path))
     assert "Steam" not in server.INSTRUCTIONS  # named there, it made agents leave out the art that fitted best
 
 

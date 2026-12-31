@@ -64,7 +64,7 @@ def load(root):
         if isinstance(slot, str) and (a := data["assets"].get(slot)):
             theirs = {k: a[k] for k in ("title", "author", "license", "source", "credit", "credited", "changed", "made") if a.get(k)}
             data["made_from"][rel] = {"slot": slot} | theirs | ({"moves": a["moves"]} if a.get("moves") else {})
-        elif isinstance(slot, dict) and not slot.get("made") and (a := data["assets"].get(slot.get("slot"), {})).get("made") and a["source"] == slot.get("source"):
+        elif isinstance(slot, dict) and not slot.get("made") and (a := data["assets"].get(slot.get("slot"), {})).get("made") and a.get("source") == slot.get("source"):
             slot["made"] = a["made"]  # kept by a version up to 0.93, which left this out
     return data
 
@@ -158,7 +158,8 @@ def made_with_ai(data):
     """{how: [what of the game was made that way]}, as the makers say: slots, animations fitted to a character, and files made from placed art."""
     out = {}
     for name, a in (*data["assets"].items(), *((rel, m) for rel, m in data.get("made_from", {}).items() if isinstance(m, dict))):
-        for e, what in ((a, name), (a.get("moves", {}), f"{name} (its animations)")):
+        still = name not in data["assets"] and not name.lower().endswith((".glb", ".gltf", ".fbx", ".blend"))  # a picture of a character has none of its animations
+        for e, what in ((a, name), ({} if still else a.get("moves", {}), f"{name} (its animations)")):
             if e.get("made"):
                 out.setdefault(e["made"], []).append(what)
     return out
