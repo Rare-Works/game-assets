@@ -85,6 +85,7 @@ Der Agent sucht mit englischen Stichwörtern, weil die meisten Assets englische 
 - „Ich mag Neon, keine Kritzeleien und nichts von KI.“ Der Agent bietet an, sich das für alle deine Spiele zu merken. Es bleibt auf deinem Computer.
 - „Mach langsamer.“ Dann zeigt er immer nur eine Auswahl und wartet auf deine Antwort. Mit „Mach schneller“ geht es normal weiter.
 - „Zeig mir, was in meinem Spiel ist.“ Du siehst die eingesetzten Assets als Karten, jede mit dem Knopf „Change this“ zum Austauschen. Ist ein Auftrag fertig, zeigt der Agent sie dir von selbst.
+- „Was in meinem Spiel ist mit KI gemacht?“ Du bekommst eine Liste, nach den Angaben der Urheber. Das hilft, wenn ein Shop wie Steam danach fragt.
 - „Nimm nie wieder Sketchfab.“ Die Quelle taucht in keiner Suche mehr auf, bis du es dir anders überlegst.
 - „Such eine Figur, die laufen, angreifen und sterben kann.“ Figuren mit diesen Animationen stehen vorn.
 - „Lass diese Kuh laufen.“ Steht ein unbewegtes Tier ohne Skelett auf vier getrennten Beinen, baut das Tool aus seiner Form ein Skelett. Danach kann es mit einer kostenlosen Animationsbibliothek gehen, rennen, sitzen oder schlafen.

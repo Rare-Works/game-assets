@@ -370,7 +370,7 @@ Yes. By default it only uses art that is free for any use (CC0). If you say cred
 Look for the license where the maker published it. game-assets does that for every file and writes down the source and the license. If the license is unclear, or doesn't allow normal use in games, the file is refused.
 
 ### Do I have to use AI-made art?
-No. game-assets finds art, it doesn't make any. Some of the art people share was made with AI. It is marked when the maker says so, and you can tell your agent to leave marked art out.
+No. game-assets finds art, it doesn't make any. Some of the art people share was made with AI. It is marked when the maker says so, and you can tell your agent to leave marked art out. Your agent says which pieces it used are AI-made. For a store that asks, like Steam, say "what in my game was made with AI?" and you get the list, going by what the makers say.
 
 ### How do I get a character that walks and attacks?
 Ask for one by its moves, like "a knight that can walk, attack and die". Characters that have those moves come first. If a 3D character with two arms and two legs, or an animal on four legs, doesn't have them, it can take them from a free animation library. A still animal that stands on four legs gets a skeleton for that, so "make this cow walk" works.

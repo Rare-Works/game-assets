@@ -85,6 +85,7 @@ L'agent traduit votre demande en mots-clés anglais, car la plupart des ressourc
 - « J'aime le néon, pas les gribouillis, et rien de généré par IA. » L'agent propose de retenir ces goûts pour tous vos jeux. Ils restent sur votre ordinateur.
 - « Ralentis. » Il montre alors une seule série à la fois et attend votre décision. « Accélère » revient au rythme normal.
 - « Montre-moi ce qu'il y a dans mon jeu. » Tu vois les assets en place sous forme de cartes, chacune avec un bouton « Change this » pour en choisir un autre. À la fin d'un travail, l'agent les montre de lui-même.
+- « Qu'est-ce qui a été fait avec l'IA dans mon jeu ? » Tu reçois une liste, d'après ce qu'indiquent les auteurs. Utile quand une boutique comme Steam le demande.
 - « N'utilise plus jamais Sketchfab. » Cette source disparaît des recherches jusqu'à ce que vous changiez d'avis.
 - « Trouve un personnage qui sait marcher, attaquer et mourir. » Ceux qui ont ces animations passent en premier.
 - « Fais marcher cette vache. » Si un animal immobile et sans squelette se tient sur quatre pattes bien séparées, l'outil lui crée un squelette d'après sa forme. Il peut ensuite marcher, courir, s'asseoir ou dormir grâce à une bibliothèque d'animations gratuite.
