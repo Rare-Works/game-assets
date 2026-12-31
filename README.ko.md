@@ -25,6 +25,17 @@ AI 에이전트(Claude, Codex, Cursor 등)가 게임에 어울리는 무료 에�
 ## 설치
 [uv](https://docs.astral.sh/uv/getting-started/installation/)와 Python 3.12 이상이 필요합니다(없으면 `uv python install 3.12`를 실행하세요).
 
+uv가 아직 없다면 한 줄로 설치할 수 있습니다. 설치한 뒤 새 터미널을 여세요.
+
+Windows (PowerShell):
+```
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+```
+macOS, Linux:
+```
+curl -LsSf https://astral.sh/uv/install.sh | sh
+```
+
 **Claude Code:**
 ```
 claude mcp add game-assets -- uvx game-assets@latest

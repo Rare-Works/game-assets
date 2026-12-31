@@ -25,6 +25,17 @@ It can also make [lighter copies](#optional-lower-detail-models) of heavy 3D mod
 ## Set up
 It's on [PyPI](https://pypi.org/project/game-assets/) and in the [official MCP Registry](https://registry.modelcontextprotocol.io/?q=Rare-Works/game-assets). Needs [uv](https://docs.astral.sh/uv/getting-started/installation/) and Python 3.12 or newer (`uv python install 3.12` if you have none). See [Staying up to date](#staying-up-to-date) for how each one gets new versions.
 
+No uv yet? One line installs it. Then open a new terminal.
+
+Windows (PowerShell):
+```
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+```
+macOS, Linux:
+```
+curl -LsSf https://astral.sh/uv/install.sh | sh
+```
+
 **One click:** [Install in Cursor](https://cursor.com/en/install-mcp?name=game-assets&config=eyJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyJnYW1lLWFzc2V0c0BsYXRlc3QiXX0%3D) · [Install in VS Code](https://insiders.vscode.dev/redirect/mcp/install?name=game-assets&config=%7B%22command%22%3A%22uvx%22%2C%22args%22%3A%5B%22game-assets%40latest%22%5D%7D)
 
 **Claude Code**, in one line:
@@ -364,7 +375,7 @@ Your AI agent can find it for you. There is a lot of good art that people share 
 ### Can Claude Code find free sprites and sounds for my game by itself?
 Yes, once game-assets is added. It finds sprites, tilesets, 3D models, music, sound effects, fonts and more, and saves them in your game's folder. There is nothing to download by hand first.
 
-### Can AI put models right in my Unity, Godot or Unreal scene?
+### Can Claude Code or another AI put models right in my Unity, Godot or Unreal scene?
 Yes. With our free add-on [switched on](#in-the-scene-you-have-open), your agent can place, move and turn art in the scene you have open. It works in Blender too. You don't need a second tool or an engine MCP.
 
 ### Why does the art in my AI-made game not match?
