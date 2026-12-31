@@ -7,13 +7,18 @@ import math
 from collections import defaultdict
 
 from . import AssetError, skeleton
-from .motion import _add, _dot, cross
+from .motion import _add, _dot, _unit, cross
 
 SIDES = (("l", 1), ("r", -1))
 
 
 def _wide(b):
     return b[1] - b[0]
+
+
+def _level(degrees):
+    """A direction along the ground."""
+    return math.cos(math.radians(degrees)), 0.0, math.sin(math.radians(degrees))
 
 
 def _rows(triangles, way, start, step):
@@ -30,7 +35,30 @@ class Person:
     """The bones, and how much each one pulls at a point."""
 
     def __init__(self, triangles):
-        self.space, turned = self._front(triangles)
+        try:
+            self._read(triangles)
+        except AssetError as e:
+            why = e
+        else:
+            why = None
+        if across := self._across(triangles):
+            other = object.__new__(type(self))
+            try:
+                other._read(triangles, across)
+            except AssetError:
+                pass
+            else:
+                if why or other._askew() < self._askew() - 0.3:
+                    self.__dict__, why = other.__dict__, None
+        if why:
+            raise why
+
+    def _askew(self):
+        """How far its hips and its shoulders are from lying straight across, in the directions it was read in."""
+        return sum(abs(a[2] - b[2]) / max(abs(a[0] - b[0]), self.cell) for a, b in ((self.bones[f"{n}.L"], self.bones[f"{n}.R"]) for n in ("UpperLeg", "UpperArm")))
+
+    def _read(self, triangles, across=None):
+        self.space, turned = self._front(triangles, across)
         points = [p for t in turned for p in t]
         self.low, high = [min(p[k] for p in points) for k in range(3)], [max(p[k] for p in points) for k in range(3)]
         self.tall, self.step = high[1] - self.low[1], (high[1] - self.low[1]) / skeleton.LEVELS
@@ -52,20 +80,33 @@ class Person:
         return self.low[1] + (i + 0.5) * self.step
 
     @staticmethod
-    def _front(triangles):
-        """-> (its left, up, front; the triangles in those directions). The feet reach out to the front, and the arms to the sides."""
+    def _across(triangles):
+        """The way its arms point when it stands turned in its file, off both x and z. None when it doesn't."""
+        points = {tuple(p) for t in triangles for p in t}
+        low, high = min(p[1] for p in points), max(p[1] for p in points)
+        middle = [p for p in points if p[1] > low + 0.35 * (high - low)]
+
+        def reach(degrees):
+            some = [_dot(p, _level(degrees)) for p in middle]
+            return max(some) - min(some)
+        most = max(range(0, 180, 5), key=reach)
+        return _level(most) if min(most % 90, -most % 90) > 10 else None
+
+    @staticmethod
+    def _front(triangles, across=None):
+        """-> (its left, up, front; the triangles in those directions). The feet reach out to the front, and the arms to the sides. across: the way the arms point, when that is known."""
         points = [p for t in triangles for p in t]
         low, high = [min(p[k] for p in points) for k in range(3)], [max(p[k] for p in points) for k in range(3)]
         tall = high[1] - low[1]
         middle = [p for p in points if p[1] > low[1] + 0.35 * tall]  # a stride makes the feet reach far, but not the arms
         reach = [max(p[k] for p in middle) - min(p[k] for p in middle) for k in (0, 2)]
-        front = (0.0, 0.0, 1.0) if reach[0] >= reach[1] else (1.0, 0.0, 0.0)
+        front = cross(across, skeleton.UP) if across else (0.0, 0.0, 1.0) if reach[0] >= reach[1] else (1.0, 0.0, 0.0)
 
         def feet(a, b):
             some = [_dot(p, front) for p in points if low[1] + a * tall <= p[1] <= low[1] + b * tall]
             return (min(some), max(some)) if some else (0.0, 0.0)
         (a, b), (c, d) = feet(0.0, 0.05), feet(0.1, 0.2)
-        if (b - d) - (c - a) < (-0.02 if front[2] else 0.0) * tall:  # most files have it look along +z
+        if (b - d) - (c - a) < (-0.02 if front == (0.0, 0.0, 1.0) else 0.0) * tall:  # most files have it look along +z
             front = tuple(-x for x in front)
         space = cross(skeleton.UP, front), skeleton.UP, front
         return space, [tuple(tuple(_dot(p, d) for d in space) for p in t) for t in triangles]
@@ -151,18 +192,35 @@ class Person:
         short = min(a["long"] for a in self.arms.values())
         if short < 0.12 * self.tall:
             raise none
-        for arm in self.arms.values():
-            at, long = arm["at"], arm["long"]
-            way = arm["way"] = tuple((b - a) / long for a, b in zip(at, arm.pop("tip"), strict=True))
-            long = arm["long"] = min(long, 1.3 * short)  # what is longer than the other arm is held in the hand
-            rings = defaultdict(list)
-            for p in arm.pop("mine"):
-                t = _dot(_add(p, at, -1), way) / long
-                if 0 <= t <= 1 and math.dist(p, _add(at, way, t * long)) < 0.45 * long:
-                    rings[min(int(t * 10), 9)].append(p)
-            arm["middle"] = {k: tuple((max(p[j] for p in some) + min(p[j] for p in some)) / 2 for j in range(3)) for k, some in rings.items()}
-            radius = sorted(max(math.dist(p, _add(at, way, _dot(_add(p, at, -1), way))) for p in some) for k, some in rings.items() if 2 <= k <= 7)
+        for side, arm in self.arms.items():
+            at, mine, far = arm["at"], arm.pop("mine"), arm["long"]
+            lines = [(tuple((b - a) / far for a, b in zip(at, arm.pop("tip"), strict=True)), min(far, 1.3 * short))]
+            if far > 1.1 * short:  # that much longer than the other arm: its tip can be that of a sword
+                edges = {(min(a, b), max(a, b)) for t in turned for a, b in ((t[0], t[1]), (t[1], t[2]), (t[2], t[0]))}
+                along = (tuple(x + (y - x) * i / 8 for x, y in zip(a, b, strict=True)) for a, b in edges for i in range(9))  # the arm of a plain figure has corners at its ends only
+                mine = [p for p in along if self._on(p, side)]
+                lines.insert(0, self._hand(at, mine, short))
+            for way, long in lines:
+                rings = defaultdict(list)
+                for p in mine:
+                    t = _dot(_add(p, at, -1), way) / long
+                    if 0 <= t <= 1 and math.dist(p, _add(at, way, t * long)) < 0.45 * long:
+                        rings[min(int(t * 10), 9)].append(p)
+                if rings[4] and rings[8]:  # there is an arm where the elbow and the hand would be
+                    break
+            arm["way"], arm["long"] = way, long
+            arm["middle"] = {k: tuple((max(p[j] for p in some) + min(p[j] for p in some)) / 2 for j in range(3)) for k, some in rings.items() if some}
+            radius = sorted(max(math.dist(p, _add(at, way, _dot(_add(p, at, -1), way))) for p in some) for k, some in rings.items() if some and 2 <= k <= 7)
             arm["thick"] = max(radius[len(radius) // 2] if radius else 0, self.cell)
+
+    @staticmethod
+    def _hand(at, mine, short):
+        """-> (the way an arm goes, how long it is) by its middle part, for one that holds something. Where its points leave that line, the hand ends."""
+        fore = [p for p in mine if 0.35 * short < math.dist(p, at) < 0.75 * short] or mine
+        way = _unit(_add(tuple((max(p[k] for p in fore) + min(p[k] for p in fore)) / 2 for k in range(3)), at, -1))
+        off = {p: math.dist(p, _add(at, way, _dot(_add(p, at, -1), way))) for p in mine}
+        thick = 1.5 * max(off[p] for p in fore)
+        return way, min(max(_dot(_add(p, at, -1), way) for p in mine if off[p] <= thick), 1.3 * short)
 
     def _on(self, p, side):
         """Whether a point beside the body lies on the arm that was followed outward."""
