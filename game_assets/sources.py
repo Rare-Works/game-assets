@@ -454,23 +454,26 @@ def _bodies():
 
 
 def known_body(asset):
-    """What body_of says, for a model that needs no opening. None: it does."""
+    """What body_of says, as far as it is known without opening the model: None for what is not."""
     if asset.id in _bodies():
         return tuple(_bodies()[asset.id])
-    return ("none", False) if "no skeleton" in asset.detail else None
+    if asset.source == "avatars":  # all of them are .vrm files, which must have the bones of a person
+        return "person", None
+    return ("none", False) if "no skeleton" in asset.detail else (None, None)
 
 
 def body_of(asset, end=math.inf):
     """-> (the skeleton of a model: "person", "animal", "other" or "none", whether its face can move), None for what can't be told. It reads the file.
     end: as in moves_of."""
-    if known := known_body(asset):
+    known = known_body(asset)
+    if None not in known:
         return known
     if "glb" not in asset.formats or "entry" in asset.ref and "files" not in asset.ref:
-        return None, None
+        return known
     with net.light(25 * 2**20, end):
         files = peek(SOURCES[asset.source], asset, "glb", "1k")
     data = next((data for name, data in files.items() if name.endswith(".glb")), None)
-    return (None, None) if data is None else (motion.body(data), glb.moving_face(data))
+    return known if data is None else (known[0] or motion.body(data), glb.moving_face(data))
 
 
 def knows_moves(asset):

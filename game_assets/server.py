@@ -401,8 +401,10 @@ def _search(*args, **kwargs):
 
 def _by_body(found, unsaid, skeleton, face):
     """-> (the same without the models that have another skeleton or a stiff face, those that fit first, {id: what is not known}, a line on it)"""
-    seen = {a.id: body for a in found if (body := sources.known_body(a))}
-    some = [a for a in found if a.kind == "model" and a.id not in seen][:LOOKED_INSIDE]
+    asked = [(what, n, value) for what, n, value in (("skeleton", 0, skeleton), ("moving face", 1, face)) if value]
+    seen = {a.id: sources.known_body(a) for a in found}
+    unread = [a for a in found if a.kind == "model" and any(seen[a.id][n] is None for _, n, _ in asked) and all(seen[a.id][n] in (None, value) for _, n, value in asked)]
+    some = unread[:LOOKED_INSIDE]
     end = time.monotonic() + 2 * LIVE_SECONDS
 
     def look(a):
@@ -410,13 +412,11 @@ def _by_body(found, unsaid, skeleton, face):
             return sources.body_of(a, end)
         except Exception:  # as in _by_moves
             return None
-    known = len(seen)
-    seen |= {a.id: body or (None, None) for a, body in zip(some, net.side_by_side(look, some, 6, 2 * LIVE_SECONDS), strict=True)}
-    asked = [(what, n, value) for what, n, value in (("skeleton", 0, skeleton), ("moving face", 1, face)) if value]
+    seen |= {a.id: body for a, body in zip(some, net.side_by_side(look, some, 6, 2 * LIVE_SECONDS), strict=True) if body}
     name = " and ".join(filter(None, [f"the skeleton of {'a person' if skeleton == 'person' else 'an animal'}" if skeleton else "", "a face that can move" if face else ""]))
     fits, rest, unsaid, out = [], [], dict(unsaid), 0
     for a in found:
-        body = seen.get(a.id, (None, None))
+        body = seen[a.id]
         if any(body[n] not in (None, value) for _, n, value in asked):
             out += 1
             continue
@@ -426,7 +426,7 @@ def _by_body(found, unsaid, skeleton, face):
         else:
             fits.append(replace(a, detail=", ".join(filter(None, [a.detail, f"HAS {name}"]))))
     return fits + rest, unsaid, (f"{len(fits)} have {name}. {out} don't, so they were left out. {len(rest)} are not known"
-                                 + (f": only the best {len(some)} of those were opened, and a narrower search opens others." if len(found) > len(some) + known else "."))
+                                 + (f": only the best {len(some)} of those were opened, and a narrower search opens others." if len(unread) > len(some) else "."))
 
 
 def _searched(query, kind="", project="", source="", limit=24, option="", pack="", look="", view="", tile_px=0, no_ai=False, max_triangles=0, credit=False, min_size_m=0, max_size_m=0,

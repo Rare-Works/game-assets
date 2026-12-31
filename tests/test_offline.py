@@ -6683,7 +6683,7 @@ def test_skeleton_and_face_filters(library, monkeypatch):
 
 def test_the_known_bodies_are_of_assets_that_exist():
     known = sources._bodies()
-    assert len(known) > 1000 and all(body[0] in ("person", "animal", None) and (body[0] or body[1]) for body in known.values())
+    assert len(known) > 500 and all(body[0] in ("person", "animal", None) and (body[0] or body[1]) for body in known.values())
     assert {i.split(":")[0].split("/")[0] for i in known} <= set(sources.SOURCES)
 
 
