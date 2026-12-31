@@ -3,7 +3,7 @@ Version numbers follow [Semantic Versioning](https://semver.org): while it start
 
 ## 0.94.0 - 2026-12-30
 ### Added
-- `asset_audit` lists which pieces of a game were made with AI, as their makers say, because stores like Steam ask for it (#321).
+- `asset_audit` lists which pieces of a game were made with AI, as their makers say, because stores like Steam ask for it: slots, animations fitted to a character, and files made from placed art (#321).
 
 ### Fixed
 - The guide that tells agents how to use the tool arrives whole again. It had grown to 7,597 characters, and Claude Code cuts it off at 4,096, so rules like "don't choose a style for the user" and "tell the user about AI-made art" never got there (#321). It is about half as long now, with those rules first. The details moved into the tools they are about, and tests keep every text under the limit.
