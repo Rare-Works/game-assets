@@ -30,6 +30,8 @@ Você precisa do [uv](https://docs.astral.sh/uv/getting-started/installation/) e
 claude mcp add game-assets -- uvx game-assets@latest
 ```
 
+Prefere npm? `npx -y @rare-works/game-assets-mcp` inicia a mesma ferramenta e também precisa do uv. É o nosso único pacote npm.
+
 **Codex**, em `~/.codex/config.toml`:
 ```toml
 [mcp_servers.game-assets]

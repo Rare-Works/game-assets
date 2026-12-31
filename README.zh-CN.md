@@ -30,6 +30,8 @@
 claude mcp add game-assets -- uvx game-assets@latest
 ```
 
+习惯用 npm？`npx -y @rare-works/game-assets-mcp` 启动的是同一个工具，同样需要 uv。这是我们唯一的 npm 包。
+
 **Codex**，写入 `~/.codex/config.toml`：
 ```toml
 [mcp_servers.game-assets]

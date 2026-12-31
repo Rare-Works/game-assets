@@ -30,6 +30,8 @@ AI エージェント（Claude、Codex、Cursor など）が、あなたのゲ�
 claude mcp add game-assets -- uvx game-assets@latest
 ```
 
+npm を使う場合は、`npx -y @rare-works/game-assets-mcp` で同じツールが起動します。こちらも uv が必要です。公式の npm パッケージはこれだけです。
+
 **Codex** は `~/.codex/config.toml` に書きます：
 ```toml
 [mcp_servers.game-assets]

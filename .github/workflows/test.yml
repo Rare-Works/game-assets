@@ -28,6 +28,7 @@ jobs:
         run: |
           cd "$RUNNER_TEMP"
           uv run --no-project --isolated --with "$GITHUB_WORKSPACE" game-assets --help
+          node "$GITHUB_WORKSPACE/tools/npm/start.js" --help  # the npm package, which starts the released tool
           uv run --no-project --isolated --with "$GITHUB_WORKSPACE" python -c "from game_assets import sources as s; assert all(x.index(p) for x in s.SOURCES.values() if hasattr(x, 'packs') for p in x.packs) and s.SOURCES['opengameart']._entries()"
   godot:  # the add-on in the oldest Godot it supports, and in one between that and today's
     strategy:

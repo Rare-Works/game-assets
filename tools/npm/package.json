@@ -1,0 +1,50 @@
+{
+  "name": "@rare-works/game-assets-mcp",
+  "version": "1.0.1",
+  "description": "Free game art for AI agents: an MCP server that finds free models, sprites, textures and sounds, checks the license, and puts them in your game.",
+  "bin": {
+    "game-assets-mcp": "start.js"
+  },
+  "files": [
+    "start.js"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "keywords": [
+    "mcp",
+    "mcp-server",
+    "model-context-protocol",
+    "claude",
+    "claude-code",
+    "cursor",
+    "ai-agents",
+    "game-assets",
+    "game-development",
+    "gamedev",
+    "game-art",
+    "cc0",
+    "free-assets",
+    "3d-models",
+    "sprites",
+    "textures",
+    "sound-effects",
+    "unity",
+    "godot",
+    "unreal-engine",
+    "blender",
+    "threejs"
+  ],
+  "homepage": "https://github.com/Rare-Works/game-assets#readme",
+  "bugs": "https://github.com/Rare-Works/game-assets/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Rare-Works/game-assets.git",
+    "directory": "tools/npm"
+  },
+  "license": "MIT",
+  "author": "Rare Works (https://rare-works.com)",
+  "publishConfig": {
+    "access": "public"
+  }
+}

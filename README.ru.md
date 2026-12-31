@@ -30,6 +30,8 @@ MCP-сервер, с которым ИИ-агент (Claude, Codex, Cursor и д
 claude mcp add game-assets -- uvx game-assets@latest
 ```
 
+Привыкли к npm? `npx -y @rare-works/game-assets-mcp` запускает тот же инструмент, и ему тоже нужен uv. Это наш единственный пакет npm.
+
 **Codex**, в файле `~/.codex/config.toml`:
 ```toml
 [mcp_servers.game-assets]
