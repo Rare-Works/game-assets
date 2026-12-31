@@ -30,6 +30,8 @@ AI 에이전트(Claude, Codex, Cursor 등)가 게임에 어울리는 무료 에�
 claude mcp add game-assets -- uvx game-assets@latest
 ```
 
+npm을 쓴다면 `npx -y @rare-works/game-assets-mcp`로 같은 도구를 시작할 수 있습니다. 이때도 uv가 필요합니다. 공식 npm 패키지는 이것 하나뿐입니다.
+
 **Codex**는 `~/.codex/config.toml`에 추가합니다:
 ```toml
 [mcp_servers.game-assets]

@@ -32,6 +32,8 @@ It's on [PyPI](https://pypi.org/project/game-assets/) and in the [official MCP R
 claude mcp add game-assets -- uvx game-assets@latest
 ```
 
+Used to npm? `npx -y @rare-works/game-assets-mcp` starts the same tool, and needs uv too. It's our only npm package.
+
 Or as a plugin, which also asks for the optional Poly Pizza key:
 ```
 /plugin marketplace add Rare-Works/game-assets
