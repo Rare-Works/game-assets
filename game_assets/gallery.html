@@ -69,19 +69,19 @@ function card(a, n, set, placed) {
   };
 }
 
-const marks = new Set(), MAY_ASK = "Your chat app may ask if this can be sent. Say yes, or it won't arrive.";
+const marks = new Set(), just = new Set(), MAY_ASK = "Your chat app may ask if this can be sent. Say yes, or it won't arrive.";
 const listed = all => all.length > 1 ? `numbers ${all.slice(0, -1).join(", ")} and ${all.at(-1)}` : `number ${all[0]}`;
 // One message to the chat. An answer without an error only means the app took it: the user may still have to agree, so this never says it arrived.
 async function tell(button, note, text, typed) {
   button.disabled = true; note.textContent = MAY_ASK; note.hidden = false;
-  setTimeout(() => { button.disabled = button.id === "send" && !marks.size; }, 3000);  // two quick clicks would be two questions; after that it can be sent again
-  try { if ((await ask("ui/message", {role: "user", content: [{type: "text", text}]}))?.isError) throw Error(); } catch { note.textContent = `That was not sent. Type it in the chat: ${typed}`; }
+  just.add(button); setTimeout(() => { just.delete(button); button.disabled = button.id === "send" && !marks.size; }, 3000);  // two quick clicks would be two questions; after that it can be sent again
+  try { if ((await ask("ui/message", {role: "user", content: [{type: "text", text}]}))?.isError) throw Error(); } catch { note.hidden = false; note.textContent = `That was not sent. Type it in the chat: ${typed}`; }
 }
 
 function marked(set, placed) {
   const all = [...marks].sort((a, b) => a - b), many = all.length > 1, b = $("send");
   b.textContent = !all.length ? placed ? "Nothing marked to change" : "Nothing picked yet" : placed ? `Ask to change ${many ? `these ${all.length}` : "this one"}` : `Send my ${many ? `${all.length} picks` : "pick"}`;
-  b.disabled = !all.length; $("sent").hidden = true;
+  b.disabled = !all.length || just.has(b); $("sent").hidden = true;
   const text = `${placed ? "Change" : "Use"} ${listed(all)} of card set ${set}.`;  // no title or id: those can hold a stranger's words, and this counts as the user's
   b.onclick = () => tell(b, $("sent"), text, text);
 }
