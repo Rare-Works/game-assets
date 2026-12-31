@@ -3180,9 +3180,11 @@ class CgBookcase(Source):
         if resolution not in sizes:
             raise AssetError(f"No {resolution} version of {asset.id}. Available: {', '.join(sizes)}. Its maker may have a bigger one: {asset.page}")
         url = f"https://github.com/{self._index()['repo'].split('@')[0]}/releases/download/cgbookcase-{resolution}/{key}.zip"
-        data, out = net.get(url), {}
-        if hashlib.sha256(data).hexdigest() != self._index()["textures"][key][4 + sizes.index(resolution)]:
-            raise AssetError(f"Damaged download (checksum differs): {url}")
+        known, data, out = self._index()["textures"][key][4 + sizes.index(resolution)], net.get(url), {}
+        if hashlib.sha256(data).hexdigest() != known:
+            data = net.get(url, max_age=0)  # the release can hold a better file since it was cached
+            if hashlib.sha256(data).hexdigest() != known:
+                raise AssetError(f"Damaged download (checksum differs): {url}")
         with zipfile.ZipFile(io.BytesIO(data)) as z:
             for n in z.namelist():
                 if n.endswith(".png"):
