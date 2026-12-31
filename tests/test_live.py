@@ -285,3 +285,12 @@ def test_a_live_sky_becomes_six_pictures(source, query, tmp_path):
     project.set_style(tmp_path, {"engine": "roblox"})
     files, *_ = project.place(tmp_path, sources.SOURCES[source].search(query, "hdri")[0].id, "sky", "cube")
     assert sorted(Path(f).stem for f in files) == ["SkyboxBk", "SkyboxDn", "SkyboxFt", "SkyboxLf", "SkyboxRt", "SkyboxUp"]
+
+
+def test_a_still_person_from_a_real_source_learns_to_walk(game):
+    assert "gives it one" in server.asset_preview(["mint:cartoon-black-woman-character"])[0]
+    said = server.asset_place(str(game), "mint:cartoon-black-woman-character", "woman", moves="mesh2motion:people-locomotion", clips="Walk, Sprint")
+    entry = project.load(game)["assets"]["woman"]
+    assert entry["clips"] == ["Walk", "Sprint"] and "It had no skeleton, so it got one" in said
+    with pytest.raises(AssetError, match="one piece with the base"):
+        server.asset_place(str(game), "mint:chibi-goblin", "goblin", moves="mesh2motion:people-locomotion", clips="Walk")
