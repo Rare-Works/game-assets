@@ -435,8 +435,8 @@ SUPERRARE_KIND = {"Tilesets and backgrounds": "tileset", "Icons and interface": 
 # What the catalog there can't say: the view, a tile's size, a kind that differs, and files that are the same art at another size.
 SUPERRARE_MORE = {
     "0x72__microfantasy": {"view": "side", "tile_px": 16, "frames": True}, "alexkovacsart__free-pixel-art-foods": {"tile_px": 16},
-    "ansimuz__cyberpunk-street-environment": {"view": "side", "kind": "background"}, "arks__dungeon-platform-tileset": {"view": "side"},
-    "bakudas__generic-run-n-gun": {"view": "side"}, "cicifyre__free-catgirl-fighting-voice-pack": {"kind": "voice"}, "crusenho__icons-essential-pack-free-icons": {"tile_px": 16},
+    "ansimuz__cyberpunk-street-environment": {"view": "side", "kind": "background"}, "arks__dungeon-platform-tileset": {"view": "side", "tile_px": 12, "skip": r"_s=2\.png$"},
+    "bakudas__generic-run-n-gun": {"view": "side"}, "cicifyre__free-catgirl-fighting-voice-pack": {"kind": "voice"}, "crusenho__icons-essential-pack-free-icons": {"look": "pixel", "tile_px": 16},
     "eliseastoria__vn-fem-voice-pack": {"kind": "voice"}, "finalbossblues__openrtp-tiles": {"view": "topdown", "tile_px": 16},
     **{f"foozlecc__{name}": {"view": "topdown"} for name in ("void-fleet-pack-1", "void-fleet-pack-2", "void-fleet-pack-3", "void-main-ship")},
     "franuka__rpg-townsfolk-pack": {"view": "topdown", "tile_px": 16, "skip": r"^2x/"}, "ghostpixxells__pixelfood": {"tile_px": 32},
@@ -446,10 +446,10 @@ SUPERRARE_MORE = {
     "kevins-moms-house__four-seasons-platformer-tileset": {"view": "side", "tile_px": 16},
     "limezu__serenevillagerevamped": {"view": "topdown", "tile_px": 16, "skip": r"(32x32|48x48)\.png$|^RPG_MAKER"},
     "luizmelo__evil-wizard-2": {"view": "side"}, "luizmelo__medieval-warrior-pack": {"view": "side"}, "luizmelo__pet-cat-pack": {"view": "side"}, "luizmelo__wizard-pack": {"view": "side"},
-    "markgosbell__70-free-flat-greyscale-dungeon-assets": {"view": "topdown", "tile_px": 70}, "mattwalkden__free-robot-warfare-pack": {"view": "topdown"},
+    "markgosbell__70-free-flat-greyscale-dungeon-assets": {"view": "topdown", "tile_px": 70}, "mattwalkden__free-robot-warfare-pack": {"look": "pixel", "view": "topdown", "tile_px": 16},
     "merchant-shade__16x16-mixed-rpg-icons": {"tile_px": 16}, "merchant-shade__16x16-puny-characters": {"view": "topdown", "tile_px": 16},
     "merchant-shade__16x16-puny-world": {"view": "topdown", "tile_px": 16}, "n0ssyndrome__rpg-voice-pack": {"kind": "voice"}, "octoshrimpy__miniworld-plus": {"view": "topdown", "tile_px": 16},
-    "poohcom1__soldier-girl-sprite-pack": {"view": "side", "frames": True}, "rapidpunches__freshwater": {"view": "side"}, "shikashipx__shikashis-fantasy-icons-pack": {"tile_px": 32},
+    "poohcom1__soldier-girl-sprite-pack": {"view": "side", "frames": True}, "rapidpunches__freshwater": {"view": "side"}, "shikashipx__shikashis-fantasy-icons-pack": {"look": "pixel", "tile_px": 32},
     "voxelcorelab__watercolor-terrain-textures": {"look": "painted"},
 }
 # Packs whose models are clearly not in metres (looked at December 2026): people of 0.3, cars of 19.
