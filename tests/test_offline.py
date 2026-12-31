@@ -6324,10 +6324,10 @@ def test_who_gets_no_skeleton(monkeypatch):
         motion.put_on(glb.rebuilt(doc | {"extensionsUsed": ["KHR_draco_mesh_compression"]}, blob), walk, ["Walk"])
 
 
-def still_man(turned=0.0, reach=.75, arm=(1.32, 1.44), legs=((.05, .19), (-.19, -.05)), more=()):
+def still_man(turned=0.0, reach=.75, arm=(1.32, 1.44), legs=((.05, .19), (-.19, -.05)), more=(), toes=.2):
     """A man of boxes without bones, his arms out, who looks along +z or is turned by that many degrees."""
     boxes = [((-.2, .75, -.12), (.2, 1.5, .12)), ((-.05, 1.45, -.05), (.05, 1.6, .05)), ((-.12, 1.55, -.12), (.12, 1.85, .14)), ((.18, arm[0], -.06), (reach, arm[1], .06)), ((-reach, arm[0], -.06), (-.18, arm[1], .06)),
-             *(((a, .06, -.07), (b, .8, .07)) for a, b in legs), *(((a, 0, -.08), (b, .08, .2)) for a, b in legs)]
+             *(((a, .06, -.07), (b, .8, .07)) for a, b in legs), *(((a, 0, -.08), (b, .08, toes)) for a, b in legs)]
     doc, blob = glb.split(boxes_glb(*boxes, *more))
     half = math.radians(turned) / 2
     for node in doc["nodes"]:
@@ -6352,6 +6352,12 @@ def test_a_still_person_gets_a_skeleton_and_moves(turned):
     knee, hip = (target.part[p] for p in ("shin.l", "thigh.l"))
     assert added == ["Kick"] and last[knee][0][1] > first[knee][0][1] + 0.2 and math.dist(last[hip][0], first[hip][0]) < 1e-3
     assert "The character has no skeleton" not in preview._can_stand(man, person=True) and "gives it one" in preview._can_stand(man, person=True)
+
+
+@pytest.mark.parametrize("turned", [0, 30, 45, 60, 300, 330])
+def test_without_toes_a_person_is_taken_to_look_forward(turned):
+    left = skeletons.plan(still_man(turned, toes=.08), twolegs.Person).space[0]
+    assert math.dist(left, (math.cos(math.radians(turned)), 0, -math.sin(math.radians(turned)))) < 0.2
 
 
 def test_a_sword_in_the_hand_does_not_move_the_joints_of_the_arm():
