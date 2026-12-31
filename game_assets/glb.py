@@ -244,6 +244,20 @@ def motion(data):
     return {"clips": clips, "mesh": bool(doc.get("meshes")), "joints": joints}
 
 
+_FACE = re.compile(r"blink|smil|eye|(?<![a-z])lids?(?![a-z])|brow|mouth|jaw|(?<![a-z])lips?(?![a-z])|viseme|vrc_v|happy|angry|(?<![a-z])(?:sad|joy|fun)(?![a-z])|sorrow|surpris|cheek|tongue", re.I)
+_FACE_BONE = re.compile(r"jaw|eye_?lid|brow|mouth|(?<![a-z])lips?(?![a-z])", re.I)
+
+
+def moving_face(data):
+    """Whether the face of a .glb can move, by the names of its shapes and bones. None: it has shapes without names."""
+    doc = document(data)
+    parts = [(mesh, part) for mesh in doc.get("meshes", []) for part in mesh["primitives"] if part.get("targets")]
+    names = [name for mesh, part in parts for of in (mesh, part) for name in (of.get("extras") or {}).get("targetNames", [])]
+    if any(_FACE.search(str(n)) for n in names) or any(_FACE_BONE.search(j) for j in motion(data)["joints"]):
+        return True
+    return None if parts and not names else False
+
+
 def _times(a, b):
     """Two 4x4 matrices, column by column as glTF keeps them, multiplied."""
     return [sum(a[k * 4 + r] * b[c * 4 + k] for k in range(4)) for c in range(4) for r in range(4)]

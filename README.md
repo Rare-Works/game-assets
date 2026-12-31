@@ -140,7 +140,7 @@ Tell your AI what the game needs in plain words. These are the choices it unders
 | Kind | **model** (3D models), **texture** (surfaces like wood, stone and grass), **hdri** (skies), **tileset** (tiles for building 2D maps), **sprite** (2D characters, items and props), **background** (2D backdrops), **ui** (buttons, icons and panels), **audio** (music and sounds), **font** (fonts), **effect** (fire, smoke, sparks and explosions: animated sheets and particles), **voice** (spoken lines, grunts, shouts, taunts and announcers), **animation** (clips for 3D characters, like walk, run, jump and attack) |
 | Color | a name like **red** or **dark green**, or a code like #a0522d: what shows the most of it comes first |
 | Also | a tile size for pixel art, like 16 or 32 px |
-| Only | one look or view, nothing AI-made, or models up to a number of triangles. Say "for the whole game" to keep it |
+| Only | one look or view, nothing AI-made, models up to a number of triangles or a size in meters, sounds and animations up to so many seconds or that loop, characters with the skeleton of a person or of an animal on four legs, or with a face that can move. Say "for the whole game" to keep the look, the triangles or nothing AI-made |
 | Credit is fine | also art that only asks to be credited (CC-BY, OGA-BY). The tool writes every credit line for your credits screen |
 
 **Themes that find a lot.** Other words work too, these are only a start.
@@ -494,6 +494,7 @@ uv run pytest                    # no network
 uv run pytest -m live -n 8       # real sources, through a real MCP client; Poly Pizza's tests need its key
 uv run python -m scripts.make_packs   # rebuild the pack list; needs the GitHub CLI
 uv run python -m scripts.make_animations   # rebuild the clip list of the animation libraries
+uv run python -m scripts.make_bodies       # rebuild the list of which characters have which skeleton
 ```
 Everything it keeps lives in `~/.game-assets` (move it with `GAME_ASSETS_HOME`). `cache/` in there is safe to delete, and the tool keeps it tidy itself: once a day it takes out copies nobody used for 30 days, and the longest unused ones when the folder is over 2 GB. A session that sits idle for 15 minutes lets go of its lists in memory.
 

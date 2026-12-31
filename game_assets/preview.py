@@ -444,6 +444,8 @@ def _inside(source, asset):
         first = ["no skeleton, so it can't be animated: asset_place with moves won't work on it"]
     else:
         first = [f"faces {faces}"] if (faces := glb.facing(data)) else []
+    if glb.moving_face(data):
+        first.append("its face can move")
     if bones := glb.motion(data)["joints"]:
         first.append(f"rigged, {len(bones)} bones")
         try:

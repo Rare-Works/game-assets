@@ -447,6 +447,12 @@ def _unlike(asset, want):
     if (want.get("max_size_m") or want.get("min_size_m")) and asset.kind == "model":
         longest = max(asset.metres, default=0)
         check("size", longest, (want.get("min_size_m") or 0) <= longest <= (want.get("max_size_m") or math.inf))
+    if asset.kind == "audio" or "animation" in (asset.narrow, asset.also):
+        if want.get("max_seconds") or want.get("min_seconds"):
+            long = sources.seconds_of(asset)
+            check("length", long, any((want.get("min_seconds") or 0) <= s <= (want.get("max_seconds") or math.inf) for s in long))
+        if want.get("loop"):
+            check("loop", sources.loops(asset) is not None, sources.loops(asset))
     if want.get("no_ai") and asset.made:  # made by an AI model, or by code an AI wrote
         wrong.append("AI-made")
     if asset.credit and not want.get("credit"):

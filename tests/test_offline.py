@@ -6620,6 +6620,73 @@ def test_size_filter(monkeypatch):
     assert "NOT SURE: size" in out.split("grab3d:mystery")[1]
 
 
+def test_length_and_loop_filters(monkeypatch):
+    def sound(name, detail="", **more):
+        return sources.Asset(f"freepd:{name}", "freepd", name, "audio", "Ann", "", detail=detail, score=1, **more)
+    things = [sound("ding", "0.5 s"), sound("rain", "12.5 s, loops, 90 bpm"), sound("song", "63 s, music, with an intro: loop from 12.8 s to 63 s"),
+              sound("told", '3 s, its maker wrote: "it loops, 40 s, or so"'), sound("wind loop"), sound("quiet"), sound("once", "9 s", ref={"loops": False})]
+    monkeypatch.setattr(sources.SOURCES["freepd"], "search", lambda query, kind: things)
+
+    def left(**filters):
+        said, found, _ = server._search("", kind="audio", source="freepd", **filters)
+        return {a.title for a in found}, said
+    assert left(max_seconds=10)[0] == {"ding", "told", "once", "wind loop", "quiet"} and left(min_seconds=10, max_seconds=20)[0] == {"rain", "wind loop", "quiet"}
+    names, said = left(loop=True)
+    assert names == {"ding", "rain", "song", "told", "wind loop", "quiet"} and "loop 1" in said  # only one that says it doesn't is out: what its maker wrote is no statement
+    lines = {line.split(" | ")[0]: line for line in left(loop=True, brief=True)[1].splitlines()}
+    assert "NOT SURE: loop" in lines["freepd:told"] and "NOT SURE" not in lines["freepd:wind loop"] + lines["freepd:rain"]
+    assert "NOT SURE: length" in server.asset_search("", kind="audio", source="freepd", max_seconds=10, brief=True)
+    assert len(left()[0]) == len(things)
+
+
+def test_a_clip_library_fits_when_one_of_its_clips_does(monkeypatch):
+    moves = sources.Asset("mesh2motion:x", "mesh2motion", "Moves", "model", "x", "", narrow="animation", formats=["glb"])
+    monkeypatch.setattr(sources, "_animations", lambda: {moves.id: {"clips": [["Walk_Loop", 1], ["Dance", 20]], "mesh": True, "joints": []}})
+    assert sources.seconds_of(moves) == [1, 20] and sources.loops(moves)
+    assert project._unlike(moves, {"max_seconds": 2})[0] == [] and project._unlike(moves, {"min_seconds": 5, "max_seconds": 9})[0] == ["length"]
+
+
+def with_shapes(data, *names, bone=""):
+    """The .glb with shapes of these names in its body, and one more bone."""
+    doc = {k: v for k, v in glb.document(data).items() if k != "buffers"}
+    doc["meshes"] = [{"primitives": [{"attributes": {}, "targets": [{}] * max(len(names), 1)}]} | ({"extras": {"targetNames": list(names)}} if names else {})]
+    if bone:
+        doc["nodes"].append({"name": bone})
+        doc["skins"][0]["joints"].append(len(doc["nodes"]) - 1)
+    return glb.pack(json.dumps(doc).encode(), lambda rel: b"")
+
+
+def test_a_face_that_can_move_is_told_by_its_names():
+    body = rigged(["hips", "head"])
+    assert glb.moving_face(body) is False and glb.moving_face(with_shapes(body, "Smile", "x")) and glb.moving_face(with_shapes(body, "shape.vrc_v_aa"))
+    assert glb.moving_face(with_shapes(body, "robot", "small", "solid", "lead")) is False  # shapes, but of nothing in a face
+    assert glb.moving_face(with_shapes(body)) is None                                      # without names
+    assert glb.moving_face(with_shapes(body, "small", bone="Jaw_01"))
+
+
+def test_skeleton_and_face_filters(library, monkeypatch):
+    names = {}
+    library("Kit", {"License.txt": KENNEY, "a/hero_man.glb": person(names), "b/hero_dog.glb": person(names, on_four_legs=True), "c/hero_box.glb": boxes_glb(((0, 0, 0), (1, 1, 1))),
+                    "d/hero_odd.glb": rigged(["q1", "q2"]), "e/hero_broken.glb": b"broken"})
+    said, found, _ = server._search("hero", source="library", skeleton="person")
+    assert [a.title for a in found][0] == "hero_man" and {a.title for a in found} == {"hero_man", "hero_odd", "hero_broken"} and "HAS the skeleton of a person" in said
+    assert "1 have the skeleton of a person. 2 don't, so they were left out. 2 are not known." in said and "NOT SURE: skeleton" in said
+    assert server._search("hero", source="library", skeleton="animal")[1][0].title == "hero_dog"
+    assert "library:Kit:d/hero_odd" not in server.asset_search("hero", source="library", moving_face=True)  # its file says there is no moving face
+    odd = next(a.id for a in server._search("hero odd", source="library")[1] if a.title == "hero_odd")
+    monkeypatch.setattr(sources, "_bodies", lambda: {odd: ["person", True]})
+    said, found, _ = server._search("hero", source="library", skeleton="person", moving_face=True)
+    assert found[0].title == "hero_odd" and "HAS the skeleton of a person and a face that can move" in said
+    with pytest.raises(AssetError, match="for models"):
+        server._search("hero", kind="audio", skeleton="person")
+
+
+def test_the_known_bodies_are_of_assets_that_exist():
+    known = sources._bodies()
+    assert len(known) > 1000 and all(body[0] in ("person", "animal", None) and (body[0] or body[1]) for body in known.values())
+    assert {i.split(":")[0].split("/")[0] for i in known} <= set(sources.SOURCES)
+
+
 def test_a_sentence_tells_what_is_asked_for():
     for query, clean, named in (
             ("I need a street lamp for my city at night", "street lamp city night", ["street", "lamp"]),

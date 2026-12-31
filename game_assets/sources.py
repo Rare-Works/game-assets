@@ -427,6 +427,52 @@ def moves_of(asset, end=math.inf):
     return names if len(names) > 1 and any(g & set(tokens(n)) for g in _MOVES for n in names) else None  # one file can hold every move without saying so
 
 
+def _stated(asset):
+    """What a source says about it, without what its maker wrote."""
+    return asset.detail.partition(' wrote: "')[0]
+
+
+def seconds_of(asset):
+    """How long a sound or an animation is, one number for each clip in it; none when it isn't stated."""
+    if moving := _animations().get(asset.id):
+        return [seconds for _, seconds in moving["clips"]]
+    return [float(s) for s in re.findall(r"(?:^|, )(\d[\d.]*) s(?=,|$)", _stated(asset))[:1]]
+
+
+def loops(asset):
+    """Whether it can play over and over, by what its source says or by its name. None: not stated."""
+    if "loops" in asset.ref:
+        return asset.ref["loops"]
+    names = [asset.title, *(c[0] for c in _animations().get(asset.id, {"clips": []})["clips"])]
+    return True if re.search(r"\bloops?\b", _stated(asset)) or any({"loop", "loops", "looping"} & set(tokens(n)) for n in names) else None
+
+
+@cache
+def _bodies():
+    """{asset id: [skeleton, whether its face can move]}, both as body_of says them; see scripts/make_bodies.py."""
+    return json.loads((Path(__file__).parent / "bodies-index.json").read_text(encoding="utf-8"))
+
+
+def known_body(asset):
+    """What body_of says, for a model that needs no opening. None: it does."""
+    if asset.id in _bodies():
+        return tuple(_bodies()[asset.id])
+    return ("none", False) if "no skeleton" in asset.detail else None
+
+
+def body_of(asset, end=math.inf):
+    """-> (the skeleton of a model: "person", "animal", "other" or "none", whether its face can move), None for what can't be told. It reads the file.
+    end: as in moves_of."""
+    if known := known_body(asset):
+        return known
+    if "glb" not in asset.formats or "entry" in asset.ref and "files" not in asset.ref:
+        return None, None
+    with net.light(25 * 2**20, end):
+        files = peek(SOURCES[asset.source], asset, "glb", "1k")
+    data = next((data for name, data in files.items() if name.endswith(".glb")), None)
+    return (None, None) if data is None else (motion.body(data), glb.moving_face(data))
+
+
 def knows_moves(asset):
     """Whether moves_of can tell without a download."""
     return asset.id in _animations() or asset.ref.get("clips") is not None
@@ -2526,7 +2572,7 @@ class OpenAssets(Catalog):
             asset = Asset(f"openassets:{d['id']}", self.name, title, kind, "Ant Games", d["page"], look=look,
                           view="3d" if kind == "model" else next((v for t, v in self.VIEWS.items() if t in tags), ""), guessed=frozenset({"look", "view"}), pack=d["id"].split("/")[0],
                           tags=" ".join([d["type"], d["genre"], *d["tags"], d["description"]]), formats=[d["format"]], triangles=d.get("triangles") or 0, made=made,
-                          detail=size, ref={"url": d["url"], "ext": d["format"], "sha256": d["sha256"], "thumb": d.get("preview") or ("" if kind in ("audio", "model") else d["url"])})
+                          detail=size, ref={"url": d["url"], "ext": d["format"], "sha256": d["sha256"], "thumb": d.get("preview") or ("" if kind in ("audio", "model") else d["url"])} | ({"loops": bool(d.get("loop"))} if kind == "audio" else {}))
             if frames := first.get(d["id"]):  # shown once, by its first frame. The others keep their own ids
                 if frames[0] is not d:
                     alone[asset.id] = asset
