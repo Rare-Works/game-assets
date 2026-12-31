@@ -9,6 +9,7 @@ import json
 import math
 import posixpath
 import re
+import struct
 import tarfile
 import time
 import urllib.parse
@@ -23,7 +24,7 @@ from pathlib import Path
 
 from PIL import Image
 
-from . import FOLDERS, LIBRARY, MY_REPOS, AssetError, convert, glb, keys, labels, licenses, meshopt, motion, net, packs
+from . import FOLDERS, LIBRARY, MY_REPOS, AssetError, convert, exr, glb, keys, labels, licenses, meshopt, motion, net, packs
 
 DAY, WEEK = 86400, 7 * 86400
 KINDS = ("model", "texture", "hdri", "tileset", "sprite", "background", "ui", "audio", "font", "effect", "voice", "animation")
@@ -2026,7 +2027,7 @@ class FreePD(HubCopy):
 
 
 class LightMaps(HubCopy):
-    """Light maps gathered from three sites. Those of Poly Haven and ambientCG in the same set are left out: we read both at their own site, in full size."""
+    """Light maps gathered from three sites, as .hdr: the copy has them as .exr, which Unreal doesn't take as a sky. Those of Poly Haven and ambientCG in the same set are left out: we read both at their own site, in full size."""
     name = "lightmaps"
 
     @staticmethod
@@ -2043,7 +2044,7 @@ class LightMaps(HubCopy):
         title, site, maker, shows, light, *_ = self._index()["maps"][key]
         dataset = self._dataset().split("@")[0]
         return Asset(f"{self.name}:{key}", self.name, title, "hdri", f"{maker} on {site}" if maker else site, f"https://huggingface.co/datasets/{dataset}", look="realistic", view="3d",
-                     tags=f"hdri light map {shows} {light}", formats=["exr"], detail=f"{shows}, {light}, 1024 x 512: for light and reflections, coarse as a visible sky", score=score, ref={"key": key})
+                     tags=f"hdri light map {shows} {light}", formats=["hdr"], detail=f"{shows}, {light}, 1024 x 512: for light and reflections, coarse as a visible sky", score=score, ref={"key": key})
 
     def _path(self, key, end):
         return f"data/{self._index()['maps'][key][1].lower().replace(' ', '')}/{key}/{key}_{end}"
@@ -2069,9 +2070,10 @@ class LightMaps(HubCopy):
 
     def fetch(self, asset, fmt, resolution):
         data = self._read(*self._file(asset))
-        if data[:4] != b"\x76\x2f\x31\x01":
-            raise AssetError(f"{asset.id} is not an exr file.")
-        return {"hdri.exr": data}
+        try:
+            return {"hdri.hdr": exr.to_hdr(data)}
+        except (ValueError, KeyError, IndexError, struct.error, zlib.error) as e:
+            raise AssetError(f"{asset.id} could not be read: {e}") from e
 
     def thumb(self, asset):
         return net.get(self._url(self._path(asset.ref["key"], "preview.jpg")))
