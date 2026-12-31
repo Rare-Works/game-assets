@@ -1477,22 +1477,23 @@ def asset_finalize(project: Project, slot: Annotated[str, _about("A placeholder 
                    source: Annotated[str, _about("Where it came from: a link, or 'made for this game'. Required with path.")] = "",
                    title: Annotated[str, _about("A name for it. Empty: the slot's name.")] = "",
                    feet: Annotated[bool, _about("Move a sprite's drawing inside its picture, so its feet stand where the old ones stood. A model (glb): give it the pivot and the size of the old one. Only with the user's yes.")] = False,
+                   repair: Annotated[bool, _about("A model (glb): mend its shape in the game's copy: faces that point inward, small holes, faces twice in one place. Only with the user's yes.")] = False,
                    lod: LodSetting = None) -> str:
     """Swap a placeholder for the final art at the same path, so the game code stays as it is. The placeholder is kept outside the game: asset_restore puts it back.
     Use it when someone made or generated the real art; asset_place is for free placeholders. author, license and source are recorded
     as given: ask the user if you don't know them, don't guess. asset_audit then counts the slot as final.
     The answer says when a sprite's feet, or a model's pivot and size, are not what the old ones were, so it would float or sink: feet=true puts that right.
-    For a model it also names the clips and bones the old one had and this one lacks. Tell the user.
+    For a model it also names the clips and bones the old one had and this one lacks, and what is wrong with its shape, which repair=true mends. Tell the user.
     Regenerates LODs from the final art using the slot or project setting unless overridden here.
     To correct a wrong credit, leave path out and give only what is wrong: no file changes, and a placeholder stays a placeholder. Only with what the user or the maker says, never a guess.
     A license or source that the tool checked itself can't be changed, only the maker's name."""
     if not path:
-        if feet or lod is not None:
-            raise AssetError("feet and lod go with path. Nothing was changed.")
+        if feet or repair or lod is not None:
+            raise AssetError("feet, repair and lod go with path. Nothing was changed.")
         slots, said = games.correct(games.root_of(project), slot, author=author, license=license, source=source, title=title)
         return "\n".join([f"Credit corrected in {', '.join(slots)}. No art was changed.", *said])
     had = undo.earlier(games.root_of(project), slot)[:1]
-    files, said = games.finalize(games.root_of(project), slot, path, author, license, source, title, feet, lod_setting=lod)
+    files, said = games.finalize(games.root_of(project), slot, path, author, license, source, title, feet, repair=repair, lod_setting=lod)
     return "\n".join([f"Slot {slot} now holds the final art:", *(f"  {f}" for f in files), *said, *([_KEPT] if undo.earlier(games.root_of(project), slot)[:1] != had else [])])
 
 

@@ -1,6 +1,10 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.103.0 - 2026-12-31
+### Added
+- `asset_finalize` looks at the shape of a final model and says what is wrong with it (#342): faces that point inward, so you look right through that side, small holes, and faces twice in one place. `repair=true` mends that in the game's copy, with the user's yes; their own file stays as it is. Textures, bones and moves are kept. It says only what somebody would see from outside, and leaves linings and drawn outlines alone. It doesn't build the mesh anew: that would lose the textures and bones.
+
 ## 0.102.0 - 2026-12-31
 ### Added
 - A still person gets a skeleton too, not only a still animal (#341): `asset_place(..., moves="mesh2motion:people-locomotion")` on a knight, zombie or goblin that comes without one makes it walk. It has to stand on two separate legs with its arms away from its body. A robe down to the ground, arms against the body or a base under the feet: it says so and changes nothing. `asset_preview` says beforehand whether it can work. Capes, long coats and things held in the hand can bend along, so look at each clip.

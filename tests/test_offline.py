@@ -38,7 +38,7 @@ from pathlib import Path
 import pytest
 from PIL import Image, ImageDraw, ImageFont, PngImagePlugin
 
-from game_assets import AssetError, alike, atlas, browse, choices, convert, cube, exr, famous, fbx, fonts, fourlegs, glb, joins, keys, labels, languages, licenses, lod, lod_quality, materials, meshopt, motion, net, packs, preview, project, scene, server, sheets, skeleton as skeletons, smaller, sources, swap, tastes, tidy, twolegs, undo, unity, updates
+from game_assets import AssetError, alike, atlas, browse, choices, convert, cube, exr, famous, fbx, fonts, fourlegs, glb, joins, keys, labels, languages, licenses, lod, lod_quality, materials, meshopt, motion, net, packs, preview, project, scene, server, shape, sheets, skeleton as skeletons, smaller, sources, swap, tastes, tidy, twolegs, undo, unity, updates
 
 KENNEY = "Tiny Town (1.1)\nCreated/distributed by Kenney (www.kenney.nl)\nLicense: (Creative Commons Zero, CC0)\nhttp://creativecommons.org/publicdomain/zero/1.0/"
 
@@ -11391,3 +11391,166 @@ def test_cgbookcase(monkeypatch, game):
     said["textures"] = {}
     with pytest.raises(AssetError):
         project.place(game, "cgbookcase:leaf-01", "leaf3")
+
+
+def ball(change=lambda faces: faces, around=24, wide=1.0, light=True, node=None, more=()):
+    """A .glb of a ball of faces that point outward. change: what is done to them. more: other balls in the same mesh, each (wide, change)."""
+    points, faces = [], []
+    for size, other in ((wide, change), *more):
+        first, own = len(points), []
+        for r in range(around // 2 + 1):
+            for k in range(around):
+                a, b = math.pi * r / (around // 2), 2 * math.pi * k / around
+                points.append((math.sin(a) * math.cos(b) * size, math.cos(a) * size, math.sin(a) * math.sin(b) * size))
+                if r < around // 2:
+                    i, j, d, e = (first + x * around + y % around for x, y in ((r, k), (r, k + 1), (r + 1, k), (r + 1, k + 1)))
+                    own += ([(i, j, e)] if r else []) + ([(i, e, d)] if r < around // 2 - 1 else [])
+        faces += other(own)
+    rows = [struct.pack("<3f", *p) for p in points], [struct.pack("<3f", *(v / math.hypot(*p) for v in p)) for p in points], [struct.pack("<3H", *f) for f in faces]
+    blob, views = b"", []
+    for data in map(b"".join, rows):
+        views.append({"buffer": 0, "byteOffset": len(blob), "byteLength": len(data)})
+        blob += data + b"\0" * (-len(data) % 4)
+    most = max(w for w, _ in ((wide, None), *more))
+    doc = {"asset": {"version": "2.0"}, "scenes": [{"nodes": [0]}], "nodes": [{"mesh": 0} | (node or {})], "buffers": [{"byteLength": len(blob), "uri": "x.bin"}], "bufferViews": views,
+           "meshes": [{"primitives": [{"attributes": {"POSITION": 0} | ({"NORMAL": 1} if light else {}), "indices": 2}]}],
+           "accessors": [{"bufferView": 0, "componentType": 5126, "count": len(points), "type": "VEC3", "min": [-most] * 3, "max": [most] * 3},
+                         {"bufferView": 1, "componentType": 5126, "count": len(points), "type": "VEC3"}, {"bufferView": 2, "componentType": 5123, "count": 3 * len(faces), "type": "SCALAR"}]}
+    return glb.pack(json.dumps(doc).encode(), lambda rel: blob)
+
+
+def inside_out(faces):
+    return [f[::-1] for f in faces]
+
+
+def outward(data):
+    """How many faces of a ball point away from its middle, and how many don't."""
+    ways = [motion._dot(t[0], shape._area(t)) > 0 for t in glb.solid(data)]
+    return ways.count(True), ways.count(False)
+
+
+@pytest.mark.parametrize("light", [True, False])
+@pytest.mark.parametrize(("change", "says"), [
+    (inside_out, "528 of its 528 faces point inward"), (lambda f: inside_out(f[:150]) + f[150:], "150 of its 528 faces point inward"),
+    (lambda f: f + f[:40], "40 faces lie in the same place twice")])
+def test_faults_in_a_shape_are_found_and_mended(change, says, light):
+    assert outward(ball()) == (528, 0) and shape.told(shape.faults(ball(light=light))) == ""
+    bad = ball(change, light=light)
+    assert says in shape.told(shape.faults(bad))
+    good, found = shape.mended(bad)
+    assert says in shape.told(found) and outward(good) == (528, 0) and not shape.told(shape.faults(good), every=True)
+
+
+def test_a_small_hole_is_closed_and_a_wide_opening_stays():
+    small = ball(lambda f: f[:300] + f[302:], around=48)
+    assert shape.told(shape.faults(small)) == "1 small hole"
+    good, _ = shape.mended(small)
+    assert len(glb.solid(good)) == len(glb.solid(ball(around=48))) and outward(good)[1] == 0
+    wide = ball(lambda f: f[60:])
+    assert shape.told(shape.faults(wide)) == "" and len(glb.solid(shape.mended(wide)[0])) == len(glb.solid(wide))
+
+
+def in_parts(data, *parts):
+    """The same model with its faces in several parts, each (mode, the numbers of its points)."""
+    doc, blob = glb.split(data)
+    blob, attributes = bytearray(blob), doc["meshes"][0]["primitives"][0]["attributes"]
+    doc["meshes"][0]["primitives"] = []
+    for mode, order in parts:
+        blob += b"\0" * (-len(blob) % 4)
+        doc["meshes"][0]["primitives"].append({"attributes": dict(attributes), "indices": len(doc["accessors"]), "mode": mode})
+        doc["accessors"].append({"bufferView": len(doc["bufferViews"]), "componentType": 5123, "count": len(order), "type": "SCALAR"})
+        doc["bufferViews"].append({"buffer": 0, "byteOffset": len(blob), "byteLength": 2 * len(order)})
+        blob += struct.pack(f"<{len(order)}H", *order)
+    return glb.rebuilt(doc, bytes(blob))
+
+
+@pytest.mark.parametrize("wrong", [True, False])
+def test_strips_and_fans_are_looked_at_and_mended_too(wrong):
+    turn = -1 if wrong else 1  # the way round
+    fans = [(6, [0, *(24 + turn * -k % 24 for k in range(25))]), (6, [12 * 24, *(11 * 24 + turn * k % 24 for k in range(25))])]
+    strips = [(5, [n for k in range(25) for n in ((r + 1) * 24 + turn * k % 24, r * 24 + turn * k % 24)]) for r in range(1, 11)]
+    data = in_parts(ball(), *fans, *strips)
+    said = shape.told(shape.faults(data))
+    assert ("528 of its 528 faces point inward" in said) if wrong else said == ""
+    if wrong:
+        assert outward(shape.mended(data)[0]) == (528, 0)
+
+
+def test_a_small_hole_between_two_materials_is_closed_from_both_sides():
+    whole = ball(around=48)
+    doc, blob = glb.split(whole)
+    points, order = (glb._values(doc, blob, n) for n in (0, 2))
+    faces = [tuple(i for (i,) in order[k:k + 3]) for k in range(0, len(order), 3)]
+    sides = [], []
+    for f in faces[:300] + faces[304:]:
+        x, z = (sum(points[i][k] for i in f) for k in (0, 2))
+        sides[math.atan2(z, x) % math.tau < 31 / 48 * math.tau].extend(f)
+    data = in_parts(whole, *((4, side) for side in sides))
+    assert shape.told(shape.faults(data)) == "1 small hole"
+    good, _ = shape.mended(data)
+    assert outward(good) == (len(faces), 0) and shape.told(shape.faults(good), every=True) == ""
+    doc, _ = glb.split(good)
+    assert [doc["accessors"][p["indices"]]["count"] - len(side) for p, side in zip(doc["meshes"][0]["primitives"], sides, strict=True)] == [6, 6]
+
+
+def test_what_is_turned_around_on_purpose_is_left_alone():
+    assert shape.told(shape.faults(ball(more=[(1.05, inside_out)]))) == ""  # a drawn outline
+    assert shape.told(shape.faults(ball(more=[(0.5, inside_out)]))) == ""  # nobody sees it
+    mirrored = {"scale": [-1, 1, 1]}  # engines take the other side for the front there
+    assert shape.told(shape.faults(ball(node=mirrored))) == "" and "faces point inward" in shape.told(shape.faults(ball(node=mirrored, change=inside_out)))
+
+
+def test_light_that_came_from_the_inside_is_turned_too():
+    doc, blob = glb.split(ball(inside_out))
+    blob = bytearray(blob)
+    view = doc["bufferViews"][doc["accessors"][doc["meshes"][0]["primitives"][0]["attributes"]["NORMAL"]]["bufferView"]]
+    for i in range(view["byteOffset"], view["byteOffset"] + view["byteLength"], 4):
+        blob[i:i + 4] = struct.pack("<f", -struct.unpack_from("<f", blob, i)[0])
+    doc, blob = glb.split(shape.mended(glb.rebuilt(doc, bytes(blob)))[0])
+    part = doc["meshes"][0]["primitives"][0]
+    points, light = (glb._values(doc, blob, part["attributes"][k]) for k in ("POSITION", "NORMAL"))
+    used = {i for (i,) in glb._values(doc, blob, part["indices"])}
+    assert min(motion._dot(points[i], light[i]) for i in used) > 0.99
+
+
+def test_final_art_with_faults_is_mended_with_a_yes(library, game, tmp_path, monkeypatch):
+    library("a", {"LICENSE": "CC0", "rock.glb": ball()})
+    server.asset_place(str(game), "library:a:rock", "rock")
+    mine = tmp_path / "mine.glb"
+    mine.write_bytes(ball(inside_out))
+    give = {"path": str(mine), "author": "Sam", "license": "proprietary", "source": "made for this game"}
+    said = server.asset_finalize(str(game), "rock", **give)
+    assert "528 of its 528 faces point inward" in said and "repair=true" in said and "their own file stays as it is" in said
+    said = server.asset_finalize(str(game), "rock", **give, repair=True)
+    there = (game / next(iter(project.load(game)["assets"]["rock"]["files"]))).read_bytes()
+    assert "Repaired in the game's copy: 528 of its 528" in said and outward(there) == (528, 0) and mine.read_bytes() == ball(inside_out)
+    mine.write_bytes(ball())
+    assert "repair changed nothing" in server.asset_finalize(str(game), "rock", **give, repair=True) and "faults" not in server.asset_finalize(str(game), "rock", **give)
+    with pytest.raises(AssetError, match="repair and lod go with path"):
+        server.asset_finalize(str(game), "rock", repair=True)
+    monkeypatch.setattr(shape, "MOST", 500)
+    assert "wasn't checked for faults. This model has more than 500 triangles" in server.asset_finalize(str(game), "rock", **give)
+
+
+def test_final_art_locks_the_project(library, game, tmp_path, monkeypatch):
+    library("a", {"LICENSE": "CC0", "rock.glb": ball()})
+    server.asset_place(str(game), "library:a:rock", "rock")
+    mine, locks, locked = tmp_path / "mine.glb", [], project.net.locked
+    mine.write_bytes(ball())
+    monkeypatch.setattr(project.net, "locked", lambda what: locks.append(what) or locked(what))
+    server.asset_finalize(str(game), "rock", path=str(mine), author="Sam", license="proprietary", source="made for this game")
+    assert Path(locks[0]).resolve() == game.resolve()  # or something placed in the meantime is lost
+
+
+def test_a_character_in_an_animation_slot_is_mended_too(library, game, tmp_path):
+    library("a", {"LICENSE": "CC0", "hero.glb": ball()})
+    server.asset_place(str(game), "library:a:hero", "hero")
+    (game / "public/assets/models").rename(game / "public/assets/animations")
+    data = project.load(game)
+    data["assets"]["hero"] = json.loads(json.dumps(data["assets"]["hero"] | {"kind": "animation"}).replace("assets/models/", "assets/animations/"))
+    project.save(game, data)
+    mine = tmp_path / "mine.glb"
+    mine.write_bytes(ball(inside_out))
+    give = {"path": str(mine), "author": "Sam", "license": "proprietary", "source": "made for this game"}
+    assert "528 of its 528 faces point inward" in server.asset_finalize(str(game), "hero", **give)
+    assert "Repaired in the game's copy" in server.asset_finalize(str(game), "hero", **give, repair=True)
