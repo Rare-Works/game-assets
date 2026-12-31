@@ -3832,7 +3832,7 @@ SAID_BY = {name: who for who, names in {
     "the museum": "smithsonian cleveland themet",
     "the site": "polypizza avatars 3dassets spritefetch freegame3d grab3d iconify",
     "the repo": "gameicons khronos github",
-    "a copy": "kenney3d googlepoly abo simready scannedobjects objaverse motion100 worldfish pixelatlas quaternius3d freepd lightmaps",
+    "a copy": "kenney3d googlepoly abo simready scannedobjects objaverse motion100 worldfish pixelatlas quaternius3d freepd lightmaps superrare",
     "": "library"}.items() for name in names.split()}  # library: the pack's own text or the user's note, or nothing yet
 
 
