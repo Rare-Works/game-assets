@@ -403,7 +403,7 @@ def boneless(data):
 
 def put_on(character, moves, wanted):
     """character, moves: .glb bytes. wanted: names of clips in moves. -> (the character with those clips added to its own, their names in it)
-    An animal that stands on four legs and has no skeleton gets one."""
+    One without a skeleton gets one: a person that stands with its arms away from its body, or an animal that stands on four legs."""
     def rig(data, who):
         try:
             return rigged(data)
@@ -412,9 +412,10 @@ def put_on(character, moves, wanted):
         except (KeyError, IndexError, ValueError, TypeError, ZeroDivisionError, struct.error) as e:
             raise AssetError(f"The {who}'s skeleton can't be read ({e!r}).") from None
     source = rig(moves, "animation")
-    if isinstance(source, fourlegs.Animal) and boneless(character):  # nothing holds it together yet
+    if boneless(character):  # nothing holds it together yet
+        kind, plan = (fourlegs.Animal, skeleton.Plan) if isinstance(source, fourlegs.Animal) else (Rig, twolegs.Person)
         try:
-            target = fourlegs.Animal(skeleton.make(lod.unpacked(character)))
+            target = kind(skeleton.make(lod.unpacked(character), plan))
         except AssetError as e:
             raise AssetError(f"The character {e}.") from None
         except (KeyError, IndexError, ValueError, TypeError, ZeroDivisionError, struct.error) as e:
@@ -464,4 +465,4 @@ def put_on(character, moves, wanted):
             + struct.pack("<I4s", len(blob), b"BIN\0") + bytes(blob)), added
 
 
-from . import fourlegs, skeleton  # noqa: E402  it builds on what is above
+from . import fourlegs, skeleton, twolegs  # noqa: E402  it builds on what is above

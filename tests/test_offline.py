@@ -38,7 +38,7 @@ from pathlib import Path
 import pytest
 from PIL import Image, ImageDraw, ImageFont, PngImagePlugin
 
-from game_assets import AssetError, alike, atlas, browse, choices, convert, cube, exr, famous, fbx, fonts, fourlegs, glb, joins, keys, labels, languages, licenses, lod, lod_quality, materials, meshopt, motion, net, packs, preview, project, scene, server, sheets, skeleton as skeletons, smaller, sources, swap, tastes, tidy, undo, unity, updates
+from game_assets import AssetError, alike, atlas, browse, choices, convert, cube, exr, famous, fbx, fonts, fourlegs, glb, joins, keys, labels, languages, licenses, lod, lod_quality, materials, meshopt, motion, net, packs, preview, project, scene, server, sheets, skeleton as skeletons, smaller, sources, swap, tastes, tidy, twolegs, undo, unity, updates
 
 KENNEY = "Tiny Town (1.1)\nCreated/distributed by Kenney (www.kenney.nl)\nLicense: (Creative Commons Zero, CC0)\nhttp://creativecommons.org/publicdomain/zero/1.0/"
 
@@ -6313,7 +6313,7 @@ def test_who_gets_no_skeleton(monkeypatch):
     walk = animal({}, 3, clip=("Walk", {"Hips": (0, 0, 0, 1)}))
     with pytest.raises(AssetError, match="character has no skeleton and can't get one, because it doesn't stand on four separate legs"):
         motion.put_on(still_dog(legs=((0, .5), (0, -.5))), walk, ["Walk"])
-    with pytest.raises(AssetError, match="character"):  # a person's moves don't make a skeleton
+    with pytest.raises(AssetError, match="doesn't stand on two separate legs"):  # a person's moves are not for a dog
         motion.put_on(still_dog(), person({}, clip=("Walk", {"hips": (0, 0, 0, 1)})), ["Walk"])
     monkeypatch.setattr(skeletons, "MOST", 20)
     with pytest.raises(AssetError, match="84 triangles it is too heavy"):
@@ -6323,6 +6323,76 @@ def test_who_gets_no_skeleton(monkeypatch):
     with pytest.raises(AssetError, match="is compressed, and opening it needs the optional glTF Transform CLI"):
         motion.put_on(glb.rebuilt(doc | {"extensionsUsed": ["KHR_draco_mesh_compression"]}, blob), walk, ["Walk"])
 
+
+def still_man(turned=0.0, reach=.75, arm=(1.32, 1.44), legs=((.05, .19), (-.19, -.05)), more=(), toes=.2):
+    """A man of boxes without bones, his arms out, who looks along +z or is turned by that many degrees."""
+    boxes = [((-.2, .75, -.12), (.2, 1.5, .12)), ((-.05, 1.45, -.05), (.05, 1.6, .05)), ((-.12, 1.55, -.12), (.12, 1.85, .14)), ((.18, arm[0], -.06), (reach, arm[1], .06)), ((-reach, arm[0], -.06), (-.18, arm[1], .06)),
+             *(((a, .06, -.07), (b, .8, .07)) for a, b in legs), *(((a, 0, -.08), (b, .08, toes)) for a, b in legs)]
+    doc, blob = glb.split(boxes_glb(*boxes, *more))
+    half = math.radians(turned) / 2
+    for node in doc["nodes"]:
+        node["rotation"] = [0, math.sin(half), 0, math.cos(half)]
+    return glb.rebuilt(doc, blob)
+
+
+@pytest.mark.parametrize("turned", [0, 30, 45, 90, 135, 180, 270, 300])
+def test_a_still_person_gets_a_skeleton_and_moves(turned):
+    man = still_man(turned)
+    made = skeletons.make(man, twolegs.Person)
+    there = [p for t in glb.solid(made) for p in t]
+    assert max(min(math.dist(p, q) for q in there) for t in glb.solid(man) for p in t) < 1e-4  # he stands as he did
+    body = motion.Rig(made)
+    front, left = math.radians(turned), body.at("upperarm.l")
+    assert math.dist(motion._unit((left[0], 0, left[2])), (math.cos(front), 0, -math.sin(front))) < 0.2  # his left is his left
+    assert 1.2 < left[1] < 1.5 and body.at("thigh.l")[1] > body.at("shin.l")[1] > body.at("foot.l")[1] and 1.45 < body.at("neck")[1] < 1.6
+    half = math.sqrt(0.5)
+    out, added = motion.put_on(man, person({}, clip=("Kick", {"thigh.l": (-half, 0, 0, half)})), ["Kick"])
+    target = motion.rigged(out)
+    first, *_, last = [w for _, w in target.clip(target.doc["animations"][0])]
+    knee, hip = (target.part[p] for p in ("shin.l", "thigh.l"))
+    assert added == ["Kick"] and last[knee][0][1] > first[knee][0][1] + 0.2 and math.dist(last[hip][0], first[hip][0]) < 1e-3
+    assert "The character has no skeleton" not in preview._can_stand(man, person=True) and "gives it one" in preview._can_stand(man, person=True)
+
+
+@pytest.mark.parametrize("turned", [0, 30, 45, 60, 300, 330])
+def test_without_toes_a_person_is_taken_to_look_forward(turned):
+    left = skeletons.plan(still_man(turned, toes=.08), twolegs.Person).space[0]
+    assert math.dist(left, (math.cos(math.radians(turned)), 0, -math.sin(math.radians(turned)))) < 0.2
+
+
+def test_a_sword_in_the_hand_does_not_move_the_joints_of_the_arm():
+    blade = [((.7 + .04 * i, 1.4 + .05 * i, -.02), (.76 + .04 * i, 1.46 + .05 * i, .02)) for i in range(9)]
+    plain, armed = (skeletons.plan(still_man(more=more), twolegs.Person).bones for more in ((), blade))
+    assert max(math.dist(plain[n], armed[n]) for n in ("UpperArm.L", "LowerArm.L")) < 0.06
+    assert armed["LowerArm.L"][0] < armed["Hand.L"][0] <= .75 and armed["Hand.L"][1] < 1.46  # in his hand, which ends at .75 and is 1.44 high
+
+
+def test_a_person_with_clips_but_no_bones_is_not_promised_any():
+    doc, blob = glb.split(still_man())
+    doc["animations"] = [{"name": "Smile", "channels": [], "samplers": []}]
+    man = glb.rebuilt(doc, blob)
+    assert "won't work" in preview._can_stand(man, person=True) and "moves of its own" in preview._can_stand(man, person=True)
+    with pytest.raises(AssetError, match="moves of its own"):
+        skeletons.make(man, twolegs.Person)
+
+
+def test_every_part_of_a_person_goes_with_its_own_bone():
+    body = skeletons.plan(still_man(more=[((.45, 1.62, -.03), (.6, 1.7, .03))]), twolegs.Person)  # something in the air beside the head
+
+    def most(*p):
+        pull = body.pull(p)
+        assert sum(pull.values()) == pytest.approx(1)
+        return max(pull, key=pull.get)
+    assert [most(*p) for p in ((.74, 1.38, 0), (-.74, 1.38, 0), (.3, 1.38, 0), (0, 1.8, 0), (.12, .02, .15), (-.12, .3, 0), (.12, .7, 0), (0, 1.3, .1))] == \
+        ["Hand.L", "Hand.R", "UpperArm.L", "Head", "Foot.L", "LowerLeg.R", "UpperLeg.L", "Chest"]
+
+
+@pytest.mark.parametrize(("man", "why"), [
+    ({"reach": .21}, "no two arms that are held away|arms are against its body"), ({"legs": ((-.19, .19),)}, "doesn't stand on two separate legs"),
+    ({"more": [((-.4, -.05, -.4), (.4, .01, .4))]}, "one piece with the base"), ({"more": [((-.25, .12, -.2), (.25, .8, .2))]}, "robe or dress|too short")])
+def test_which_people_get_no_skeleton(man, why):
+    with pytest.raises(AssetError, match=why):
+        skeletons.plan(still_man(**man), twolegs.Person)
 
 def test_a_mirrored_part_keeps_its_outside():
     doc, blob = glb.split(still_dog())
@@ -6409,7 +6479,7 @@ def test_animations_need_a_body_they_fit():
         motion.put_on(person({"lowerarm.l": "Wing", "lowerarm.r": "Wing2"}), moves, ["Walk"])
     with pytest.raises(AssetError, match="character goes on four legs"):
         motion.put_on(person({}, on_four_legs=True), moves, ["Walk"])
-    with pytest.raises(AssetError, match="has no skeleton"):
+    with pytest.raises(AssetError, match="has moves of its own but no skeleton"):
         motion.put_on(rigged([]), moves, ["Walk"])
 
 
