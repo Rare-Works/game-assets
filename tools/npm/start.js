@@ -2,11 +2,11 @@
 // Starts the real tool, the Python package game-assets, with uv. Installs and downloads nothing by itself.
 // stdout belongs to the MCP client, so anything for people goes to stderr.
 const { spawn } = require("node:child_process");
-const { homedir } = require("node:os");
 const { delimiter, join } = require("node:path");
 
 // Desktop apps often start without the terminal's PATH, so also look where uv's installer, Homebrew and cargo put it.
-const usual = [join(homedir(), ".local", "bin"), "/opt/homebrew/bin", "/usr/local/bin", join(homedir(), ".cargo", "bin")];
+const home = process.env.HOME || process.env.USERPROFILE;
+const usual = [home && join(home, ".local", "bin"), "/opt/homebrew/bin", "/usr/local/bin", home && join(home, ".cargo", "bin")];
 process.env.PATH = [process.env.PATH, ...usual].filter(Boolean).join(delimiter);
 
 const child = spawn("uvx", ["game-assets@latest", ...process.argv.slice(2)], { stdio: "inherit" });
