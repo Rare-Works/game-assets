@@ -397,7 +397,7 @@ Ask for one by its moves, like "a knight that can walk, attack and die". Charact
 Ask your agent for them the same way as for art, like "a calm town song, footsteps and a sword hit". It can also make sounds from different makers equally loud.
 
 ### Can I use free art now and put in my own art later?
-Yes, that is what it was made for. Every piece gets a fixed place in your project. When your own art is ready it goes in at the same place, so the code stays the same. It also lists what is still a stand-in.
+Yes, that is what it was made for. Every piece gets a fixed place in your project. When your own art is ready it goes in at the same place, so the code stays the same. It also lists what is still a stand-in. If your 3D model has a side you can look through or a small hole, it says so and can mend it.
 
 ### Does it work for browser games, like Three.js or Phaser?
 Yes. It can make files smaller so the game loads faster, and it writes a list of the art that your game's code can read. The test games on [ga.rare-works.com](https://ga.rare-works.com/) were made with it, and most of them run in the browser.
