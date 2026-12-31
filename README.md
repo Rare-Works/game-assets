@@ -324,6 +324,10 @@ Keep any required credit and mention the texture atlas when you distribute the c
 1. Install the panel for your editor ([Set up](#set-up)) and switch on **Let my AI agent work in this scene** in it (in Unreal: in the **Tools** menu). It is off each time the editor starts.
 2. Ask. `scene_look` shows the agent what is in the open scene, where and how big, with a picture. `scene_add` puts placed art at the spots it picks, as many copies as you want, a surface on the things it names, or a sky around it all. `scene_change` moves, turns, scales or takes out what it added. When the placed models get heavy to draw, `scene_look` says so and names the ones that cost the most.
 
+To see [how far the scene is over budget and what could help](docs/scene-budgets.md), use
+`scene_look(project=..., budget=True)`. Set your own limits with
+`project_style(project=..., draw_budget=400, triangle_budget=1000000)`.
+
 Your view turns to what it added, and the editor says what that was, where and how big, whatever tab you have open. Everything it does is a step that undo takes back, and it never saves your scene. It adds only art that is in your game already and never moves or removes what you made yourself. Only a surface or a sky you ask for replaces the one that was there. It can't run code in your editor. The panel and the agent pass each other small files in `~/.game-assets/editors`, so nothing listens on the network. While the switch is on, your agent, and so the AI service behind it, can see the names of the things in the open scene and a picture of it.
 
 In Unreal, still models get collision that follows their shape, so you can walk through a door frame. Whether a sound loops depends only on the name of its slot. It does with one of these words in it: `ambient`, `ambience`, `music`, `loop`, `wind`, `rain`, `hum`, `drone`, `campfire`, `river` or `waterfall`. It plays once if `win`, `won`, `lose`, `lost`, `over`, `victory` or `up` comes after that as a word of its own. So `music-cave` loops and `music-victory` doesn't. To change it, use **Looping** on the sound itself.

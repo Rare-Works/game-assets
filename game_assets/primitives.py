@@ -13,20 +13,7 @@ _WIDTH = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
 def draws(doc):
     """One draw per primitive per mesh instance in the default (or first) scene, before engine batching or extra passes."""
     counts = [len(mesh["primitives"]) for mesh in doc["meshes"]]
-    if not doc.get("scenes"):
-        return sum(counts)
-    todo = list(doc["scenes"][doc.get("scene", 0)].get("nodes", []))
-    seen, total = set(), 0
-    while todo:
-        n = todo.pop()
-        if n in seen:
-            continue
-        seen.add(n)
-        node = doc["nodes"][n]
-        if "mesh" in node:
-            total += counts[node["mesh"]]
-        todo.extend(node.get("children", []))
-    return total
+    return sum(counts[i] for i, _ in glb.scene_meshes(doc))
 
 
 def _appearance(material):

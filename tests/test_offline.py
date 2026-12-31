@@ -8066,6 +8066,162 @@ def test_a_heavy_scene_and_a_heavy_model_are_said(library, game, editor, monkeyp
     assert "It has 12 triangles, a lot for one thing in a game" in str(project.measures(game, "cup"))
 
 
+def test_scene_budget_defaults_and_independent_resets(game, library, editor):
+    library("a", {"LICENSE": "CC0", "books.glb": boxes_glb(((0, 0, 0), (1, 1, 1)), copies=40)})
+    project.place(game, "library:a:books", "books")
+    editor.says = lambda question: {"scene": "Room", "space": "3D", "count": 13, "things": [], "slots": {"books": 13}}
+    root = str(game)
+    assert "HEAVY" not in server.scene_look(root)[0]
+    normal = server.scene_look(root, budget=True)[0]
+    assert "520 / 600 (80 to spare)" in normal and "6,240 / 2,000,000" in normal
+    server.project_style(root, draw_budget=520, triangle_budget=6240, max_triangles=100)
+    assert "HEAVY" not in server.scene_look(root)[0]
+    assert server.scene_look(root, budget=True)[0].count("at the limit") == 2
+    server.project_style(root, draw_budget=400)
+    style = json.loads(server.project_style(root))
+    assert style["draw_budget"] == 400 and style["triangle_budget"] == 6240 and style["max_triangles"] == 100
+    warning = server.scene_look(root)[0]
+    assert warning.count("HEAVY") == 1 and "Budget 400 (120 over)" in warning
+
+    def files():
+        return {p: p.read_bytes() for p in game.rglob("*") if p.is_file()}
+
+    before = files()
+    result = asyncio.run(server.mcp.call_tool("scene_look", {"project": root, "budget": True, "picture": False}))
+    text = result.content[0].text
+    assert editor.asked[-1] == {"do": "look", "find": [], "around": "", "picture": False}
+    assert "books · 13 × 40 parts · 520 draws" in text and "520 / 400 (120 over)" in text
+    assert "same triangles" in text and "save up to 480 draws → 40 (360 to spare)" in text
+    assert files() == before
+    server.project_style(root, draw_budget=0, triangle_budget=6239)
+    assert "520 / 600" in server.scene_look(root, budget=True)[0] and "6,240 triangles" in server.scene_look(root)[0]
+    server.project_style(root, triangle_budget=0)
+    assert server.scene_look(root, budget=True)[0] == normal
+    style = json.loads(server.project_style(root))
+    assert "draw_budget" not in style and "triangle_budget" not in style and style["max_triangles"] == 100
+    with pytest.raises(AssetError, match="draw_budget"):
+        server.project_style(root, draw_budget=-1)
+
+
+def test_scene_budget_bounds_for_untracked_objects(game, library, editor):
+    library("a", {"LICENSE": "CC0", "cup.glb": _lod_grid()})
+    project.place(game, "library:a:cup", "cup")
+    rows = [{"name": name, "what": name, "at": [0, 0, 0]} for name in ("Camera", "Light", "Ground")]
+    editor.says = lambda question: {"scene": "Room", "space": "3D", "count": 29, "things": rows, "slots": {"cup": 26}}
+
+    def look():
+        return server.scene_look(str(game), budget=True, picture=False)[0]
+
+    text = look()
+    assert "3 things not counted" in text and "without a slot" in text
+    assert "26 / 600 (at most 574 to spare)" in text and "3,328 / 2,000,000 (at most 1,996,672 to spare)" in text
+    assert "save up to 25 draws → 1 (at most 599 to spare)" in text
+    server.project_style(str(game), draw_budget=26, triangle_budget=3000)
+    text = look()
+    assert "at most 0 to spare" in text and "at least 328 over" in text
+
+
+def test_scene_budget_partial_counts(game, library, editor):
+    library("a", {"LICENSE": "CC0", "cup.glb": _lod_grid()})
+    [path], *_ = project.place(game, "library:a:cup", "cup")
+    row = {"name": "Cup", "what": "model", "at": [0, 0, 0], "slot": "cup"}
+    answer = {"scene": "Room", "space": "3D", "count": 1, "things": [row]}
+    editor.says = lambda question: answer
+
+    def look(find=""):
+        return server.scene_look(str(game), find=find, budget=True)[0]
+
+    assert "1 / 600 (599 to spare)" in look()
+    assert "filtered by find" in look("cup") and "at most 599 to spare" in look("cup")
+    answer["count"] = 20
+    text = look()
+    assert "only the displayed rows" in text and "19 things not counted" in text and "at most 599 to spare" in text
+    answer["slots"] = {"cup": 19, "lost": 1}
+    text = look()
+    assert "19 / 600" in text and "lost × 1 missing or unreadable" in text and "1 thing not counted" in text and "at most 581 to spare" in text
+    (game / path).write_bytes(b"broken")
+    text = look()
+    assert "cup × 19 missing or unreadable" in text and "20 things not counted" in text and "at most 600 to spare" in text
+
+
+def test_scene_budget_alternatives(game, library, editor, monkeypatch):
+    gate = glb.rebuilt(*_separate_meshes(_mapped_model()))
+    library("a", {"LICENSE": "CC0", "gate.glb": gate, "hill.glb": _lod_grid()})
+    for slot in ("gate", "hill"):
+        project.place(game, f"library:a:{slot}", slot)
+    server.asset_atlas(str(game), "gate", join_meshes=True)
+    monkeypatch.setattr(lod, "simplify", lambda data, ratio: (_lod_grid(4), 128, 32) if ratio == 0.5 else (_lod_grid(2), 128, 8))
+    levels, *_ = project.make_lods(game, "hill", [0.5, 0.25])
+    server.project_style(str(game), triangle_budget=200)
+    editor.says = lambda question: {"scene": "Room", "space": "3D", "count": 7, "things": [], "slots": {"gate": 4, "hill": 3}}
+
+    def look():
+        return server.scene_look(str(game), budget=True)[0]
+
+    text = look()
+    assert "11 / 600" in text and "overlapping" in text
+    assert text.index("save up to 6 draws → 5") < text.index("joined atlas") < text.index("save up to 4 draws → 7") < text.index("save up to 2 draws → 9")
+    assert text.index("LOD 2 on 3 (128 → 8") < text.index("LOD 1 on 3 (128 → 32")
+    assert "switch 2 of 3" in text and "save up to 360 triangles" in text and "save up to 288 triangles" in text
+    server.project_style(str(game), triangle_budget=1)
+    assert "all copies still exceed" in look()
+    (game / levels[0]["path"]).unlink()
+    (game / levels[1]["path"]).write_bytes(_lod_grid(1))
+    text = look()
+    assert "hill LOD 1, hill LOD 2" in text and "LOD 2 on" not in text and "joined atlas" in text
+
+
+def test_scene_budget_keeps_hand_edits_out_of_copy_suggestions(game, library, editor, monkeypatch):
+    gate = glb.rebuilt(*_separate_meshes(_mapped_model()))
+    library("a", {"LICENSE": "CC0", "gate.glb": gate})
+    [base], *_ = project.place(game, "library:a:gate", "gate")
+    server.asset_atlas(str(game), "gate", join_meshes=True)
+    monkeypatch.setattr(lod, "simplify", lambda data, ratio: (_lod_grid(1), 4, 2))
+    one_lod(game, "gate")
+    editor.says = lambda question: {"scene": "Room", "space": "3D", "count": 2, "things": [], "slots": {"gate": 2}}
+    before = server.scene_look(str(game), budget=True)[0]
+    assert "joined atlas" in before
+    edited = boxes_glb(((0, 0, 0), (1, 1, 1)), copies=4)
+    (game / base).write_bytes(edited)
+    text = server.scene_look(str(game), budget=True)[0]
+    assert "8 / 600" in text and "96 / 2,000,000" in text and "save up to 4 draws" in text
+    assert "original changed" in text and "joined atlas" not in text and "LOD 1 on" not in text
+    assert (game / base).read_bytes() == edited
+
+
+def test_scene_budget_preserves_lod_quality(game, lod_model, editor, monkeypatch):
+    project.place(game, lod_model[0], "hill")
+    monkeypatch.setattr(lod, "simplify", lambda data, ratio: (_lod_grid(4), 128, 32) if ratio == 0.5 else (_lod_grid(2), 128, 8))
+    monkeypatch.setattr(lod_quality, "check", lambda data, candidates: [lod_quality.Check("checked", ""), lod_quality.Check("flagged", "silhouette changed")])
+    server.asset_lod(str(game), "hill", ratios=[0.5, 0.25], quality_check=True)
+    server.project_style(str(game), triangle_budget=200)
+    editor.says = lambda question: {"scene": "Room", "space": "3D", "count": 3, "things": [], "slots": {"hill": 3}}
+    text = server.scene_look(str(game), budget=True)[0]
+    checked = next(line for line in text.splitlines() if "LOD 1 on" in line)
+    flagged = next(line for line in text.splitlines() if "LOD 2 on" in line)
+    assert "checked" in checked and "switch 2 of 3" in checked
+    assert "flagged" in flagged and "review" in flagged and "switch" not in flagged
+    assert "360 triangles" in flagged and "2 of 3" in flagged
+
+
+def test_scene_budget_skips_animated_props_and_unused_nodes(game, library, editor):
+    grid = _lod_grid(nodes=[{"mesh": 0}, {"mesh": 0}], animations=[{"channels": [], "samplers": []}])
+    library("a", {"LICENSE": "CC0", "moving.glb": grid})
+    project.place(game, "library:a:moving", "moving")
+    editor.says = lambda question: {"scene": "Room", "space": "3D", "count": 4, "things": [], "slots": {"moving": 4}}
+    text = server.scene_look(str(game), budget=True)[0]
+    assert "4 / 600" in text and "512 / 2,000,000" in text and "save up to" not in text
+
+
+def test_scene_budget_counts_existing_gpu_instances_once_per_part():
+    doc = glb.document(_lod_grid())
+    doc["accessors"].append({"count": 5, "type": "VEC3", "componentType": 5126})
+    doc["nodes"][0]["extensions"] = {"EXT_mesh_gpu_instancing": {"attributes": {"TRANSLATION": 2}}}
+    doc["extensionsUsed"] = ["EXT_mesh_gpu_instancing"]
+    assert glb.scene_cost(doc) == (1, 640)
+    assert not scene._static(doc)
+
+
 def _fbx(*shapes, wide=True):
     """A binary .fbx. shapes: (the last corner of each face stored below zero, the material of each face, how often it stands in the scene)"""
     def node(name, values=(), inside=b""):

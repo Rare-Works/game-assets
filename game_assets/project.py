@@ -30,6 +30,7 @@ WRITTEN = {"material.tres", unity.MATERIAL, unity.PACKED}  # added to a surface 
 UNDECIDED = "undecided"
 LOOKS = ("pixel", "lowpoly", "realistic", "painted")
 VIEWS = ("3d", "topdown", "side", "isometric", "front")
+SCENE_BUDGETS = ("draw_budget", "triangle_budget")
 FILTERS = ("only_matching", "no_ai", "max_triangles", "credit", "no_tastes")
 ENGINES = {"web": "public/assets", "unity": "Assets/GameAssets", "godot": "assets", "unreal": "Content/GameAssets", "roblox": "assets", "other": "assets"}
 FOLDERS = {"model": "models", "texture": "textures", "hdri": "hdris", "tileset": "tilesets", "sprite": "sprites", "background": "backgrounds",
@@ -383,8 +384,12 @@ def set_style(root, changes):
     data = load(root)
     changes = changes | {"why": _reason(changes.get("why", ""))}
     style = {"look": UNDECIDED, "view": UNDECIDED} | data["style"] | {k: v for k, v in changes.items() if v not in ("", 0, None)}
-    for k in FILTERS:
-        if changes.get(k) in (0, False):  # 0 and false turn a filter off; left out, it stays as it was
+    for k in SCENE_BUDGETS:
+        value = changes.get(k)
+        if value is not None and (type(value) is not int or value < 0):
+            raise AssetError(f"{k} needs a positive whole number or 0 to reset it.")
+    for k in FILTERS + SCENE_BUDGETS:
+        if changes.get(k) in (0, False):  # reset a limit or filter only when explicitly requested
             style.pop(k, None)
     if not changes["why"] and any(style.get(k) != data["style"].get(k) for k in ("look", "view", "tile_px")):
         style.pop("why", None)  # it was the reason for another style

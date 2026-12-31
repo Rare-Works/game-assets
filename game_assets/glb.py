@@ -194,6 +194,37 @@ def triangles(data):
     return [_in_part(doc, part) for mesh in doc.get("meshes", []) for part in mesh["primitives"]]
 
 
+def scene_meshes(doc):
+    """Mesh index and instance count for each mesh node in the default or first scene."""
+    if not doc.get("scenes"):
+        yield from ((i, 1) for i in range(len(doc["meshes"])))
+        return
+    todo = list(doc["scenes"][doc.get("scene", 0)].get("nodes", []))
+    seen = set()
+    while todo:
+        n = todo.pop()
+        if n in seen:
+            continue
+        seen.add(n)
+        node = doc["nodes"][n]
+        if "mesh" in node:
+            instances = node.get("extensions", {}).get("EXT_mesh_gpu_instancing")
+            copies = doc["accessors"][next(iter(instances["attributes"].values()))]["count"] if instances else 1
+            yield node["mesh"], copies
+        todo.extend(node.get("children", []))
+
+
+def scene_cost(doc):
+    """A mesh node takes one draw per part, even when it carries several GPU instances."""
+    meshes = doc["meshes"]
+    each = [sum(_in_part(doc, part) for part in mesh["primitives"]) for mesh in meshes]
+    draws = triangles = 0
+    for i, copies in scene_meshes(doc):
+        draws += len(meshes[i]["primitives"])
+        triangles += each[i] * copies
+    return draws, triangles
+
+
 def triangles_drawn(data):
     """How many triangles an engine draws for it: a mesh that stands in it twice counts twice."""
     doc = document(data)
