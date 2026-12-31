@@ -1,6 +1,10 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.93.1 - 2026-12-30
+### Fixed
+- The guide that tells agents how to use the tool arrives whole again. It had grown to 7,597 characters, and Claude Code cuts it off at 4,096, so rules like "don't choose a style for the user" and "tell the user before using AI-made art" never got there (#321). It is about half as long now, with those rules first. The details moved into the tools they are about, and tests keep every text under the limit.
+
 ## 0.93.0 - 2026-12-30
 ### Added
 - New source: HoaKit's free CC0 packs, 1,451 pieces: 453 sounds, 255 textures, 138 pixel effects, icons, button prompts, 144 PS1-style models, parallax backgrounds and interface kits (#318). Results say how long a sound is and whether it loops, and how many frames an effect has.

@@ -31,57 +31,28 @@ INSTRUCTIONS = """Free game art (CC0, and credit-only CC-BY when the user allows
 above all for placeholders: the game gets a real look now, and the art is swapped later when someone makes or generates the final version.
 Don't leave grey boxes or build stand-in art in code when something here fits.
 
-1. project_style: read the project's style. None yet? Look at the game (its docs, a screenshot, its art), set it, and tell the user in one line what you set.
-   Say in why what you took it from ("side view, 64 px, from the three screenshots in docs"), so the next session keeps it.
-2. asset_search with the project path, so results that fit the style come first. Short plain words work best: "barrel", "grass". A list of things? One search takes 8 with commas, and brief=true keeps the answer short; more than two searches at once wait for each other.
-   Something broad, like "water containers"? List what it covers: "bucket, barrel, bottle, jug". The user gave a picture of what they want? Pass it as picture.
-   The user wants only one look or view, nothing AI-made, or light models? Use the filters, or keep them in project_style for every search.
-   Art that doesn't state its look is never left out: look at it with asset_preview, then save what you see with asset_label.
+Always:
+- The style isn't decided, and nothing in the game shows it? Don't choose for the user: build 2 to 4 versions they can look at and pick from. style_option says how.
+- "AI-made" in a result means the maker says so. Tell the user before using one: stores like Steam ask for it, and some people don't want it.
+- Never copy art into a game around this tool, and never call a license CC0 without proof. Only CC0 gets in, unless the user agrees to credit the makers: then project_style(credit=true).
+- Never ask for an API key in the chat: the user saves it in their own terminal, as the message about the missing key says.
+- Don't fetch from kenney.nl or opengameart.org: they block AI agents, and their art is in asset_search already.
+
+1. project_style: read the project's style. None yet? Look at the game (its docs, a screenshot, its art), set it, and tell the user in one line what you set. Say in why what you took it from.
+2. asset_search with the project path, so results that fit the style come first. A list of things? Up to 8 in one search, with commas; brief=true keeps the answer short. Something broad, like "water containers"? List what it covers.
+   The user gave a picture of what they want? Pass it as picture. They want only one look, nothing AI-made, or light models? Use the filters. Marked NOT SURE? Look at it with asset_preview, then save what you see with asset_label.
+   A character that moves? Pass moves="walk, attack, die". A hero seen from above needs frames that face up, down and sideways. Too vague to search for, or the user doesn't know what to ask? asset_choices.
 3. asset_preview on the best 4 to 12. LOOK at the sheet beside the game's own pictures and pick what fits: same look, view, pixel size, colors, level of detail.
-   Prefer several assets from one pack or author over a mix. If nothing fits, say so; don't settle for a clash.
-   You know how big the game draws it? Pass drawn_px: art that looks alike when large can fall apart when small.
-   The game needs a character that moves? Search with moves="walk, attack, die": those that have them come first.
-   A hero in a game seen from above walks four ways: choose one with frames that face up, down and sideways. One that only faces the player or the side feels wrong to steer.
-4. asset_place puts it in a slot: a fixed name and path. Point the game code at that path. Say in why what you matched it on.
-   Several things from one sheet or one pack? One call with slots. A game that loads over the web? Keep it light: clips for only the animations it plays, max_px and format=webp for big pictures, format=mp3 for long wav sounds.
-   A character without the moves the game needs? Pass moves=<id of an animation asset> and clips="Walk_Loop, Sword_Attack": they are fitted to its body.
-   The set stops looking like one? asset_audit lists those reasons: find the piece picked for another one.
-5. asset_finalize swaps in the final art at the same path, so no code changes. It says when a sprite or model would float or sink: ask the user, then feet=true. asset_audit lists the placeholders still left; asset_remove takes out one the game no longer needs.
-   The old art was better? asset_restore with the slot shows both and puts it back.
-   For heavy GLBs seen at a distance, especially in web games, asset_lod makes lighter copies with glTF Transform. Pass ratios=[0.75, 0.5, 0.25] for several levels.
-   With Blender installed, pass compare=true to check the result. Use the original up close. Skip it when the engine already handles LODs.
-   If the user wants LODs with placement and final art, set lod="auto" or a list of ratios on asset_place or project_style. Otherwise use asset_lod again after asset_finalize.
-   Web games can look up <slot>.lod1, <slot>.lod2 and so on in asset-paths.json. The answer says how the game switches between them by itself (three.js, Godot, Unity, Unreal). asset_atlas packs textures into a copy for fewer draws.
+   Prefer several assets from one pack or author over a mix. If nothing fits, say so; don't settle for a clash. asset_sources(find=...) looks for more places.
+4. asset_place puts it in a slot: a fixed name and path. Point the game code at that path. Say in why what you matched it on. Several things? One call with slots.
+   A game that loads over the web? Keep it light: clips for only the animations it plays, max_px and format=webp for big pictures, format=mp3 for long sounds.
+5. asset_finalize swaps in the final art at the same path, so no code changes. It says when something would float or sink: ask the user, then feet=true. asset_audit lists the placeholders still left. The old art was better? asset_restore puts it back.
+   Heavy models: asset_lod makes lighter copies for a distance, asset_atlas a copy with fewer draws.
 6. The job the user gave you is done, and more than one or two pieces went in? End with asset_preview and placed=[the slots you filled]: the user sees them together, each with a button to change it.
    Then say in a few lines what went where and why it fits, and that any piece can be changed. Don't wait for an answer.
 
-The user has the game open in Unity, Godot or Unreal, or a scene in Blender, and wants the art in the scene, not only in the project ("put three barrels by the door")? scene_look shows what is there and where, scene_add puts a slot's art in it,
-scene_change moves, turns, scales or takes out what was added. Look again afterwards: does it stand on the floor, face the right way and fit in size?
-
-The user says what they like, are tired of or never want ("I love neon", "no more scribbles")? Offer to keep it with user_tastes for all of their games.
-
-The user wants several different games from the same art? That is no style_option, which compares looks of one game: give each game its own folder and project_style, find the pack once, and place from it in each with slots.
-
-The user doesn't know what to ask for, or asked for something vague like "nice art"? Call asset_choices and offer the ones that suit the game, as multiple choice if you can.
-
-Style not decided yet? Don't choose for the user. Build versions they can look at and pick from:
-a. project_style with the engine only, then style_option for 2 to 4 looks that really differ (theme, color, mood, not small changes).
-b. Fill the same slot names in every option (asset_search and asset_place with option=...). Things all looks share, like sounds, go in without an option.
-   One look needs its own? Place it in the same slot with that option: the game takes a slot from the look's list first, then from the shared one. Not in Unity: there a slot is shared or in the looks, not both.
-c. The game loads from one base path, <asset_dir>/options/<option>/, and has a visible switch that changes the look without restarting. Only data differs per look
-   (base path, colors, light), never the rules or the layout. A slot can be one picture in one look and several, or a model, in another: a web game reads asset-paths.json
-   in each look's folder, {slot: [its files]}, kept up to date by every placement, and <asset_dir>/asset-paths.json for what all looks share. Never type those paths into the code.
-d. Show a screenshot of every option and say which you would pick and why. The user picks; mixing parts of two is fine (asset_place with replace).
-e. style_option with pick=true: the winner moves to the normal paths and the others are removed. Then take the switch and the other looks' data out of the code.
-
-Only CC0 gets in, checked on every placement, unless the user agrees to credit the makers: then project_style(credit=true) also lets in CC-BY and OGA-BY art,
-and the tool writes each credit line in ASSET_CREDITS.md for the game's credits screen. Never copy art into a game around this tool, and never call a license CC0 without proof.
-"AI-made" in a result means the maker says so. Tell the user before using one: stores like Steam ask for it, and some people don't want it.
-Nothing fits? asset_sources(find=...) looks for more CC0 repos on GitHub (source_add makes one searchable) and suggests other free-art sites the user can download from. Look at what is in a repo before adding it: a CC0 label
-on art that came from someone else is worth nothing. kenney.nl and opengameart.org block AI agents, so don't fetch from them;
-the opengameart source reads a public mirror on GitHub instead, and opengameart_by the CC-BY copies on Hugging Face. Their licenses are what each uploader stated,
-so look twice at art that resembles a known game.
-Never ask for an API key in the chat: the user saves it in their own terminal, as the message about the missing key says."""
+The user has the game open in Unity, Godot or Unreal, or a scene in Blender, and wants the art in the scene ("put three barrels by the door")? scene_look, then scene_add or scene_change, and look again.
+The user says what they like, are tired of or never want ("I love neon")? Offer to keep it with user_tastes for all of their games."""
 
 GALLERY = "ui://game-assets/gallery.html"  # what chat apps with MCP Apps show in place of the answer of asset_preview
 apps = Apps()
@@ -263,12 +234,14 @@ def asset_search(query: Annotated[str, _about("Short plain words, like 'barrel' 
     """Search free game art and sounds: models, textures, skies (hdri), tilesets, sprites, backgrounds, ui, audio, fonts. CC0; with credit=true also CC-BY and OGA-BY, which placing needs project_style(credit=true) for.
     Use it first for any art a game needs, and asset_preview the good ones before choosing. asset_choices when the request is too vague to search for, asset_sources(find=...) only when nothing here fits.
     
-    What to ask: a broad request like "water containers" is a list of things you know, "bucket, barrel, bottle, jug", up to 8; the results are mixed, some of each. More art that goes with a pick: like, with a query like "chair" for chairs that go with it.
+    What to ask: a broad request like "water containers" is a list of things you know, "bucket, barrel, bottle, jug", up to 8; the results are mixed, some of each. More than two searches at once wait for each other. More art that goes with a pick: like, with a query like "chair" for chairs that go with it.
     A color goes in color, not in the query: few titles say one. The user gave a screenshot or a sketch? Look at it yourself, search for what it shows, and pass it as picture.
     kind: effect is fire, smoke, sparks and explosions, voice is spoken lines, grunts and announcers, animation is clips for 3D characters (search a clip like "jump").
     
-    What comes back: with project, what fits the game's style comes first. The filters (look, view, tile_px, max_triangles, min_size_m, max_size_m, no_ai) leave out only art that states something else.
-    Art that doesn't state it stays in, marked NOT SURE: see asset_label. Results of opengameart and opengameart_by are packs: pass that id as pack, with an empty query to list what is in it. moves takes a little longer: it reads the clips inside the first models."""
+    What comes back: with project, what fits the game's style comes first. The filters (look, view, tile_px, max_triangles, min_size_m, max_size_m, no_ai) leave out only art that states something else; project_style keeps them for every search.
+    Art that doesn't state it stays in, marked NOT SURE: see asset_label. Results of opengameart and opengameart_by are packs: pass that id as pack, with an empty query to list what is in it. moves takes a little longer: it reads the clips inside the first models.
+    A hero in a game seen from above walks four ways: choose one with frames that face up, down and sideways. One that only faces the player or the side feels wrong to steer.
+    opengameart reads a public mirror on GitHub, opengameart_by the CC-BY copies on Hugging Face. Their licenses are what each uploader stated, so look twice at art that resembles a known game."""
     return _search(**locals())[0]
 
 
@@ -804,7 +777,7 @@ def asset_label(ids: Annotated[list[str], _about("Asset ids from asset_search, o
 @tool(read_only=True)
 def asset_choices() -> str:
     """List what the user can choose from: every look, view and kind that asset_search knows, themes that many assets fit, and example prompts to copy.
-    Use it when the user asks what there is or how to filter, or when their request is too vague to search for: offer them the choices that suit their game.
+    Use it when the user asks what there is or how to filter, or when their request is too vague to search for: offer them the choices that suit their game, as multiple choice if you can.
     When you already know what the game needs, use asset_search instead. To list the sources and packs the art comes from, use asset_sources."""
     return choices.text()
 
@@ -900,7 +873,7 @@ def asset_preview(ids: Annotated[list[str], _about("1 to 16 asset ids from asset
     A tileset with corners, ends and crossings? joins='sides' tells which piece goes where, so don't work that out by eye.
     Before you write the code that draws a room, lay a small one with a doorway out: pieces='1 2 3 / 4 0 5'. Pieces that don't line up are marked.
     At the end of a job, placed shows the user what went into the game. In chat apps that can, each piece is a card with a button to change it.
-    With drawn_px a note says which art turns blurry or uneven at that size. It downloads only what the picture needs and changes nothing in the game."""
+    With drawn_px a note says which art turns blurry or uneven at that size: art that looks alike when large can fall apart when small. It downloads only what the picture needs and changes nothing in the game."""
     if placed:
         if ids or drawn_px or cut or pieces or joins:
             raise AssetError("placed goes with project alone.")
@@ -986,9 +959,11 @@ def project_style(project: Project, look: Look = "", view: View = "",
                   why: Annotated[str, _about("One line on why this style: the pictures, docs or wish of the user it comes from. Kept for the next session.")] = "",
                   lod: LodSetting = None) -> str:
     """Read a game's style, or set it by passing look, view and engine (later calls can change one value). Call it first in every project.
+    Say in why what you took it from ("side view, 64 px, from the three screenshots in docs"), so the next session keeps it.
     With only project it just reads. Setting makes the game's folder when only that is missing, and writes game-assets.json and ASSET_CREDITS.md in the project, and asset-paths.json once a web game has art.
     Still undecided? Set only the engine, then compare looks with style_option. The filters apply to every search in this project; false or 0 turns one off.
-    With credit, asset_place writes each credit line in ASSET_CREDITS.md. Automatic LODs are off unless requested. Set lod for future placements and finalizations."""
+    With credit, asset_place writes each credit line in ASSET_CREDITS.md, for the game's credits screen. Automatic LODs are off unless requested. Set lod for future placements and finalizations.
+    Several different games from the same art? That is no style_option: give each game its own folder and project_style, find the pack once, and place from it in each with slots."""
     changes = {"look": look, "view": view, "engine": engine, "tile_px": tile_px, "asset_dir": asset_dir.strip("/"), "notes": notes, "references": None if references is None else references[:4],
                "only_matching": only_matching, "no_ai": no_ai, "max_triangles": max_triangles, "credit": credit, "no_tastes": no_tastes, "why": why, "lod": lod}
     setting = any(v not in ("", 0, None) for v in changes.values()) or any(changes[k] is not None for k in games.FILTERS)
@@ -1031,7 +1006,14 @@ def style_option(project: Project, option: Annotated[str, _about("The look's nam
     """Compare looks while the user hasn't decided the style: add one or change it, and pick=true once they have chosen. Make 2 to 4 looks that really differ.
     Fill each with asset_place(option=...), using the same slot names in every option. This writes game-assets.json and ASSET_CREDITS.md only, and returns every option.
     pick ends the comparison: the look's files move to the normal paths, and the other looks' placeholders are removed (the manifest keeps what they were made of).
-    rename moves the look's files too, and remove deletes them. None of these ever removes final art, and rename and remove leave files changed by hand alone."""
+    rename moves the look's files too, and remove deletes them. None of these ever removes final art, and rename and remove leave files changed by hand alone.
+    How to do it:
+    a. project_style with the engine only, then the looks: theme, color, mood, not small changes.
+    b. Things all looks share, like sounds, go in without an option. One look needs its own? Place it in the same slot with that option: the game takes a slot from the look's list first, then from the shared one. Not in Unity: there a slot is shared or in the looks, not both.
+    c. The game loads from one base path, <asset_dir>/options/<option>/, and has a visible switch that changes the look without restarting. Only data differs per look (base path, colors, light), never the rules or the layout.
+       A slot can be one picture in one look and several, or a model, in another: a web game reads asset-paths.json in each look's folder, {slot: [its files]}, kept up to date by every placement, and <asset_dir>/asset-paths.json for what all looks share. Never type those paths into the code.
+    d. Show a screenshot of every option and say which you would pick and why. The user picks; mixing parts of two is fine (asset_place with replace).
+    e. After pick=true, take the switch and the other looks' data out of the code."""
     root, changes = games.root_of(project), {"look": look, "view": view, "tile_px": tile_px, "notes": notes}
     if why and not pick:
         raise AssetError("why goes with pick=true: it says why the user chose this look. For what makes a look different, use notes.")
@@ -1079,7 +1061,7 @@ def user_tastes(likes: Annotated[list[str] | None, _about("Words for what the us
                 one_by_one: Annotated[bool | None, _about("true when the user says slow down, or wants to look and choose themselves: one set of cards at a time, and you wait for their answer. false when they say speed up or pick for me. Off unless switched on.")] = None,
                 sources_off: Annotated[list[str] | None, _about("Sources the user never wants searched, in any game, like ['sketchfab'], by the names asset_sources shows. The whole list each time; [] switches all on again.")] = None) -> str:
     """See or change what the user likes across all of their games, so a short request like "make me a tower defense game" fits them. Kept on this computer only.
-    With nothing given it just reads. Save only what the user said or agreed to, never your own guess.
+    With nothing given it just reads. Save only what the user said or agreed to ("I love neon", "no more scribbles"), never your own guess.
     What they ask for now comes first, then the game's own style, then these. To leave them out of one game: project_style(no_tastes=true)."""
     given = [likes, dislikes, never, forget, fresh, one_by_one, sources_off]
     names = None if sources_off is None else sorted({n.strip().lower() for n in sources_off})
@@ -1118,7 +1100,9 @@ def asset_place(project: Project, asset_id: Annotated[str, _about("An id from as
     It checks each license at its source, then downloads the files into the game as placeholders and records where they came from (game-assets.json, ASSET_CREDITS.md).
     Use it once the pick is made; point the game code at the path it returns. Final art goes in with asset_finalize instead.
     Anything that is not clearly CC0 is refused, except credit-only art when project_style has credit=true.
-    lod overrides the project for these models. The originals stay placed if the optional copies fail."""
+    lod overrides the project for these models. The originals stay placed if the optional copies fail.
+    A game that loads over the web? Keep it light: clips for only the animations it plays, max_px and format=webp for big pictures, format=mp3 for long wav sounds.
+    A character without the moves the game needs? Pass moves=<id of an animation asset> and clips="Walk_Loop, Sword_Attack": they are fitted to its body."""
     if bool(slots) == bool(slot):
         raise AssetError("Give slot, or slots for several at once.")
     if not slots:
@@ -1312,7 +1296,9 @@ def asset_lod(project: Project, slot: Slot,
     Supports static meshes, node animations and skins with up to four weights per vertex. Check clips in motion before switching.
     Checks that KHR_texture_transform settings and UV set selections survive simplification.
     Optional visual checks are advisory. A flagged level is saved unless a retry produces a checked replacement.
-    Writes the copies and their manifest entries, never the original or its credits. Does not go online or change game code."""
+    Writes the copies and their manifest entries, never the original or its credits. Does not go online or change game code.
+    Most useful in web games. Use the original up close, and pass ratios=[0.75, 0.5, 0.25] for several levels. After asset_finalize run it again, unless the project or slot has lod set.
+    Web games can look up <slot>.lod1, <slot>.lod2 and so on in asset-paths.json. The answer says how the game switches between them by itself (three.js, Godot, Unity, Unreal)."""
     if ratios is not None and ratio is not None:
         raise AssetError("Give either ratio or ratios, not both.")
     if ratios is None:
@@ -1463,7 +1449,8 @@ def asset_finalize(project: Project, slot: Annotated[str, _about("A placeholder 
 def asset_audit(project: Project, short: Annotated[bool, _about("Only what needs doing: problems, slots a look lacks and slots never named in the code. For a check after every change.")] = False) -> str:
     """Check the art of a whole game: placeholders still to replace, final art, why each was picked, the credit lines the game must show, slots the code never names, and problems
     (missing or changed files, files with no recorded source, a slot that one of the looks being compared lacks).
-    Use it before a release, or to find what asset_finalize should replace next; short=true after every change, for only what needs doing. It changes nothing: asset_restore fetches what is missing, asset_remove takes out what isn't used."""
+    Use it before a release, or to find what asset_finalize should replace next; short=true after every change, for only what needs doing. It changes nothing: asset_restore fetches what is missing, asset_remove takes out what isn't used.
+    The set stops looking like one? It lists why each piece was picked: find the one picked for another reason."""
     data, problems = games.audit(games.root_of(project))
     out = []
     for status in ("placeholder", "final"):
@@ -1512,7 +1499,7 @@ def scene_look(project: Project,
                around: Annotated[str, _about("The name of a thing from an earlier answer: the picture shows it and what is near it. Empty: the whole scene.")] = "",
                picture: Annotated[bool, _about("Also give a picture of the scene.")] = True, editor: Editor = "") -> list[str | Image]:
     """See the scene that is open in the user's Unity, Godot, Unreal or Blender: every thing in it with its place and size, and a picture.
-    Use it before scene_add to find where something goes, and after scene_add and scene_change to check how it looks. For the files of a game and not its scene, use asset_audit.
+    Use it before scene_add to find where something goes, and after scene_add and scene_change to check: does it stand on the floor, face the right way and fit in size? For the files of a game and not its scene, use asset_audit.
     It works when the user has switched it on in the editor's Game Assets panel. Is it off, or closed? The answer says how to switch it on: ask the user."""
     said = scene.ask(games.root_of(project), {"do": "look", "find": [w.strip().lower() for w in find.split(",") if w.strip()], "around": around, "picture": picture}, editor)
     rows = said["things"]
@@ -1626,7 +1613,7 @@ def source_add(repo: Annotated[str, _about("owner/name of a GitHub repo, like on
                remove: Annotated[bool, _about("Take a repo out again that was added with this tool. Goes with repo alone.")] = False) -> str:
     """Add a GitHub repo to this user's sources, for every project: asset_search then finds its art. It works without a GitHub account.
     The repo needs a CC0 license file. Without one, or with any other license beside it, nothing is added and the answer says which file is the reason.
-    Read its README first: the art must be the owner's own, not collected from other sites. Adding a repo again updates it to its newest commit.
+    Read its README first: the art must be the owner's own, not collected from other sites. A CC0 label on art that came from someone else is worth nothing. Adding a repo again updates it to its newest commit.
     remove=true takes one out of the list again. Art from it that is already in a game stays there. For art the user has as files on this computer, use library_note."""
     if remove:
         if any([look, view, tile_px, tags, kind, only]):

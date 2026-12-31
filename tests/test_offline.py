@@ -3175,6 +3175,23 @@ def test_every_tool_input_is_described_and_every_tool_says_what_it_changes():
         assert hints[name].destructive_hint and not hints[name].open_world_hint
 
 
+def test_the_guide_and_every_tool_text_reach_the_agent_whole():
+    # Claude Code cuts the guide off at 4,096 characters, older versions at 2,048, and a tool's text at the same lengths (#321).
+    import asyncio
+    guide = server.mcp.instructions
+    assert guide == server.INSTRUCTIONS and len(guide) <= 4096, len(guide)
+    first = guide[:2048]
+    for rule in ("Don't choose for the user", "Tell the user before using one", "Never copy art into a game around this tool", "never call a license CC0 without proof",
+                 "Never ask for an API key in the chat", "Don't fetch from kenney.nl or opengameart.org", "1. project_style", "2. asset_search"):
+        assert rule in first, rule
+    tools = {t.name: t.description for t in asyncio.run(server.mcp.list_tools())}
+    assert not {name: len(text) for name, text in tools.items() if len(text) > 2048}
+    # What the guide doesn't explain itself, it sends the agent to: those tools must exist and say it.
+    for name in ("style_option", "asset_choices", "asset_label", "asset_sources", "asset_lod", "asset_atlas", "scene_look", "scene_add", "scene_change", "user_tastes"):
+        assert name in guide and name in tools
+    assert "asset-paths.json" in tools["style_option"] and "visible switch" in tools["style_option"] and ".lod1" in tools["asset_lod"]
+
+
 def test_a_deprecated_tool_goes_away_in_time():
     # Each says when, and from that version on this fails until it is taken out: a version with a leftover can't be released.
     root = Path(__file__).parent.parent
