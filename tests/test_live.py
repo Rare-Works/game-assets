@@ -250,7 +250,7 @@ def test_an_animal_gets_the_moves_of_another(game):
 @pytest.mark.parametrize("name, query, kind", [("3dassets", "barrel", "model"), ("spritefetch", "grass", "tileset"), ("freegame3d", "red brick", "texture"),
                                                ("freegame3d", "gold matcap", "texture"), ("polyfork", "barrel", "model"), ("grab3d", "barrel", "model"),
                                                ("icosa", "barrel", "model"), ("themet", "helmet", "sprite"), ("scenario", "helmet", "model"), ("fsd50k", "thunder", "audio"), ("purplemaple", "boss battle", "audio"), ("freepd", "horror", "audio"), ("lightmaps", "sunset beach", "hdri"), ("pixelgrove", "knight", "sprite"), ("objaverse", "barrel", "model"), ("lazytextures", "wood", "texture"), ("texturecan", "wood", "texture"), ("iconify", "sword", "ui"),
-                                               ("khronos", "lamp", "model"), ("github", "bench art", "model"),
+                                               ("khronos", "lamp", "model"), ("superrare", "bonfire", "sprite"), ("superrare", "sword drawn", "audio"), ("superrare", "tileset seasons grassland", "tileset"), ("github", "bench art", "model"),
                                                ("lowpolyworld", "lighthouse", "model"), ("scandihome", "armchair", "model"), ("sint", "mushroom house", "model"), ("autosprite", "campfire", "sprite"),
                                                ("hoze", "barrel", "model"), ("gameassetsco", "park bench", "model"), ("horrd", "wall hood", "model"), ("github", "asylum ambience horror", "audio"), ("github", "kids balloon bubble", "sprite"), ("github", "kids trophy bubble", "ui")])
 def test_open_api_sources(game, name, query, kind):
@@ -261,6 +261,15 @@ def test_open_api_sources(game, name, query, kind):
     if kind == "model":
         glb_ok(game / placed[0])
     assert project.load(game)["assets"]["thing"]["license"] == (found[0].credit or "CC0-1.0")
+
+
+def test_a_person_from_our_own_packs_walks_and_its_maker_is_credited(game):
+    project.set_style(game, {"credit": True})
+    man = "superrare/davidjalbert__low-poly-people:strong-man-a"
+    assert "strong-man-a" in str(server.asset_preview([man]))
+    placed, *_ = project.place(game, man, "hero", moves="mesh2motion:man", clips="Walk")
+    glb_ok(game / placed[0])
+    assert glb.motion((game / placed[0]).read_bytes())["clips"] and "David Jalbert" in (game / "ASSET_CREDITS.md").read_text("utf-8")
 
 
 def test_length_loop_skeleton_and_face_filters_on_the_real_sources():

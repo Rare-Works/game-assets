@@ -14,7 +14,7 @@ from game_assets import glb, motion, net, sources
 OUT = Path(sources.__file__).parent / "bodies-index.json"
 # The sources with many characters (checked December 2026). Their results hold everything they have for an empty search.
 SOURCES = ("kaykit", "quaternius")
-RIGGED = ("autosprite", "gobkit", "grab3d", "kenney3d", "mesh2motion", "quaternius3d")  # these say themselves which ones are rigged
+RIGGED = ("autosprite", "gobkit", "grab3d", "kenney3d", "mesh2motion", "quaternius3d", "superrare")  # these say themselves which ones are rigged
 # Not read here: avatars. Its files are all .vrm, which must have the bones of a person (sources.known_body says so), and its host refuses a long list of requests.
 
 

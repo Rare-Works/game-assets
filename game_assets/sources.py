@@ -3821,6 +3821,7 @@ SOURCES = {s.name: s for s in (
     GitPacks("superpowers", "Superpowers (the author's GitHub)"),
     GitPacks("gameicons", "game-icons.net (its GitHub): over 4,000 SVG icons, one pack per artist, most ask for credit (CC-BY 3.0)"), Iconify(),
     GitPacks("khronos", "Khronos glTF sample models (their GitHub): test scenes and props for 3D engines, one pack per model, about half ask for credit"),
+    GitPacks("superrare", "super-rare-asset-pack (our GitHub): packs from itch.io, checked and cleaned, about half ask for credit (CC-BY 4.0)"),
     GitPacks("github", "CC0 art repos on GitHub", MY_REPOS), Library())}
 
 
