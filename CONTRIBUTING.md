@@ -24,7 +24,7 @@ To try your branch in a client, point it at your copy: `claude mcp add game-asse
 | `game_assets/project.py` | Everything that writes into a game: placing, replacing, removing, credits |
 | `game_assets/licenses.py` | Reads and classifies licenses |
 | `game_assets/preview.py`, `browse.py` | The preview sheets an agent looks at, and the browse page for people |
-| `game_assets/glb.py`, `meshopt.py`, `motion.py`, `fourlegs.py`, `skeleton.py`, `blender_*.py` | Models: packing to .glb, unpacking compressed ones, putting animations on another character or animal, making a skeleton for a still animal, renders |
+| `game_assets/glb.py`, `meshopt.py`, `motion.py`, `fourlegs.py`, `skeleton.py`, `twolegs.py`, `blender_*.py` | Models: packing to .glb, unpacking compressed ones, putting animations on another character or animal, making a skeleton for a still animal or person, renders |
 | `game_assets/sheets.py`, `joins.py`, `play.py` | Sprite sheets and tilesets: cutting them up, which piece goes where, animations for the engine |
 | `game_assets/smaller.py`, `cube.py`, `feet.py`, `swap.py` | Smaller files for the web, six square pictures made of a wide sky, and sprites and models that stay on the ground when the art is swapped |
 | `game_assets/undo.py` | Keeps what a slot held before a swap, outside the game, so it can be put back |

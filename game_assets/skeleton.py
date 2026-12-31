@@ -404,22 +404,22 @@ def _loose(points, order):
     return [root(first[i]) for i in range(len(points))]
 
 
-def plan(data):
-    """The Plan for a .glb of a still animal. Raises AssetError with the reason when it can't have a skeleton."""
+def plan(data, body=Plan):
+    """The Plan for a .glb of a still animal, or a twolegs.Person for one of a person. Raises AssetError with the reason when it can't have a skeleton."""
     if (many := sum(glb.triangles(data))) > MOST:
         raise AssetError(f"has no skeleton, and with {many:,} triangles it is too heavy to get one here (at most {MOST:,}). Choose a lighter one")
     triangles = glb.solid(data, MOST)
     if not triangles:
         raise AssetError("has no skeleton and can't get one: its body can't be read")
-    return Plan(triangles)
+    return body(triangles)
 
 
-def make(data):
-    """data: a .glb of a still animal. -> the same with a skeleton, standing just as it did"""
+def make(data, body=Plan):
+    """data: a .glb of a still animal or person. -> the same with a skeleton, standing just as it did"""
     doc, blob = glb.split(data)
     if doc.get("skins") or doc.get("animations"):
         raise AssetError("has moves of its own but no skeleton, so it can't take others")
-    body = plan(data)
+    body = plan(data, body)
     places, nodes, blob = glb._places(doc, {}), doc["nodes"], bytearray(blob)
     bones = {name: len(nodes) + 1 + i for i, name in enumerate(body.order)}
 
@@ -493,7 +493,7 @@ def make(data):
         if kids := [bones[k] for k in body.order if body.parent[k] == name]:
             own["children"] = kids
         skeleton.append(own)
-    doc["nodes"] = [{"name": "Animal", "children": [bones["Hips"], *range(1, first)]}, *bodies, *skeleton]
+    doc["nodes"] = [{"name": "Body", "children": [bones["Hips"], *range(1, first)]}, *bodies, *skeleton]
     doc["scenes"], doc["scene"] = [{"nodes": [0]}], 0
     kept = [b["mesh"] for b in bodies]
     doc["meshes"] = [doc["meshes"][k] for k in kept]

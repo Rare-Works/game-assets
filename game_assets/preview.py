@@ -14,7 +14,7 @@ import miniaudio
 import resvg_py
 from PIL import Image, ImageDraw, ImageFont
 
-from . import CACHE, AssetError, convert, fonts, fourlegs, glb, joins, labels, lod, materials, motion, net, packs, play, sheets, skeleton, sources
+from . import CACHE, AssetError, convert, fonts, fourlegs, glb, joins, labels, lod, materials, motion, net, packs, play, sheets, skeleton, sources, twolegs
 from .project import inside
 
 CELL, LABEL, COLUMNS = 256, 34, 4
@@ -400,14 +400,16 @@ def _seen_from(asset, source, back=None):
     return out
 
 
-def _can_stand(data):
-    """What moves would do for an animal without a skeleton."""
+def _can_stand(data, person=False):
+    """What moves would do for an animal or a person without a skeleton."""
     try:
-        skeleton.plan(lod.unpacked(data))
+        skeleton.plan(lod.unpacked(data), twolegs.Person if person else skeleton.Plan)
     except AssetError as e:
         return f"asset_place with moves won't work on it: it {e}"
     except (ValueError, LookupError, TypeError, ZeroDivisionError, struct.error):
         return "no skeleton, and its body can't be read to make one"
+    if person:
+        return "no skeleton, but its arms and legs can be told apart: asset_place with moves of a person, like 'mesh2motion:people-locomotion', gives it one"
     return "no skeleton, but it stands on four legs: asset_place with moves='mesh2motion:animal-moves' gives it one, so it can walk"
 
 
@@ -441,7 +443,7 @@ def _inside(source, asset):
     if motion.boneless(data) and not clips and ANIMALS.search(asset.title):  # before PEOPLE: a guard dog is a dog
         first = [_can_stand(data)]
     elif motion.boneless(data) and PEOPLE.search(asset.title):
-        first = ["no skeleton, so it can't be animated: asset_place with moves won't work on it"]
+        first = [_can_stand(data, person=True)]
     else:
         first = [f"faces {faces}"] if (faces := glb.facing(data)) else []
     if glb.moving_face(data):

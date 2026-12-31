@@ -1,6 +1,10 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.102.0 - 2026-12-31
+### Added
+- A still person gets a skeleton too, not only a still animal (#341): `asset_place(..., moves="mesh2motion:people-locomotion")` on a knight, zombie or goblin that comes without one makes it walk. It has to stand on two separate legs with its arms away from its body. A robe down to the ground, arms against the body or a base under the feet: it says so and changes nothing. `asset_preview` says beforehand whether it can work. Capes, long coats and things held in the hand can bend along, so look at each clip.
+
 ## 0.101.0 - 2026-12-31
 ### Added
 - New source `cgbookcase`: 572 CC0 textures made from photos by Dorian Zgraggen of cgbookcase.com. Walls, wood, stone, metal, cloth, bark, roads and their markings, single leaves, fingerprints and stains, at 1k or 2k (#339). They come from a checked copy in our own open repo, and each result says whether it repeats as a surface.
