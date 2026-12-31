@@ -24,7 +24,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import CallToolResult, TextContent, ToolAnnotations
 from pydantic import BaseModel, Field
 
-from . import CACHE, LIBRARY, AssetError, alike, browse, choices, famous, fonts, glb, keys, labels, languages, licenses, lod, lod_quality, net, preview, project as games, scene, sheets, smaller, sources, tastes, tidy, undo, updates
+from . import CACHE, LIBRARY, AssetError, alike, browse, choices, famous, fonts, glb, keys, labels, languages, licenses, lod, lod_quality, net, preview, project as games, scene, sheets, smaller, sources, tastes, texture_memory, tidy, undo, updates
 from .play import for_code
 
 INSTRUCTIONS = """Free game art (CC0, and credit-only CC-BY when the user allows it), for any game project. Use it whenever a game needs tilesets, models, textures, skies, sprites, effects, UI, sounds, voices or animations,
@@ -1446,13 +1446,17 @@ def asset_finalize(project: Project, slot: Annotated[str, _about("A placeholder 
 
 
 @tool(read_only=True)
-def asset_audit(project: Project, short: Annotated[bool, _about("Only what needs doing: problems, slots a look lacks and slots never named in the code. For a check after every change.")] = False) -> str:
+def asset_audit(project: Project,
+                short: Annotated[bool, _about("Only what needs doing: problems, slots a look lacks and slots never named in the code. For a check after every change.")] = False,
+                textures: Annotated[bool, _about("Estimate RGBA8 texture memory, including embedded GLB images, and savings from halving the dimensions. With short, show the top three per look.")] = False) -> str:
     """Check the art of a whole game: placeholders still to replace, final art, why each was picked, the credit lines the game must show, which pieces are AI-made, slots the code never names, and problems
     (missing or changed files, files with no recorded source, a slot that one of the looks being compared lacks).
+    With textures=true, compare estimated texture memory with and without mipmaps, separately from file size on disk.
     Use it before a release, or to find what asset_finalize should replace next; short=true after every change, for only what needs doing. It changes nothing: asset_restore fetches what is missing, asset_remove takes out what isn't used.
     Stores like Steam ask which art was made with AI: the list has what a maker says so of. Ask the user about final art they brought themselves.
     The set stops looking like one? It lists why each piece was picked: find the one picked for another reason."""
-    data, problems = games.audit(games.root_of(project))
+    root = games.root_of(project)
+    data, problems = games.audit(root, tolerate_unreadable=textures)
     out = []
     for status in ("placeholder", "final"):
         slots, alike = 0, {}  # what holds for several slots is said once
@@ -1478,9 +1482,17 @@ def asset_audit(project: Project, short: Annotated[bool, _about("Only what needs
     if lacks := games.lacking(data):
         out += ["slots that other looks fill and this one doesn't (built another way there, like walls that are models and not a texture? Then style_option(option=..., without=[those slots]) settles it; slots of one look alone are left out when there are three or more):", *(f"  {line}" for line in lacks)]
     if data["assets"]:
-        big = games.weights(games.root_of(project), data)
-        out.append(f"size: {sum(big.values()) / 2**20:.1f} MB in all" + (", the heaviest: " + ", ".join(f"{s} {b / 2**20:.1f} MB" for s, b in sorted(big.items(), key=lambda i: -i[1])[:3]) if len(big) > 3 else ""))
-    idle = games.unused(games.root_of(project), data)
+        big = games.weights(root, data)
+        label = "size on disk" if textures else "size"
+        size = texture_memory.size if textures else lambda n: f"{n / 2**20:.1f} MB"
+        line = f"{label}: {size(sum(big.values()))} in all"
+        if len(big) > 3:
+            heaviest = sorted(big.items(), key=lambda i: -i[1])[:3]
+            line += ", the heaviest: " + ", ".join(f"{s} {size(b)}" for s, b in heaviest)
+        out.append(line)
+    if textures:
+        out.extend(texture_memory.report(root, data, short))
+    idle = games.unused(root, data)
     if idle == []:
         out.append("every slot is named in the game's code")
     if idle:

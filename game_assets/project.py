@@ -1807,7 +1807,7 @@ def lacking(data):
     return out
 
 
-def audit(root):
+def audit(root, *, tolerate_unreadable=False):
     data = load(root)
     problems, known = [], set()
     for slot, a in data["assets"].items():
@@ -1816,8 +1816,14 @@ def audit(root):
             path = inside(root, rel)
             if not path.exists():
                 problems.append(f"missing: {rel} (slot {slot})")
-            elif rel != a.get("material") and sha(path) != digest:
-                problems.append(f"changed since it was placed: {rel} (slot {slot})")
+            elif rel != a.get("material"):
+                try:
+                    if sha(path) != digest:
+                        problems.append(f"changed since it was placed: {rel} (slot {slot})")
+                except OSError:
+                    if not tolerate_unreadable:
+                        raise
+                    problems.append(f"unreadable: {rel} (slot {slot})")
         if not (a.get("license") and a.get("source")):
             problems.append(f"no license or source: {slot}")
     if data["style"]:

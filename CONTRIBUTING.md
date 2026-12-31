@@ -29,6 +29,7 @@ To try your branch in a client, point it at your copy: `claude mcp add game-asse
 | `game_assets/smaller.py`, `feet.py`, `swap.py` | Smaller files for the web, and sprites and models that stay on the ground when the art is swapped |
 | `game_assets/undo.py` | Keeps what a slot held before a swap, outside the game, so it can be put back |
 | `game_assets/lod.py`, `rig_lod.py`, `lod_quality.py` | Lower-detail GLBs, rig checks and optional visual comparisons with Blender |
+| `game_assets/texture_memory.py` | Estimates the memory used by placed pictures and images inside GLBs |
 | `game_assets/atlas.py` | Packing material maps into atlases with a shared UV layout |
 | `game_assets/primitives.py` | Joining compatible atlas triangles, applying node transforms for optional cross-mesh joins and estimating draw calls |
 | `game_assets/convert.py`, `unity.py`, `fbx.py`, `fonts.py` | The user's own Blender, Unity's materials, what an FBX costs to draw, and fonts that browsers refuse or that lack characters |
