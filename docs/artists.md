@@ -2,12 +2,25 @@
 
 People ask their AI agent for "a wooden barrel" or "a top-down knight", and it searches the sources in this tool. Yours can be one of them.
 
-**Your art stays yours, in your own place.** We don't copy it into this repo. The tool reads it from your repo when someone picks it, names you in the game's `ASSET_CREDITS.md`, and links to your page.
+## Two ways in
+| | **As a source of its own** | **In our asset pack** |
+|---|---|---|
+| Where the files live | In your own GitHub repo. We don't copy them; the tool reads them there | In [super-rare-asset-pack](https://github.com/Rare-Works/super-rare-asset-pack), our repo with packs by many makers |
+| Good for | A repo you keep adding to, or a big collection | A pack that is finished, or art that is only on itch.io or your own site |
+| Who does the work | You name and sort the files | Send a link and we do it, or send a pull request with your pack |
+| Licenses | CC0, CC-BY 4.0 or OGA-BY 3.0 | CC0 or CC-BY 4.0 |
+| Files | GLB, glTF, FBX, OBJ, PNG, WebP, JPG, SVG, OGG, WAV, FLAC, MP3, TTF, OTF | [Its own list](https://github.com/Rare-Works/super-rare-asset-pack/blob/main/CONTRIBUTING.md): models as GLB, pictures as PNG, sounds as WAV or OGG |
+| Something new or changed | Change your repo and tell us | Tell us or send a pull request. We also check the packs' itch.io pages once a week |
+| How to send it | [This form](https://github.com/Rare-Works/game-assets/issues/new?template=art.yml) | [This form](https://github.com/Rare-Works/super-rare-asset-pack/issues/new?template=pack.yml) |
+
+Not sure? Send it either way, and we'll say which fits. Please don't send the same art both ways: people would find it twice.
+
+**Your art stays yours, both ways.** The tool names you in the game's `ASSET_CREDITS.md` and links to your page. The rest of this page is about a source of its own; most of it helps in the pack too.
 
 ## What it takes
 1. **You made it**, or everyone who did agrees. No parts from other packs, and nothing from a known game, film or brand.
 2. **A license the tool accepts:** CC0, or CC-BY 4.0 or OGA-BY 3.0 if you want to be credited. Not the ones with NC (non-commercial), SA (share-alike) or ND (no changes).
-3. **A public GitHub repo** with the files in it. Only have it on itch.io or your own site? Send it anyway and we'll see what is possible.
+3. **A public GitHub repo** with the files in it. Only have it on itch.io or your own site? Then [the asset pack](https://github.com/Rare-Works/super-rare-asset-pack/issues/new?template=pack.yml) is the way.
 4. **Made with AI?** That's fine, but say so. It is marked, and people can leave it out.
 
 ## The license file

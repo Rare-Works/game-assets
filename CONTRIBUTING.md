@@ -62,7 +62,11 @@ To try your branch in a client, point it at your copy: `claude mcp add game-asse
 - We squash-merge, so the PR title becomes the commit message: say what changes for the user.
 
 ## Sharing your art
-You make sprites, models or sounds? [The guide for artists](docs/artists.md) says how to name the files, which licenses work and where to send the link. No code needed.
+You make sprites, models or sounds? There are two ways to share them, and neither needs code:
+- **As a source of its own:** the art stays in your GitHub repo, and the tool reads it there. [Send the link](https://github.com/Rare-Works/game-assets/issues/new?template=art.yml).
+- **In our asset pack:** your pack goes into [super-rare-asset-pack](https://github.com/Rare-Works/super-rare-asset-pack), which the tool reads too. [Send the link](https://github.com/Rare-Works/super-rare-asset-pack/issues/new?template=pack.yml), or open a pull request there; [its rules](https://github.com/Rare-Works/super-rare-asset-pack/blob/main/CONTRIBUTING.md) are its own.
+
+[The guide for artists](docs/artists.md) puts the two side by side, and says how to name the files and which licenses work.
 
 ## Sharing labels
 You don't need to write code to help. Lots of free art doesn't say whether it is pixel art or painted, top-down or side view, or how big its tiles are. When your agent looks at some and labels it with `asset_label`, the reply gives the lines to add here, so everyone's searches know it too.
