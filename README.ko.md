@@ -132,5 +132,7 @@ uvx game-assets restore --project path/to/game
 ## 의견 보내기
 질문과 아이디어는 [GitHub 이슈](https://github.com/Rare-Works/game-assets/issues)에 남겨 주세요. 한국어로 쓰셔도 됩니다. 코드는 [MIT 라이선스](LICENSE)입니다.
 
+**직접 에셋을 만드시나요?** 도구에 넣는 방법은 두 가지입니다. 본인의 GitHub 저장소에 그대로 두고 도구가 거기서 읽는 방법([링크 보내기](https://github.com/Rare-Works/game-assets/issues/new?template=art.yml))과, 제작자 이름을 달아 [super-rare-asset-pack](https://github.com/Rare-Works/super-rare-asset-pack)에 넣는 방법([링크 보내기](https://github.com/Rare-Works/super-rare-asset-pack/issues/new?template=pack.yml))입니다. [아티스트용 안내서](https://github.com/Rare-Works/game-assets/blob/main/docs/artists.md)(영어)에서 두 방법을 비교할 수 있습니다.
+
 ## 프로젝트 후원
 이 도구는 무료이고 앞으로도 무료입니다. 시간을 아끼셨다면 [커피 한 잔](https://buymeacoffee.com/rareworks)을 사 주셔도 좋습니다. 후원금은 개인적인 이익을 위해 쓰지 않고, 테스트와 도구를 개발하고 제공하는 데 필요한 서비스에만 씁니다. 스타, 버그 제보, 코드 기여도 똑같이 큰 도움이 됩니다.

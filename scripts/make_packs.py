@@ -22,6 +22,7 @@ SUPERPOWERS = "sparklinlabs/superpowers-asset-packs"
 QUATERNIUS = "trebeljahr/quaternius-showcase"
 GAME_ICONS = "game-icons/icons"
 KHRONOS = "KhronosGroup/glTF-Sample-Assets"
+SUPERRARE = "Rare-Works/super-rare-asset-pack"  # our own: packs from itch.io, checked and cleaned there
 # folder, title, look, view, tile size, search words (judged by eye from the previews, 2026-12-19)
 SUPERPOWERS_PACKS = [
     ("3d-character", "3D Character", "lowpoly", "3d", 0, "character boy street city"),
@@ -430,6 +431,72 @@ def khronos(ref, pool):
     return [p for p in pool.map(one, json.loads(read("model-index.json"))) if p]
 
 
+SUPERRARE_KIND = {"Tilesets and backgrounds": "tileset", "Icons and interface": "ui", "Textures and skies": "texture", "Effects": "effect", "Sounds and voices": ""}
+# What the catalog there can't say: the view, a tile's size, a kind that differs, and files that are the same art at another size.
+SUPERRARE_MORE = {
+    "0x72__microfantasy": {"view": "side", "tile_px": 16, "frames": True}, "alexkovacsart__free-pixel-art-foods": {"tile_px": 16},
+    "ansimuz__cyberpunk-street-environment": {"view": "side", "kind": "background"}, "arks__dungeon-platform-tileset": {"view": "side", "tile_px": 12, "skip": r"_s=2\.png$"},
+    "bakudas__generic-run-n-gun": {"view": "side"}, "cicifyre__free-catgirl-fighting-voice-pack": {"kind": "voice"}, "crusenho__icons-essential-pack-free-icons": {"look": "pixel", "tile_px": 16},
+    "eliseastoria__vn-fem-voice-pack": {"kind": "voice"}, "finalbossblues__openrtp-tiles": {"view": "topdown", "tile_px": 16},
+    **{f"foozlecc__{name}": {"view": "topdown"} for name in ("void-fleet-pack-1", "void-fleet-pack-2", "void-fleet-pack-3", "void-main-ship")},
+    "franuka__rpg-townsfolk-pack": {"view": "topdown", "tile_px": 16, "skip": r"^2x/"}, "ghostpixxells__pixelfood": {"tile_px": 32},
+    "gimicko__pixel-patterns": {"look": "pixel"}, "grafxkid__seasonal-tilesets": {"view": "side", "tile_px": 16}, "grafxkid__sprite-pack-7": {"view": "side"},
+    "henrysoftware__pixel-food": {"tile_px": 16}, "hormelz__8-directional-knight": {"view": "isometric"}, "immortal-burrito__blood-demons": {"view": "side"},
+    "joszs__medieval-item-pack": {"look": "painted"},
+    "limezu__serenevillagerevamped": {"view": "topdown", "tile_px": 16, "skip": r"(32x32|48x48)\.png$|^RPG_MAKER"},
+    "luizmelo__evil-wizard-2": {"view": "side"}, "luizmelo__medieval-warrior-pack": {"view": "side"}, "luizmelo__pet-cat-pack": {"view": "side"}, "luizmelo__wizard-pack": {"view": "side"},
+    "markgosbell__70-free-flat-greyscale-dungeon-assets": {"view": "topdown", "tile_px": 70}, "mattwalkden__free-robot-warfare-pack": {"look": "pixel", "view": "topdown", "tile_px": 16},
+    "merchant-shade__16x16-mixed-rpg-icons": {"tile_px": 16}, "merchant-shade__16x16-puny-characters": {"view": "topdown", "tile_px": 16},
+    "merchant-shade__16x16-puny-world": {"view": "topdown", "tile_px": 16}, "n0ssyndrome__rpg-voice-pack": {"kind": "voice"}, "octoshrimpy__miniworld-plus": {"view": "topdown", "tile_px": 16},
+    "poohcom1__soldier-girl-sprite-pack": {"view": "side", "frames": True}, "rapidpunches__freshwater": {"view": "side"}, "shikashipx__shikashis-fantasy-icons-pack": {"look": "pixel", "tile_px": 32},
+    "voxelcorelab__watercolor-terrain-textures": {"look": "painted"},
+}
+# Packs whose models are clearly not in metres (looked at December 2026): people of 0.3, cars of 19.
+SUPERRARE_ODD_SIZE = {"ahmedamirdev__amir-low-poly-modular-characters", "papptimus__hovercars", "hauntedgato__lo-fi-burger-menu-tray-asset-pack", "kkryy__retro-interior-pack",
+                      "godgoldfear__low-poly-gems-pack-2", "styloo__dungeon-asset-pack", "verzatiledev__assault-rifle"}
+
+
+def superrare(ref):
+    """One pack per folder of the repo's packs/, with what its catalog.json knows about each file: how big a model is, its clips, how long a sound is."""
+    with urllib.request.urlopen(f"https://raw.githubusercontent.com/{SUPERRARE}/{ref}/catalog.json", timeout=30) as r:
+        rows = json.load(r)["packs"]
+    if unknown := (set(SUPERRARE_MORE) | SUPERRARE_ODD_SIZE) - {row["id"] for row in rows}:
+        raise SystemExit(f"not in {SUPERRARE}: {unknown}")
+    packs = []
+    for row in rows:
+        models_only, tags = row["kind"] == "3D models", set(row["tags"])
+        p = {"id": f"superrare/{row['id']}", "source": "superrare", "title": row["title"], "author": row["maker"], "repo": SUPERRARE, "ref": ref, "root": f"packs/{row['id']}/",
+             "license_file": f"packs/{row['id']}/LICENSE.txt", "page": row["page"], "look": "lowpoly" if models_only else "pixel" if "pixel-art" in tags else "", "view": "3d" if models_only else "", "tile_px": 0,
+             "tags": " ".join([*row["tags"], row["about"]]), "skip": r"^pack\.json$|^from the maker/"}
+        more = dict(SUPERRARE_MORE.get(row["id"], {}))
+        if skip := more.pop("skip", ""):
+            p["skip"] += f"|{skip}"
+        if kind := SUPERRARE_KIND.get(row["kind"]):
+            p["kind"] = kind
+        if row["license"] != "CC0":
+            p["credit"] = "CC-BY-4.0"
+        if "no generative ai" not in row["ai"].lower():
+            p["made"] = "AI"
+        p |= more
+        models, facts = {}, {}
+        paths = [f for f in row["files"] if sources.chosen(p, f)]
+        for key, (_, files) in sources.index_files(paths).items():
+            got = [row["files"][f] for f in files.values()]
+            odd = ""
+            if solid := next((g for g in got if g.get("box")), None):
+                size = [round(b - a, 3) for a, b in zip(*solid["box"])]
+                real = row["id"] not in SUPERRARE_ODD_SIZE
+                odd = "" if real else f"not in real size, {size[1]:.3g} high in the file: scale it"
+                models[key] = [solid["triangles"], size if real else []]
+            clips, bones = next((g["clips"] for g in got if g.get("clips")), []), any(g.get("bones") for g in got)
+            seconds = next((g["seconds"] for g in got if g.get("seconds")), 0)
+            said = [odd, f"rigged, clips: {', '.join(clips)}" if clips and bones else f"clips: {', '.join(clips)}" if clips else "rigged" if bones else "", f"{seconds:g} s" if seconds else ""]
+            if any(said):
+                facts[key] = ", ".join(filter(None, said))
+        packs.append(p | ({"models": models} if models else {}) | ({"facts": facts} if facts else {}))
+    return packs
+
+
 def whole_tree(repo, ref):
     """-> {path: git sha} of every file. Of a big repo GitHub cuts the list off, so that one is read folder by folder."""
     got = github(f"repos/{repo}/git/trees/{ref}?recursive=1")
@@ -529,7 +596,7 @@ def main():
         if not new:
             opengameart(pool)
         packs = [] if new else collections()
-        packs += [p for p in khronos(head(KHRONOS), pool) if p["id"] not in have]
+        packs += [p for p in khronos(head(KHRONOS), pool) + superrare(head(SUPERRARE)) if p["id"] not in have]
         packs += pool.map(repo_pack, [(k, about) for k, about in REPOS.items() if f"github/{k.replace('#', '/')}" not in have])
         trees = dict(pool.map(tree, sorted({(p["repo"], p["ref"]) for p in packs})))
     index = json.loads((OUT / "packs-index.json").read_text(encoding="utf-8")) if new else {}

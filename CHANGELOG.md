@@ -1,6 +1,12 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.99.0 - 2026-12-31
+### Added
+- 87 packs that 68 makers gave away on itch.io (`superrare`, #335), from our own new repo [super-rare-asset-pack](https://github.com/Rare-Works/super-rare-asset-pack): over 900 models, 3,300 pictures and 700 sounds. itch.io can't be read by a tool, so we downloaded the packs, checked each license, cleaned them up and wrote down every change. 45 packs are CC0, 42 show when you allow credit (CC-BY 4.0).
+### Changed
+- The docs show two ways to share your art: as a source of its own, from your repo, or in our asset pack. All nine READMEs say so.
+
 ## 0.98.0 - 2026-12-31
 ### Added
 - `asset_search` can leave out sounds and animations by length (`min_seconds`, `max_seconds`) and keep only those that loop (`loop`), #333. Those that don't state it stay in, marked NOT SURE.

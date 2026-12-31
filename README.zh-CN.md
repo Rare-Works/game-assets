@@ -133,5 +133,7 @@ uvx game-assets restore --project path/to/game
 ## 反馈
 欢迎在 [GitHub issue](https://github.com/Rare-Works/game-assets/issues) 里提问题和建议，用中文写也可以。本项目的代码采用 [MIT 许可证](LICENSE)。
 
+**你自己做素材？** 有两种方式让它进入本工具：素材留在你自己的 GitHub 仓库，由工具从那里读取（[发送链接](https://github.com/Rare-Works/game-assets/issues/new?template=art.yml)）；或者把你的素材包署上你的名字，放进我们的 [super-rare-asset-pack](https://github.com/Rare-Works/super-rare-asset-pack)（[发送链接](https://github.com/Rare-Works/super-rare-asset-pack/issues/new?template=pack.yml)）。[给创作者的指南](https://github.com/Rare-Works/game-assets/blob/main/docs/artists.md)（英文）把两种方式放在一起比较。
+
 ## 支持本项目
 本工具免费，以后也免费。如果它帮您省了时间，可以[请我们喝杯咖啡](https://buymeacoffee.com/rareworks)。打赏不会用于个人收益，只用于测试，以及开发和提供本工具所需的服务。点一颗星、报告问题或提交代码，同样是很大的帮助。

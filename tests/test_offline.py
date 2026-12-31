@@ -7322,6 +7322,26 @@ def test_freepd_leaves_out_who_sells_the_same_songs_elsewhere(monkeypatch):
         source.fetch(song, "", "1k")
 
 
+def test_superrare_packs_name_their_maker_and_what_is_in_a_file(monkeypatch):
+    source = sources.SOURCES["superrare"]
+    packs = {p["id"]: p for p in source.packs}
+    assert len(packs) == 87 and all(p["author"] and p["page"].startswith("https://") and source.index(p) and p["repo"] == "Rare-Works/super-rare-asset-pack" and len(p["ref"]) == 40 for p in packs.values())
+    assert sum(p.get("credit") == "CC-BY-4.0" for p in packs.values()) == 42 and not any(k.startswith("from the maker") or k == "pack" for p in packs.values() for k in source.index(p))
+    assert all(a.tile_px for a in source.search("", "tileset") if a.kind == "tileset")  # a search by tile size leaves out what has none
+    man = source.get("superrare/davidjalbert__low-poly-people:normal-man-a")
+    assert (man.author, man.credit, man.look, man.view, man.metres[1]) == ("David Jalbert", "CC-BY-4.0", "lowpoly", "3d", 1.85) and "rigged" in man.detail and sources.known_body(man)[0] == "person"
+    car = source.search("taxi", "model")[0]
+    assert "not in real size" in car.detail and not car.metres
+    assert all(a.narrow == "voice" for a in source.search("grunt", "audio") if "voice" in a.pack.lower())
+    fighter = next(a for a in source.search("barbarian", "sprite") if "microfantasy" in a.id)  # 21 pictures, shown as one
+    assert "21 pictures" in fighter.detail and sources.seconds_of(source.search("coin", "audio")[0])
+    said = ["FREE LOW POLY SPIDER\nLicense: Creative Commons Attribution 4.0 (CC-BY 4.0)\nhttps://creativecommons.org/licenses/by/4.0/"]
+    monkeypatch.setattr(net, "get", lambda url, max_age=None: said[0].encode())
+    assert source.check_license(man)["credit"] == "CC-BY-4.0"
+    said[0] = "License: CC BY-NC 4.0"
+    assert not source.check_license(man)["credit"] and not source.check_license(man)["license"]
+
+
 def test_light_maps_say_they_are_coarse_and_leave_out_the_sites_we_read(monkeypatch):
     source = sources.SOURCES["lightmaps"]
     maps = source._index()["maps"]

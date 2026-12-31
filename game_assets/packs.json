@@ -13203,5 +13203,9212 @@
   "facts": {},
   "kind": "ui",
   "tags": "hud menu 9-slice font"
+ },
+ {
+  "id": "superrare/0x72__microfantasy",
+  "source": "superrare",
+  "title": "\u00b5Fantasy Tileset",
+  "author": "0x72",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/0x72__microfantasy/",
+  "license_file": "packs/0x72__microfantasy/LICENSE.txt",
+  "page": "https://0x72.itch.io/microfantasy",
+  "look": "pixel",
+  "view": "side",
+  "tile_px": 16,
+  "tags": "2d 8-bit fantasy isometric pixel-art puzzle-platformer retro roguelike tilemap top-down A free complete fantasy pixel art tileset",
+  "skip": "^pack\\.json$|^from the maker/",
+  "frames": true
+ },
+ {
+  "id": "superrare/ahmedamirdev__amir-low-poly-modular-characters",
+  "source": "superrare",
+  "title": "Amir - Low Poly Modular Characters",
+  "author": "Amir",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/ahmedamirdev__amir-low-poly-modular-characters/",
+  "license_file": "packs/ahmedamirdev__amir-low-poly-modular-characters/LICENSE.txt",
+  "page": "https://ahmedamirdev.itch.io/amir-low-poly-modular-characters",
+  "look": "lowpoly",
+  "view": "3d",
+  "tile_px": 0,
+  "tags": "3d-character character-pack cyberpunk game-assets low-poly medieval modern modular stylized Build infinite heroes across eras \u2014 mix, match, and evolve your world.",
+  "skip": "^pack\\.json$|^from the maker/",
+  "credit": "CC-BY-4.0",
+  "models": {
+   "Character 1": [
+    2136,
+    []
+   ],
+   "Character 2": [
+    3618,
+    []
+   ],
+   "Character 3": [
+    3214,
+    []
+   ],
+   "Character 4": [
+    4211,
+    []
+   ],
+   "Character 5": [
+    4166,
+    []
+   ],
+   "Character 6": [
+    3824,
+    []
+   ],
+   "Character 7": [
+    3986,
+    []
+   ],
+   "Modular Character Kit": [
+    34519,
+    []
+   ]
+  },
+  "facts": {
+   "Character 1": "not in real size, 0.313 high in the file: scale it, rigged",
+   "Character 2": "not in real size, 0.361 high in the file: scale it, rigged",
+   "Character 3": "not in real size, 0.369 high in the file: scale it, rigged",
+   "Character 4": "not in real size, 0.324 high in the file: scale it, rigged",
+   "Character 5": "not in real size, 0.313 high in the file: scale it, rigged",
+   "Character 6": "not in real size, 0.317 high in the file: scale it, rigged",
+   "Character 7": "not in real size, 0.328 high in the file: scale it, rigged",
+   "Modular Character Kit": "not in real size, 0.369 high in the file: scale it, rigged"
+  }
+ },
+ {
+  "id": "superrare/alexkovacsart__free-pixel-art-foods",
+  "source": "superrare",
+  "title": "100 Free Pixel Art Foods!",
+  "author": "alexkovacsart",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/alexkovacsart__free-pixel-art-foods/",
+  "license_file": "packs/alexkovacsart__free-pixel-art-foods/LICENSE.txt",
+  "page": "https://alexkovacsart.itch.io/free-pixel-art-foods",
+  "look": "pixel",
+  "view": "",
+  "tile_px": 16,
+  "tags": "16x16 2d asset-pack colorful cute food hand-drawn icons pixel-art retro 100 Free 16x16 Pixel Art Foods And Food Related Items",
+  "skip": "^pack\\.json$|^from the maker/",
+  "kind": "ui",
+  "credit": "CC-BY-4.0"
+ },
+ {
+  "id": "superrare/ankersassets__low-poly-construction-pack",
+  "source": "superrare",
+  "title": "Low Poly Construction Pack",
+  "author": "Anker's Assets",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/ankersassets__low-poly-construction-pack/",
+  "license_file": "packs/ankersassets__low-poly-construction-pack/LICENSE.txt",
+  "page": "https://ankersassets.itch.io/low-poly-construction-pack",
+  "look": "lowpoly",
+  "view": "3d",
+  "tile_px": 0,
+  "tags": "3d atmospheric blender colorful cute game-design game-engine low-poly minimalist unreal-engine 80 Game ready assets made in blender",
+  "skip": "^pack\\.json$|^from the maker/",
+  "models": {
+   "Barrel A": [
+    884,
+    [
+     1.201,
+     1.481,
+     1.201
+    ]
+   ],
+   "Barrel B": [
+    4588,
+    [
+     2.465,
+     1.792,
+     2.423
+    ]
+   ],
+   "Barrier A": [
+    1252,
+    [
+     0.648,
+     1.255,
+     2.286
+    ]
+   ],
+   "Barrier B": [
+    92,
+    [
+     0.636,
+     1.26,
+     2.056
+    ]
+   ],
+   "Barrier C": [
+    1220,
+    [
+     0.819,
+     1.583,
+     1.523
+    ]
+   ],
+   "Barrier D": [
+    556,
+    [
+     0.299,
+     2.249,
+     1.905
+    ]
+   ],
+   "Bin": [
+    604,
+    [
+     0.82,
+     0.987,
+     0.917
+    ]
+   ],
+   "Bolts": [
+    932,
+    [
+     0.168,
+     0.077,
+     0.101
+    ]
+   ],
+   "Box A": [
+    1092,
+    [
+     1.018,
+     1.018,
+     1.018
+    ]
+   ],
+   "Box B": [
+    9788,
+    [
+     2.393,
+     2.35,
+     2.325
+    ]
+   ],
+   "Box C": [
+    1884,
+    [
+     2.16,
+     2.16,
+     2.16
+    ]
+   ],
+   "Brick A": [
+    44,
+    [
+     0.89,
+     0.314,
+     0.44
+    ]
+   ],
+   "Brick B": [
+    2108,
+    [
+     2.392,
+     1.285,
+     2.325
+    ]
+   ],
+   "Brick C": [
+    264,
+    [
+     1.124,
+     0.925,
+     1.611
+    ]
+   ],
+   "Bucket": [
+    646,
+    [
+     0.517,
+     0.506,
+     0.524
+    ]
+   ],
+   "Cement Bag A": [
+    300,
+    [
+     1.394,
+     0.359,
+     1.07
+    ]
+   ],
+   "Cement Bag B": [
+    4652,
+    [
+     2.802,
+     1.264,
+     2.325
+    ]
+   ],
+   "Cement Mixer": [
+    1224,
+    [
+     1.014,
+     1.556,
+     1.355
+    ]
+   ],
+   "Cinderblock": [
+    132,
+    [
+     0.294,
+     0.61,
+     0.364
+    ]
+   ],
+   "Clipboard": [
+    104,
+    [
+     0.782,
+     0.056,
+     0.515
+    ]
+   ],
+   "Cone A": [
+    380,
+    [
+     0.558,
+     0.603,
+     0.558
+    ]
+   ],
+   "Cone B": [
+    480,
+    [
+     0.944,
+     1.484,
+     0.944
+    ]
+   ],
+   "Container": [
+    2534,
+    [
+     7.046,
+     3.305,
+     2.995
+    ]
+   ],
+   "Crane": [
+    14302,
+    [
+     39.807,
+     36.742,
+     5.922
+    ]
+   ],
+   "Drill": [
+    402,
+    [
+     0.202,
+     0.586,
+     0.719
+    ]
+   ],
+   "Fence A": [
+    1496,
+    [
+     1.113,
+     3.035,
+     4.266
+    ]
+   ],
+   "Fence B": [
+    1384,
+    [
+     0.134,
+     2.76,
+     3.811
+    ]
+   ],
+   "Fence Gate ": [
+    1144,
+    [
+     1.114,
+     3.035,
+     1.85
+    ]
+   ],
+   "Floor": [
+    44,
+    [
+     2.4,
+     0.2,
+     2.4
+    ]
+   ],
+   "Fuel Can": [
+    556,
+    [
+     0.262,
+     0.915,
+     0.628
+    ]
+   ],
+   "Fuel Tank": [
+    932,
+    [
+     2.916,
+     3.183,
+     6.261
+    ]
+   ],
+   "Gas Tank A": [
+    822,
+    [
+     0.54,
+     0.643,
+     0.54
+    ]
+   ],
+   "Gas Tanks B": [
+    822,
+    [
+     0.54,
+     1.562,
+     0.54
+    ]
+   ],
+   "Goggles": [
+    520,
+    [
+     0.376,
+     0.27,
+     0.596
+    ]
+   ],
+   "Hammer": [
+    296,
+    [
+     0.08,
+     0.496,
+     0.422
+    ]
+   ],
+   "Headphones": [
+    516,
+    [
+     0.337,
+     0.584,
+     0.579
+    ]
+   ],
+   "Helmet": [
+    148,
+    [
+     0.9,
+     0.445,
+     0.812
+    ]
+   ],
+   "Ladder A": [
+    1628,
+    [
+     0.723,
+     2.985,
+     1.278
+    ]
+   ],
+   "Ladder B": [
+    548,
+    [
+     0.497,
+     0.522,
+     0.598
+    ]
+   ],
+   "Ladder C": [
+    252,
+    [
+     0.106,
+     3.439,
+     0.773
+    ]
+   ],
+   "Level": [
+    552,
+    [
+     0.137,
+     0.263,
+     1.388
+    ]
+   ],
+   "Mallet": [
+    160,
+    [
+     0.208,
+     0.555,
+     0.284
+    ]
+   ],
+   "Nails": [
+    1036,
+    [
+     0.168,
+     0.083,
+     0.101
+    ]
+   ],
+   "Paint Bucket": [
+    674,
+    [
+     0.538,
+     0.51,
+     0.525
+    ]
+   ],
+   "Pallet": [
+    1052,
+    [
+     2.393,
+     0.316,
+     2.325
+    ]
+   ],
+   "Pillar A": [
+    44,
+    [
+     0.598,
+     3.0,
+     0.598
+    ]
+   ],
+   "Pillar B": [
+    44,
+    [
+     1.494,
+     3.0,
+     1.494
+    ]
+   ],
+   "Pipe A": [
+    96,
+    [
+     4.418,
+     0.312,
+     0.312
+    ]
+   ],
+   "Pipe B": [
+    384,
+    [
+     4.415,
+     0.735,
+     5.144
+    ]
+   ],
+   "Pipe Holder A": [
+    2124,
+    [
+     4.538,
+     1.353,
+     1.926
+    ]
+   ],
+   "Pipe Holder B": [
+    1698,
+    [
+     5.22,
+     2.256,
+     3.899
+    ]
+   ],
+   "Plank A": [
+    44,
+    [
+     4.56,
+     0.16,
+     0.37
+    ]
+   ],
+   "Plank B": [
+    220,
+    [
+     7.215,
+     0.327,
+     2.716
+    ]
+   ],
+   "Plank Holder": [
+    1628,
+    [
+     4.678,
+     1.697,
+     2.011
+    ]
+   ],
+   "Radio": [
+    196,
+    [
+     0.096,
+     0.464,
+     0.138
+    ]
+   ],
+   "Rake": [
+    424,
+    [
+     0.206,
+     1.705,
+     0.839
+    ]
+   ],
+   "Saw": [
+    260,
+    [
+     0.08,
+     0.36,
+     1.048
+    ]
+   ],
+   "Scaffolding A": [
+    736,
+    [
+     1.944,
+     3.897,
+     4.757
+    ]
+   ],
+   "Scaffolding B": [
+    1360,
+    [
+     2.278,
+     6.874,
+     4.95
+    ]
+   ],
+   "Screwdriver": [
+    152,
+    [
+     0.064,
+     0.596,
+     0.074
+    ]
+   ],
+   "Shovel": [
+    200,
+    [
+     0.078,
+     1.52,
+     0.326
+    ]
+   ],
+   "Skip": [
+    100,
+    [
+     5.79,
+     2.509,
+     2.9
+    ]
+   ],
+   "Sledgehammer": [
+    184,
+    [
+     0.166,
+     1.473,
+     0.455
+    ]
+   ],
+   "Spanner A": [
+    588,
+    [
+     0.018,
+     0.502,
+     0.116
+    ]
+   ],
+   "Spanner B": [
+    480,
+    [
+     0.026,
+     0.341,
+     0.083
+    ]
+   ],
+   "Spool A": [
+    336,
+    [
+     1.988,
+     1.125,
+     1.988
+    ]
+   ],
+   "Spool B": [
+    1056,
+    [
+     1.988,
+     1.125,
+     1.988
+    ]
+   ],
+   "Stairs": [
+    256,
+    [
+     1.794,
+     3.0,
+     3.2
+    ]
+   ],
+   "Steel A": [
+    156,
+    [
+     4.096,
+     0.28,
+     0.29
+    ]
+   ],
+   "Steel B": [
+    468,
+    [
+     6.389,
+     1.68,
+     5.433
+    ]
+   ],
+   "Steel Holder ": [
+    3516,
+    [
+     4.274,
+     1.697,
+     2.011
+    ]
+   ],
+   "Tape Measure": [
+    244,
+    [
+     0.092,
+     0.2,
+     0.32
+    ]
+   ],
+   "Toilet A": [
+    762,
+    [
+     1.76,
+     2.921,
+     1.477
+    ]
+   ],
+   "Toilet B": [
+    762,
+    [
+     2.653,
+     2.921,
+     1.477
+    ]
+   ],
+   "Toolbox": [
+    212,
+    [
+     0.287,
+     0.346,
+     0.67
+    ]
+   ],
+   "Wall": [
+    44,
+    [
+     0.298,
+     3.0,
+     4.0
+    ]
+   ],
+   "Wheelbarrow": [
+    1528,
+    [
+     1.084,
+     0.989,
+     2.46
+    ]
+   ],
+   "Window": [
+    80,
+    [
+     0.3,
+     3.0,
+     4.0
+    ]
+   ],
+   "Wood Stand": [
+    308,
+    [
+     2.45,
+     1.428,
+     1.182
+    ]
+   ],
+   "Work Light A": [
+    972,
+    [
+     0.508,
+     0.895,
+     0.781
+    ]
+   ],
+   "Work Light B": [
+    524,
+    [
+     1.116,
+     1.954,
+     1.142
+    ]
+   ]
+  }
+ },
+ {
+  "id": "superrare/ansimuz__cyberpunk-street-environment",
+  "source": "superrare",
+  "title": "Synth Cities Environment",
+  "author": "ansimuz",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/ansimuz__cyberpunk-street-environment/",
+  "license_file": "packs/ansimuz__cyberpunk-street-environment/LICENSE.txt",
+  "page": "https://ansimuz.itch.io/cyberpunk-street-environment",
+  "look": "pixel",
+  "view": "side",
+  "tile_px": 0,
+  "tags": "16-bit 2d backgrounds cyberpunk parallax pixel-art science-fiction Pixel Art and Music Assets",
+  "skip": "^pack\\.json$|^from the maker/",
+  "kind": "background",
+  "facts": {
+   "music/cyberpunk-street.ogg": "61.09 s"
+  }
+ },
+ {
+  "id": "superrare/arks__dungeon-platform-tileset",
+  "source": "superrare",
+  "title": "Dunjo Tileset & Sprites",
+  "author": "Arks\ud83d\udca2",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/arks__dungeon-platform-tileset/",
+  "license_file": "packs/arks__dungeon-platform-tileset/LICENSE.txt",
+  "page": "https://arks.itch.io/dungeon-platform-tileset",
+  "look": "pixel",
+  "view": "side",
+  "tile_px": 12,
+  "tags": "2d 8-bit animation characters pixel-art retro side-scroller sprites tileset A simple 12x12 retro dungeon tileset with sprites.",
+  "skip": "^pack\\.json$|^from the maker/|_s=2\\.png$",
+  "kind": "tileset",
+  "credit": "CC-BY-4.0"
+ },
+ {
+  "id": "superrare/arks__witchcraft-spritesheet",
+  "source": "superrare",
+  "title": "Witchcraft Sprites [old]",
+  "author": "Arks\ud83d\udca2",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/arks__witchcraft-spritesheet/",
+  "license_file": "packs/arks__witchcraft-spritesheet/LICENSE.txt",
+  "page": "https://arks.itch.io/witchcraft-spritesheet",
+  "look": "pixel",
+  "view": "",
+  "tile_px": 0,
+  "tags": "16-bit 2d 8-bit animation characters fantasy pixel-art sprites A simple sprite-sheet with the most vital animations for any simple platformer.",
+  "skip": "^pack\\.json$|^from the maker/",
+  "credit": "CC-BY-4.0"
+ },
+ {
+  "id": "superrare/bakudas__generic-run-n-gun",
+  "source": "superrare",
+  "title": "Generic RUN n' GUN pack",
+  "author": "Vaca Roxa",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/bakudas__generic-run-n-gun/",
+  "license_file": "packs/bakudas__generic-run-n-gun/LICENSE.txt",
+  "page": "https://bakudas.itch.io/generic-run-n-gun",
+  "look": "pixel",
+  "view": "side",
+  "tile_px": 0,
+  "tags": "16-bit 2d contra drm-free free pixel-art retro run-and-gun A run and gun soldier with enemies, subway and outdoor tiles, and backgrounds, in 16-bit pixel art.",
+  "skip": "^pack\\.json$|^from the maker/"
+ },
+ {
+  "id": "superrare/blendervoyage__psx-style-low-poly-modular-graveyard",
+  "source": "superrare",
+  "title": "PSX Style Modular Low Poly Graveyard",
+  "author": "BlenderVoyage",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/blendervoyage__psx-style-low-poly-modular-graveyard/",
+  "license_file": "packs/blendervoyage__psx-style-low-poly-modular-graveyard/LICENSE.txt",
+  "page": "https://blendervoyage.itch.io/psx-style-low-poly-modular-graveyard",
+  "look": "lowpoly",
+  "view": "3d",
+  "tile_px": 0,
+  "tags": "3d asset-pack fbx horror low-poly psx Graveyard pieces in PS1 style: walls, gates, tombs, a coffin and tools.",
+  "skip": "^pack\\.json$|^from the maker/",
+  "credit": "CC-BY-4.0",
+  "models": {
+   "HalloweenGraveyardFreeVersion/Coffin1": [
+    112,
+    [
+     0.86,
+     0.446,
+     2.09
+    ]
+   ],
+   "HalloweenGraveyardFreeVersion/DeadBush": [
+    84,
+    [
+     0.62,
+     1.171,
+     0.206
+    ]
+   ],
+   "HalloweenGraveyardFreeVersion/DeadBush2": [
+    546,
+    [
+     1.472,
+     0.773,
+     1.43
+    ]
+   ],
+   "HalloweenGraveyardFreeVersion/DeadTree1": [
+    370,
+    [
+     3.458,
+     3.637,
+     4.042
+    ]
+   ],
+   "HalloweenGraveyardFreeVersion/DeadTree2": [
+    392,
+    [
+     5.99,
+     4.492,
+     5.646
+    ]
+   ],
+   "HalloweenGraveyardFreeVersion/DirtGrave": [
+    84,
+    [
+     0.894,
+     0.189,
+     2.254
+    ]
+   ],
+   "HalloweenGraveyardFreeVersion/Floor1": [
+    2,
+    [
+     4.0,
+     0.0,
+     4.0
+    ]
+   ],
+   "HalloweenGraveyardFreeVersion/Floor_Road": [
+    2,
+    [
+     4.0,
+     0.0,
+     4.0
+    ]
+   ],
+   "HalloweenGraveyardFreeVersion/IronGate1": [
+    448,
+    [
+     1.192,
+     2.004,
+     0.104
+    ]
+   ],
+   "HalloweenGraveyardFreeVersion/IronGate2": [
+    420,
+    [
+     0.818,
+     2.004,
+     0.818
+    ]
+   ],
+   "HalloweenGraveyardFreeVersion/jack o'lantern1": [
+    284,
+    [
+     0.45,
+     0.441,
+     0.45
+    ]
+   ],
+   "HalloweenGraveyardFreeVersion/jack o'lantern2": [
+    174,
+    [
+     0.45,
+     0.459,
+     0.45
+    ]
+   ],
+   "HalloweenGraveyardFreeVersion/Railing": [
+    402,
+    [
+     4.71,
+     1.02,
+     0.174
+    ]
+   ],
+   "HalloweenGraveyardFreeVersion/RailingCorner": [
+    190,
+    [
+     0.73,
+     0.866,
+     0.712
+    ]
+   ],
+   "HalloweenGraveyardFreeVersion/Road_Turn": [
+    2,
+    [
+     4.0,
+     0.0,
+     4.0
+    ]
+   ],
+   "HalloweenGraveyardFreeVersion/Rock1": [
+    18,
+    [
+     1.19,
+     0.737,
+     1.25
+    ]
+   ],
+   "HalloweenGraveyardFreeVersion/Rock2": [
+    18,
+    [
+     0.676,
+     0.492,
+     0.638
+    ]
+   ],
+   "HalloweenGraveyardFreeVersion/Rock3": [
+    18,
+    [
+     0.522,
+     0.433,
+     0.534
+    ]
+   ],
+   "HalloweenGraveyardFreeVersion/Rock4": [
+    20,
+    [
+     0.522,
+     0.228,
+     0.482
+    ]
+   ],
+   "HalloweenGraveyardFreeVersion/SteppingStone": [
+    64,
+    [
+     0.808,
+     0.042,
+     0.81
+    ]
+   ],
+   "HalloweenGraveyardFreeVersion/SteppingStone2": [
+    56,
+    [
+     0.788,
+     0.053,
+     0.9
+    ]
+   ],
+   "HalloweenGraveyardFreeVersion/Tombstone1": [
+    70,
+    [
+     0.856,
+     1.182,
+     0.266
+    ]
+   ],
+   "HalloweenGraveyardFreeVersion/Tombstone4": [
+    62,
+    [
+     0.856,
+     1.025,
+     0.266
+    ]
+   ],
+   "HalloweenGraveyardFreeVersion/Tombstone7": [
+    66,
+    [
+     0.856,
+     1.053,
+     0.284
+    ]
+   ],
+   "HalloweenGraveyardFreeVersion/Wall": [
+    198,
+    [
+     3.726,
+     1.011,
+     0.378
+    ]
+   ],
+   "HalloweenGraveyardFreeVersion/WallCornerPillar": [
+    56,
+    [
+     0.302,
+     1.501,
+     0.486
+    ]
+   ],
+   "HalloweenGraveyardFreeVersion/WallWithCorner": [
+    250,
+    [
+     4.0,
+     1.501,
+     0.486
+    ]
+   ]
+  }
+ },
+ {
+  "id": "superrare/blendervoyage__psxstylelowpolysubmarine",
+  "source": "superrare",
+  "title": "PSX Style Low Poly Submarine",
+  "author": "BlenderVoyage",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/blendervoyage__psxstylelowpolysubmarine/",
+  "license_file": "packs/blendervoyage__psxstylelowpolysubmarine/LICENSE.txt",
+  "page": "https://blendervoyage.itch.io/psxstylelowpolysubmarine",
+  "look": "lowpoly",
+  "view": "3d",
+  "tile_px": 0,
+  "tags": "3d asset-pack blender low-poly psx retro A submarine in PS1 style, inside and outside.",
+  "skip": "^pack\\.json$|^from the maker/",
+  "credit": "CC-BY-4.0",
+  "models": {
+   "psx_sub_free": [
+    879,
+    [
+     8.332,
+     2.77,
+     8.5
+    ]
+   ]
+  }
+ },
+ {
+  "id": "superrare/canvas-coven__ground-materials-free-asset",
+  "source": "superrare",
+  "title": "Ground materials (Free asset)",
+  "author": "Canvas Coven",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/canvas-coven__ground-materials-free-asset/",
+  "license_file": "packs/canvas-coven__ground-materials-free-asset/LICENSE.txt",
+  "page": "https://canvas-coven.itch.io/ground-materials-free-asset",
+  "look": "pixel",
+  "view": "",
+  "tile_px": 0,
+  "tags": "2d 3d 64x64 asset-pack horror pixel-art psp psx textures Textures in PS1 style",
+  "skip": "^pack\\.json$|^from the maker/",
+  "kind": "texture",
+  "credit": "CC-BY-4.0"
+ },
+ {
+  "id": "superrare/canvas-coven__horror-textures-by-canvas-coven",
+  "source": "superrare",
+  "title": "Horror textures (Free asset)",
+  "author": "Canvas Coven",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/canvas-coven__horror-textures-by-canvas-coven/",
+  "license_file": "packs/canvas-coven__horror-textures-by-canvas-coven/LICENSE.txt",
+  "page": "https://canvas-coven.itch.io/horror-textures-by-canvas-coven",
+  "look": "pixel",
+  "view": "",
+  "tile_px": 0,
+  "tags": "2d 3d 64x64 asset-pack horror pixel-art psp psx retro textures PS1 style textures",
+  "skip": "^pack\\.json$|^from the maker/",
+  "kind": "texture",
+  "credit": "CC-BY-4.0"
+ },
+ {
+  "id": "superrare/chilly-durango__3d-retro-plumbing-wiring",
+  "source": "superrare",
+  "title": "3D Retro Plumbing, Wiring & Machinery",
+  "author": "chilly_durango",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/chilly-durango__3d-retro-plumbing-wiring/",
+  "license_file": "packs/chilly-durango__3d-retro-plumbing-wiring/LICENSE.txt",
+  "page": "https://chilly-durango.itch.io/3d-retro-plumbing-wiring",
+  "look": "lowpoly",
+  "view": "3d",
+  "tile_px": 0,
+  "tags": "3d cc0 low-poly psx retro PSX-style plumbing and wiring for puzzles",
+  "skip": "^pack\\.json$|^from the maker/",
+  "models": {
+   "Circuit Breaker": [
+    24,
+    [
+     0.158,
+     0.3,
+     0.4
+    ]
+   ],
+   "Generator": [
+    24,
+    [
+     1.132,
+     1.673,
+     2.608
+    ]
+   ],
+   "Pipe Valve": [
+    66,
+    [
+     0.494,
+     0.334,
+     0.286
+    ]
+   ],
+   "Pipes/Pipe Corner": [
+    58,
+    [
+     0.416,
+     0.4,
+     0.286
+    ]
+   ],
+   "Pipes/Pipe Long": [
+    36,
+    [
+     0.994,
+     0.271,
+     0.286
+    ]
+   ],
+   "Pipes/Pipe Short": [
+    32,
+    [
+     0.494,
+     0.271,
+     0.286
+    ]
+   ],
+   "Pipes/Pipe T": [
+    50,
+    [
+     0.392,
+     0.271,
+     0.472
+    ]
+   ],
+   "Pump": [
+    108,
+    [
+     0.839,
+     0.394,
+     0.5
+    ]
+   ],
+   "Switch/Switch": [
+    10,
+    [
+     0.05,
+     0.2,
+     0.1
+    ]
+   ],
+   "Switch/Switch_2": [
+    10,
+    [
+     0.05,
+     0.2,
+     0.1
+    ]
+   ],
+   "Switch/Switch_3": [
+    10,
+    [
+     0.05,
+     0.2,
+     0.1
+    ]
+   ],
+   "Transformer": [
+    20,
+    [
+     0.64,
+     1.673,
+     0.886
+    ]
+   ],
+   "Turbine": [
+    86,
+    [
+     2.5,
+     1.823,
+     2.5
+    ]
+   ],
+   "Wires": [
+    48,
+    [
+     3.05,
+     0.992,
+     0.75
+    ]
+   ]
+  }
+ },
+ {
+  "id": "superrare/chilly-durango__3dretroshacks",
+  "source": "superrare",
+  "title": "3D Retro Shacks Shanties Sheds & Gantries",
+  "author": "chilly_durango",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/chilly-durango__3dretroshacks/",
+  "license_file": "packs/chilly-durango__3dretroshacks/LICENSE.txt",
+  "page": "https://chilly-durango.itch.io/3dretroshacks",
+  "look": "lowpoly",
+  "view": "3d",
+  "tile_px": 0,
+  "tags": "3d blender cc0 low-poly psx retro unity PSX/N64-style industrial environment",
+  "skip": "^pack\\.json$|^from the maker/",
+  "models": {
+   "Barrel": [
+    20,
+    [
+     0.8,
+     0.9,
+     0.692
+    ]
+   ],
+   "Chainlink Fence": [
+    16,
+    [
+     2.461,
+     2.5,
+     0.12
+    ]
+   ],
+   "Concrete Barricade": [
+    18,
+    [
+     2.0,
+     1.0,
+     0.5
+    ]
+   ],
+   "Concrete Ramps/Inside Corner Ramp": [
+    16,
+    [
+     5.0,
+     2.0,
+     5.0
+    ]
+   ],
+   "Concrete Ramps/Outside Corner Ramp": [
+    12,
+    [
+     5.0,
+     2.0,
+     5.0
+    ]
+   ],
+   "Concrete Ramps/Square Platform": [
+    12,
+    [
+     5.0,
+     2.0,
+     5.0
+    ]
+   ],
+   "Concrete Ramps/Straight Ramp": [
+    12,
+    [
+     5.0,
+     2.0,
+     5.0
+    ]
+   ],
+   "Handrail": [
+    16,
+    [
+     1.025,
+     0.75,
+     0.05
+    ]
+   ],
+   "Large Shed A": [
+    268,
+    [
+     8.8,
+     6.201,
+     14.322
+    ]
+   ],
+   "Large Shed B": [
+    252,
+    [
+     8.8,
+     5.501,
+     14.322
+    ]
+   ],
+   "Leanto A": [
+    24,
+    [
+     3.57,
+     3.062,
+     2.125
+    ]
+   ],
+   "Leanto B": [
+    24,
+    [
+     3.285,
+     3.002,
+     6.25
+    ]
+   ],
+   "Metal Gantry Floor": [
+    40,
+    [
+     1.0,
+     0.05,
+     1.0
+    ]
+   ],
+   "Pallet": [
+    32,
+    [
+     0.9,
+     0.1,
+     1.2
+    ]
+   ],
+   "Shack A": [
+    36,
+    [
+     3.57,
+     3.062,
+     6.25
+    ]
+   ],
+   "Stairs": [
+    74,
+    [
+     1.2,
+     1.0,
+     0.975
+    ]
+   ]
+  }
+ },
+ {
+  "id": "superrare/cicifyre__free-catgirl-fighting-voice-pack",
+  "source": "superrare",
+  "title": "Free Catgirl Fighting Voice Pack",
+  "author": "Cici Fyre",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/cicifyre__free-catgirl-fighting-voice-pack/",
+  "license_file": "packs/cicifyre__free-catgirl-fighting-voice-pack/LICENSE.txt",
+  "page": "https://cicifyre.itch.io/free-catgirl-fighting-voice-pack",
+  "look": "",
+  "view": "",
+  "tile_px": 0,
+  "tags": "anime audio clips sound-effects voice-acting Because every fighting game needs a catgirl. No? Well... :)",
+  "skip": "^pack\\.json$|^from the maker/",
+  "kind": "voice",
+  "facts": {
+   "congratulations/001_congratulations.wav": "1.52 s",
+   "congratulations/002_congratulations.wav": "1.59 s",
+   "congratulations/003_congratulations.wav": "1.51 s",
+   "i'll do my best/001_ill-do-my-best.wav": "1.28 s",
+   "i'll do my best/002_ill-do-my-best.wav": "1.37 s",
+   "i'll do my best/003_ill-do-my-best.wav": "1.42 s",
+   "jump/001_jump.wav": "0.44 s",
+   "jump/002_jump.wav": "0.44 s",
+   "jump/003_jump.wav": "0.44 s",
+   "jump/004_jump.wav": "0.44 s",
+   "jump/005_jump.wav": "0.8 s",
+   "jump/006_jump.wav": "0.56 s",
+   "jump/007_jump.wav": "0.52 s",
+   "meow/001_meow.wav": "0.72 s",
+   "meow/002_meow.wav": "0.86 s",
+   "meow/003_meow.wav": "0.79 s",
+   "meow/004_meow.wav": "1.07 s",
+   "meow/005_meow.wav": "1.3 s",
+   "meow/006_meow.wav": "1.07 s",
+   "meow/007_meow.wav": "0.74 s",
+   "power meter full/001_power-meter-full.wav": "1.68 s",
+   "power meter full/002_power-meter-full.wav": "1.78 s",
+   "power meter full/003_power-meter-full.wav": "3.83 s",
+   "swing/001_swing.wav": "0.58 s",
+   "swing/002_swing.wav": "0.82 s",
+   "swing/003_swing.wav": "0.49 s",
+   "swing/004_swing.wav": "0.58 s",
+   "swing/005_swing.wav": "0.82 s",
+   "swing/006_swing.wav": "0.58 s",
+   "swing/007_swing.wav": "0.58 s",
+   "we lost/001_we-lost.wav": "1.14 s",
+   "we lost/002_we-lost.wav": "1.23 s",
+   "we lost/003_we-lost.wav": "1.14 s"
+  }
+ },
+ {
+  "id": "superrare/cicifyre__free-natural-sfx-pack",
+  "source": "superrare",
+  "title": "Free Natural UI SFX Pack",
+  "author": "Cici Fyre",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/cicifyre__free-natural-sfx-pack/",
+  "license_file": "packs/cicifyre__free-natural-sfx-pack/LICENSE.txt",
+  "page": "https://cicifyre.itch.io/free-natural-sfx-pack",
+  "look": "",
+  "view": "",
+  "tile_px": 0,
+  "tags": "dating-sim user-interface Some natural UI sound effects.",
+  "skip": "^pack\\.json$|^from the maker/",
+  "facts": {
+   "Free Natural SFX Pack/01-mouse_click.wav": "0.67 s",
+   "Free Natural SFX Pack/02-wood1.wav": "0.73 s",
+   "Free Natural SFX Pack/03-wood2.wav": "0.76 s",
+   "Free Natural SFX Pack/04-wood3.wav": "0.67 s",
+   "Free Natural SFX Pack/05-wood4.wav": "0.71 s",
+   "Free Natural SFX Pack/06-amethyst1.wav": "0.75 s",
+   "Free Natural SFX Pack/07-amethyst2.wav": "0.87 s",
+   "Free Natural SFX Pack/08-amethyst3.wav": "0.86 s",
+   "Free Natural SFX Pack/09-amethyst4.wav": "0.76 s",
+   "Free Natural SFX Pack/10-amethyst5.wav": "0.85 s",
+   "Free Natural SFX Pack/11-metallic1.wav": "0.83 s",
+   "Free Natural SFX Pack/12-metallic2.wav": "0.8 s",
+   "Free Natural SFX Pack/13-pen1.wav": "0.81 s",
+   "Free Natural SFX Pack/14-pen2.wav": "0.85 s",
+   "Free Natural SFX Pack/15-pencil1.wav": "0.85 s",
+   "Free Natural SFX Pack/16-pencil2.wav": "0.83 s",
+   "Free Natural SFX Pack/17-metallic3.wav": "0.8 s",
+   "Free Natural SFX Pack/18-keys1.wav": "0.77 s",
+   "Free Natural SFX Pack/19-keys2.wav": "0.84 s",
+   "Free Natural SFX Pack/20-lotion_lid.wav": "0.85 s",
+   "Free Natural SFX Pack/21-cardboard1.wav": "0.8 s",
+   "Free Natural SFX Pack/22-cardboard2.wav": "0.82 s"
+  }
+ },
+ {
+  "id": "superrare/coloralpha__50-menu-interface-sfx",
+  "source": "superrare",
+  "title": "50 Menu Interface SFX",
+  "author": "ColorAlpha",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/coloralpha__50-menu-interface-sfx/",
+  "license_file": "packs/coloralpha__50-menu-interface-sfx/LICENSE.txt",
+  "page": "https://coloralpha.itch.io/50-menu-interface-sfx",
+  "look": "",
+  "view": "",
+  "tile_px": 0,
+  "tags": "audio fx music sound sound-effects user-interface 50 Unique sound effects made from scratch for menu interface buttons",
+  "skip": "^pack\\.json$|^from the maker/",
+  "credit": "CC-BY-4.0",
+  "facts": {
+   "MI_SFX 01.wav": "0.56 s",
+   "MI_SFX 02.wav": "0.56 s",
+   "MI_SFX 03.wav": "0.56 s",
+   "MI_SFX 04.wav": "0.56 s",
+   "MI_SFX 05.wav": "0.56 s",
+   "MI_SFX 06.wav": "0.56 s",
+   "MI_SFX 07.wav": "0.56 s",
+   "MI_SFX 08.wav": "0.56 s",
+   "MI_SFX 09.wav": "0.56 s",
+   "MI_SFX 10.wav": "0.56 s",
+   "MI_SFX 11.wav": "0.56 s",
+   "MI_SFX 12.wav": "0.56 s",
+   "MI_SFX 13.wav": "0.56 s",
+   "MI_SFX 14.wav": "0.56 s",
+   "MI_SFX 15.wav": "0.56 s",
+   "MI_SFX 16.wav": "0.56 s",
+   "MI_SFX 17.wav": "0.56 s",
+   "MI_SFX 18.wav": "0.56 s",
+   "MI_SFX 19.wav": "0.56 s",
+   "MI_SFX 20.wav": "0.56 s",
+   "MI_SFX 21.wav": "0.56 s",
+   "MI_SFX 22.wav": "0.56 s",
+   "MI_SFX 23.wav": "0.56 s",
+   "MI_SFX 24.wav": "0.56 s",
+   "MI_SFX 25.wav": "0.56 s",
+   "MI_SFX 26.wav": "0.56 s",
+   "MI_SFX 27.wav": "0.56 s",
+   "MI_SFX 28.wav": "0.56 s",
+   "MI_SFX 29.wav": "0.56 s",
+   "MI_SFX 30.wav": "0.56 s",
+   "MI_SFX 31.wav": "0.56 s",
+   "MI_SFX 32.wav": "0.56 s",
+   "MI_SFX 33.wav": "0.56 s",
+   "MI_SFX 34.wav": "0.56 s",
+   "MI_SFX 35.wav": "0.56 s",
+   "MI_SFX 36.wav": "0.56 s",
+   "MI_SFX 37.wav": "0.56 s",
+   "MI_SFX 38.wav": "0.56 s",
+   "MI_SFX 39.wav": "0.56 s",
+   "MI_SFX 40.wav": "0.56 s",
+   "MI_SFX 41.wav": "0.56 s",
+   "MI_SFX 42.wav": "0.56 s",
+   "MI_SFX 43.wav": "0.56 s",
+   "MI_SFX 44.wav": "0.56 s",
+   "MI_SFX 45.wav": "0.56 s",
+   "MI_SFX 46.wav": "0.56 s",
+   "MI_SFX 47.wav": "0.56 s",
+   "MI_SFX 48.wav": "0.56 s",
+   "MI_SFX 49.wav": "0.56 s",
+   "MI_SFX 50.wav": "0.56 s"
+  }
+ },
+ {
+  "id": "superrare/crusenho__icons-essential-pack-free-icons",
+  "source": "superrare",
+  "title": "Icons Essential Pack [80 FREE ICONS]",
+  "author": "Crusenho",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/crusenho__icons-essential-pack-free-icons/",
+  "license_file": "packs/crusenho__icons-essential-pack-free-icons/LICENSE.txt",
+  "page": "https://crusenho.itch.io/icons-essential-pack-free-icons",
+  "look": "pixel",
+  "view": "",
+  "tile_px": 16,
+  "tags": "16x16 aseprite asset-pack free gui icons royalty-free symbol user-interface Free starter icons pack for games.",
+  "skip": "^pack\\.json$|^from the maker/",
+  "kind": "ui",
+  "credit": "CC-BY-4.0"
+ },
+ {
+  "id": "superrare/cyrex-studios__universal-ui-soundpack",
+  "source": "superrare",
+  "title": "Universal UI/Menu Soundpack",
+  "author": "Nathan Gibson (Cyrex Studios), https://nathangibson.myportfolio.com",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/cyrex-studios__universal-ui-soundpack/",
+  "license_file": "packs/cyrex-studios__universal-ui-soundpack/LICENSE.txt",
+  "page": "https://cyrex-studios.itch.io/universal-ui-soundpack",
+  "look": "",
+  "view": "",
+  "tile_px": 0,
+  "tags": "buttons game menu minimalist modern retro sound-effects sounds user-interface Multi-genre user interface sounds for all game types",
+  "skip": "^pack\\.json$|^from the maker/",
+  "credit": "CC-BY-4.0",
+  "facts": {
+   "WAV/Abstract1.wav": "0.75 s",
+   "WAV/Abstract2.wav": "0.75 s",
+   "WAV/African1.wav": "1.29 s",
+   "WAV/African2.wav": "1.29 s",
+   "WAV/African3.wav": "1.29 s",
+   "WAV/African4.wav": "1.29 s",
+   "WAV/Coffee1.wav": "1.29 s",
+   "WAV/Coffee2.wav": "1.29 s",
+   "WAV/Minimalist1.wav": "0.76 s",
+   "WAV/Minimalist10.wav": "0.75 s",
+   "WAV/Minimalist11.wav": "0.75 s",
+   "WAV/Minimalist12.wav": "0.75 s",
+   "WAV/Minimalist13.wav": "0.75 s",
+   "WAV/Minimalist2.wav": "0.76 s",
+   "WAV/Minimalist3.wav": "0.75 s",
+   "WAV/Minimalist4.wav": "0.75 s",
+   "WAV/Minimalist5.wav": "0.75 s",
+   "WAV/Minimalist6.wav": "0.75 s",
+   "WAV/Minimalist7.wav": "0.75 s",
+   "WAV/Minimalist8.wav": "0.75 s",
+   "WAV/Minimalist9.wav": "0.75 s",
+   "WAV/Modern1.wav": "0.75 s",
+   "WAV/Modern10.wav": "1.29 s",
+   "WAV/Modern11.wav": "1.29 s",
+   "WAV/Modern12.wav": "1.29 s",
+   "WAV/Modern13.wav": "1.29 s",
+   "WAV/Modern14.wav": "1.29 s",
+   "WAV/Modern15.wav": "1.29 s",
+   "WAV/Modern16.wav": "1.29 s",
+   "WAV/Modern2.wav": "0.71 s",
+   "WAV/Modern3.wav": "0.71 s",
+   "WAV/Modern4.wav": "0.68 s",
+   "WAV/Modern5.wav": "1.29 s",
+   "WAV/Modern6.wav": "1.29 s",
+   "WAV/Modern7.wav": "1.29 s",
+   "WAV/Modern8.wav": "1.29 s",
+   "WAV/Modern9.wav": "1.29 s",
+   "WAV/Retro1.wav": "0.75 s",
+   "WAV/Retro10.wav": "1.29 s",
+   "WAV/Retro11.wav": "1.29 s",
+   "WAV/Retro12.wav": "1.29 s",
+   "WAV/Retro2.wav": "0.75 s",
+   "WAV/Retro3.wav": "1.29 s",
+   "WAV/Retro4.wav": "1.29 s",
+   "WAV/Retro5.wav": "1.28 s",
+   "WAV/Retro6.wav": "1.29 s",
+   "WAV/Retro7.wav": "1.29 s",
+   "WAV/Retro8.wav": "1.29 s",
+   "WAV/Retro9.wav": "1.29 s",
+   "WAV/Wood Block1.wav": "1.29 s",
+   "WAV/Wood Block2.wav": "1.29 s",
+   "WAV/Wood Block3.wav": "1.29 s"
+  }
+ },
+ {
+  "id": "superrare/dabolka__sfx-pack-4-free",
+  "source": "superrare",
+  "title": "Sfx pack 4 free",
+  "author": "dabolka",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/dabolka__sfx-pack-4-free/",
+  "license_file": "packs/dabolka__sfx-pack-4-free/LICENSE.txt",
+  "page": "https://dabolka.itch.io/sfx-pack-4-free",
+  "look": "pixel",
+  "view": "",
+  "tile_px": 0,
+  "tags": "2d 8-bit asset-pack music pixel-art sound-effects 70 sound effects, wav format",
+  "skip": "^pack\\.json$|^from the maker/",
+  "credit": "CC-BY-4.0",
+  "facts": {
+   "Coin/Pickup_Coin.wav": "0.45 s",
+   "Coin/Pickup_Coin10.wav": "0.12 s",
+   "Coin/Pickup_Coin2.wav": "0.2 s",
+   "Coin/Pickup_Coin3.wav": "0.46 s",
+   "Coin/Pickup_Coin4.wav": "0.13 s",
+   "Coin/Pickup_Coin5.wav": "0.28 s",
+   "Coin/Pickup_Coin6.wav": "0.26 s",
+   "Coin/Pickup_Coin7.wav": "0.23 s",
+   "Coin/Pickup_Coin8.wav": "0.12 s",
+   "Coin/Pickup_Coin9.wav": "0.3 s",
+   "Explosion/Explosion.wav": "0.53 s",
+   "Explosion/Explosion10.wav": "0.63 s",
+   "Explosion/Explosion2.wav": "0.39 s",
+   "Explosion/Explosion3.wav": "0.45 s",
+   "Explosion/Explosion4.wav": "0.37 s",
+   "Explosion/Explosion5.wav": "0.76 s",
+   "Explosion/Explosion6.wav": "0.3 s",
+   "Explosion/Explosion7.wav": "0.71 s",
+   "Explosion/Explosion8.wav": "0.19 s",
+   "Explosion/Explosion9.wav": "0.12 s",
+   "Hit/Hit_Hurt.wav": "0.12 s",
+   "Hit/Hit_Hurt10.wav": "0.19 s",
+   "Hit/Hit_Hurt2.wav": "0.12 s",
+   "Hit/Hit_Hurt3.wav": "0.19 s",
+   "Hit/Hit_Hurt4.wav": "0.12 s",
+   "Hit/Hit_Hurt5.wav": "0.26 s",
+   "Hit/Hit_Hurt6.wav": "0.2 s",
+   "Hit/Hit_Hurt7.wav": "0.14 s",
+   "Hit/Hit_Hurt8.wav": "0.12 s",
+   "Hit/Hit_Hurt9.wav": "0.25 s",
+   "Jump/Jump1.wav": "0.2 s",
+   "Jump/Jump10.wav": "0.2 s",
+   "Jump/Jump2.wav": "0.2 s",
+   "Jump/Jump3.wav": "0.25 s",
+   "Jump/Jump4.wav": "0.39 s",
+   "Jump/Jump5.wav": "0.43 s",
+   "Jump/Jump6.wav": "0.32 s",
+   "Jump/Jump7.wav": "0.2 s",
+   "Jump/Jump8.wav": "0.45 s",
+   "Jump/Jump9.wav": "0.36 s",
+   "PowerUp/Powerup.wav": "0.33 s",
+   "PowerUp/Powerup10.wav": "0.36 s",
+   "PowerUp/Powerup2.wav": "0.68 s",
+   "PowerUp/Powerup3.wav": "0.73 s",
+   "PowerUp/Powerup4.wav": "0.75 s",
+   "PowerUp/Powerup5.wav": "0.22 s",
+   "PowerUp/Powerup6.wav": "0.66 s",
+   "PowerUp/Powerup7.wav": "0.3 s",
+   "PowerUp/Powerup8.wav": "0.42 s",
+   "PowerUp/Powerup9.wav": "0.33 s",
+   "Select/Blip_Select.wav": "0.14 s",
+   "Select/Blip_Select10.wav": "0.16 s",
+   "Select/Blip_Select2.wav": "0.12 s",
+   "Select/Blip_Select3.wav": "0.14 s",
+   "Select/Blip_Select4.wav": "0.15 s",
+   "Select/Blip_Select5.wav": "0.12 s",
+   "Select/Blip_Select6.wav": "0.13 s",
+   "Select/Blip_Select7.wav": "0.12 s",
+   "Select/Blip_Select8.wav": "0.12 s",
+   "Select/Blip_Select9.wav": "0.12 s",
+   "Shoot/Laser_Shoot.wav": "0.54 s",
+   "Shoot/Laser_Shoot10.wav": "0.12 s",
+   "Shoot/Laser_Shoot2.wav": "0.51 s",
+   "Shoot/Laser_Shoot3.wav": "0.46 s",
+   "Shoot/Laser_Shoot4.wav": "0.35 s",
+   "Shoot/Laser_Shoot5.wav": "0.23 s",
+   "Shoot/Laser_Shoot6.wav": "0.26 s",
+   "Shoot/Laser_Shoot7.wav": "0.21 s",
+   "Shoot/Laser_Shoot8.wav": "0.16 s",
+   "Shoot/Laser_Shoot9.wav": "0.18 s"
+  }
+ },
+ {
+  "id": "superrare/daniel-jurys__psx-derelict-furniture",
+  "source": "superrare",
+  "title": "PSX Derelict Furniture",
+  "author": "Daniel Jurys",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/daniel-jurys__psx-derelict-furniture/",
+  "license_file": "packs/daniel-jurys__psx-derelict-furniture/LICENSE.txt",
+  "page": "https://daniel-jurys.itch.io/psx-derelict-furniture",
+  "look": "lowpoly",
+  "view": "3d",
+  "tile_px": 0,
+  "tags": "3d asset-pack dark furniture horror low-poly psx retro textures Old/Decrepit Furnishings",
+  "skip": "^pack\\.json$|^from the maker/",
+  "models": {
+   "chair": [
+    348,
+    [
+     0.5,
+     1.025,
+     0.5
+    ]
+   ],
+   "couch": [
+    178,
+    [
+     0.907,
+     0.85,
+     1.6
+    ]
+   ],
+   "fridge": [
+    12,
+    [
+     0.84,
+     1.9,
+     0.98
+    ]
+   ],
+   "mattress": [
+    44,
+    [
+     1.824,
+     0.152,
+     1.064
+    ]
+   ],
+   "shelf": [
+    224,
+    [
+     0.4,
+     1.6,
+     1.0
+    ]
+   ],
+   "vase": [
+    242,
+    [
+     0.304,
+     0.289,
+     0.378
+    ]
+   ]
+  }
+ },
+ {
+  "id": "superrare/datagoblin__monogram",
+  "source": "superrare",
+  "title": "monogram",
+  "author": "datagoblin",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/datagoblin__monogram/",
+  "license_file": "packs/datagoblin__monogram/LICENSE.txt",
+  "page": "https://datagoblin.itch.io/monogram",
+  "look": "pixel",
+  "view": "",
+  "tile_px": 0,
+  "tags": "8-bit asset-pack assets fonts pico-8 pixel-art pixel-font retro ttf user-interface elegant monospace pixel font",
+  "skip": "^pack\\.json$|^from the maker/"
+ },
+ {
+  "id": "superrare/davidjalbert__low-poly-people",
+  "source": "superrare",
+  "title": "Low Poly People",
+  "author": "David Jalbert",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/davidjalbert__low-poly-people/",
+  "license_file": "packs/davidjalbert__low-poly-people/LICENSE.txt",
+  "page": "https://davidjalbert.itch.io/low-poly-people",
+  "look": "lowpoly",
+  "view": "3d",
+  "tile_px": 0,
+  "tags": "3d asset-pack blender characters fbx gltf human humanoid low-poly unity A set of 18 low poly characters of various body types and genders, rigged.",
+  "skip": "^pack\\.json$|^from the maker/",
+  "credit": "CC-BY-4.0",
+  "models": {
+   "fat-man-a": [
+    1174,
+    [
+     2.088,
+     1.824,
+     0.665
+    ]
+   ],
+   "fat-man-b": [
+    1122,
+    [
+     2.088,
+     1.797,
+     0.743
+    ]
+   ],
+   "fat-man-c": [
+    1090,
+    [
+     2.088,
+     1.728,
+     0.618
+    ]
+   ],
+   "fat-woman-a": [
+    1216,
+    [
+     2.088,
+     1.838,
+     0.637
+    ]
+   ],
+   "fat-woman-b": [
+    1078,
+    [
+     2.088,
+     1.814,
+     0.677
+    ]
+   ],
+   "fat-woman-c": [
+    1192,
+    [
+     2.088,
+     1.959,
+     0.686
+    ]
+   ],
+   "normal-man-a": [
+    1150,
+    [
+     2.062,
+     1.85,
+     0.503
+    ]
+   ],
+   "normal-man-b": [
+    1154,
+    [
+     2.062,
+     1.869,
+     0.617
+    ]
+   ],
+   "normal-man-c": [
+    1124,
+    [
+     2.062,
+     1.85,
+     0.507
+    ]
+   ],
+   "normal-woman-a": [
+    1198,
+    [
+     2.062,
+     1.877,
+     0.567
+    ]
+   ],
+   "normal-woman-b": [
+    1166,
+    [
+     2.062,
+     1.901,
+     0.581
+    ]
+   ],
+   "normal-woman-c": [
+    1298,
+    [
+     2.062,
+     1.896,
+     0.638
+    ]
+   ],
+   "strong-man-a": [
+    1082,
+    [
+     2.374,
+     2.054,
+     0.498
+    ]
+   ],
+   "strong-man-b": [
+    1148,
+    [
+     2.374,
+     2.034,
+     0.593
+    ]
+   ],
+   "strong-man-c": [
+    1136,
+    [
+     2.374,
+     1.987,
+     0.498
+    ]
+   ],
+   "strong-woman-a": [
+    1206,
+    [
+     2.374,
+     2.079,
+     0.624
+    ]
+   ],
+   "strong-woman-b": [
+    1130,
+    [
+     2.374,
+     2.044,
+     0.563
+    ]
+   ],
+   "strong-woman-c": [
+    1214,
+    [
+     2.374,
+     2.053,
+     0.652
+    ]
+   ]
+  },
+  "facts": {
+   "fat-man-a": "rigged",
+   "fat-man-b": "rigged",
+   "fat-man-c": "rigged",
+   "fat-woman-a": "rigged",
+   "fat-woman-b": "rigged",
+   "fat-woman-c": "rigged",
+   "normal-man-a": "rigged",
+   "normal-man-b": "rigged",
+   "normal-man-c": "rigged",
+   "normal-woman-a": "rigged",
+   "normal-woman-b": "rigged",
+   "normal-woman-c": "rigged",
+   "strong-man-a": "rigged",
+   "strong-man-b": "rigged",
+   "strong-man-c": "rigged",
+   "strong-woman-a": "rigged",
+   "strong-woman-b": "rigged",
+   "strong-woman-c": "rigged"
+  }
+ },
+ {
+  "id": "superrare/devilsworkshop__low-poly-dice-game-asset-pack",
+  "source": "superrare",
+  "title": "Low Poly Dice Pack",
+  "author": "Devil\u2019s Workshop",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/devilsworkshop__low-poly-dice-game-asset-pack/",
+  "license_file": "packs/devilsworkshop__low-poly-dice-game-asset-pack/LICENSE.txt",
+  "page": "https://devilsworkshop.itch.io/low-poly-dice-game-asset-pack",
+  "look": "lowpoly",
+  "view": "3d",
+  "tile_px": 0,
+  "tags": "3d ar casino dice isometric luck rolling turn-based virtual-reality Free 3D Game Assets for Commercial, and Non-Commercial Use.",
+  "skip": "^pack\\.json$|^from the maker/",
+  "credit": "CC-BY-4.0",
+  "models": {
+   "diceCup_standardv1.1/diceCup_standard/diceCup_standard": [
+    116,
+    [
+     0.192,
+     0.228,
+     0.192
+    ]
+   ],
+   "starter_3d_dice_packv1.1/starter_3d_dice_pack/dice_black": [
+    2172,
+    [
+     0.05,
+     0.05,
+     0.05
+    ]
+   ],
+   "starter_3d_dice_packv1.1/starter_3d_dice_pack/dice_blue": [
+    2172,
+    [
+     0.05,
+     0.05,
+     0.05
+    ]
+   ],
+   "starter_3d_dice_packv1.1/starter_3d_dice_pack/dice_blueDark": [
+    2172,
+    [
+     0.05,
+     0.05,
+     0.05
+    ]
+   ],
+   "starter_3d_dice_packv1.1/starter_3d_dice_pack/dice_green": [
+    2172,
+    [
+     0.05,
+     0.05,
+     0.05
+    ]
+   ],
+   "starter_3d_dice_packv1.1/starter_3d_dice_pack/dice_orange": [
+    2172,
+    [
+     0.05,
+     0.05,
+     0.05
+    ]
+   ],
+   "starter_3d_dice_packv1.1/starter_3d_dice_pack/dice_purple": [
+    2172,
+    [
+     0.05,
+     0.05,
+     0.05
+    ]
+   ],
+   "starter_3d_dice_packv1.1/starter_3d_dice_pack/dice_red": [
+    2172,
+    [
+     0.05,
+     0.05,
+     0.05
+    ]
+   ],
+   "starter_3d_dice_packv1.1/starter_3d_dice_pack/dice_white": [
+    2172,
+    [
+     0.05,
+     0.05,
+     0.05
+    ]
+   ],
+   "starter_3d_dice_packv1.1/starter_3d_dice_pack/dice_yellow": [
+    2172,
+    [
+     0.05,
+     0.05,
+     0.05
+    ]
+   ]
+  }
+ },
+ {
+  "id": "superrare/drillimpact__psx-first-person-arms-free",
+  "source": "superrare",
+  "title": "PSX First Person Arms",
+  "author": "Drillimpact",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/drillimpact__psx-first-person-arms-free/",
+  "license_file": "packs/drillimpact__psx-first-person-arms-free/LICENSE.txt",
+  "page": "https://drillimpact.itch.io/psx-first-person-arms-free",
+  "look": "lowpoly",
+  "view": "3d",
+  "tile_px": 0,
+  "tags": "3d first-person fps horror ps2 psx retro Low-Poly First Person Arms Rig in PS1/PS2 Graphics Style (CC0)",
+  "skip": "^pack\\.json$|^from the maker/",
+  "models": {
+   "arms_rig": [
+    1176,
+    [
+     1.678,
+     0.488,
+     0.178
+    ]
+   ]
+  },
+  "facts": {
+   "arms_rig": "rigged, clips: finger_gun_broken, finger_gun_fire, finger_gun_fix, finger_gun_idle, grab.L, grab.R, guard_draw, guard_idle, jab.L, jab.R, knife_draw, knife_hit_01, knife_hit_02, knife_idle, push.L, push.R, relax, rest"
+  }
+ },
+ {
+  "id": "superrare/eliseastoria__vn-fem-voice-pack",
+  "source": "superrare",
+  "title": "Free VN Fem Voice Pack",
+  "author": "Elise Astoria",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/eliseastoria__vn-fem-voice-pack/",
+  "license_file": "packs/eliseastoria__vn-fem-voice-pack/LICENSE.txt",
+  "page": "https://eliseastoria.itch.io/vn-fem-voice-pack",
+  "look": "",
+  "view": "",
+  "tile_px": 0,
+  "tags": "dating-sim female-protagonist voice-acting 126 Free Voiced lines/sounds from one VA with likely more to come",
+  "skip": "^pack\\.json$|^from the maker/",
+  "credit": "CC-BY-4.0",
+  "kind": "voice",
+  "facts": {
+   "Wav/Alright.wav": "1.67 s",
+   "Wav/and what exactly.wav": "3.1 s",
+   "Wav/and.wav": "0.95 s",
+   "Wav/Are you busy.wav": "1.3 s",
+   "Wav/Are you ready.wav": "1.3 s",
+   "Wav/As if i care.wav": "2 s",
+   "Wav/Aw man-2.wav": "2.28 s",
+   "Wav/Aw man.wav": "1.9 s",
+   "Wav/aww neg.wav": "1.22 s",
+   "Wav/aww pos.wav": "1.44 s",
+   "Wav/But I love you.wav": "2.09 s",
+   "Wav/Bye.wav": "1.3 s",
+   "Wav/Byee.wav": "1.53 s",
+   "Wav/come on.wav": "1.86 s",
+   "Wav/Did you need something.wav": "1.17 s",
+   "Wav/Do you have a moment.wav": "1.86 s",
+   "Wav/Do you think so.wav": "1.49 s",
+   "Wav/Excuse me-2.wav": "1.9 s",
+   "Wav/Excuse me.wav": "1.9 s",
+   "Wav/For real.wav": "1.11 s",
+   "Wav/Good Afternoon-2.wav": "1.53 s",
+   "Wav/Good Afternoon.wav": "1.21 s",
+   "Wav/Good Bye.wav": "1.3 s",
+   "Wav/Good Morning-2.wav": "1.35 s",
+   "Wav/Good Morning-3.wav": "1.35 s",
+   "Wav/Good Morning.wav": "1.72 s",
+   "Wav/Hello.wav": "1.44 s",
+   "Wav/Hey there.wav": "1.21 s",
+   "Wav/Hi.wav": "1.72 s",
+   "Wav/how are you.wav": "1.9 s",
+   "Wav/How dare you.wav": "1.67 s",
+   "Wav/huh-2.wav": "1.15 s",
+   "Wav/Huh.wav": "1.58 s",
+   "Wav/i apologize.wav": "2.14 s",
+   "Wav/I can't forgive this.wav": "2.09 s",
+   "Wav/I can't forgive you.wav": "2.04 s",
+   "Wav/I can't take it anymore.wav": "2.69 s",
+   "Wav/I give i give.wav": "2.46 s",
+   "Wav/I hate you-2.wav": "2 s",
+   "Wav/I hate you.wav": "1.53 s",
+   "Wav/I killed them.wav": "1.76 s",
+   "Wav/I love you.wav": "1.39 s",
+   "Wav/I loved you-2.wav": "1.63 s",
+   "Wav/I loved you.wav": "1.67 s",
+   "Wav/I want to change.wav": "1.86 s",
+   "Wav/I'm heading home.wav": "1.81 s",
+   "Wav/I'm sorry.wav": "1.44 s",
+   "Wav/Il give it a shot.wav": "1.49 s",
+   "Wav/Im confused.wav": "1.44 s",
+   "Wav/Im really really sorry.wav": "2.41 s",
+   "Wav/Is no one here.wav": "2.09 s",
+   "Wav/Is something wrong.wav": "1.86 s",
+   "Wav/Laugh-2.wav": "1.39 s",
+   "Wav/Laugh-3.wav": "1.49 s",
+   "Wav/Laugh.wav": "2.32 s",
+   "Wav/Let me explain.wav": "1.63 s",
+   "Wav/Let's Do it.wav": "1.58 s",
+   "Wav/Let's go home.wav": "2.09 s",
+   "Wav/Maybe .wav": "1.11 s",
+   "Wav/Maybe-2.wav": "1.21 s",
+   "Wav/Maybe.wav": "1.58 s",
+   "Wav/Mhm.wav": "1.3 s",
+   "Wav/Mornin.wav": "1.39 s",
+   "Wav/Morning.wav": "1.11 s",
+   "Wav/Nah.wav": "1.44 s",
+   "Wav/No 2.wav": "1.35 s",
+   "Wav/No thats wrong 1.wav": "1.95 s",
+   "Wav/no you fucking idiot.wav": "2.15 s",
+   "Wav/no-2.wav": "1.45 s",
+   "Wav/No-3.wav": "0.96 s",
+   "Wav/No.wav": "1.21 s",
+   "Wav/Oh i can't take it anymore.wav": "2.93 s",
+   "Wav/Oh my phone.wav": "1.76 s",
+   "Wav/oh whatever come on.wav": "2.93 s",
+   "Wav/Oh.wav": "0.91 s",
+   "Wav/OK.wav": "0.98 s",
+   "Wav/Perhaps.wav": "1.53 s",
+   "Wav/right.wav": "1.06 s",
+   "Wav/See look.wav": "1.58 s",
+   "Wav/See you later.wav": "1.35 s",
+   "Wav/sigh-2.wav": "2.06 s",
+   "Wav/sigh-3.wav": "2.31 s",
+   "Wav/sigh-4.wav": "1.15 s",
+   "Wav/Sigh.wav": "1.9 s",
+   "Wav/small scream-2.wav": "1.11 s",
+   "Wav/small scream.wav": "0.98 s",
+   "Wav/sniffle.wav": "2.55 s",
+   "Wav/So that's how it is.wav": "2.09 s",
+   "Wav/Sweetheart.wav": "1.16 s",
+   "Wav/Thank you so much 2.wav": "2.04 s",
+   "Wav/Thank you so much.wav": "1.81 s",
+   "Wav/Thank you.wav": "1.39 s",
+   "Wav/Thats the jist of it.wav": "1.53 s",
+   "Wav/thats.wav": "1.76 s",
+   "Wav/this is  ridiculous.wav": "2.74 s",
+   "Wav/this seems dangerous.wav": "2.32 s",
+   "Wav/This sucks.wav": "1.95 s",
+   "Wav/To tell you the truth.wav": "2.37 s",
+   "Wav/True.wav": "1.27 s",
+   "Wav/uh wait what.wav": "1.32 s",
+   "Wav/uh.wav": "1.63 s",
+   "Wav/um-2.wav": "1.49 s",
+   "Wav/Um.wav": "1.39 s",
+   "Wav/Wanna look around.wav": "1.58 s",
+   "Wav/we talked about this.wav": "2.32 s",
+   "Wav/Well-2.wav": "1.58 s",
+   "Wav/Well.wav": "1.53 s",
+   "Wav/What -2.wav": "1.58 s",
+   "Wav/What .wav": "1.39 s",
+   "Wav/What do ya think.wav": "1.81 s",
+   "Wav/what is wrong with you.wav": "1.92 s",
+   "Wav/what the fuck-2.wav": "1.74 s",
+   "Wav/what the fuck.wav": "1.67 s",
+   "Wav/what was that 2.wav": "1.53 s",
+   "Wav/what was that-2.wav": "1.53 s",
+   "Wav/What was that.wav": "2.14 s",
+   "Wav/What.wav": "0.98 s",
+   "Wav/whaterver come on.wav": "2.1 s",
+   "Wav/whatever.wav": "1.9 s",
+   "Wav/whats wrong.wav": "0.86 s",
+   "Wav/Why don't we try-2.wav": "1.67 s",
+   "Wav/Why don't we try.wav": "2.69 s",
+   "Wav/Yeah.wav": "1.11 s",
+   "Wav/you got it.wav": "1.39 s",
+   "Wav/you ok.wav": "1.72 s",
+   "Wav/you should of been the one to die.wav": "2.41 s"
+  }
+ },
+ {
+  "id": "superrare/farbeyond-studio__heart-of-sin",
+  "source": "superrare",
+  "title": "FREE Music: Heart Of Sin | DARK & EPIC Soundtrack",
+  "author": "FarBeyond Studio",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/farbeyond-studio__heart-of-sin/",
+  "license_file": "packs/farbeyond-studio__heart-of-sin/LICENSE.txt",
+  "page": "https://farbeyond-studio.itch.io/heart-of-sin",
+  "look": "",
+  "view": "",
+  "tile_px": 0,
+  "tags": "music loop epic dark fantasy Epic music loop for dark fantasy games.",
+  "skip": "^pack\\.json$|^from the maker/",
+  "credit": "CC-BY-4.0",
+  "facts": {
+   "FarBeyond Studio - Heart Of Sin - Loop Version (CC-BY).ogg": "268.7 s"
+  }
+ },
+ {
+  "id": "superrare/fatalexit__dark-dragon-royalty-free-cca-chiptune-music-for-games",
+  "source": "superrare",
+  "title": "Dark Dragon - Royalty Free CCA Chiptune Music For Games",
+  "author": "Fatal Exit",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/fatalexit__dark-dragon-royalty-free-cca-chiptune-music-for-games/",
+  "license_file": "packs/fatalexit__dark-dragon-royalty-free-cca-chiptune-music-for-games/LICENSE.txt",
+  "page": "https://fatalexit.itch.io/dark-dragon-royalty-free-cca-chiptune-music-for-games",
+  "look": "",
+  "view": "",
+  "tile_px": 0,
+  "tags": "16-bit 8-bit boss-battle chiptune epic fantasy indie music retro A royalty free piece of Chiptune soundtrack music. In my series of royalty free library music for game developers.",
+  "skip": "^pack\\.json$|^from the maker/",
+  "credit": "CC-BY-4.0",
+  "facts": {
+   "Dark Dragon.ogg": "80 s"
+  }
+ },
+ {
+  "id": "superrare/felixstrefter__medieval-voxel-assets",
+  "source": "superrare",
+  "title": "Medieval Voxel Assets",
+  "author": "Felix Strefter",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/felixstrefter__medieval-voxel-assets/",
+  "license_file": "packs/felixstrefter__medieval-voxel-assets/LICENSE.txt",
+  "page": "https://felixstrefter.itch.io/medieval-voxel-assets",
+  "look": "lowpoly",
+  "view": "3d",
+  "tile_px": 0,
+  "tags": "3d asset-pack godot low-poly medieval unity unreal-engine voxel Medieval voxel models: houses, walls, flags, banners, market and farm things.",
+  "skip": "^pack\\.json$|^from the maker/",
+  "models": {
+   "GTLF/Bridges/Bridge_Big_Body": [
+    2636,
+    [
+     7.0,
+     10.2,
+     12.0
+    ]
+   ],
+   "GTLF/Bridges/Bridge_Big_In_Out": [
+    486,
+    [
+     7.0,
+     10.2,
+     3.0
+    ]
+   ],
+   "GTLF/Bridges/Bridge_Low_Body": [
+    2290,
+    [
+     7.0,
+     6.2,
+     12.0
+    ]
+   ],
+   "GTLF/Bridges/Bridge_Low_In_Out": [
+    472,
+    [
+     7.0,
+     6.2,
+     3.0
+    ]
+   ],
+   "GTLF/Bridges/Bridge_Medium_Body": [
+    2478,
+    [
+     7.0,
+     8.2,
+     12.0
+    ]
+   ],
+   "GTLF/Bridges/Bridge_Medium_In_Out": [
+    480,
+    [
+     7.0,
+     8.2,
+     3.0
+    ]
+   ],
+   "GTLF/Flags And Banners/Banners/Base_Banner_Blue": [
+    316,
+    [
+     1.7,
+     3.7,
+     0.3
+    ]
+   ],
+   "GTLF/Flags And Banners/Banners/Base_Banner_Green": [
+    314,
+    [
+     1.7,
+     3.7,
+     0.3
+    ]
+   ],
+   "GTLF/Flags And Banners/Banners/Base_Banner_Red": [
+    320,
+    [
+     1.7,
+     3.7,
+     0.3
+    ]
+   ],
+   "GTLF/Flags And Banners/Banners/Simple_Banner_Blue": [
+    290,
+    [
+     1.6,
+     2.5,
+     0.3
+    ]
+   ],
+   "GTLF/Flags And Banners/Banners/Simple_Banner_Green": [
+    276,
+    [
+     1.6,
+     2.5,
+     0.3
+    ]
+   ],
+   "GTLF/Flags And Banners/Banners/Simple_Banner_Red": [
+    288,
+    [
+     1.6,
+     2.5,
+     0.3
+    ]
+   ],
+   "GTLF/Flags And Banners/Flags/Flag_Large_Blue": [
+    264,
+    [
+     2.1,
+     3.7,
+     0.3
+    ]
+   ],
+   "GTLF/Flags And Banners/Flags/Flag_Large_Green": [
+    264,
+    [
+     2.1,
+     3.7,
+     0.3
+    ]
+   ],
+   "GTLF/Flags And Banners/Flags/Flag_Large_Red": [
+    264,
+    [
+     2.1,
+     3.7,
+     0.3
+    ]
+   ],
+   "GTLF/Flags And Banners/Flags/Flag_Small_Blue": [
+    104,
+    [
+     0.9,
+     1.5,
+     0.3
+    ]
+   ],
+   "GTLF/Flags And Banners/Flags/Flag_Small_Green": [
+    104,
+    [
+     0.9,
+     1.5,
+     0.3
+    ]
+   ],
+   "GTLF/Flags And Banners/Flags/Flag_Small_Red": [
+    104,
+    [
+     0.9,
+     1.5,
+     0.3
+    ]
+   ],
+   "GTLF/Houses/House_1": [
+    3450,
+    [
+     6.5,
+     4.0,
+     6.4
+    ]
+   ],
+   "GTLF/Houses/House_2": [
+    2726,
+    [
+     4.8,
+     5.2,
+     6.1
+    ]
+   ],
+   "GTLF/Houses/House_3": [
+    3044,
+    [
+     4.1,
+     6.7,
+     4.0
+    ]
+   ],
+   "GTLF/Lamps/Lamp_Ground_Large": [
+    468,
+    [
+     0.7,
+     1.7,
+     0.7
+    ]
+   ],
+   "GTLF/Lamps/Lamp_Ground_Small": [
+    468,
+    [
+     0.7,
+     1.4,
+     0.7
+    ]
+   ],
+   "GTLF/Lamps/Lamp_Roof_Large": [
+    488,
+    [
+     0.7,
+     1.6,
+     0.7
+    ]
+   ],
+   "GTLF/Lamps/Lamp_Roof_Small": [
+    488,
+    [
+     0.7,
+     1.3,
+     0.7
+    ]
+   ],
+   "GTLF/Lamps/Lamp_Wall": [
+    328,
+    [
+     0.7,
+     0.6,
+     0.8
+    ]
+   ],
+   "GTLF/Others/Arc": [
+    754,
+    [
+     5.4,
+     5.6,
+     2.0
+    ]
+   ],
+   "GTLF/Others/Cart_Inclined": [
+    1448,
+    [
+     2.0,
+     1.4,
+     3.1
+    ]
+   ],
+   "GTLF/Others/Cart_Straight": [
+    668,
+    [
+     1.9,
+     1.1,
+     3.1
+    ]
+   ],
+   "GTLF/Others/Entrance_Bridge_Close": [
+    648,
+    [
+     4.0,
+     4.4,
+     1.7
+    ]
+   ],
+   "GTLF/Others/Entrance_Bridge_MidOpen": [
+    1120,
+    [
+     4.0,
+     4.2,
+     4.3
+    ]
+   ],
+   "GTLF/Others/Entrance_Bridge_Open": [
+    1080,
+    [
+     4.0,
+     4.2,
+     4.9
+    ]
+   ],
+   "GTLF/Others/Kiosk": [
+    2940,
+    [
+     4.2,
+     4.8,
+     6.0
+    ]
+   ],
+   "GTLF/Others/Letters": [
+    324,
+    [
+     2.0,
+     1.2,
+     0.5
+    ]
+   ],
+   "GTLF/Others/Sing_Post": [
+    98,
+    [
+     0.8,
+     1.6,
+     0.5
+    ]
+   ],
+   "GTLF/Shops/Shop_Closed": [
+    706,
+    [
+     2.8,
+     2.3,
+     2.4
+    ]
+   ],
+   "GTLF/Shops/Shop_Simple": [
+    252,
+    [
+     2.4,
+     2.0,
+     2.0
+    ]
+   ],
+   "GTLF/Towers/Tower_Complex": [
+    2290,
+    [
+     6.0,
+     7.2,
+     6.0
+    ]
+   ],
+   "GTLF/Towers/Tower_Door": [
+    104,
+    [
+     1.6,
+     1.8,
+     0.4
+    ]
+   ],
+   "GTLF/Towers/Tower_Simple": [
+    1160,
+    [
+     6.0,
+     7.2,
+     6.0
+    ]
+   ],
+   "GTLF/Towers/Tower_Window_Large_Off": [
+    80,
+    [
+     1.6,
+     1.0,
+     0.2
+    ]
+   ],
+   "GTLF/Towers/Tower_Window_Large_On": [
+    72,
+    [
+     1.6,
+     1.0,
+     0.2
+    ]
+   ],
+   "GTLF/Towers/Tower_Window_Small_Off": [
+    88,
+    [
+     1.0,
+     1.0,
+     0.2
+    ]
+   ],
+   "GTLF/Towers/Tower_Window_Small_On": [
+    88,
+    [
+     1.0,
+     1.0,
+     0.2
+    ]
+   ],
+   "GTLF/Walls/Wall_Entrance": [
+    10948,
+    [
+     12.0,
+     10.7,
+     4.8
+    ]
+   ],
+   "GTLF/Walls/Wall_Entrance_Door": [
+    500,
+    [
+     3.2,
+     4.6,
+     0.2
+    ]
+   ],
+   "GTLF/Walls/Wall_L_Ext": [
+    1140,
+    [
+     6.0,
+     3.7,
+     5.2
+    ]
+   ],
+   "GTLF/Walls/Wall_L_Int": [
+    1420,
+    [
+     5.2,
+     3.7,
+     6.0
+    ]
+   ],
+   "GTLF/Walls/Wall_Ladder": [
+    242,
+    [
+     0.8,
+     3.0,
+     0.5
+    ]
+   ],
+   "GTLF/Walls/Wall_Simple": [
+    1014,
+    [
+     6.0,
+     3.7,
+     3.5
+    ]
+   ],
+   "GTLF/Walls/Wall_Simple_Windows": [
+    1456,
+    [
+     6.0,
+     3.7,
+     3.5
+    ]
+   ],
+   "GTLF/Walls/Wall_Stairs": [
+    1228,
+    [
+     4.1,
+     3.2,
+     1.1
+    ]
+   ]
+  }
+ },
+ {
+  "id": "superrare/finalbossblues__openrtp-tiles",
+  "source": "superrare",
+  "title": "Open RPG Fantasy Tilesets",
+  "author": "finalbossblues",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/finalbossblues__openrtp-tiles/",
+  "license_file": "packs/finalbossblues__openrtp-tiles/LICENSE.txt",
+  "page": "https://finalbossblues.itch.io/openrtp-tiles",
+  "look": "pixel",
+  "view": "topdown",
+  "tile_px": 16,
+  "tags": "pixel-art rpgmaker A collection of pixel tiles inspired by classic RPG Maker.",
+  "skip": "^pack\\.json$|^from the maker/",
+  "kind": "tileset"
+ },
+ {
+  "id": "superrare/foozlecc__void-fleet-pack-1",
+  "source": "superrare",
+  "title": "Void - Fleet Pack 1 - Kla'ed",
+  "author": "Foozle",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/foozlecc__void-fleet-pack-1/",
+  "license_file": "packs/foozlecc__void-fleet-pack-1/LICENSE.txt",
+  "page": "https://foozlecc.itch.io/void-fleet-pack-1",
+  "look": "pixel",
+  "view": "topdown",
+  "tile_px": 0,
+  "tags": "2d animation pixel-art space spaceship sprites Epic animated 8 space ship pack with effects. - Works well with all the Void assets!",
+  "skip": "^pack\\.json$|^from the maker/"
+ },
+ {
+  "id": "superrare/foozlecc__void-fleet-pack-2",
+  "source": "superrare",
+  "title": "Void - Fleet Pack 2 - Nairan",
+  "author": "Foozle",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/foozlecc__void-fleet-pack-2/",
+  "license_file": "packs/foozlecc__void-fleet-pack-2/LICENSE.txt",
+  "page": "https://foozlecc.itch.io/void-fleet-pack-2",
+  "look": "pixel",
+  "view": "topdown",
+  "tile_px": 0,
+  "tags": "2d animation pixel-art space spaceship sprites Epic animated 8 space ship pack with effects. - Works well with all the Void assets!",
+  "skip": "^pack\\.json$|^from the maker/"
+ },
+ {
+  "id": "superrare/foozlecc__void-fleet-pack-3",
+  "source": "superrare",
+  "title": "Void - Fleet Pack 3 - Nautolan",
+  "author": "Foozle",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/foozlecc__void-fleet-pack-3/",
+  "license_file": "packs/foozlecc__void-fleet-pack-3/LICENSE.txt",
+  "page": "https://foozlecc.itch.io/void-fleet-pack-3",
+  "look": "pixel",
+  "view": "topdown",
+  "tile_px": 0,
+  "tags": "2d animation pixel-art space spaceship sprites Epic animated 8 space ship pack with effects. - Works well with all the Void assets!",
+  "skip": "^pack\\.json$|^from the maker/"
+ },
+ {
+  "id": "superrare/foozlecc__void-main-ship",
+  "source": "superrare",
+  "title": "Void - Main Ship",
+  "author": "Foozle",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/foozlecc__void-main-ship/",
+  "license_file": "packs/foozlecc__void-main-ship/LICENSE.txt",
+  "page": "https://foozlecc.itch.io/void-main-ship",
+  "look": "pixel",
+  "view": "topdown",
+  "tile_px": 0,
+  "tags": "2d animation cc0 pixel-art space spaceship sprites Spaceship with animated engines, shields, and weapons - Works well with all the Void assets!",
+  "skip": "^pack\\.json$|^from the maker/"
+ },
+ {
+  "id": "superrare/franuka__rpg-townsfolk-pack",
+  "source": "superrare",
+  "title": "RPG townsfolk pack",
+  "author": "Franuka",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/franuka__rpg-townsfolk-pack/",
+  "license_file": "packs/franuka__rpg-townsfolk-pack/LICENSE.txt",
+  "page": "https://franuka.itch.io/rpg-townsfolk-pack",
+  "look": "pixel",
+  "view": "topdown",
+  "tile_px": 16,
+  "tags": "16-bit 2d action-rpg cute pixel-art retro sprites Free characters for top-down RPGs",
+  "skip": "^pack\\.json$|^from the maker/|^2x/",
+  "credit": "CC-BY-4.0"
+ },
+ {
+  "id": "superrare/ghostpixxells__pixelfood",
+  "source": "superrare",
+  "title": "Free Pixel foods",
+  "author": "ghostpixxells",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/ghostpixxells__pixelfood/",
+  "license_file": "packs/ghostpixxells__pixelfood/LICENSE.txt",
+  "page": "https://ghostpixxells.itch.io/pixelfood",
+  "look": "pixel",
+  "view": "",
+  "tile_px": 32,
+  "tags": "2d 32 dish food free icons meal pixel pixel-art free 32x32 pixel food icons",
+  "skip": "^pack\\.json$|^from the maker/",
+  "kind": "ui"
+ },
+ {
+  "id": "superrare/gimicko__pixel-patterns",
+  "source": "superrare",
+  "title": "FREE - \"Pixel Patterns\" - 16x16 + 32x32 Pixel-Art Patterns",
+  "author": "GiMiCkO",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/gimicko__pixel-patterns/",
+  "license_file": "packs/gimicko__pixel-patterns/LICENSE.txt",
+  "page": "https://gimicko.itch.io/pixel-patterns",
+  "look": "pixel",
+  "view": "",
+  "tile_px": 0,
+  "tags": "16x16 2d 32x32 aseprite asset-pack pattern pixel-art royalty-free tileset A free 16x16 + 32x32 pixel-art seamless pattern tileset",
+  "skip": "^pack\\.json$|^from the maker/",
+  "kind": "texture"
+ },
+ {
+  "id": "superrare/godgoldfear__low-poly-gems-pack-2",
+  "source": "superrare",
+  "title": "Low Poly gems pack 2",
+  "author": "godgoldfear",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/godgoldfear__low-poly-gems-pack-2/",
+  "license_file": "packs/godgoldfear__low-poly-gems-pack-2/LICENSE.txt",
+  "page": "https://godgoldfear.itch.io/low-poly-gems-pack-2",
+  "look": "lowpoly",
+  "view": "3d",
+  "tile_px": 0,
+  "tags": "3d blender fbx gems low-poly shadergraph unity A pack of 12 low-poly gems",
+  "skip": "^pack\\.json$|^from the maker/",
+  "credit": "CC-BY-4.0",
+  "models": {
+   "Meshes/gem1": [
+    18,
+    []
+   ],
+   "Meshes/gem10": [
+    12,
+    []
+   ],
+   "Meshes/gem11": [
+    8,
+    []
+   ],
+   "Meshes/gem12": [
+    32,
+    []
+   ],
+   "Meshes/gem2": [
+    276,
+    []
+   ],
+   "Meshes/gem3": [
+    96,
+    []
+   ],
+   "Meshes/gem4": [
+    24,
+    []
+   ],
+   "Meshes/gem5": [
+    44,
+    []
+   ],
+   "Meshes/gem6": [
+    32,
+    []
+   ],
+   "Meshes/gem7": [
+    40,
+    []
+   ],
+   "Meshes/gem8": [
+    42,
+    []
+   ],
+   "Meshes/gem9": [
+    52,
+    []
+   ]
+  },
+  "facts": {
+   "Meshes/gem1": "not in real size, 1 high in the file: scale it",
+   "Meshes/gem10": "not in real size, 1 high in the file: scale it",
+   "Meshes/gem11": "not in real size, 1 high in the file: scale it",
+   "Meshes/gem12": "not in real size, 1 high in the file: scale it",
+   "Meshes/gem2": "not in real size, 1 high in the file: scale it",
+   "Meshes/gem3": "not in real size, 1 high in the file: scale it",
+   "Meshes/gem4": "not in real size, 1 high in the file: scale it",
+   "Meshes/gem5": "not in real size, 1 high in the file: scale it",
+   "Meshes/gem6": "not in real size, 1 high in the file: scale it",
+   "Meshes/gem7": "not in real size, 1 high in the file: scale it",
+   "Meshes/gem8": "not in real size, 1 high in the file: scale it",
+   "Meshes/gem9": "not in real size, 1 high in the file: scale it"
+  }
+ },
+ {
+  "id": "superrare/grafxkid__seasonal-tilesets",
+  "source": "superrare",
+  "title": "Seasonal Tilesets",
+  "author": "GrafxKid",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/grafxkid__seasonal-tilesets/",
+  "license_file": "packs/grafxkid__seasonal-tilesets/LICENSE.txt",
+  "page": "https://grafxkid.itch.io/seasonal-tilesets",
+  "look": "pixel",
+  "view": "side",
+  "tile_px": 16,
+  "tags": "2d pixel-art tileset Basic tilesets for platforming games",
+  "skip": "^pack\\.json$|^from the maker/",
+  "kind": "tileset"
+ },
+ {
+  "id": "superrare/grafxkid__sprite-pack-7",
+  "source": "superrare",
+  "title": "Sprite Pack 7",
+  "author": "GrafxKid",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/grafxkid__sprite-pack-7/",
+  "license_file": "packs/grafxkid__sprite-pack-7/LICENSE.txt",
+  "page": "https://grafxkid.itch.io/sprite-pack-7",
+  "look": "pixel",
+  "view": "side",
+  "tile_px": 0,
+  "tags": "2d animated pixel-art 3 free characters with big attacks",
+  "skip": "^pack\\.json$|^from the maker/"
+ },
+ {
+  "id": "superrare/gualtierisgg__3d-low-poly-potions-and-flasks",
+  "source": "superrare",
+  "title": "3D Low Poly Potions and Flasks (3 Color variations)",
+  "author": "GualtierisGG",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/gualtierisgg__3d-low-poly-potions-and-flasks/",
+  "license_file": "packs/gualtierisgg__3d-low-poly-potions-and-flasks/LICENSE.txt",
+  "page": "https://gualtierisgg.itch.io/3d-low-poly-potions-and-flasks",
+  "look": "lowpoly",
+  "view": "3d",
+  "tile_px": 0,
+  "tags": "3d 3d-assets blender flasks low-poly lowpoly-flaks lowpoly-postions potions unity unreal-engine Red, Green and Blue Low Poly Flasks ready to be used in all kinds of projects!",
+  "skip": "^pack\\.json$|^from the maker/",
+  "models": {
+   "Blue Flasks/models/Blue_Potion_1(Label)": [
+    152,
+    [
+     0.132,
+     0.37,
+     0.114
+    ]
+   ],
+   "Blue Flasks/models/Blue_Potion_1": [
+    120,
+    [
+     0.132,
+     0.37,
+     0.114
+    ]
+   ],
+   "Blue Flasks/models/Blue_Potion_10(Label)": [
+    172,
+    [
+     0.23,
+     0.404,
+     0.136
+    ]
+   ],
+   "Blue Flasks/models/Blue_Potion_10": [
+    160,
+    [
+     0.23,
+     0.404,
+     0.136
+    ]
+   ],
+   "Blue Flasks/models/Blue_Potion_11": [
+    154,
+    [
+     0.18,
+     0.278,
+     0.208
+    ]
+   ],
+   "Blue Flasks/models/Blue_Potion_12": [
+    236,
+    [
+     0.236,
+     0.391,
+     0.194
+    ]
+   ],
+   "Blue Flasks/models/Blue_Potion_13(Label)": [
+    136,
+    [
+     0.18,
+     0.377,
+     0.156
+    ]
+   ],
+   "Blue Flasks/models/Blue_Potion_13": [
+    104,
+    [
+     0.18,
+     0.377,
+     0.156
+    ]
+   ],
+   "Blue Flasks/models/Blue_Potion_14(Label)": [
+    174,
+    [
+     0.131,
+     0.463,
+     0.117
+    ]
+   ],
+   "Blue Flasks/models/Blue_Potion_14": [
+    104,
+    [
+     0.132,
+     0.463,
+     0.114
+    ]
+   ],
+   "Blue Flasks/models/Blue_Potion_15": [
+    178,
+    [
+     0.204,
+     0.207,
+     0.176
+    ]
+   ],
+   "Blue Flasks/models/Blue_Potion_16": [
+    322,
+    [
+     0.226,
+     0.231,
+     0.204
+    ]
+   ],
+   "Blue Flasks/models/Blue_Potion_2(Label)": [
+    162,
+    [
+     0.23,
+     0.368,
+     0.2
+    ]
+   ],
+   "Blue Flasks/models/Blue_Potion_2": [
+    130,
+    [
+     0.23,
+     0.368,
+     0.2
+    ]
+   ],
+   "Blue Flasks/models/Blue_Potion_3(Label)": [
+    162,
+    [
+     0.218,
+     0.279,
+     0.19
+    ]
+   ],
+   "Blue Flasks/models/Blue_Potion_3": [
+    154,
+    [
+     0.218,
+     0.279,
+     0.19
+    ]
+   ],
+   "Blue Flasks/models/Blue_Potion_4": [
+    214,
+    [
+     0.231,
+     0.39,
+     0.266
+    ]
+   ],
+   "Blue Flasks/models/Blue_Potion_5(Label)": [
+    200,
+    [
+     0.256,
+     0.423,
+     0.128
+    ]
+   ],
+   "Blue Flasks/models/Blue_Potion_5": [
+    160,
+    [
+     0.256,
+     0.423,
+     0.128
+    ]
+   ],
+   "Blue Flasks/models/Blue_Potion_6(String)": [
+    238,
+    [
+     0.202,
+     0.212,
+     0.175
+    ]
+   ],
+   "Blue Flasks/models/Blue_Potion_6(String+Label)": [
+    250,
+    [
+     0.202,
+     0.212,
+     0.176
+    ]
+   ],
+   "Blue Flasks/models/Blue_Potion_6": [
+    146,
+    [
+     0.202,
+     0.212,
+     0.176
+    ]
+   ],
+   "Blue Flasks/models/Blue_Potion_7(Label)": [
+    174,
+    [
+     0.204,
+     0.34,
+     0.178
+    ]
+   ],
+   "Blue Flasks/models/Blue_Potion_7": [
+    142,
+    [
+     0.204,
+     0.34,
+     0.178
+    ]
+   ],
+   "Blue Flasks/models/Blue_Potion_8(Label)": [
+    186,
+    [
+     0.164,
+     0.34,
+     0.142
+    ]
+   ],
+   "Blue Flasks/models/Blue_Potion_8(String)": [
+    346,
+    [
+     0.164,
+     0.34,
+     0.142
+    ]
+   ],
+   "Blue Flasks/models/Blue_Potion_8(String+Label)": [
+    378,
+    [
+     0.164,
+     0.341,
+     0.142
+    ]
+   ],
+   "Blue Flasks/models/Blue_Potion_8": [
+    154,
+    [
+     0.164,
+     0.34,
+     0.142
+    ]
+   ],
+   "Blue Flasks/models/Blue_Potion_9(Doubke-Handle)": [
+    298,
+    [
+     0.226,
+     0.208,
+     0.208
+    ]
+   ],
+   "Blue Flasks/models/Blue_Potion_9(Handle)": [
+    226,
+    [
+     0.204,
+     0.207,
+     0.208
+    ]
+   ],
+   "Blue Flasks/models/Blue_Potion_9": [
+    154,
+    [
+     0.208,
+     0.208,
+     0.18
+    ]
+   ],
+   "Green Flasks/models/Green_Potion_1(Label)": [
+    152,
+    [
+     0.132,
+     0.37,
+     0.114
+    ]
+   ],
+   "Green Flasks/models/Green_Potion_1": [
+    120,
+    [
+     0.132,
+     0.37,
+     0.114
+    ]
+   ],
+   "Green Flasks/models/Green_Potion_10(Label)": [
+    172,
+    [
+     0.23,
+     0.404,
+     0.136
+    ]
+   ],
+   "Green Flasks/models/Green_Potion_10": [
+    160,
+    [
+     0.23,
+     0.404,
+     0.136
+    ]
+   ],
+   "Green Flasks/models/Green_Potion_11": [
+    154,
+    [
+     0.18,
+     0.278,
+     0.208
+    ]
+   ],
+   "Green Flasks/models/Green_Potion_12": [
+    236,
+    [
+     0.236,
+     0.391,
+     0.194
+    ]
+   ],
+   "Green Flasks/models/Green_Potion_13(Label)": [
+    136,
+    [
+     0.18,
+     0.377,
+     0.156
+    ]
+   ],
+   "Green Flasks/models/Green_Potion_13": [
+    104,
+    [
+     0.18,
+     0.377,
+     0.156
+    ]
+   ],
+   "Green Flasks/models/Green_Potion_14(Label)": [
+    174,
+    [
+     0.131,
+     0.463,
+     0.117
+    ]
+   ],
+   "Green Flasks/models/Green_Potion_14": [
+    104,
+    [
+     0.132,
+     0.463,
+     0.114
+    ]
+   ],
+   "Green Flasks/models/Green_Potion_15": [
+    178,
+    [
+     0.204,
+     0.207,
+     0.176
+    ]
+   ],
+   "Green Flasks/models/Green_Potion_16": [
+    322,
+    [
+     0.226,
+     0.231,
+     0.204
+    ]
+   ],
+   "Green Flasks/models/Green_Potion_2.(Label)": [
+    162,
+    [
+     0.23,
+     0.368,
+     0.2
+    ]
+   ],
+   "Green Flasks/models/Green_Potion_2": [
+    130,
+    [
+     0.23,
+     0.368,
+     0.2
+    ]
+   ],
+   "Green Flasks/models/Green_Potion_3(Label)": [
+    162,
+    [
+     0.218,
+     0.279,
+     0.19
+    ]
+   ],
+   "Green Flasks/models/Green_Potion_3": [
+    154,
+    [
+     0.218,
+     0.279,
+     0.19
+    ]
+   ],
+   "Green Flasks/models/Green_Potion_4": [
+    214,
+    [
+     0.231,
+     0.39,
+     0.266
+    ]
+   ],
+   "Green Flasks/models/Green_Potion_5(Label)": [
+    200,
+    [
+     0.256,
+     0.423,
+     0.128
+    ]
+   ],
+   "Green Flasks/models/Green_Potion_5": [
+    160,
+    [
+     0.256,
+     0.423,
+     0.128
+    ]
+   ],
+   "Green Flasks/models/Green_Potion_6(String)": [
+    238,
+    [
+     0.202,
+     0.212,
+     0.175
+    ]
+   ],
+   "Green Flasks/models/Green_Potion_6(String+Label)": [
+    250,
+    [
+     0.202,
+     0.212,
+     0.176
+    ]
+   ],
+   "Green Flasks/models/Green_Potion_6": [
+    146,
+    [
+     0.202,
+     0.212,
+     0.176
+    ]
+   ],
+   "Green Flasks/models/Green_Potion_7(Label)": [
+    174,
+    [
+     0.204,
+     0.34,
+     0.178
+    ]
+   ],
+   "Green Flasks/models/Green_Potion_7": [
+    142,
+    [
+     0.204,
+     0.34,
+     0.178
+    ]
+   ],
+   "Green Flasks/models/Green_Potion_8(Label)": [
+    186,
+    [
+     0.164,
+     0.34,
+     0.142
+    ]
+   ],
+   "Green Flasks/models/Green_Potion_8(String)": [
+    346,
+    [
+     0.164,
+     0.34,
+     0.142
+    ]
+   ],
+   "Green Flasks/models/Green_Potion_8(String+Label)": [
+    378,
+    [
+     0.164,
+     0.341,
+     0.142
+    ]
+   ],
+   "Green Flasks/models/Green_Potion_8": [
+    154,
+    [
+     0.164,
+     0.34,
+     0.142
+    ]
+   ],
+   "Green Flasks/models/Green_Potion_9(Doubke-Handle)": [
+    298,
+    [
+     0.226,
+     0.208,
+     0.208
+    ]
+   ],
+   "Green Flasks/models/Green_Potion_9(Handle)": [
+    226,
+    [
+     0.204,
+     0.207,
+     0.208
+    ]
+   ],
+   "Green Flasks/models/Green_Potion_9": [
+    154,
+    [
+     0.208,
+     0.208,
+     0.18
+    ]
+   ],
+   "Red Flasks/models/Red_Potion_1(Label)": [
+    152,
+    [
+     0.132,
+     0.37,
+     0.114
+    ]
+   ],
+   "Red Flasks/models/Red_Potion_1": [
+    120,
+    [
+     0.132,
+     0.37,
+     0.114
+    ]
+   ],
+   "Red Flasks/models/Red_Potion_10(Label)": [
+    172,
+    [
+     0.23,
+     0.404,
+     0.136
+    ]
+   ],
+   "Red Flasks/models/Red_Potion_10": [
+    160,
+    [
+     0.23,
+     0.404,
+     0.136
+    ]
+   ],
+   "Red Flasks/models/Red_Potion_11": [
+    154,
+    [
+     0.18,
+     0.278,
+     0.208
+    ]
+   ],
+   "Red Flasks/models/Red_Potion_12": [
+    236,
+    [
+     0.236,
+     0.391,
+     0.194
+    ]
+   ],
+   "Red Flasks/models/Red_Potion_13(Label)": [
+    136,
+    [
+     0.18,
+     0.377,
+     0.156
+    ]
+   ],
+   "Red Flasks/models/Red_Potion_13": [
+    104,
+    [
+     0.18,
+     0.377,
+     0.156
+    ]
+   ],
+   "Red Flasks/models/Red_Potion_14(Label)": [
+    174,
+    [
+     0.131,
+     0.463,
+     0.117
+    ]
+   ],
+   "Red Flasks/models/Red_Potion_14": [
+    104,
+    [
+     0.132,
+     0.463,
+     0.114
+    ]
+   ],
+   "Red Flasks/models/Red_Potion_15": [
+    178,
+    [
+     0.204,
+     0.207,
+     0.176
+    ]
+   ],
+   "Red Flasks/models/Red_Potion_16": [
+    322,
+    [
+     0.226,
+     0.227,
+     0.204
+    ]
+   ],
+   "Red Flasks/models/Red_Potion_2.(Label)": [
+    162,
+    [
+     0.23,
+     0.368,
+     0.2
+    ]
+   ],
+   "Red Flasks/models/Red_Potion_2": [
+    130,
+    [
+     0.23,
+     0.368,
+     0.2
+    ]
+   ],
+   "Red Flasks/models/Red_Potion_3(Label)": [
+    162,
+    [
+     0.218,
+     0.279,
+     0.19
+    ]
+   ],
+   "Red Flasks/models/Red_Potion_3": [
+    154,
+    [
+     0.218,
+     0.279,
+     0.19
+    ]
+   ],
+   "Red Flasks/models/Red_Potion_4": [
+    214,
+    [
+     0.231,
+     0.39,
+     0.266
+    ]
+   ],
+   "Red Flasks/models/Red_Potion_5(Label)": [
+    200,
+    [
+     0.256,
+     0.423,
+     0.128
+    ]
+   ],
+   "Red Flasks/models/Red_Potion_5": [
+    160,
+    [
+     0.256,
+     0.423,
+     0.128
+    ]
+   ],
+   "Red Flasks/models/Red_Potion_6(String)": [
+    238,
+    [
+     0.202,
+     0.212,
+     0.175
+    ]
+   ],
+   "Red Flasks/models/Red_Potion_6(String+Label)": [
+    250,
+    [
+     0.202,
+     0.212,
+     0.176
+    ]
+   ],
+   "Red Flasks/models/Red_Potion_6": [
+    146,
+    [
+     0.202,
+     0.212,
+     0.176
+    ]
+   ],
+   "Red Flasks/models/Red_Potion_7(Label)": [
+    174,
+    [
+     0.204,
+     0.34,
+     0.178
+    ]
+   ],
+   "Red Flasks/models/Red_Potion_7": [
+    142,
+    [
+     0.204,
+     0.34,
+     0.178
+    ]
+   ],
+   "Red Flasks/models/Red_Potion_8(Label)": [
+    186,
+    [
+     0.164,
+     0.34,
+     0.142
+    ]
+   ],
+   "Red Flasks/models/Red_Potion_8(String)": [
+    346,
+    [
+     0.164,
+     0.34,
+     0.142
+    ]
+   ],
+   "Red Flasks/models/Red_Potion_8(String+Label)": [
+    378,
+    [
+     0.164,
+     0.341,
+     0.142
+    ]
+   ],
+   "Red Flasks/models/Red_Potion_8": [
+    154,
+    [
+     0.164,
+     0.34,
+     0.142
+    ]
+   ],
+   "Red Flasks/models/Red_Potion_9(Doubke-Handle)": [
+    298,
+    [
+     0.226,
+     0.208,
+     0.208
+    ]
+   ],
+   "Red Flasks/models/Red_Potion_9(Handle)": [
+    226,
+    [
+     0.204,
+     0.207,
+     0.208
+    ]
+   ],
+   "Red Flasks/models/Red_Potion_9": [
+    154,
+    [
+     0.208,
+     0.208,
+     0.18
+    ]
+   ]
+  }
+ },
+ {
+  "id": "superrare/gualtierisgg__low-poly-mini-rpg-bundle-gold-gems-etc",
+  "source": "superrare",
+  "title": "Low Poly RPG Bundle (Gold, Gems etc.) Part 1",
+  "author": "GualtierisGG",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/gualtierisgg__low-poly-mini-rpg-bundle-gold-gems-etc/",
+  "license_file": "packs/gualtierisgg__low-poly-mini-rpg-bundle-gold-gems-etc/LICENSE.txt",
+  "page": "https://gualtierisgg.itch.io/low-poly-mini-rpg-bundle-gold-gems-etc",
+  "look": "lowpoly",
+  "view": "3d",
+  "tile_px": 0,
+  "tags": "3d 3d-assets blender gems gold low-poly low-poly-gems lowpoly-rpg unity unreal-engine Mini RPG Bundle, the fist of many parts to come.",
+  "skip": "^pack\\.json$|^from the maker/",
+  "models": {
+   "models/Feather(Black)+Inkbottle": [
+    452,
+    [
+     0.188,
+     0.322,
+     0.257
+    ]
+   ],
+   "models/Feather(Brown)+Inkbottle": [
+    452,
+    [
+     0.188,
+     0.322,
+     0.257
+    ]
+   ],
+   "models/Feather(White)+Inkbottle": [
+    452,
+    [
+     0.188,
+     0.322,
+     0.257
+    ]
+   ],
+   "models/Feather_Black": [
+    312,
+    [
+     0.158,
+     0.338,
+     0.025
+    ]
+   ],
+   "models/Feather_Brown": [
+    312,
+    [
+     0.158,
+     0.338,
+     0.025
+    ]
+   ],
+   "models/Feather_White": [
+    312,
+    [
+     0.158,
+     0.338,
+     0.025
+    ]
+   ],
+   "models/Gem_Marquise_Blue": [
+    56,
+    [
+     0.038,
+     0.011,
+     0.078
+    ]
+   ],
+   "models/Gem_Marquise_Lightblue": [
+    56,
+    [
+     0.038,
+     0.011,
+     0.078
+    ]
+   ],
+   "models/Gem_Marquise_Pink": [
+    56,
+    [
+     0.038,
+     0.011,
+     0.078
+    ]
+   ],
+   "models/Gem_Marquise_Red": [
+    56,
+    [
+     0.038,
+     0.011,
+     0.078
+    ]
+   ],
+   "models/Gem_Marquise_Turqoiuse ": [
+    56,
+    [
+     0.038,
+     0.011,
+     0.078
+    ]
+   ],
+   "models/Gem_Marquise_Violet": [
+    56,
+    [
+     0.038,
+     0.011,
+     0.078
+    ]
+   ],
+   "models/Gem_Marquise_Yellow": [
+    56,
+    [
+     0.038,
+     0.011,
+     0.078
+    ]
+   ],
+   "models/Gem_Pear_Blue": [
+    56,
+    [
+     0.038,
+     0.011,
+     0.063
+    ]
+   ],
+   "models/Gem_Pear_Lightblue": [
+    56,
+    [
+     0.038,
+     0.011,
+     0.063
+    ]
+   ],
+   "models/Gem_Pear_Pink": [
+    56,
+    [
+     0.038,
+     0.011,
+     0.063
+    ]
+   ],
+   "models/Gem_Pear_Red": [
+    56,
+    [
+     0.038,
+     0.011,
+     0.063
+    ]
+   ],
+   "models/Gem_Pear_Turqoiuse ": [
+    56,
+    [
+     0.038,
+     0.011,
+     0.063
+    ]
+   ],
+   "models/Gem_Pear_Violet": [
+    56,
+    [
+     0.038,
+     0.011,
+     0.063
+    ]
+   ],
+   "models/Gem_Pear_Yellow": [
+    56,
+    [
+     0.038,
+     0.011,
+     0.063
+    ]
+   ],
+   "models/Gem_Round_Flat_Bottom_Blue": [
+    32,
+    [
+     0.042,
+     0.03,
+     0.048
+    ]
+   ],
+   "models/Gem_Round_Flat_Bottom_Lightblue": [
+    32,
+    [
+     0.042,
+     0.03,
+     0.048
+    ]
+   ],
+   "models/Gem_Round_Flat_Bottom_Pink": [
+    32,
+    [
+     0.042,
+     0.03,
+     0.048
+    ]
+   ],
+   "models/Gem_Round_Flat_Bottom_Red": [
+    32,
+    [
+     0.042,
+     0.03,
+     0.048
+    ]
+   ],
+   "models/Gem_Round_Flat_Bottom_Turqoiuse ": [
+    32,
+    [
+     0.042,
+     0.03,
+     0.048
+    ]
+   ],
+   "models/Gem_Round_Flat_Bottom_Violet": [
+    32,
+    [
+     0.042,
+     0.03,
+     0.048
+    ]
+   ],
+   "models/Gem_Round_Flat_Bottom_Yellow": [
+    32,
+    [
+     0.042,
+     0.03,
+     0.048
+    ]
+   ],
+   "models/Gem_Round_Sharp_Bottom_Blue": [
+    22,
+    [
+     0.042,
+     0.03,
+     0.048
+    ]
+   ],
+   "models/Gem_Round_Sharp_Bottom_Lightblue": [
+    22,
+    [
+     0.042,
+     0.03,
+     0.048
+    ]
+   ],
+   "models/Gem_Round_Sharp_Bottom_Pink": [
+    22,
+    [
+     0.042,
+     0.03,
+     0.048
+    ]
+   ],
+   "models/Gem_Round_Sharp_Bottom_Red": [
+    22,
+    [
+     0.042,
+     0.03,
+     0.048
+    ]
+   ],
+   "models/Gem_Round_Sharp_Bottom_Turqoiuse ": [
+    22,
+    [
+     0.042,
+     0.03,
+     0.048
+    ]
+   ],
+   "models/Gem_Round_Sharp_Bottom_Violet": [
+    22,
+    [
+     0.042,
+     0.03,
+     0.048
+    ]
+   ],
+   "models/Gem_Round_Sharp_Bottom_Yellow": [
+    22,
+    [
+     0.042,
+     0.03,
+     0.048
+    ]
+   ],
+   "models/Gem_Round_V2__Blue": [
+    32,
+    [
+     0.042,
+     0.02,
+     0.048
+    ]
+   ],
+   "models/Gem_Round_V2_Lightblue": [
+    32,
+    [
+     0.042,
+     0.02,
+     0.048
+    ]
+   ],
+   "models/Gem_Round_V2_Pink": [
+    32,
+    [
+     0.042,
+     0.02,
+     0.048
+    ]
+   ],
+   "models/Gem_Round_V2_Red": [
+    32,
+    [
+     0.042,
+     0.02,
+     0.048
+    ]
+   ],
+   "models/Gem_Round_V2_Turqoiuse ": [
+    32,
+    [
+     0.042,
+     0.02,
+     0.048
+    ]
+   ],
+   "models/Gem_Round_V2_Violet": [
+    32,
+    [
+     0.042,
+     0.02,
+     0.048
+    ]
+   ],
+   "models/Gem_Round_V2_Yellow": [
+    32,
+    [
+     0.042,
+     0.02,
+     0.048
+    ]
+   ],
+   "models/Gem_Square_Flat_Bottom_Blue": [
+    20,
+    [
+     0.042,
+     0.03,
+     0.04
+    ]
+   ],
+   "models/Gem_Square_Flat_Bottom_Lightblue": [
+    20,
+    [
+     0.042,
+     0.03,
+     0.04
+    ]
+   ],
+   "models/Gem_Square_Flat_Bottom_Pink": [
+    20,
+    [
+     0.042,
+     0.03,
+     0.04
+    ]
+   ],
+   "models/Gem_Square_Flat_Bottom_Red": [
+    20,
+    [
+     0.042,
+     0.03,
+     0.04
+    ]
+   ],
+   "models/Gem_Square_Flat_Bottom_Turqoiuse ": [
+    20,
+    [
+     0.042,
+     0.03,
+     0.04
+    ]
+   ],
+   "models/Gem_Square_Flat_Bottom_Violet": [
+    20,
+    [
+     0.042,
+     0.03,
+     0.04
+    ]
+   ],
+   "models/Gem_Square_Flat_Bottom_Yellow": [
+    20,
+    [
+     0.042,
+     0.03,
+     0.04
+    ]
+   ],
+   "models/Gem_Square_Sharp_Bottom_Blue": [
+    14,
+    [
+     0.042,
+     0.03,
+     0.04
+    ]
+   ],
+   "models/Gem_Square_Sharp_Bottom_Lightblue": [
+    14,
+    [
+     0.042,
+     0.03,
+     0.04
+    ]
+   ],
+   "models/Gem_Square_Sharp_Bottom_Pink": [
+    14,
+    [
+     0.042,
+     0.03,
+     0.04
+    ]
+   ],
+   "models/Gem_Square_Sharp_Bottom_Red": [
+    14,
+    [
+     0.042,
+     0.03,
+     0.04
+    ]
+   ],
+   "models/Gem_Square_Sharp_Bottom_Turqoiuse ": [
+    14,
+    [
+     0.042,
+     0.03,
+     0.04
+    ]
+   ],
+   "models/Gem_Square_Sharp_Bottom_Violet": [
+    14,
+    [
+     0.042,
+     0.03,
+     0.04
+    ]
+   ],
+   "models/Gem_Square_Sharp_Bottom_Yellow": [
+    14,
+    [
+     0.042,
+     0.03,
+     0.04
+    ]
+   ],
+   "models/Gem_Square_V2_Blue": [
+    20,
+    [
+     0.042,
+     0.02,
+     0.04
+    ]
+   ],
+   "models/Gem_Square_V2_Lightblue": [
+    20,
+    [
+     0.042,
+     0.02,
+     0.04
+    ]
+   ],
+   "models/Gem_Square_V2_Pink": [
+    20,
+    [
+     0.042,
+     0.02,
+     0.04
+    ]
+   ],
+   "models/Gem_Square_V2_Red": [
+    20,
+    [
+     0.042,
+     0.02,
+     0.04
+    ]
+   ],
+   "models/Gem_Square_V2_Turqoiuse ": [
+    20,
+    [
+     0.042,
+     0.02,
+     0.04
+    ]
+   ],
+   "models/Gem_Square_V2_Violet": [
+    20,
+    [
+     0.042,
+     0.02,
+     0.04
+    ]
+   ],
+   "models/Gem_Square_V2_Yellow": [
+    20,
+    [
+     0.042,
+     0.02,
+     0.04
+    ]
+   ],
+   "models/Gem_Triangle_2_Blue": [
+    32,
+    [
+     0.042,
+     0.02,
+     0.041
+    ]
+   ],
+   "models/Gem_Triangle_2_Lightblue": [
+    32,
+    [
+     0.042,
+     0.02,
+     0.041
+    ]
+   ],
+   "models/Gem_Triangle_2_Pink": [
+    32,
+    [
+     0.042,
+     0.02,
+     0.041
+    ]
+   ],
+   "models/Gem_Triangle_2_Red": [
+    32,
+    [
+     0.042,
+     0.02,
+     0.041
+    ]
+   ],
+   "models/Gem_Triangle_2_Turqoiuse ": [
+    32,
+    [
+     0.042,
+     0.02,
+     0.041
+    ]
+   ],
+   "models/Gem_Triangle_2_Violet": [
+    32,
+    [
+     0.042,
+     0.02,
+     0.041
+    ]
+   ],
+   "models/Gem_Triangle_2_Yellow": [
+    32,
+    [
+     0.042,
+     0.02,
+     0.041
+    ]
+   ],
+   "models/Gem_Triangle_Blue": [
+    32,
+    [
+     0.042,
+     0.03,
+     0.041
+    ]
+   ],
+   "models/Gem_Triangle_Lightblue": [
+    32,
+    [
+     0.042,
+     0.03,
+     0.041
+    ]
+   ],
+   "models/Gem_Triangle_Pink": [
+    32,
+    [
+     0.042,
+     0.03,
+     0.041
+    ]
+   ],
+   "models/Gem_Triangle_Red": [
+    32,
+    [
+     0.042,
+     0.03,
+     0.041
+    ]
+   ],
+   "models/Gem_Triangle_Turqoiuse ": [
+    32,
+    [
+     0.042,
+     0.03,
+     0.041
+    ]
+   ],
+   "models/Gem_Triangle_Violet": [
+    32,
+    [
+     0.042,
+     0.03,
+     0.041
+    ]
+   ],
+   "models/Gem_Triangle_Yellow": [
+    32,
+    [
+     0.042,
+     0.03,
+     0.041
+    ]
+   ],
+   "models/Gempurse": [
+    584,
+    [
+     0.369,
+     0.296,
+     0.426
+    ]
+   ],
+   "models/Gold_Coin": [
+    20,
+    [
+     0.086,
+     0.01,
+     0.1
+    ]
+   ],
+   "models/Gold_Coin_Heap_1": [
+    120,
+    [
+     0.198,
+     0.03,
+     0.191
+    ]
+   ],
+   "models/Gold_Coin_Heap_2": [
+    200,
+    [
+     0.341,
+     0.036,
+     0.31
+    ]
+   ],
+   "models/Gold_Coin_Stack_1": [
+    368,
+    [
+     0.378,
+     0.233,
+     0.353
+    ]
+   ],
+   "models/Gold_Coin_Stack_2": [
+    540,
+    [
+     0.4,
+     0.247,
+     0.435
+    ]
+   ],
+   "models/Goldpurse_Empty_1": [
+    352,
+    [
+     0.369,
+     0.296,
+     0.426
+    ]
+   ],
+   "models/Goldpurse_Empty_2": [
+    364,
+    [
+     0.338,
+     0.157,
+     0.426
+    ]
+   ],
+   "models/Goldpurse_Full": [
+    432,
+    [
+     0.369,
+     0.296,
+     0.426
+    ]
+   ],
+   "models/Inkbottle": [
+    140,
+    [
+     0.126,
+     0.089,
+     0.126
+    ]
+   ]
+  }
+ },
+ {
+  "id": "superrare/halfwitsfailedcrits__sfx-pack-rolling-dice",
+  "source": "superrare",
+  "title": "SFX Pack - Rolling Dice",
+  "author": "Halfwits & Failed Crits",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/halfwitsfailedcrits__sfx-pack-rolling-dice/",
+  "license_file": "packs/halfwitsfailedcrits__sfx-pack-rolling-dice/LICENSE.txt",
+  "page": "https://halfwitsfailedcrits.itch.io/sfx-pack-rolling-dice",
+  "look": "",
+  "view": "",
+  "tile_px": 0,
+  "tags": "audio dice sound-effects ttrpg Sound effects of rolling qty 1 - 10 dice of d4, d6, d8, d10, d12, and d20 sizes!",
+  "skip": "^pack\\.json$|^from the maker/",
+  "facts": {
+   "d10/Roll 10d10.wav": "1.78 s",
+   "d10/Roll 1d10.wav": "0.77 s",
+   "d10/Roll 2d10.wav": "1.42 s",
+   "d10/Roll 3d10.wav": "1.79 s",
+   "d10/Roll 4d10.wav": "1.52 s",
+   "d10/Roll 5d10.wav": "1.61 s",
+   "d10/Roll 6d10.wav": "1.5 s",
+   "d10/Roll 7d10.wav": "1.88 s",
+   "d10/Roll 8d10.wav": "1.88 s",
+   "d10/Roll 9d10.wav": "1.96 s",
+   "d12/Roll 10d12.wav": "2.04 s",
+   "d12/Roll 1d12.wav": "1.13 s",
+   "d12/Roll 2d12.wav": "1.66 s",
+   "d12/Roll 3d12.wav": "1.95 s",
+   "d12/Roll 4d12.wav": "1.93 s",
+   "d12/Roll 5d12.wav": "2.09 s",
+   "d12/Roll 6d12.wav": "1.84 s",
+   "d12/Roll 7d12.wav": "1.93 s",
+   "d12/Roll 8d12.wav": "1.71 s",
+   "d12/Roll 9d12.wav": "1.69 s",
+   "d20/Roll 10d20.wav": "2.02 s",
+   "d20/Roll 1d20.wav": "0.74 s",
+   "d20/Roll 2d20.wav": "1.63 s",
+   "d20/Roll 3d20.wav": "1.66 s",
+   "d20/Roll 4d20.wav": "1.99 s",
+   "d20/Roll 5d20.wav": "1.68 s",
+   "d20/Roll 6d20.wav": "1.79 s",
+   "d20/Roll 7d20.wav": "1.85 s",
+   "d20/Roll 8d20.wav": "1.88 s",
+   "d20/Roll 9d20.wav": "1.74 s",
+   "d4/Roll 10d4.wav": "2.45 s",
+   "d4/Roll 1d4.wav": "0.69 s",
+   "d4/Roll 2d4.wav": "0.86 s",
+   "d4/Roll 3d4.wav": "1.6 s",
+   "d4/Roll 4d4.wav": "1.9 s",
+   "d4/Roll 5d4.wav": "2.37 s",
+   "d4/Roll 6d4.wav": "1.68 s",
+   "d4/Roll 7d4.wav": "1.52 s",
+   "d4/Roll 8d4.wav": "1.72 s",
+   "d4/Roll 9d4.wav": "1.63 s",
+   "d6/Roll 10d6.wav": "2.45 s",
+   "d6/Roll 1d6.wav": "0.68 s",
+   "d6/Roll 2d6.wav": "0.93 s",
+   "d6/Roll 3d6.wav": "2.1 s",
+   "d6/Roll 4d6.wav": "1.69 s",
+   "d6/Roll 5d6.wav": "1.36 s",
+   "d6/Roll 6d6.wav": "1.87 s",
+   "d6/Roll 7d6.wav": "2.11 s",
+   "d6/Roll 8d6.wav": "1.82 s",
+   "d6/Roll 9d6.wav": "2.25 s",
+   "d8/Roll 10d8.wav": "1.94 s",
+   "d8/Roll 1d8.wav": "0.85 s",
+   "d8/Roll 2d8.wav": "1.38 s",
+   "d8/Roll 3d8.wav": "1.2 s",
+   "d8/Roll 4d8.wav": "1.78 s",
+   "d8/Roll 5d8.wav": "1.65 s",
+   "d8/Roll 6d8.wav": "1.37 s",
+   "d8/Roll 7d8.wav": "1.72 s",
+   "d8/Roll 8d8.wav": "1.64 s",
+   "d8/Roll 9d8.wav": "1.53 s"
+  }
+ },
+ {
+  "id": "superrare/hauntedgato__lo-fi-burger-menu-tray-asset-pack",
+  "source": "superrare",
+  "title": "LO-FI Burger Menu Tray Asset Pack",
+  "author": "hauntedgato",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/hauntedgato__lo-fi-burger-menu-tray-asset-pack/",
+  "license_file": "packs/hauntedgato__lo-fi-burger-menu-tray-asset-pack/LICENSE.txt",
+  "page": "https://hauntedgato.itch.io/lo-fi-burger-menu-tray-asset-pack",
+  "look": "lowpoly",
+  "view": "3d",
+  "tile_px": 0,
+  "tags": "3d asset-pack blender cc0 godot low-poly psx retro unity game ready psx styled asset pack",
+  "skip": "^pack\\.json$|^from the maker/",
+  "models": {
+   "lo-fi_assets_2_beef_patty": [
+    594,
+    []
+   ],
+   "lo-fi_assets_2_burger": [
+    1864,
+    []
+   ],
+   "lo-fi_assets_2_chicken_wings_carton_empty": [
+    574,
+    []
+   ],
+   "lo-fi_assets_2_chicken_wings_carton_with_wings": [
+    1390,
+    []
+   ],
+   "lo-fi_assets_2_fries": [
+    1740,
+    []
+   ],
+   "lo-fi_assets_2_menu_tray": [
+    7690,
+    []
+   ],
+   "lo-fi_assets_2_sauces": [
+    1306,
+    []
+   ],
+   "lo-fi_assets_2_soda_cup": [
+    922,
+    []
+   ],
+   "lo-fi_assets_2_tray": [
+    188,
+    []
+   ],
+   "lo-fi_assets_2_tray_with_napkins": [
+    468,
+    []
+   ]
+  },
+  "facts": {
+   "lo-fi_assets_2_beef_patty": "not in real size, 0.333 high in the file: scale it",
+   "lo-fi_assets_2_burger": "not in real size, 1.33 high in the file: scale it",
+   "lo-fi_assets_2_chicken_wings_carton_empty": "not in real size, 0.508 high in the file: scale it",
+   "lo-fi_assets_2_chicken_wings_carton_with_wings": "not in real size, 2.73 high in the file: scale it",
+   "lo-fi_assets_2_fries": "not in real size, 1.3 high in the file: scale it",
+   "lo-fi_assets_2_menu_tray": "not in real size, 5.27 high in the file: scale it",
+   "lo-fi_assets_2_sauces": "not in real size, 0.341 high in the file: scale it",
+   "lo-fi_assets_2_soda_cup": "not in real size, 4.44 high in the file: scale it",
+   "lo-fi_assets_2_tray": "not in real size, 0.317 high in the file: scale it",
+   "lo-fi_assets_2_tray_with_napkins": "not in real size, 0.384 high in the file: scale it"
+  }
+ },
+ {
+  "id": "superrare/hauntedgato__lo-fi-computer-desk-asset-pack",
+  "source": "superrare",
+  "title": "LO-FI Computer Desk Asset Pack",
+  "author": "hauntedgato",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/hauntedgato__lo-fi-computer-desk-asset-pack/",
+  "license_file": "packs/hauntedgato__lo-fi-computer-desk-asset-pack/LICENSE.txt",
+  "page": "https://hauntedgato.itch.io/lo-fi-computer-desk-asset-pack",
+  "look": "lowpoly",
+  "view": "3d",
+  "tile_px": 0,
+  "tags": "3d asset-pack blender cc0 godot low-poly psx retro unity game ready psx styled asset pack (handdrawn textures)",
+  "skip": "^pack\\.json$|^from the maker/",
+  "models": {
+   "lo-fi_assets_clutter": [
+    668,
+    [
+     0.342,
+     0.081,
+     0.455
+    ]
+   ],
+   "lo-fi_assets_computer_desk": [
+    1240,
+    [
+     1.674,
+     1.497,
+     1.2
+    ]
+   ],
+   "lo-fi_assets_computer_tower": [
+    590,
+    [
+     0.273,
+     0.565,
+     0.538
+    ]
+   ],
+   "lo-fi_assets_computer_tower_with_stickers": [
+    598,
+    [
+     0.273,
+     0.565,
+     0.538
+    ]
+   ],
+   "lo-fi_assets_crt_monitor": [
+    444,
+    [
+     0.551,
+     0.567,
+     0.546
+    ]
+   ],
+   "lo-fi_assets_crt_monitor_with_cable": [
+    924,
+    [
+     0.603,
+     0.569,
+     0.64
+    ]
+   ],
+   "lo-fi_assets_crt_monitor_with_stickers": [
+    466,
+    [
+     0.568,
+     0.567,
+     0.546
+    ]
+   ],
+   "lo-fi_assets_crt_monitor_with_stickers_and_cable": [
+    946,
+    [
+     0.603,
+     0.569,
+     0.64
+    ]
+   ],
+   "lo-fi_assets_flash_drive": [
+    480,
+    [
+     0.045,
+     0.045,
+     0.125
+    ]
+   ],
+   "lo-fi_assets_keyboard": [
+    408,
+    [
+     0.652,
+     0.07,
+     0.262
+    ]
+   ],
+   "lo-fi_assets_mouse": [
+    1280,
+    [
+     4.9,
+     1.119,
+     0.605
+    ]
+   ],
+   "lo-fi_assets_mouse_pad": [
+    44,
+    [
+     0.314,
+     0.008,
+     0.314
+    ]
+   ],
+   "lo-fi_assets_office_chair": [
+    3580,
+    [
+     0.766,
+     1.031,
+     0.754
+    ]
+   ]
+  }
+ },
+ {
+  "id": "superrare/henrysoftware__pixel-food",
+  "source": "superrare",
+  "title": "Free Pixel Food!",
+  "author": "Henry Software",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/henrysoftware__pixel-food/",
+  "license_file": "packs/henrysoftware__pixel-food/LICENSE.txt",
+  "page": "https://henrysoftware.itch.io/pixel-food",
+  "look": "pixel",
+  "view": "",
+  "tile_px": 16,
+  "tags": "2d consumables food icons pixel-art sprites spritesheet 64 16x16 food icons.",
+  "skip": "^pack\\.json$|^from the maker/",
+  "kind": "ui"
+ },
+ {
+  "id": "superrare/hormelz__8-directional-knight",
+  "source": "superrare",
+  "title": "8 Directional Knight Character",
+  "author": "Hormelz",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/hormelz__8-directional-knight/",
+  "license_file": "packs/hormelz__8-directional-knight/LICENSE.txt",
+  "page": "https://hormelz.itch.io/8-directional-knight",
+  "look": "pixel",
+  "view": "isometric",
+  "tile_px": 0,
+  "tags": "2d 8-direction asset-pack characters fantasy isometric medieval pixel-art sprites top-down 30+ Animations FREE! CC0 License! 2.5D Character!",
+  "skip": "^pack\\.json$|^from the maker/"
+ },
+ {
+  "id": "superrare/immortal-burrito__blood-demons",
+  "source": "superrare",
+  "title": "Blood Demons",
+  "author": "Burrito",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/immortal-burrito__blood-demons/",
+  "license_file": "packs/immortal-burrito__blood-demons/LICENSE.txt",
+  "page": "https://immortal-burrito.itch.io/blood-demons",
+  "look": "pixel",
+  "view": "side",
+  "tile_px": 0,
+  "tags": "2d aseprite asset-pack characters dark-fantasy monsters pixel-art side-scroller top-down Demon swordsman, mage and commander. 1 Free",
+  "skip": "^pack\\.json$|^from the maker/",
+  "credit": "CC-BY-4.0"
+ },
+ {
+  "id": "superrare/ivyism__fantasy-pack",
+  "source": "superrare",
+  "title": "Fantasy Sound Effects",
+  "author": "ivyism",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/ivyism__fantasy-pack/",
+  "license_file": "packs/ivyism__fantasy-pack/LICENSE.txt",
+  "page": "https://ivyism.itch.io/fantasy-pack",
+  "look": "",
+  "view": "",
+  "tile_px": 0,
+  "tags": "asset-pack cute fantasy ivy sound-effects wav 15 Fantasy, magical inspired sound effects in .wav format!",
+  "skip": "^pack\\.json$|^from the maker/",
+  "credit": "CC-BY-4.0",
+  "facts": {
+   "Check 1.wav": "2 s",
+   "Check 2.wav": "1.87 s",
+   "Chimes (Ascending).wav": "2.87 s",
+   "Game Over.wav": "2 s",
+   "Harp 1 (Ascending).wav": "2.5 s",
+   "Harp 2 (Descending).wav": "2.5 s",
+   "Magic.wav": "3.87 s",
+   "Miscellaneous 1 (Atmospheric).wav": "3.87 s",
+   "Obscure.wav": "5 s",
+   "Selection.wav": "2.12 s",
+   "Strings 1.wav": "6.25 s",
+   "Strings 2.wav": "2.12 s",
+   "Success 1 (subtle).wav": "2.37 s",
+   "Success 2.wav": "2.46 s",
+   "Success 3.wav": "2.69 s"
+  }
+ },
+ {
+  "id": "superrare/joszs__medieval-item-pack",
+  "source": "superrare",
+  "title": "Medieval Item Pack",
+  "author": "Joszs",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/joszs__medieval-item-pack/",
+  "license_file": "packs/joszs__medieval-item-pack/LICENSE.txt",
+  "page": "https://joszs.itch.io/medieval-item-pack",
+  "look": "painted",
+  "view": "",
+  "tile_px": 0,
+  "tags": "2d items magic medieval 234 Medieval RPG item illustrations",
+  "skip": "^pack\\.json$|^from the maker/",
+  "credit": "CC-BY-4.0"
+ },
+ {
+  "id": "superrare/k0rveen__lowpoly-environment-pack",
+  "source": "superrare",
+  "title": "LowPoly Environment Pack",
+  "author": "k0rveen",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/k0rveen__lowpoly-environment-pack/",
+  "license_file": "packs/k0rveen__lowpoly-environment-pack/LICENSE.txt",
+  "page": "https://k0rveen.itch.io/lowpoly-environment-pack",
+  "look": "lowpoly",
+  "view": "3d",
+  "tile_px": 0,
+  "tags": "3d asset bush environment grass low-poly pack rock tree unitypackage Included are 31 lowpoly meshes. PC & mobile friendly.",
+  "skip": "^pack\\.json$|^from the maker/",
+  "credit": "CC-BY-4.0",
+  "models": {
+   "Bush_1": [
+    288,
+    [
+     1.927,
+     2.141,
+     1.782
+    ]
+   ],
+   "Bush_2": [
+    360,
+    [
+     1.549,
+     2.544,
+     1.511
+    ]
+   ],
+   "Bush_3": [
+    362,
+    [
+     1.764,
+     2.482,
+     1.613
+    ]
+   ],
+   "Environment_1": [
+    6553,
+    [
+     21.423,
+     1.737,
+     21.547
+    ]
+   ],
+   "Grass_1": [
+    84,
+    [
+     0.224,
+     0.56,
+     0.428
+    ]
+   ],
+   "Grass_2": [
+    224,
+    [
+     0.255,
+     0.255,
+     0.309
+    ]
+   ],
+   "Log_1": [
+    464,
+    [
+     0.53,
+     0.548,
+     4.587
+    ]
+   ],
+   "Log_2": [
+    464,
+    [
+     0.891,
+     0.755,
+     3.845
+    ]
+   ],
+   "Log_3": [
+    286,
+    [
+     1.715,
+     1.052,
+     2.011
+    ]
+   ],
+   "Mounting_1": [
+    3038,
+    [
+     15.718,
+     7.804,
+     16.754
+    ]
+   ],
+   "Mounting_2": [
+    2903,
+    [
+     19.741,
+     9.794,
+     19.703
+    ]
+   ],
+   "Mounting_3": [
+    1046,
+    [
+     24.704,
+     14.805,
+     13.902
+    ]
+   ],
+   "Plant_1": [
+    176,
+    [
+     1.368,
+     0.195,
+     1.368
+    ]
+   ],
+   "Plant_2": [
+    232,
+    [
+     1.368,
+     0.578,
+     1.368
+    ]
+   ],
+   "Plant_3": [
+    352,
+    [
+     1.394,
+     0.377,
+     1.421
+    ]
+   ],
+   "Plant_4": [
+    96,
+    [
+     2.34,
+     0.222,
+     2.338
+    ]
+   ],
+   "Plant_5": [
+    440,
+    [
+     1.084,
+     0.326,
+     1.088
+    ]
+   ],
+   "Plant_6": [
+    164,
+    [
+     0.84,
+     0.685,
+     0.84
+    ]
+   ],
+   "Plant_7": [
+    208,
+    [
+     1.196,
+     1.536,
+     1.196
+    ]
+   ],
+   "Rock_1": [
+    108,
+    [
+     3.462,
+     0.401,
+     2.053
+    ]
+   ],
+   "Rock_2": [
+    108,
+    [
+     4.164,
+     2.456,
+     3.532
+    ]
+   ],
+   "Rock_3": [
+    48,
+    [
+     4.48,
+     2.475,
+     3.907
+    ]
+   ],
+   "Rock_4": [
+    132,
+    [
+     2.045,
+     1.306,
+     1.995
+    ]
+   ],
+   "Rock_5": [
+    112,
+    [
+     2.839,
+     1.169,
+     2.147
+    ]
+   ],
+   "Rock_6": [
+    108,
+    [
+     3.611,
+     3.53,
+     3.982
+    ]
+   ],
+   "Stone_1": [
+    12,
+    [
+     0.242,
+     0.188,
+     0.242
+    ]
+   ],
+   "Terrain_1": [
+    329,
+    [
+     20.0,
+     2.767,
+     20.001
+    ]
+   ],
+   "Terrain_2": [
+    1157,
+    [
+     20.008,
+     1.763,
+     20.002
+    ]
+   ],
+   "Tree_1": [
+    580,
+    [
+     5.299,
+     12.316,
+     9.06
+    ]
+   ],
+   "Tree_2": [
+    2560,
+    [
+     6.817,
+     11.04,
+     5.973
+    ]
+   ],
+   "Tree_3": [
+    1596,
+    [
+     7.523,
+     11.163,
+     8.641
+    ]
+   ]
+  }
+ },
+ {
+  "id": "superrare/kkryy__forestmodelpack",
+  "source": "superrare",
+  "title": "Forest Model Pack",
+  "author": "Kkryy",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/kkryy__forestmodelpack/",
+  "license_file": "packs/kkryy__forestmodelpack/LICENSE.txt",
+  "page": "https://kkryy.itch.io/forestmodelpack",
+  "look": "lowpoly",
+  "view": "3d",
+  "tile_px": 0,
+  "tags": "3d asset-pack blender forest godot psx retro unity Assets include retro/psx-style models",
+  "skip": "^pack\\.json$|^from the maker/",
+  "models": {
+   "BlueberryBush/BlueberryBush": [
+    118,
+    [
+     0.443,
+     0.566,
+     0.494
+    ]
+   ],
+   "BracketFungus/BracketFungus": [
+    86,
+    [
+     0.345,
+     0.078,
+     0.192
+    ]
+   ],
+   "Fern/Fern": [
+    12,
+    [
+     0.951,
+     0.852,
+     1.142
+    ]
+   ],
+   "Log_1/Log_1": [
+    82,
+    [
+     0.672,
+     1.125,
+     0.358
+    ]
+   ],
+   "Log_2/Log_2": [
+    44,
+    [
+     0.207,
+     2.122,
+     0.206
+    ]
+   ],
+   "Log_3/Log_3": [
+    76,
+    [
+     0.171,
+     1.184,
+     0.182
+    ]
+   ],
+   "Log_4/Log_4": [
+    28,
+    [
+     0.834,
+     0.29,
+     1.098
+    ]
+   ],
+   "Mushroom_1/Mushroom": [
+    94,
+    [
+     0.279,
+     0.151,
+     0.276
+    ]
+   ],
+   "PieceOfWood/PieceOfWood": [
+    60,
+    [
+     0.582,
+     0.082,
+     1.338
+    ]
+   ],
+   "Pine_1/Pine_1": [
+    160,
+    [
+     3.428,
+     6.444,
+     3.106
+    ]
+   ],
+   "Pine_2/Pine_2": [
+    176,
+    [
+     3.191,
+     6.043,
+     2.782
+    ]
+   ],
+   "Plank/Plank": [
+    24,
+    [
+     0.178,
+     0.892,
+     0.041
+    ]
+   ],
+   "Spurce_1/Spruce_1": [
+    132,
+    [
+     3.763,
+     4.323,
+     3.617
+    ]
+   ],
+   "Spurce_2/Spruce_2": [
+    126,
+    [
+     3.457,
+     3.971,
+     3.332
+    ]
+   ],
+   "Spurce_3/Spurce_3": [
+    102,
+    [
+     1.878,
+     2.137,
+     1.809
+    ]
+   ],
+   "Stump_1/Stump_1": [
+    28,
+    [
+     0.334,
+     0.239,
+     0.316
+    ]
+   ],
+   "Stump_2/Stump_2": [
+    44,
+    [
+     0.423,
+     0.328,
+     0.42
+    ]
+   ],
+   "Stump_3/Stump_3": [
+    28,
+    [
+     0.384,
+     0.237,
+     0.349
+    ]
+   ],
+   "Stump_4/Stump_4": [
+    134,
+    [
+     0.83,
+     0.085,
+     0.915
+    ]
+   ],
+   "StumpWithMushroom/StumpWithMushroom": [
+    130,
+    [
+     0.63,
+     0.725,
+     0.637
+    ]
+   ]
+  }
+ },
+ {
+  "id": "superrare/kkryy__retro-interior-pack",
+  "source": "superrare",
+  "title": "Retro Model Pack  Interior",
+  "author": "Kkryy",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/kkryy__retro-interior-pack/",
+  "license_file": "packs/kkryy__retro-interior-pack/LICENSE.txt",
+  "page": "https://kkryy.itch.io/retro-interior-pack",
+  "look": "lowpoly",
+  "view": "3d",
+  "tile_px": 0,
+  "tags": "3d asset-pack blender godot horror low-poly models psx retro unity Asset includes 15 retro/psx style models",
+  "skip": "^pack\\.json$|^from the maker/",
+  "models": {
+   "Bucket/Bucket": [
+    192,
+    []
+   ],
+   "Burner/Burner": [
+    220,
+    []
+   ],
+   "Clock/Clock": [
+    538,
+    []
+   ],
+   "ConcretePillar/ConcretePillar": [
+    64,
+    []
+   ],
+   "CuttingBoard/CuttingBoard": [
+    44,
+    []
+   ],
+   "EntranceMat/EntranceMat": [
+    12,
+    []
+   ],
+   "Knife/Knife": [
+    72,
+    []
+   ],
+   "MetalLockerStorage/MetalLockerStorage": [
+    54,
+    []
+   ],
+   "Plate/Plate": [
+    380,
+    []
+   ],
+   "Scythe/Scythe": [
+    354,
+    []
+   ],
+   "SheetMetal/SheetMetal": [
+    60,
+    []
+   ],
+   "Shovel/Shovel": [
+    176,
+    []
+   ],
+   "Slate/Slate": [
+    28,
+    []
+   ],
+   "Tabel/Tabel": [
+    232,
+    []
+   ],
+   "Tv/Tv": [
+    250,
+    []
+   ]
+  },
+  "facts": {
+   "Bucket/Bucket": "not in real size, 0.743 high in the file: scale it",
+   "Burner/Burner": "not in real size, 0.12 high in the file: scale it",
+   "Clock/Clock": "not in real size, 0.547 high in the file: scale it",
+   "ConcretePillar/ConcretePillar": "not in real size, 2.44 high in the file: scale it",
+   "CuttingBoard/CuttingBoard": "not in real size, 0.034 high in the file: scale it",
+   "EntranceMat/EntranceMat": "not in real size, 0.026 high in the file: scale it",
+   "Knife/Knife": "not in real size, 0.123 high in the file: scale it",
+   "MetalLockerStorage/MetalLockerStorage": "not in real size, 2.42 high in the file: scale it",
+   "Plate/Plate": "not in real size, 0.192 high in the file: scale it",
+   "Scythe/Scythe": "not in real size, 1.89 high in the file: scale it",
+   "SheetMetal/SheetMetal": "not in real size, 0.129 high in the file: scale it",
+   "Shovel/Shovel": "not in real size, 1.04 high in the file: scale it",
+   "Slate/Slate": "not in real size, 0.079 high in the file: scale it",
+   "Tabel/Tabel": "not in real size, 1.31 high in the file: scale it",
+   "Tv/Tv": "not in real size, 1.19 high in the file: scale it"
+  }
+ },
+ {
+  "id": "superrare/level-eleven-games__dark-fantasy-townhouse-64x64-texture-pack",
+  "source": "superrare",
+  "title": "Daggerfall-like Townhouse 64x64 Texture Pack",
+  "author": "Level Eleven Games",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/level-eleven-games__dark-fantasy-townhouse-64x64-texture-pack/",
+  "license_file": "packs/level-eleven-games__dark-fantasy-townhouse-64x64-texture-pack/LICENSE.txt",
+  "page": "https://level-eleven-games.itch.io/dark-fantasy-townhouse-64x64-texture-pack",
+  "look": "pixel",
+  "view": "",
+  "tile_px": 0,
+  "tags": "aseprite asset-pack dark dark-fantasy fantasy pixel-art retro royalty-free textures A pack of over 400, 64x64, Dark fantasy townhouse textures.",
+  "skip": "^pack\\.json$|^from the maker/",
+  "kind": "texture",
+  "credit": "CC-BY-4.0"
+ },
+ {
+  "id": "superrare/level-eleven-games__quake-like-texture-pack",
+  "source": "superrare",
+  "title": "Quake-like Sci-Fi 64x64 Texture Pack",
+  "author": "Level Eleven Games",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/level-eleven-games__quake-like-texture-pack/",
+  "license_file": "packs/level-eleven-games__quake-like-texture-pack/LICENSE.txt",
+  "page": "https://level-eleven-games.itch.io/quake-like-texture-pack",
+  "look": "pixel",
+  "view": "",
+  "tile_px": 0,
+  "tags": "asset-pack pixel-art retro royalty-free science-fiction textures A pack of 300, 64x64, Quake-like Sci-fi textures.",
+  "skip": "^pack\\.json$|^from the maker/",
+  "kind": "texture",
+  "credit": "CC-BY-4.0"
+ },
+ {
+  "id": "superrare/limezu__serenevillagerevamped",
+  "source": "superrare",
+  "title": "Serene Village - revamped - RPG Tileset [16x16]",
+  "author": "LimeZu",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/limezu__serenevillagerevamped/",
+  "license_file": "packs/limezu__serenevillagerevamped/LICENSE.txt",
+  "page": "https://limezu.itch.io/serenevillagerevamped",
+  "look": "pixel",
+  "view": "topdown",
+  "tile_px": 16,
+  "tags": "16-bit 2d action-rpg gamemaker pixel-art retro rpgmaker tileset top-down Free top-down asset for your rpg-adventure game",
+  "skip": "^pack\\.json$|^from the maker/|(32x32|48x48)\\.png$|^RPG_MAKER",
+  "kind": "tileset",
+  "credit": "CC-BY-4.0"
+ },
+ {
+  "id": "superrare/luizmelo__evil-wizard-2",
+  "source": "superrare",
+  "title": "EVil Wizard 2",
+  "author": "LuizMelo",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/luizmelo__evil-wizard-2/",
+  "license_file": "packs/luizmelo__evil-wizard-2/LICENSE.txt",
+  "page": "https://luizmelo.itch.io/evil-wizard-2",
+  "look": "pixel",
+  "view": "side",
+  "tile_px": 0,
+  "tags": "2d character-customization pixel-art side-scroller sprites template An evil wizard seen from the side, with idle, run, jump, attack, hit and death animations.",
+  "skip": "^pack\\.json$|^from the maker/"
+ },
+ {
+  "id": "superrare/luizmelo__medieval-warrior-pack",
+  "source": "superrare",
+  "title": "Medieval Warrior Pack",
+  "author": "LuizMelo",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/luizmelo__medieval-warrior-pack/",
+  "license_file": "packs/luizmelo__medieval-warrior-pack/LICENSE.txt",
+  "page": "https://luizmelo.itch.io/medieval-warrior-pack",
+  "look": "pixel",
+  "view": "side",
+  "tile_px": 0,
+  "tags": "2d action-adventure charac fantasy medieval pixel-art side-scroller sprites A medieval warrior with a sword seen from the side, with run, jump, roll, crouch, attack and death animations.",
+  "skip": "^pack\\.json$|^from the maker/"
+ },
+ {
+  "id": "superrare/luizmelo__pet-cat-pack",
+  "source": "superrare",
+  "title": "Pet Cats Pack",
+  "author": "LuizMelo",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/luizmelo__pet-cat-pack/",
+  "license_file": "packs/luizmelo__pet-cat-pack/LICENSE.txt",
+  "page": "https://luizmelo.itch.io/pet-cat-pack",
+  "look": "pixel",
+  "view": "side",
+  "tile_px": 0,
+  "tags": "2d animals animation cats cute kitten pixel-art side-scroller sprites virtual-pet Six cats seen from the side that walk, run, sit, sleep, lick, stretch and meow.",
+  "skip": "^pack\\.json$|^from the maker/"
+ },
+ {
+  "id": "superrare/luizmelo__wizard-pack",
+  "source": "superrare",
+  "title": "Wizard Pack",
+  "author": "LuizMelo",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/luizmelo__wizard-pack/",
+  "license_file": "packs/luizmelo__wizard-pack/LICENSE.txt",
+  "page": "https://luizmelo.itch.io/wizard-pack",
+  "look": "pixel",
+  "view": "side",
+  "tile_px": 0,
+  "tags": "2d character-customization fantasy medieval pixel-art sprites wizards A wizard seen from the side, with idle, run, jump, attack, hit and death animations.",
+  "skip": "^pack\\.json$|^from the maker/"
+ },
+ {
+  "id": "superrare/markgosbell__70-free-flat-greyscale-dungeon-assets",
+  "source": "superrare",
+  "title": "70+ Free Flat Greyscale Dungeon Assets",
+  "author": "MarkGosbell",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/markgosbell__70-free-flat-greyscale-dungeon-assets/",
+  "license_file": "packs/markgosbell__70-free-flat-greyscale-dungeon-assets/LICENSE.txt",
+  "page": "https://markgosbell.itch.io/70-free-flat-greyscale-dungeon-assets",
+  "look": "",
+  "view": "topdown",
+  "tile_px": 70,
+  "tags": "2d art assets dungeons-and-dragons fantasy retro sprites 70+ Collection of dungeon assets in .png format under CC0.. Ready for use in DungeonScawl or an equivalent tool.",
+  "skip": "^pack\\.json$|^from the maker/",
+  "kind": "tileset"
+ },
+ {
+  "id": "superrare/mattwalkden__free-robot-warfare-pack",
+  "source": "superrare",
+  "title": "Free Robot Warfare Pack",
+  "author": "MattWalkden",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/mattwalkden__free-robot-warfare-pack/",
+  "license_file": "packs/mattwalkden__free-robot-warfare-pack/LICENSE.txt",
+  "page": "https://mattwalkden.itch.io/free-robot-warfare-pack",
+  "look": "pixel",
+  "view": "topdown",
+  "tile_px": 16,
+  "tags": "16-bit 2d robots roguelike royalty-free science-fiction sprites tactical tileset Hand pixeled assets for science fiction tactics and strategy games, roguelikes or anything else!",
+  "skip": "^pack\\.json$|^from the maker/"
+ },
+ {
+  "id": "superrare/merchant-shade__16x16-mixed-rpg-icons",
+  "source": "superrare",
+  "title": "Free 16x16 Assorted RPG Icons",
+  "author": "Kurt Gabriel Sotelo",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/merchant-shade__16x16-mixed-rpg-icons/",
+  "license_file": "packs/merchant-shade__16x16-mixed-rpg-icons/LICENSE.txt",
+  "page": "https://merchant-shade.itch.io/16x16-mixed-rpg-icons",
+  "look": "pixel",
+  "view": "",
+  "tile_px": 16,
+  "tags": "16x16 2d action-adventure action-rpg fantasy medieval pixel-art sprites tileset 16x16 RPG Icon Pack",
+  "skip": "^pack\\.json$|^from the maker/",
+  "kind": "ui"
+ },
+ {
+  "id": "superrare/merchant-shade__16x16-puny-characters",
+  "source": "superrare",
+  "title": "Free 16x16 Puny Character Sprites",
+  "author": "Kurt Gabriel Sotelo",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/merchant-shade__16x16-puny-characters/",
+  "license_file": "packs/merchant-shade__16x16-puny-characters/LICENSE.txt",
+  "page": "https://merchant-shade.itch.io/16x16-puny-characters",
+  "look": "pixel",
+  "view": "topdown",
+  "tile_px": 16,
+  "tags": "16-bit action-rpg medieval mmorpg pixel-art sprites strategy-rpg 8-directional 16x16 base sprite",
+  "skip": "^pack\\.json$|^from the maker/"
+ },
+ {
+  "id": "superrare/merchant-shade__16x16-puny-world",
+  "source": "superrare",
+  "title": "Free 16x16 Puny World Tileset",
+  "author": "Kurt Gabriel Sotelo",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/merchant-shade__16x16-puny-world/",
+  "license_file": "packs/merchant-shade__16x16-puny-world/LICENSE.txt",
+  "page": "https://merchant-shade.itch.io/16x16-puny-world",
+  "look": "pixel",
+  "view": "topdown",
+  "tile_px": 16,
+  "tags": "16x16 pixel-art tilemap tileset 16x16 base overworld tileset",
+  "skip": "^pack\\.json$|^from the maker/",
+  "kind": "tileset"
+ },
+ {
+  "id": "superrare/mreliptik__office-low-poly-pack",
+  "source": "superrare",
+  "title": "Office low poly pack",
+  "author": "MrEliptik",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/mreliptik__office-low-poly-pack/",
+  "license_file": "packs/mreliptik__office-low-poly-pack/LICENSE.txt",
+  "page": "https://mreliptik.itch.io/office-low-poly-pack",
+  "look": "lowpoly",
+  "view": "3d",
+  "tile_px": 0,
+  "tags": "3d multimedia office Office things in low poly: desks, computers, monitors, printers, lamps, a chair and a camera.",
+  "skip": "^pack\\.json$|^from the maker/",
+  "models": {
+   "boom_mic": [
+    2888,
+    [
+     0.116,
+     0.962,
+     0.814
+    ]
+   ],
+   "camera": [
+    3592,
+    [
+     0.169,
+     0.117,
+     0.193
+    ]
+   ],
+   "desk_big": [
+    1276,
+    [
+     1.336,
+     0.953,
+     3.146
+    ]
+   ],
+   "desk_corner": [
+    2250,
+    [
+     3.135,
+     0.953,
+     3.135
+    ]
+   ],
+   "deskmat": [
+    76,
+    [
+     0.74,
+     0.006,
+     2.0
+    ]
+   ],
+   "desktop": [
+    1092,
+    [
+     0.772,
+     0.802,
+     0.414
+    ]
+   ],
+   "keyboard": [
+    93348,
+    [
+     0.256,
+     0.056,
+     0.564
+    ]
+   ],
+   "keyboard_slim": [
+    93348,
+    [
+     0.256,
+     0.03,
+     0.564
+    ]
+   ],
+   "lamp": [
+    1182,
+    [
+     0.236,
+     0.593,
+     0.236
+    ]
+   ],
+   "lamp_architect": [
+    1948,
+    [
+     0.346,
+     0.859,
+     0.739
+    ]
+   ],
+   "laptop": [
+    94778,
+    [
+     0.578,
+     0.467,
+     0.618
+    ]
+   ],
+   "mic_desktop": [
+    2208,
+    [
+     0.164,
+     0.293,
+     0.21
+    ]
+   ],
+   "mini_pc": [
+    716,
+    [
+     0.224,
+     0.089,
+     0.224
+    ]
+   ],
+   "monitor": [
+    610,
+    [
+     0.256,
+     0.753,
+     1.008
+    ]
+   ],
+   "monitor_ultrawide": [
+    610,
+    [
+     0.256,
+     0.753,
+     1.399
+    ]
+   ],
+   "mousepad": [
+    76,
+    [
+     0.316,
+     0.003,
+     0.36
+    ]
+   ],
+   "mug": [
+    1404,
+    [
+     0.088,
+     0.085,
+     0.117
+    ]
+   ],
+   "office_chair": [
+    8424,
+    [
+     1.042,
+     1.608,
+     0.946
+    ]
+   ],
+   "pen": [
+    692,
+    [
+     0.012,
+     0.153,
+     0.014
+    ]
+   ],
+   "pencil": [
+    219,
+    [
+     0.012,
+     0.153,
+     0.01
+    ]
+   ],
+   "pencil_holder": [
+    252,
+    [
+     0.11,
+     0.102,
+     0.11
+    ]
+   ],
+   "printer_big": [
+    1490,
+    [
+     1.242,
+     1.17,
+     1.09
+    ]
+   ],
+   "printer_desktop": [
+    3110,
+    [
+     0.569,
+     0.348,
+     0.5
+    ]
+   ],
+   "speaker_bookshelf": [
+    916,
+    [
+     0.223,
+     0.407,
+     0.266
+    ]
+   ],
+   "speaker_desktop": [
+    1052,
+    [
+     0.121,
+     0.221,
+     0.144
+    ]
+   ],
+   "tablet": [
+    586,
+    [
+     0.35,
+     0.161,
+     0.463
+    ]
+   ],
+   "wireless_mouse": [
+    1504,
+    [
+     0.146,
+     0.042,
+     0.078
+    ]
+   ]
+  },
+  "facts": {
+   "boom_mic": "clips: move"
+  }
+ },
+ {
+  "id": "superrare/n0ssyndrome__rpg-voice-pack",
+  "source": "superrare",
+  "title": "RPG Voice Pack",
+  "author": "N0sSyndrome",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/n0ssyndrome__rpg-voice-pack/",
+  "license_file": "packs/n0ssyndrome__rpg-voice-pack/LICENSE.txt",
+  "page": "https://n0ssyndrome.itch.io/rpg-voice-pack",
+  "look": "",
+  "view": "",
+  "tile_px": 0,
+  "tags": "asset-pack jrpg sound-effects voice-acting A small RPG protagonist voice pack",
+  "skip": "^pack\\.json$|^from the maker/",
+  "credit": "CC-BY-4.0",
+  "kind": "voice"
+ },
+ {
+  "id": "superrare/octoshrimpy__miniworld-plus",
+  "source": "superrare",
+  "title": "16x16 miniworld +",
+  "author": "octoshrimpy",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/octoshrimpy__miniworld-plus/",
+  "license_file": "packs/octoshrimpy__miniworld-plus/LICENSE.txt",
+  "page": "https://octoshrimpy.itch.io/miniworld-plus",
+  "look": "pixel",
+  "view": "topdown",
+  "tile_px": 16,
+  "tags": "16x16 7drl asset-pack cute hand-drawn pixel-art relaxing sprites tileset top-down an expansion and rework of Shade's miniworld tileset",
+  "skip": "^pack\\.json$|^from the maker/",
+  "kind": "tileset",
+  "credit": "CC-BY-4.0"
+ },
+ {
+  "id": "superrare/paperhatlizard__cryos-mini-gui",
+  "source": "superrare",
+  "title": "Cryo's Mini GUI",
+  "author": "PaperHatLizard",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/paperhatlizard__cryos-mini-gui/",
+  "license_file": "packs/paperhatlizard__cryos-mini-gui/LICENSE.txt",
+  "page": "https://paperhatlizard.itch.io/cryos-mini-gui",
+  "look": "pixel",
+  "view": "",
+  "tile_px": 0,
+  "tags": "2d gui hud pixel-art user-interface A small pixel art interface: windows, buttons, bars, icons, and buttons of game controllers.",
+  "skip": "^pack\\.json$|^from the maker/",
+  "kind": "ui",
+  "credit": "CC-BY-4.0"
+ },
+ {
+  "id": "superrare/papptimus__hovercars",
+  "source": "superrare",
+  "title": "HoverCars",
+  "author": "Papptimus",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/papptimus__hovercars/",
+  "license_file": "packs/papptimus__hovercars/LICENSE.txt",
+  "page": "https://papptimus.itch.io/hovercars",
+  "look": "lowpoly",
+  "view": "3d",
+  "tile_px": 0,
+  "tags": "3d asset-pack cyberpunk lo-fi low-poly pixel-art Lowpoly Cyberpunk vechicles",
+  "skip": "^pack\\.json$|^from the maker/",
+  "credit": "CC-BY-4.0",
+  "models": {
+   "meshes/coupe/coupe": [
+    262,
+    []
+   ],
+   "meshes/sedan/sedan": [
+    346,
+    []
+   ],
+   "meshes/truck/boxTruck": [
+    119,
+    []
+   ],
+   "meshes/truck/truck": [
+    135,
+    []
+   ],
+   "meshes/utility/emergency/ambulance": [
+    262,
+    []
+   ],
+   "meshes/utility/emergency/firetruck": [
+    329,
+    []
+   ],
+   "meshes/utility/police/police_car": [
+    326,
+    []
+   ],
+   "meshes/utility/police/police_van": [
+    262,
+    []
+   ],
+   "meshes/utility/public works/publicWorks_boxTruck": [
+    183,
+    []
+   ],
+   "meshes/utility/public works/publicWorks_truck": [
+    199,
+    []
+   ],
+   "meshes/utility/taxi/taxi": [
+    356,
+    []
+   ],
+   "meshes/van/van": [
+    134,
+    []
+   ]
+  },
+  "facts": {
+   "meshes/coupe/coupe": "not in real size, 4.35 high in the file: scale it",
+   "meshes/sedan/sedan": "not in real size, 4.54 high in the file: scale it",
+   "meshes/truck/boxTruck": "not in real size, 8.26 high in the file: scale it",
+   "meshes/truck/truck": "not in real size, 6.75 high in the file: scale it",
+   "meshes/utility/emergency/ambulance": "not in real size, 7.16 high in the file: scale it",
+   "meshes/utility/emergency/firetruck": "not in real size, 8.16 high in the file: scale it",
+   "meshes/utility/police/police_car": "not in real size, 4.76 high in the file: scale it",
+   "meshes/utility/police/police_van": "not in real size, 7.22 high in the file: scale it",
+   "meshes/utility/public works/publicWorks_boxTruck": "not in real size, 8.26 high in the file: scale it",
+   "meshes/utility/public works/publicWorks_truck": "not in real size, 7.16 high in the file: scale it",
+   "meshes/utility/taxi/taxi": "not in real size, 5.45 high in the file: scale it",
+   "meshes/van/van": "not in real size, 6.75 high in the file: scale it"
+  }
+ },
+ {
+  "id": "superrare/pknm__ui-buttons-sound-effects-pack",
+  "source": "superrare",
+  "title": "UI buttons | Sound effects pack + GLITCHES",
+  "author": "pknm",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/pknm__ui-buttons-sound-effects-pack/",
+  "license_file": "packs/pknm__ui-buttons-sound-effects-pack/LICENSE.txt",
+  "page": "https://pknm.itch.io/ui-buttons-sound-effects-pack",
+  "look": "",
+  "view": "",
+  "tile_px": 0,
+  "tags": "creative cyberpunk futuristic glitch hacking sound-effects user-interface 20+10 sound effects, click and clack for your buttons!",
+  "skip": "^pack\\.json$|^from the maker/",
+  "credit": "CC-BY-4.0",
+  "facts": {
+   "UI_button_extraglitch_stereo/glitch01.wav": "2.17 s",
+   "UI_button_extraglitch_stereo/glitch02.wav": "1.57 s",
+   "UI_button_extraglitch_stereo/glitch03.wav": "3.19 s",
+   "UI_button_extraglitch_stereo/glitch04.wav": "2.73 s",
+   "UI_button_extraglitch_stereo/glitch05.wav": "1.35 s",
+   "UI_button_extraglitch_stereo/glitch06.wav": "3.71 s",
+   "UI_button_extraglitch_stereo/glitch07.wav": "4.64 s",
+   "UI_button_extraglitch_stereo/glitch08.wav": "2.74 s",
+   "UI_button_extraglitch_stereo/glitch09.wav": "2.82 s",
+   "UI_button_extraglitch_stereo/glitch10.wav": "2.2 s",
+   "UI_button_sfx_stereo/UI_button01.wav": "0.21 s",
+   "UI_button_sfx_stereo/UI_button02.wav": "0.21 s",
+   "UI_button_sfx_stereo/UI_button03.wav": "0.21 s",
+   "UI_button_sfx_stereo/UI_button04.wav": "0.21 s",
+   "UI_button_sfx_stereo/UI_button05.wav": "0.21 s",
+   "UI_button_sfx_stereo/UI_button06.wav": "0.21 s",
+   "UI_button_sfx_stereo/UI_button07.wav": "0.21 s",
+   "UI_button_sfx_stereo/UI_button08.wav": "0.21 s",
+   "UI_button_sfx_stereo/UI_button09.wav": "0.21 s",
+   "UI_button_sfx_stereo/UI_button10.wav": "0.21 s",
+   "UI_button_sfx_stereo/UI_button11.wav": "0.21 s",
+   "UI_button_sfx_stereo/UI_button12.wav": "0.21 s",
+   "UI_button_sfx_stereo/UI_button13.wav": "0.21 s",
+   "UI_button_sfx_stereo/UI_button14.wav": "0.21 s",
+   "UI_button_sfx_stereo/UI_button15.wav": "0.21 s",
+   "UI_button_sfx_stereo/UI_button16.wav": "0.21 s",
+   "UI_button_sfx_stereo/UI_button17.wav": "0.21 s",
+   "UI_button_sfx_stereo/UI_button18.wav": "0.21 s",
+   "UI_button_sfx_stereo/UI_button19.wav": "0.21 s",
+   "UI_button_sfx_stereo/UI_button20.wav": "0.21 s"
+  }
+ },
+ {
+  "id": "superrare/poohcom1__soldier-girl-sprite-pack",
+  "source": "superrare",
+  "title": "Pixel-Art Soldier Girl Sprite pack",
+  "author": "poohcom1",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/poohcom1__soldier-girl-sprite-pack/",
+  "license_file": "packs/poohcom1__soldier-girl-sprite-pack/LICENSE.txt",
+  "page": "https://poohcom1.itch.io/soldier-girl-sprite-pack",
+  "look": "pixel",
+  "view": "side",
+  "tile_px": 0,
+  "tags": "2d aseprite metal-slug pixel-art retro sprites Sprite pack of a Metal Slug inspired character.",
+  "skip": "^pack\\.json$|^from the maker/",
+  "credit": "CC-BY-4.0",
+  "frames": true
+ },
+ {
+  "id": "superrare/rapidpunches__freshwater",
+  "source": "superrare",
+  "title": "Fresh Water Tiles and Music",
+  "author": "RAPIDPUNCHES",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/rapidpunches__freshwater/",
+  "license_file": "packs/rapidpunches__freshwater/LICENSE.txt",
+  "page": "https://rapidpunches.itch.io/freshwater",
+  "look": "pixel",
+  "view": "side",
+  "tile_px": 0,
+  "tags": "8-bit chiptune loop music ocean pixel-art tileset water Five 8bit water tiles and 10 music loops!",
+  "skip": "^pack\\.json$|^from the maker/",
+  "credit": "CC-BY-4.0",
+  "facts": {
+   "fresh-water-fulldemo.ogg": "32.5 s",
+   "freshwater00.wav": "2.72 s",
+   "freshwater01.wav": "2.72 s",
+   "freshwater02.wav": "2.72 s",
+   "freshwater03.wav": "2.72 s",
+   "freshwater04.wav": "2.72 s",
+   "freshwater05.wav": "2.72 s",
+   "freshwater06.wav": "2.72 s",
+   "freshwater07.wav": "2.72 s",
+   "freshwater08.wav": "2.72 s",
+   "freshwater09.wav": "2.72 s",
+   "freshwater10.wav": "2.72 s"
+  }
+ },
+ {
+  "id": "superrare/rcorre__modular-mech",
+  "source": "superrare",
+  "title": "Modular Mech",
+  "author": "Ryan",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/rcorre__modular-mech/",
+  "license_file": "packs/rcorre__modular-mech/LICENSE.txt",
+  "page": "https://rcorre.itch.io/modular-mech",
+  "look": "lowpoly",
+  "view": "3d",
+  "tile_px": 0,
+  "tags": "3d low-poly mechs Rigged, animated low-poly mech with multiple attachments",
+  "skip": "^pack\\.json$|^from the maker/",
+  "credit": "CC-BY-4.0",
+  "models": {
+   "Cannon": [
+    752,
+    [
+     0.4,
+     0.313,
+     1.23
+    ]
+   ],
+   "Flak": [
+    768,
+    [
+     0.484,
+     0.405,
+     1.316
+    ]
+   ],
+   "Flame": [
+    740,
+    [
+     0.448,
+     0.543,
+     1.592
+    ]
+   ],
+   "Gatling": [
+    1108,
+    [
+     0.448,
+     0.462,
+     1.368
+    ]
+   ],
+   "Grenade": [
+    906,
+    [
+     0.462,
+     0.403,
+     1.344
+    ]
+   ],
+   "Mech": [
+    1202,
+    [
+     1.528,
+     3.235,
+     1.041
+    ]
+   ],
+   "Rocket": [
+    952,
+    [
+     0.474,
+     0.381,
+     1.218
+    ]
+   ]
+  },
+  "facts": {
+   "Mech": "rigged, clips: RunBackward-loop, RunForward-loop, RunLeft-loop, RunRight-loop, Stand, TPose"
+  }
+ },
+ {
+  "id": "superrare/retrovandal__100-survival-horror-sound-fx-wavs",
+  "source": "superrare",
+  "title": "100 Survival Horror Sound FX Wavs",
+  "author": "RetroVandal (formerly Psionic Games)",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/retrovandal__100-survival-horror-sound-fx-wavs/",
+  "license_file": "packs/retrovandal__100-survival-horror-sound-fx-wavs/LICENSE.txt",
+  "page": "https://retrovandal.itch.io/100-survival-horror-sound-fx-wavs",
+  "look": "",
+  "view": "",
+  "tile_px": 0,
+  "tags": "audio horror sound-fx survival-horror wavs Audio WAV SoundFX ideal for creating atmosphere in a scary game",
+  "skip": "^pack\\.json$|^from the maker/",
+  "credit": "CC-BY-4.0",
+  "facts": {
+   "action-clang01.wav": "1.85 s",
+   "action-doorhandle01.wav": "0.46 s",
+   "action-doorhandle02.wav": "0.75 s",
+   "action-dooropen01.wav": "0.92 s",
+   "action-dooropen02.wav": "0.83 s",
+   "action-dooropen03.wav": "2.27 s",
+   "action-dooropen04.wav": "1.48 s",
+   "action-doorshut01.wav": "0.53 s",
+   "action-grinding01.wav": "5.99 s",
+   "action-grinding02.wav": "13.42 s",
+   "action-lightclick01.wav": "0.25 s",
+   "action-lighton01.wav": "1.65 s",
+   "action-objectmove.wav": "0.76 s",
+   "action-openbook01.wav": "0.59 s",
+   "action-openbook02.wav": "0.89 s",
+   "action-shoveldig01.wav": "0.97 s",
+   "action-shoveldig02.wav": "0.75 s",
+   "action-shoveldig03.wav": "1.32 s",
+   "action-shoveldig04.wav": "1.08 s",
+   "action-squeek01.wav": "1.11 s",
+   "action-squelch01.wav": "0.6 s",
+   "action-squelch02.wav": "0.65 s",
+   "action-squelch03.wav": "0.56 s",
+   "action-squelch04.wav": "0.53 s",
+   "action-squelch05.wav": "0.57 s",
+   "action-squelch06.wav": "0.46 s",
+   "action-squelch07.wav": "0.35 s",
+   "action-squelch08.wav": "0.46 s",
+   "action-unlock01.wav": "1.11 s",
+   "action-unlock02.wav": "0.55 s",
+   "action-unlock03.wav": "0.71 s",
+   "action-unlock04.wav": "0.51 s",
+   "action-unlock05.wav": "0.6 s",
+   "ambience-creepyatmosfear.wav": "8.24 s",
+   "creature-growl01.wav": "11.23 s",
+   "creature-growl02.wav": "13.49 s",
+   "creature-growl03.wav": "16.81 s",
+   "human-breathingrapid01.wav": "6.66 s",
+   "human-footstepsinsnow.wav": "5.21 s",
+   "human-footstepsongravel.wav": "5.37 s",
+   "human-footstepsonstairs.wav": "13.88 s",
+   "human-giggle01.wav": "6.92 s",
+   "human-giggle02.wav": "6.71 s",
+   "human-giggle03.wav": "5.91 s",
+   "human-giggle04.wav": "3.29 s",
+   "human-giggle05.wav": "5.63 s",
+   "object-doorcreak01.wav": "4.28 s",
+   "object-doorcreak02.wav": "1.17 s",
+   "object-doorcreak03.wav": "1.68 s",
+   "object-doorcreak04.wav": "0.91 s",
+   "object-doorcreak05.wav": "5.1 s",
+   "object-doorcreak06.wav": "4.42 s",
+   "object-doorcreak07.wav": "3.28 s",
+   "object-doorcreak08.wav": "6.8 s",
+   "object-doorcreak09.wav": "1.71 s",
+   "object-doorcreak10.wav": "0.71 s",
+   "object-gateclang01.wav": "1 s",
+   "object-gateclang02.wav": "1.79 s",
+   "object-gateswing01.wav": "1.98 s",
+   "object-gateswing02.wav": "4.85 s",
+   "object-gateswing03.wav": "3.05 s",
+   "object-gateswing04.wav": "2.31 s",
+   "object-gateswing05.wav": "2.45 s",
+   "object-paper01.wav": "0.85 s",
+   "object-paper02.wav": "0.57 s",
+   "object-paper03.wav": "0.47 s",
+   "object-paper04.wav": "0.58 s",
+   "object-paper05.wav": "0.99 s",
+   "object-paperbagcrunch01.wav": "1.31 s",
+   "object-paperbagcrunch02.wav": "1.56 s",
+   "object-paperbagcrunch03.wav": "0.95 s",
+   "object-paperbagcrunch04.wav": "0.48 s",
+   "object-plasticbag01.wav": "1.83 s",
+   "object-plasticbag02.wav": "1.54 s",
+   "object-rockdrag01.wav": "1.28 s",
+   "object-rockdrag02.wav": "1.64 s",
+   "object-stretch01.wav": "1.87 s",
+   "object-stretch02.wav": "1.83 s",
+   "object-stretch03.wav": "1.18 s",
+   "object-stretch04.wav": "2.93 s",
+   "object-videorecorder-insertandstart.wav": "26.23 s",
+   "object-woodcrack01.wav": "1.43 s",
+   "objectpaperbagcrunch05.wav": "1.63 s",
+   "water-drainaway.wav": "4.63 s",
+   "water-dripdry.wav": "5.17 s",
+   "water-drop01.wav": "0.46 s",
+   "water-drop02.wav": "0.43 s",
+   "water-drop03.wav": "0.3 s",
+   "water-drop04.wav": "0.73 s",
+   "water-drop05.wav": "0.53 s",
+   "water-splash01.wav": "0.85 s",
+   "water-splash02.wav": "0.94 s",
+   "water-splash03.wav": "0.89 s",
+   "water-splash04.wav": "1.12 s",
+   "water-splash05.wav": "0.83 s",
+   "water-steamrelease.wav": "7.7 s",
+   "water-toiletflush.wav": "8.17 s",
+   "wind-gusty.wav": "8.84 s",
+   "wind-leaves01.wav": "3.71 s",
+   "wind-leaves02.wav": "7.02 s"
+  }
+ },
+ {
+  "id": "superrare/retrovandal__spider-low-poly-animated",
+  "source": "superrare",
+  "title": "Spider - Low Poly - Animated",
+  "author": "RetroVandal (formerly Psionic Games)",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/retrovandal__spider-low-poly-animated/",
+  "license_file": "packs/retrovandal__spider-low-poly-animated/LICENSE.txt",
+  "page": "https://retrovandal.itch.io/spider-low-poly-animated",
+  "look": "lowpoly",
+  "view": "3d",
+  "tile_px": 0,
+  "tags": "animated creatures creepy enemies fbx insect low-poly spider unity creepy crawlie spider ewww!",
+  "skip": "^pack\\.json$|^from the maker/",
+  "credit": "CC-BY-4.0",
+  "models": {
+   "spider": [
+    1552,
+    [
+     0.942,
+     0.429,
+     0.908
+    ]
+   ]
+  },
+  "facts": {
+   "spider": "rigged, clips: all moves"
+  }
+ },
+ {
+  "id": "superrare/runemarkstudio__poly-desert",
+  "source": "superrare",
+  "title": "Poly Desert [FREE]",
+  "author": "runemarkstudio",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/runemarkstudio__poly-desert/",
+  "license_file": "packs/runemarkstudio__poly-desert/LICENSE.txt",
+  "page": "https://runemarkstudio.itch.io/poly-desert",
+  "look": "lowpoly",
+  "view": "3d",
+  "tile_px": 0,
+  "tags": "3d atmospheric blender cartoon low-poly nature Low-poly desert environment and props",
+  "skip": "^pack\\.json$|^from the maker/",
+  "models": {
+   "models/aloe": [
+    1190,
+    [
+     1.764,
+     0.815,
+     1.797
+    ]
+   ],
+   "models/cactus01": [
+    1984,
+    [
+     0.763,
+     0.886,
+     0.12
+    ]
+   ],
+   "models/cactus02": [
+    3104,
+    [
+     1.359,
+     2.23,
+     0.453
+    ]
+   ],
+   "models/cactus03": [
+    1080,
+    [
+     0.802,
+     0.653,
+     0.734
+    ]
+   ],
+   "models/rock01": [
+    384,
+    [
+     4.648,
+     3.143,
+     4.647
+    ]
+   ],
+   "models/rock02": [
+    186,
+    [
+     4.773,
+     3.143,
+     4.773
+    ]
+   ],
+   "models/rock03": [
+    96,
+    [
+     4.738,
+     3.143,
+     4.738
+    ]
+   ],
+   "models/rock04": [
+    496,
+    [
+     3.981,
+     4.023,
+     3.981
+    ]
+   ],
+   "models/rock05": [
+    352,
+    [
+     4.51,
+     3.649,
+     4.509
+    ]
+   ],
+   "models/rock06": [
+    384,
+    [
+     3.494,
+     4.173,
+     3.493
+    ]
+   ],
+   "models/rock07": [
+    1116,
+    [
+     4.773,
+     3.143,
+     4.773
+    ]
+   ],
+   "models/rock08": [
+    368,
+    [
+     4.465,
+     3.649,
+     4.465
+    ]
+   ]
+  }
+ },
+ {
+  "id": "superrare/rustedstudio__free-music-ambient-piano-jazz-tracks",
+  "source": "superrare",
+  "title": "Free Music Ambient Piano Jazz Tracks",
+  "author": "RUSTED MUSIC STUDIO Music & Assets",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/rustedstudio__free-music-ambient-piano-jazz-tracks/",
+  "license_file": "packs/rustedstudio__free-music-ambient-piano-jazz-tracks/LICENSE.txt",
+  "page": "https://rustedstudio.itch.io/free-music-ambient-piano-jazz-tracks",
+  "look": "",
+  "view": "",
+  "tile_px": 0,
+  "tags": "drm-free free jazz music music-production piano royalty-free 6 Piano Jazz Tracks for your game.",
+  "skip": "^pack\\.json$|^from the maker/",
+  "credit": "CC-BY-4.0",
+  "facts": {
+   "pianojazz01.ogg": "172.05 s",
+   "pianojazz02.ogg": "190.87 s",
+   "pianojazz03.ogg": "148.47 s",
+   "pianojazz04.ogg": "122.87 s",
+   "pianojazz05.ogg": "147.23 s",
+   "pianojazz06.ogg": "147.55 s"
+  }
+ },
+ {
+  "id": "superrare/samgrady__mech-low-poly-model-in-pixel-art",
+  "source": "superrare",
+  "title": "Mech low poly model in pixel art",
+  "author": "SamGrady",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/samgrady__mech-low-poly-model-in-pixel-art/",
+  "license_file": "packs/samgrady__mech-low-poly-model-in-pixel-art/LICENSE.txt",
+  "page": "https://samgrady.itch.io/mech-low-poly-model-in-pixel-art",
+  "look": "lowpoly",
+  "view": "3d",
+  "tile_px": 0,
+  "tags": "3d 3d-model animation game-assets low-poly mechs pixel-art retro low poly mech model with pixel art style texture",
+  "skip": "^pack\\.json$|^from the maker/",
+  "credit": "CC-BY-4.0",
+  "models": {
+   "mech damage": [
+    1302,
+    [
+     2.181,
+     2.364,
+     2.03
+    ]
+   ],
+   "mech death": [
+    1302,
+    [
+     2.193,
+     2.111,
+     2.985
+    ]
+   ],
+   "mech idle": [
+    1302,
+    [
+     2.176,
+     2.395,
+     1.977
+    ]
+   ],
+   "mech run": [
+    1302,
+    [
+     2.249,
+     2.563,
+     2.445
+    ]
+   ],
+   "mech shooting": [
+    1302,
+    [
+     2.181,
+     2.364,
+     2.03
+    ]
+   ],
+   "mech walk_back": [
+    1302,
+    [
+     2.509,
+     2.39,
+     2.67
+    ]
+   ],
+   "mech walk_forward": [
+    1302,
+    [
+     2.194,
+     2.444,
+     2.126
+    ]
+   ]
+  },
+  "facts": {
+   "mech damage": "rigged, clips: damage",
+   "mech death": "rigged, clips: death",
+   "mech idle": "rigged, clips: idle",
+   "mech run": "rigged, clips: run",
+   "mech shooting": "rigged, clips: shooting",
+   "mech walk_back": "rigged, clips: walk back",
+   "mech walk_forward": "rigged, clips: walk forward"
+  }
+ },
+ {
+  "id": "superrare/shikashipx__shikashis-fantasy-icons-pack",
+  "source": "superrare",
+  "title": "Shikashi's Fantasy Icons Pack (FREE)",
+  "author": "Shikashi (shikashipx); based on icons of game-icons.net (CC BY 3.0, https://game-icons.net)",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/shikashipx__shikashis-fantasy-icons-pack/",
+  "license_file": "packs/shikashipx__shikashis-fantasy-icons-pack/LICENSE.txt",
+  "page": "https://shikashipx.itch.io/shikashis-fantasy-icons-pack",
+  "look": "pixel",
+  "view": "",
+  "tile_px": 32,
+  "tags": "32x32 assets fantasy free icons rpg-maker-mv rpg-maker-mz user-interface 284 icons for your game projects!",
+  "skip": "^pack\\.json$|^from the maker/",
+  "kind": "ui",
+  "credit": "CC-BY-4.0"
+ },
+ {
+  "id": "superrare/speakthesky__typeface-dicier",
+  "source": "superrare",
+  "title": "Typeface: Dicier",
+  "author": "Speak the Sky",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/speakthesky__typeface-dicier/",
+  "license_file": "packs/speakthesky__typeface-dicier/LICENSE.txt",
+  "page": "https://speakthesky.itch.io/typeface-dicier",
+  "look": "",
+  "view": "",
+  "tile_px": 0,
+  "tags": "dice fonts icons otf playing-cards royalty-free tarot typeface woff woff2 accessible and customisable dice fonts",
+  "skip": "^pack\\.json$|^from the maker/",
+  "credit": "CC-BY-4.0"
+ },
+ {
+  "id": "superrare/styloo__dungeon-asset-pack",
+  "source": "superrare",
+  "title": "Dungeon Asset Pack",
+  "author": "styloo",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/styloo__dungeon-asset-pack/",
+  "license_file": "packs/styloo__dungeon-asset-pack/LICENSE.txt",
+  "page": "https://styloo.itch.io/dungeon-asset-pack",
+  "look": "lowpoly",
+  "view": "3d",
+  "tile_px": 0,
+  "tags": "3d 3d-platformer dungeon dungeon-crawler godot low-poly traps unity unreal-engine some dungeon items asset pack",
+  "skip": "^pack\\.json$|^from the maker/",
+  "models": {
+   "barrage": [
+    368,
+    []
+   ],
+   "barrel": [
+    1052,
+    []
+   ],
+   "beam": [
+    2924,
+    []
+   ],
+   "beam_001": [
+    2192,
+    []
+   ],
+   "beam_002": [
+    2924,
+    []
+   ],
+   "cage": [
+    3660,
+    []
+   ],
+   "coffin": [
+    232,
+    []
+   ],
+   "crank": [
+    856,
+    []
+   ],
+   "crank_001": [
+    4140,
+    []
+   ],
+   "crest": [
+    1610,
+    []
+   ],
+   "floor": [
+    11280,
+    []
+   ],
+   "floor_001": [
+    11859,
+    []
+   ],
+   "floor_002": [
+    11859,
+    []
+   ],
+   "floor_003": [
+    10800,
+    []
+   ],
+   "floor_004": [
+    1188,
+    []
+   ],
+   "floor_005": [
+    432,
+    []
+   ],
+   "floor_006": [
+    12,
+    []
+   ],
+   "gems": [
+    24,
+    []
+   ],
+   "gems_001": [
+    12,
+    []
+   ],
+   "gems_002": [
+    8,
+    []
+   ],
+   "gems_003": [
+    46,
+    []
+   ],
+   "gems_004": [
+    638,
+    []
+   ],
+   "gems_005": [
+    92,
+    []
+   ],
+   "gems_006": [
+    508,
+    []
+   ],
+   "gems_007": [
+    256,
+    []
+   ],
+   "gems_008": [
+    24,
+    []
+   ],
+   "irondoor": [
+    7798,
+    []
+   ],
+   "ironwalls": [
+    4464,
+    []
+   ],
+   "ironwalls_001": [
+    6624,
+    []
+   ],
+   "key": [
+    1940,
+    []
+   ],
+   "potion": [
+    1272,
+    []
+   ],
+   "potion_001": [
+    1272,
+    []
+   ],
+   "potion_002": [
+    1272,
+    []
+   ],
+   "rampflat": [
+    136,
+    []
+   ],
+   "rampflat_001": [
+    272,
+    []
+   ],
+   "rampflat_002": [
+    408,
+    []
+   ],
+   "rampflat_003": [
+    544,
+    []
+   ],
+   "rampflate": [
+    2176,
+    []
+   ],
+   "shelf": [
+    472,
+    []
+   ],
+   "stair": [
+    6616,
+    []
+   ],
+   "stonebed": [
+    11432,
+    []
+   ],
+   "torch": [
+    2364,
+    []
+   ],
+   "torchhold": [
+    2622,
+    []
+   ],
+   "torchholder": [
+    258,
+    []
+   ],
+   "trap": [
+    1452,
+    []
+   ],
+   "trap_001": [
+    1652,
+    []
+   ],
+   "trap_002": [
+    900,
+    []
+   ],
+   "vase": [
+    828,
+    []
+   ],
+   "vase_001": [
+    828,
+    []
+   ],
+   "walls": [
+    2071,
+    []
+   ],
+   "walls_001": [
+    3755,
+    []
+   ],
+   "walls_002": [
+    3251,
+    []
+   ],
+   "walls_003": [
+    2579,
+    []
+   ],
+   "walls_004": [
+    4152,
+    []
+   ],
+   "walls_005": [
+    3323,
+    []
+   ],
+   "walls_006": [
+    4067,
+    []
+   ],
+   "walls_007": [
+    7130,
+    []
+   ],
+   "walls_008": [
+    6386,
+    []
+   ],
+   "walls_009": [
+    7130,
+    []
+   ],
+   "walls_010": [
+    1032,
+    []
+   ],
+   "walls_011": [
+    1032,
+    []
+   ],
+   "walls_012": [
+    644,
+    []
+   ],
+   "wallslittle": [
+    1032,
+    []
+   ],
+   "wallslittle_001": [
+    1962,
+    []
+   ],
+   "wallslittle_002": [
+    1528,
+    []
+   ],
+   "wallslittle_003": [
+    1032,
+    []
+   ],
+   "woodbox": [
+    684,
+    []
+   ],
+   "woodbox_001": [
+    540,
+    []
+   ],
+   "woodbox_002": [
+    492,
+    []
+   ],
+   "woodbox_003": [
+    562,
+    []
+   ],
+   "woodchair": [
+    668,
+    []
+   ],
+   "woodchair_001": [
+    484,
+    []
+   ],
+   "woodtable": [
+    484,
+    []
+   ]
+  },
+  "facts": {
+   "barrage": "not in real size, 0.708 high in the file: scale it",
+   "barrel": "not in real size, 0.247 high in the file: scale it",
+   "beam": "not in real size, 1.17 high in the file: scale it",
+   "beam_001": "not in real size, 0.772 high in the file: scale it",
+   "beam_002": "not in real size, 0.936 high in the file: scale it",
+   "cage": "not in real size, 1.92 high in the file: scale it",
+   "coffin": "not in real size, 0.966 high in the file: scale it",
+   "crank": "not in real size, 0.238 high in the file: scale it",
+   "crank_001": "not in real size, 0.359 high in the file: scale it",
+   "crest": "not in real size, 0.695 high in the file: scale it",
+   "floor": "not in real size, 0.042 high in the file: scale it",
+   "floor_001": "not in real size, 0.055 high in the file: scale it",
+   "floor_002": "not in real size, 0.055 high in the file: scale it",
+   "floor_003": "not in real size, 0.035 high in the file: scale it",
+   "floor_004": "not in real size, 0.035 high in the file: scale it",
+   "floor_005": "not in real size, 0.035 high in the file: scale it",
+   "floor_006": "not in real size, 0.042 high in the file: scale it",
+   "gems": "not in real size, 0.236 high in the file: scale it",
+   "gems_001": "not in real size, 0.196 high in the file: scale it",
+   "gems_002": "not in real size, 0.2 high in the file: scale it",
+   "gems_003": "not in real size, 0.141 high in the file: scale it",
+   "gems_004": "not in real size, 0.153 high in the file: scale it",
+   "gems_005": "not in real size, 0.118 high in the file: scale it",
+   "gems_006": "not in real size, 0.169 high in the file: scale it",
+   "gems_007": "not in real size, 0.132 high in the file: scale it",
+   "gems_008": "not in real size, 0.217 high in the file: scale it",
+   "irondoor": "not in real size, 0.832 high in the file: scale it",
+   "ironwalls": "not in real size, 1.1 high in the file: scale it",
+   "ironwalls_001": "not in real size, 1.1 high in the file: scale it",
+   "key": "not in real size, 0.029 high in the file: scale it",
+   "potion": "not in real size, 0.233 high in the file: scale it",
+   "potion_001": "not in real size, 0.233 high in the file: scale it",
+   "potion_002": "not in real size, 0.233 high in the file: scale it",
+   "rampflat": "not in real size, 0.214 high in the file: scale it",
+   "rampflat_001": "not in real size, 0.214 high in the file: scale it",
+   "rampflat_002": "not in real size, 0.214 high in the file: scale it",
+   "rampflat_003": "not in real size, 0.214 high in the file: scale it",
+   "rampflate": "not in real size, 0.214 high in the file: scale it",
+   "shelf": "not in real size, 0.186 high in the file: scale it",
+   "stair": "not in real size, 1.28 high in the file: scale it",
+   "stonebed": "not in real size, 0.432 high in the file: scale it",
+   "torch": "not in real size, 0.286 high in the file: scale it",
+   "torchhold": "not in real size, 0.286 high in the file: scale it",
+   "torchholder": "not in real size, 0.257 high in the file: scale it",
+   "trap": "not in real size, 0.083 high in the file: scale it",
+   "trap_001": "not in real size, 0.525 high in the file: scale it",
+   "trap_002": "not in real size, 1.12 high in the file: scale it",
+   "vase": "not in real size, 0.549 high in the file: scale it",
+   "vase_001": "not in real size, 0.549 high in the file: scale it",
+   "walls": "not in real size, 1.06 high in the file: scale it",
+   "walls_001": "not in real size, 1.06 high in the file: scale it",
+   "walls_002": "not in real size, 1.06 high in the file: scale it",
+   "walls_003": "not in real size, 1.05 high in the file: scale it",
+   "walls_004": "not in real size, 1.05 high in the file: scale it",
+   "walls_005": "not in real size, 1.05 high in the file: scale it",
+   "walls_006": "not in real size, 1.05 high in the file: scale it",
+   "walls_007": "not in real size, 1.05 high in the file: scale it",
+   "walls_008": "not in real size, 1.05 high in the file: scale it",
+   "walls_009": "not in real size, 1.05 high in the file: scale it",
+   "walls_010": "not in real size, 1.05 high in the file: scale it",
+   "walls_011": "not in real size, 1.05 high in the file: scale it",
+   "walls_012": "not in real size, 1.23 high in the file: scale it",
+   "wallslittle": "not in real size, 0.733 high in the file: scale it",
+   "wallslittle_001": "not in real size, 0.733 high in the file: scale it",
+   "wallslittle_002": "not in real size, 0.733 high in the file: scale it",
+   "wallslittle_003": "not in real size, 0.733 high in the file: scale it",
+   "woodbox": "not in real size, 0.218 high in the file: scale it",
+   "woodbox_001": "not in real size, 0.218 high in the file: scale it",
+   "woodbox_002": "not in real size, 0.218 high in the file: scale it",
+   "woodbox_003": "not in real size, 0.218 high in the file: scale it",
+   "woodchair": "not in real size, 0.367 high in the file: scale it",
+   "woodchair_001": "not in real size, 0.191 high in the file: scale it",
+   "woodtable": "not in real size, 0.28 high in the file: scale it"
+  }
+ },
+ {
+  "id": "superrare/thesoundrack__swords-blades-sound-pack",
+  "source": "superrare",
+  "title": "Swords & Blades Sound Pack",
+  "author": "Leonardo Calvo",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/thesoundrack__swords-blades-sound-pack/",
+  "license_file": "packs/thesoundrack__swords-blades-sound-pack/LICENSE.txt",
+  "page": "https://thesoundrack.itch.io/swords-blades-sound-pack",
+  "look": "",
+  "view": "",
+  "tile_px": 0,
+  "tags": "ludum-dare-57 royalty-free sound-effects swords weapons weapon sound effect pack",
+  "skip": "^pack\\.json$|^from the maker/",
+  "credit": "CC-BY-4.0",
+  "facts": {
+   "Drawn Sword/Drawn Sword 01.wav": "3.98 s",
+   "Drawn Sword/Drawn Sword 02.wav": "3.98 s",
+   "Drawn Sword/Drawn Sword 03.wav": "3.98 s",
+   "Drawn Sword/Drawn Sword 04.wav": "3.98 s",
+   "Drawn Sword/Drawn Sword 05.wav": "3.98 s",
+   "Drawn Sword/Drawn Sword 06.wav": "3.98 s",
+   "Drawn Sword/Drawn Sword 07.wav": "3.98 s",
+   "Drawn Sword/Drawn Sword 08.wav": "3.98 s",
+   "Sword Hit/Sword Hit  01.wav": "3.98 s",
+   "Sword Hit/Sword Hit  02.wav": "3.98 s",
+   "Sword Hit/Sword Hit  03.wav": "3.98 s",
+   "Sword Hit/Sword Hit  04.wav": "3.98 s",
+   "Sword Hit/Sword Hit  05.wav": "3.98 s",
+   "Sword Hit/Sword Hit  06.wav": "3.98 s",
+   "Sword Hit/Sword Hit  07.wav": "3.98 s",
+   "Sword Hit/Sword Hit  08.wav": "3.98 s",
+   "Sword Hit/Sword Hit  09.wav": "3.98 s",
+   "Sword Hit/Sword Hit  10.wav": "3.98 s",
+   "Sword Hit/Sword Hit  11.wav": "3.98 s",
+   "Sword Hit/Sword Hit  12.wav": "3.98 s",
+   "Sword Hit/Sword Hit  13.wav": "3.98 s",
+   "Sword Hit/Sword Hit  14.wav": "3.98 s",
+   "Sword Hit/Sword Hit  15.wav": "3.98 s",
+   "Sword Hit/Sword Hit  16.wav": "3.98 s",
+   "Sword Hit/Sword Hit  17.wav": "3.98 s",
+   "Sword Hit/Sword Hit  18.wav": "3.98 s",
+   "Sword Hit/Sword Hit  19.wav": "3.98 s",
+   "Sword Hit/Sword Hit  20.wav": "3.98 s",
+   "Sword Hit/Sword Hit  21.wav": "3.98 s",
+   "Sword Hit/Sword Hit  22.wav": "3.98 s",
+   "Sword Hit/Sword Hit  23.wav": "3.98 s",
+   "Sword Hit/Sword Hit  24.wav": "3.98 s",
+   "Sword Hit/Sword Hit  25.wav": "3.98 s",
+   "Sword Impact/Sword Impact 01.wav": "3.98 s",
+   "Sword Impact/Sword Impact 02.wav": "3.98 s",
+   "Sword Impact/Sword Impact 03.wav": "3.98 s",
+   "Sword Impact/Sword Impact 04.wav": "3.98 s",
+   "Sword Impact/Sword Impact 05.wav": "3.98 s",
+   "Sword Impact/Sword Impact 06.wav": "3.98 s",
+   "Sword Impact/Sword Impact 07.wav": "3.98 s",
+   "Sword Impact/Sword Impact 08.wav": "3.98 s",
+   "Sword Slide/Sword Slide 01.wav": "3.98 s",
+   "Sword Slide/Sword Slide 02.wav": "3.98 s",
+   "Sword Slide/Sword Slide 03.wav": "3.98 s",
+   "Sword Slide/Sword Slide 04.wav": "3.98 s",
+   "Sword Slide/Sword Slide 05.wav": "3.98 s",
+   "Sword Slide/Sword Slide 06.wav": "3.98 s",
+   "Sword Slide/Sword Slide 07.wav": "3.98 s",
+   "Sword Slide/Sword Slide 08.wav": "3.98 s",
+   "Sword Slide/Sword Slide 09.wav": "3.98 s",
+   "Sword Slide/Sword Slide 10.wav": "3.98 s",
+   "Sword Slide/Sword Slide 11.wav": "3.98 s",
+   "Sword Slide/Sword Slide 12.wav": "3.98 s",
+   "Sword Slide/Sword Slide 13.wav": "3.98 s",
+   "Sword Whoosh/Sword Whoosh 01.wav": "3.98 s",
+   "Sword Whoosh/Sword Whoosh 02.wav": "3.98 s",
+   "Sword Whoosh/Sword Whoosh 03.wav": "3.98 s",
+   "Sword Whoosh/Sword Whoosh 04.wav": "3.98 s",
+   "Sword Whoosh/Sword Whoosh 05.wav": "3.98 s",
+   "Sword Whoosh/Sword Whoosh 06.wav": "3.98 s",
+   "Sword Whoosh/Sword Whoosh 07.wav": "3.98 s",
+   "Sword Whoosh/Sword Whoosh 08.wav": "3.98 s",
+   "Sword Whoosh/Sword Whoosh 09.wav": "3.98 s",
+   "Sword Whoosh/Sword Whoosh 10.wav": "3.98 s",
+   "Sword Whoosh/Sword Whoosh 12.wav": "3.98 s",
+   "Sword Whoosh/Sword Whoosh 13.wav": "3.98 s"
+  }
+ },
+ {
+  "id": "superrare/timbeek__casual-soundfx-pack",
+  "source": "superrare",
+  "title": "Casual SoundFX Pack",
+  "author": "Tim Beek",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/timbeek__casual-soundfx-pack/",
+  "license_file": "packs/timbeek__casual-soundfx-pack/LICENSE.txt",
+  "page": "https://timbeek.itch.io/casual-soundfx-pack",
+  "look": "",
+  "view": "",
+  "tile_px": 0,
+  "tags": "arcade audio buttons casual interface sound soundfx Short sounds for casual games: buttons, wins, coins and pops.",
+  "skip": "^pack\\.json$|^from the maker/",
+  "credit": "CC-BY-4.0",
+  "facts": {
+   "GameOver.ogg": "2.87 s",
+   "Ice Reflect.ogg": "2.87 s",
+   "Interface Positive Button.ogg": "3.37 s",
+   "Interface Push Button.ogg": "3.19 s",
+   "Interface Soft Button.ogg": "2.73 s",
+   "Negative.ogg": "7.08 s",
+   "Nitro Speed.ogg": "2.65 s",
+   "Pauze Game Arcade.ogg": "4.28 s",
+   "Pickup Holy.ogg": "3 s",
+   "Pickup Magic.ogg": "5.27 s",
+   "Pickup Soft.ogg": "3.86 s",
+   "Positive Holy1.ogg": "4.59 s",
+   "Positive Holy2.ogg": "3.56 s",
+   "Positive Synth.ogg": "7.71 s",
+   "Shield Pickup.ogg": "2.67 s",
+   "Tribal Drum.ogg": "2.67 s",
+   "Victory SoundFX1.ogg": "4.2 s",
+   "Victory SoundFX2.ogg": "4.67 s",
+   "Victory SoundFX3.ogg": "4.01 s",
+   "Victory SoundFX4.ogg": "4.28 s",
+   "Victory SoundFX5.ogg": "4.25 s",
+   "Victory SoundFX6.ogg": "3.7 s"
+  }
+ },
+ {
+  "id": "superrare/valsekamerplant__psx-style-hedges",
+  "source": "superrare",
+  "title": "PSX style modular hedges",
+  "author": "valsekamerplant",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/valsekamerplant__psx-style-hedges/",
+  "license_file": "packs/valsekamerplant__psx-style-hedges/LICENSE.txt",
+  "page": "https://valsekamerplant.itch.io/psx-style-hedges",
+  "look": "lowpoly",
+  "view": "3d",
+  "tile_px": 0,
+  "tags": "3d asset-pack blender fbx low-poly modular ps1 psx retro 160+ hedge pieces to make yourself the coolest hedge maze or garden wall off you can think of.",
+  "skip": "^pack\\.json$|^from the maker/",
+  "models": {
+   "bushes_autumn/bush_connector_autumn": [
+    34,
+    [
+     2.007,
+     1.877,
+     0.76
+    ]
+   ],
+   "bushes_autumn/bush_connector_high_end_autumn": [
+    34,
+    [
+     2.118,
+     1.877,
+     0.76
+    ]
+   ],
+   "bushes_autumn/bush_connector_high_half_end_autumn": [
+    22,
+    [
+     1.118,
+     1.877,
+     0.72
+    ]
+   ],
+   "bushes_autumn/bush_connector_ornamental_autumn": [
+    58,
+    [
+     2.007,
+     1.877,
+     0.76
+    ]
+   ],
+   "bushes_autumn/bush_connector_ornamental_half_autumn": [
+    58,
+    [
+     1.003,
+     1.877,
+     0.76
+    ]
+   ],
+   "bushes_autumn/bush_connector_straight_autumn": [
+    22,
+    [
+     2.007,
+     1.877,
+     0.72
+    ]
+   ],
+   "bushes_autumn/bush_connector_straight_half_autumn": [
+    22,
+    [
+     1.007,
+     1.877,
+     0.72
+    ]
+   ],
+   "bushes_autumn/bush_end_autumn": [
+    20,
+    [
+     1.386,
+     1.1,
+     1.385
+    ]
+   ],
+   "bushes_autumn/bush_end_tall_autumn": [
+    20,
+    [
+     1.386,
+     2.631,
+     1.385
+    ]
+   ],
+   "bushes_autumn/bush_full_overgrown_autumn": [
+    12,
+    [
+     1.002,
+     1.062,
+     1.078
+    ]
+   ],
+   "bushes_autumn/bush_long_autumn": [
+    22,
+    [
+     2.007,
+     0.877,
+     0.72
+    ]
+   ],
+   "bushes_autumn/bush_long_full_overgrown_autumn": [
+    12,
+    [
+     2.002,
+     1.062,
+     1.078
+    ]
+   ],
+   "bushes_autumn/bush_long_half_autumn": [
+    22,
+    [
+     1.007,
+     0.877,
+     0.72
+    ]
+   ],
+   "bushes_autumn/bush_long_half_open_right_autumn": [
+    22,
+    [
+     1.118,
+     0.877,
+     0.72
+    ]
+   ],
+   "bushes_autumn/bush_long_half_single_autumn": [
+    22,
+    [
+     1.229,
+     0.877,
+     0.72
+    ]
+   ],
+   "bushes_autumn/bush_long_open_right_autumn": [
+    22,
+    [
+     2.118,
+     0.877,
+     0.72
+    ]
+   ],
+   "bushes_autumn/bush_long_overgrown_autumn": [
+    4,
+    [
+     2.09,
+     1.062,
+     0.55
+    ]
+   ],
+   "bushes_autumn/bush_long_round_corner_autumn": [
+    46,
+    [
+     1.353,
+     1.877,
+     1.353
+    ]
+   ],
+   "bushes_autumn/bush_long_round_corner_filled_autumn": [
+    46,
+    [
+     1.362,
+     1.877,
+     1.353
+    ]
+   ],
+   "bushes_autumn/bush_long_single_autumn": [
+    22,
+    [
+     2.229,
+     0.877,
+     0.72
+    ]
+   ],
+   "bushes_autumn/bush_long_square_corner_autumn": [
+    34,
+    [
+     1.355,
+     1.877,
+     1.353
+    ]
+   ],
+   "bushes_autumn/bush_long_square_corner_filled_autumn": [
+    34,
+    [
+     1.353,
+     1.877,
+     1.353
+    ]
+   ],
+   "bushes_autumn/bush_overgrown_autumn": [
+    4,
+    [
+     1.046,
+     1.062,
+     0.55
+    ]
+   ],
+   "bushes_autumn/bush_round_corner_autumn": [
+    46,
+    [
+     1.36,
+     0.877,
+     1.353
+    ]
+   ],
+   "bushes_autumn/bush_round_corner_filled_autumn": [
+    46,
+    [
+     1.362,
+     0.877,
+     1.353
+    ]
+   ],
+   "bushes_autumn/bush_square_corner_autumn": [
+    34,
+    [
+     1.355,
+     0.877,
+     1.353
+    ]
+   ],
+   "bushes_autumn/bush_square_corner_filled_autumn": [
+    34,
+    [
+     1.36,
+     0.877,
+     1.353
+    ]
+   ],
+   "bushes_autumn/bush_tall_autumn": [
+    22,
+    [
+     2.007,
+     1.877,
+     0.72
+    ]
+   ],
+   "bushes_autumn/bush_tall_full_overgrown_autumn": [
+    12,
+    [
+     2.002,
+     2.062,
+     1.078
+    ]
+   ],
+   "bushes_autumn/bush_tall_half_autumn": [
+    22,
+    [
+     1.007,
+     1.877,
+     0.72
+    ]
+   ],
+   "bushes_autumn/bush_tall_half_full_overgrown_autumn": [
+    12,
+    [
+     1.002,
+     2.062,
+     1.078
+    ]
+   ],
+   "bushes_autumn/bush_tall_half_open_right_autumn": [
+    22,
+    [
+     1.118,
+     1.877,
+     0.72
+    ]
+   ],
+   "bushes_autumn/bush_tall_half_overgrown_autumn": [
+    4,
+    [
+     1.046,
+     2.062,
+     0.55
+    ]
+   ],
+   "bushes_autumn/bush_tall_half_single_autumn": [
+    22,
+    [
+     1.229,
+     1.877,
+     0.72
+    ]
+   ],
+   "bushes_autumn/bush_tall_open_right_autumn": [
+    22,
+    [
+     2.118,
+     1.877,
+     0.72
+    ]
+   ],
+   "bushes_autumn/bush_tall_overgrown_autumn": [
+    8,
+    [
+     2.09,
+     2.062,
+     0.55
+    ]
+   ],
+   "bushes_autumn/bush_tall_single_autumn": [
+    22,
+    [
+     2.229,
+     1.877,
+     0.72
+    ]
+   ],
+   "bushes_autumn/bushes_roots_autumn/bush_end_roots_autumn": [
+    24,
+    [
+     1.386,
+     1.1,
+     1.385
+    ]
+   ],
+   "bushes_autumn/bushes_roots_autumn/bush_end_tall_roots_autumn": [
+    44,
+    [
+     1.386,
+     2.631,
+     1.385
+    ]
+   ],
+   "bushes_autumn/bushes_roots_autumn/bush_long_half_open_right_roots_autumn": [
+    46,
+    [
+     1.118,
+     0.877,
+     0.72
+    ]
+   ],
+   "bushes_autumn/bushes_roots_autumn/bush_long_half_roots_autumn": [
+    46,
+    [
+     1.007,
+     0.877,
+     0.72
+    ]
+   ],
+   "bushes_autumn/bushes_roots_autumn/bush_long_half_single_roots_autumn": [
+    46,
+    [
+     1.229,
+     0.877,
+     0.72
+    ]
+   ],
+   "bushes_autumn/bushes_roots_autumn/bush_long_open_right_roots_autumn": [
+    70,
+    [
+     2.118,
+     0.877,
+     0.72
+    ]
+   ],
+   "bushes_autumn/bushes_roots_autumn/bush_long_roots_autumn": [
+    70,
+    [
+     2.007,
+     0.877,
+     0.72
+    ]
+   ],
+   "bushes_autumn/bushes_roots_autumn/bush_long_single_roots_autumn": [
+    70,
+    [
+     2.229,
+     0.877,
+     0.72
+    ]
+   ],
+   "bushes_autumn/bushes_roots_autumn/bush_round_corner_filled_root_autumn": [
+    54,
+    [
+     1.362,
+     0.877,
+     1.353
+    ]
+   ],
+   "bushes_autumn/bushes_roots_autumn/bush_round_corner_roots_autumn": [
+    54,
+    [
+     1.36,
+     0.877,
+     1.353
+    ]
+   ],
+   "bushes_autumn/bushes_roots_autumn/bush_square_corner_filled_roots_autumn": [
+    42,
+    [
+     1.36,
+     0.877,
+     1.353
+    ]
+   ],
+   "bushes_autumn/bushes_roots_autumn/bush_square_corner_roots_cat_autumn": [
+    42,
+    [
+     1.355,
+     0.877,
+     1.353
+    ]
+   ],
+   "bushes_autumn/bushes_roots_autumn/bush_tall_half_open_right_roots_autumn": [
+    46,
+    [
+     1.118,
+     1.877,
+     0.72
+    ]
+   ],
+   "bushes_autumn/bushes_roots_autumn/bush_tall_half_roots_autumn": [
+    46,
+    [
+     1.007,
+     1.877,
+     0.72
+    ]
+   ],
+   "bushes_autumn/bushes_roots_autumn/bush_tall_half_single_roots_autumn": [
+    46,
+    [
+     1.229,
+     1.877,
+     0.72
+    ]
+   ],
+   "bushes_dead/bush_connector_dead": [
+    34,
+    [
+     2.007,
+     1.877,
+     0.76
+    ]
+   ],
+   "bushes_dead/bush_connector_high_end_dead": [
+    34,
+    [
+     2.118,
+     1.877,
+     0.76
+    ]
+   ],
+   "bushes_dead/bush_connector_high_half_end_dead": [
+    22,
+    [
+     1.118,
+     1.877,
+     0.72
+    ]
+   ],
+   "bushes_dead/bush_connector_ornamental_dead": [
+    58,
+    [
+     2.007,
+     1.877,
+     0.76
+    ]
+   ],
+   "bushes_dead/bush_connector_ornamental_half_dead": [
+    58,
+    [
+     1.003,
+     1.877,
+     0.76
+    ]
+   ],
+   "bushes_dead/bush_connector_straight_dead": [
+    22,
+    [
+     2.007,
+     1.877,
+     0.72
+    ]
+   ],
+   "bushes_dead/bush_connector_straight_half_dead": [
+    22,
+    [
+     1.007,
+     1.877,
+     0.72
+    ]
+   ],
+   "bushes_dead/bush_end_dead.": [
+    20,
+    [
+     1.386,
+     1.1,
+     1.385
+    ]
+   ],
+   "bushes_dead/bush_end_tall_dead.": [
+    20,
+    [
+     1.386,
+     2.631,
+     1.385
+    ]
+   ],
+   "bushes_dead/bush_full_overgrown_dead": [
+    12,
+    [
+     1.002,
+     1.062,
+     1.078
+    ]
+   ],
+   "bushes_dead/bush_long_dead.": [
+    22,
+    [
+     2.007,
+     0.877,
+     0.72
+    ]
+   ],
+   "bushes_dead/bush_long_full_overgrown_dead": [
+    12,
+    [
+     2.002,
+     1.062,
+     1.078
+    ]
+   ],
+   "bushes_dead/bush_long_half_dead": [
+    22,
+    [
+     1.007,
+     0.877,
+     0.72
+    ]
+   ],
+   "bushes_dead/bush_long_half_open_right_dead": [
+    22,
+    [
+     1.118,
+     0.877,
+     0.72
+    ]
+   ],
+   "bushes_dead/bush_long_half_single_dead": [
+    22,
+    [
+     1.229,
+     0.877,
+     0.72
+    ]
+   ],
+   "bushes_dead/bush_long_open_right_dead": [
+    22,
+    [
+     2.118,
+     0.877,
+     0.72
+    ]
+   ],
+   "bushes_dead/bush_long_overgrown_dead": [
+    4,
+    [
+     2.09,
+     1.062,
+     0.55
+    ]
+   ],
+   "bushes_dead/bush_long_round_corner_dead": [
+    46,
+    [
+     1.353,
+     1.877,
+     1.353
+    ]
+   ],
+   "bushes_dead/bush_long_round_corner_filled_dead": [
+    46,
+    [
+     1.362,
+     1.877,
+     1.353
+    ]
+   ],
+   "bushes_dead/bush_long_single_dead.": [
+    22,
+    [
+     2.229,
+     0.877,
+     0.72
+    ]
+   ],
+   "bushes_dead/bush_long_square_corner_dead": [
+    34,
+    [
+     1.355,
+     1.877,
+     1.353
+    ]
+   ],
+   "bushes_dead/bush_long_square_corner_filled_dead": [
+    34,
+    [
+     1.353,
+     1.877,
+     1.353
+    ]
+   ],
+   "bushes_dead/bush_overgrown_dead": [
+    4,
+    [
+     1.046,
+     1.062,
+     0.55
+    ]
+   ],
+   "bushes_dead/bush_round_corner_dead": [
+    46,
+    [
+     1.36,
+     0.877,
+     1.353
+    ]
+   ],
+   "bushes_dead/bush_round_corner_filled_dead": [
+    46,
+    [
+     1.362,
+     0.877,
+     1.353
+    ]
+   ],
+   "bushes_dead/bush_square_corner_dead": [
+    34,
+    [
+     1.355,
+     0.877,
+     1.353
+    ]
+   ],
+   "bushes_dead/bush_square_corner_filled_dead": [
+    34,
+    [
+     1.36,
+     0.877,
+     1.353
+    ]
+   ],
+   "bushes_dead/bush_tall_dead": [
+    22,
+    [
+     2.007,
+     1.877,
+     0.72
+    ]
+   ],
+   "bushes_dead/bush_tall_full_overgrown_dead": [
+    12,
+    [
+     2.002,
+     2.062,
+     1.078
+    ]
+   ],
+   "bushes_dead/bush_tall_half_dead": [
+    22,
+    [
+     1.007,
+     1.877,
+     0.72
+    ]
+   ],
+   "bushes_dead/bush_tall_half_full_overgrown_dead": [
+    12,
+    [
+     1.002,
+     2.062,
+     1.078
+    ]
+   ],
+   "bushes_dead/bush_tall_half_open_right_dead": [
+    22,
+    [
+     1.118,
+     1.877,
+     0.72
+    ]
+   ],
+   "bushes_dead/bush_tall_half_overgrown_dead": [
+    4,
+    [
+     1.046,
+     2.062,
+     0.55
+    ]
+   ],
+   "bushes_dead/bush_tall_half_single_dead": [
+    22,
+    [
+     1.229,
+     1.877,
+     0.72
+    ]
+   ],
+   "bushes_dead/bush_tall_open_right_dead": [
+    22,
+    [
+     2.118,
+     1.877,
+     0.72
+    ]
+   ],
+   "bushes_dead/bush_tall_overgrown_dead": [
+    8,
+    [
+     2.09,
+     2.062,
+     0.55
+    ]
+   ],
+   "bushes_dead/bush_tall_single_dead": [
+    22,
+    [
+     2.229,
+     1.877,
+     0.72
+    ]
+   ],
+   "bushes_dead/bushes_roots_dead/bush_end_roots_dead": [
+    24,
+    [
+     1.386,
+     1.1,
+     1.385
+    ]
+   ],
+   "bushes_dead/bushes_roots_dead/bush_end_tall_roots_dead": [
+    44,
+    [
+     1.386,
+     2.631,
+     1.385
+    ]
+   ],
+   "bushes_dead/bushes_roots_dead/bush_long_half_open_right_roots_dead": [
+    46,
+    [
+     1.118,
+     0.877,
+     0.72
+    ]
+   ],
+   "bushes_dead/bushes_roots_dead/bush_long_half_roots_dead": [
+    46,
+    [
+     1.007,
+     0.877,
+     0.72
+    ]
+   ],
+   "bushes_dead/bushes_roots_dead/bush_long_half_single_roots_dead": [
+    46,
+    [
+     1.229,
+     0.877,
+     0.72
+    ]
+   ],
+   "bushes_dead/bushes_roots_dead/bush_long_open_right_roots_dead": [
+    70,
+    [
+     2.118,
+     0.877,
+     0.72
+    ]
+   ],
+   "bushes_dead/bushes_roots_dead/bush_long_roots_dead.": [
+    70,
+    [
+     2.007,
+     0.877,
+     0.72
+    ]
+   ],
+   "bushes_dead/bushes_roots_dead/bush_long_single_roots_dead.": [
+    70,
+    [
+     2.229,
+     0.877,
+     0.72
+    ]
+   ],
+   "bushes_dead/bushes_roots_dead/bush_round_corner_filled_root_dead": [
+    54,
+    [
+     1.362,
+     0.877,
+     1.353
+    ]
+   ],
+   "bushes_dead/bushes_roots_dead/bush_round_corner_roots_dead": [
+    54,
+    [
+     1.36,
+     0.877,
+     1.353
+    ]
+   ],
+   "bushes_dead/bushes_roots_dead/bush_square_corner_filled_roots_dead": [
+    42,
+    [
+     1.36,
+     0.877,
+     1.353
+    ]
+   ],
+   "bushes_dead/bushes_roots_dead/bush_square_corner_roots_dead": [
+    42,
+    [
+     1.355,
+     0.877,
+     1.353
+    ]
+   ],
+   "bushes_dead/bushes_roots_dead/bush_tall_half_open_right_roots_dead": [
+    46,
+    [
+     1.118,
+     1.877,
+     0.72
+    ]
+   ],
+   "bushes_dead/bushes_roots_dead/bush_tall_half_roots_dead": [
+    46,
+    [
+     1.007,
+     1.877,
+     0.72
+    ]
+   ],
+   "bushes_dead/bushes_roots_dead/bush_tall_half_single_roots_dead": [
+    46,
+    [
+     1.229,
+     1.877,
+     0.72
+    ]
+   ],
+   "bushes_spring/bush_connector_high_end_spring": [
+    34,
+    [
+     2.118,
+     1.877,
+     0.76
+    ]
+   ],
+   "bushes_spring/bush_connector_high_half_end_spring": [
+    22,
+    [
+     1.118,
+     1.877,
+     0.72
+    ]
+   ],
+   "bushes_spring/bush_connector_ornamental_half_spring": [
+    58,
+    [
+     1.003,
+     1.877,
+     0.76
+    ]
+   ],
+   "bushes_spring/bush_connector_ornamental_spring": [
+    58,
+    [
+     2.007,
+     1.877,
+     0.76
+    ]
+   ],
+   "bushes_spring/bush_connector_spring": [
+    34,
+    [
+     2.007,
+     1.877,
+     0.76
+    ]
+   ],
+   "bushes_spring/bush_connector_straight_half_spring": [
+    22,
+    [
+     1.007,
+     1.877,
+     0.72
+    ]
+   ],
+   "bushes_spring/bush_connector_straight_spring": [
+    22,
+    [
+     2.007,
+     1.877,
+     0.72
+    ]
+   ],
+   "bushes_spring/bush_end_spring": [
+    20,
+    [
+     1.386,
+     1.1,
+     1.385
+    ]
+   ],
+   "bushes_spring/bush_end_tall_spring": [
+    20,
+    [
+     1.386,
+     2.631,
+     1.385
+    ]
+   ],
+   "bushes_spring/bush_full_overgrown_spring": [
+    12,
+    [
+     1.002,
+     1.062,
+     1.078
+    ]
+   ],
+   "bushes_spring/bush_long_full_overgrown_spring": [
+    12,
+    [
+     2.002,
+     1.062,
+     1.078
+    ]
+   ],
+   "bushes_spring/bush_long_half_open_right_spring": [
+    22,
+    [
+     1.118,
+     0.877,
+     0.72
+    ]
+   ],
+   "bushes_spring/bush_long_half_single_spring": [
+    22,
+    [
+     1.229,
+     0.877,
+     0.72
+    ]
+   ],
+   "bushes_spring/bush_long_half_spring": [
+    22,
+    [
+     1.007,
+     0.877,
+     0.72
+    ]
+   ],
+   "bushes_spring/bush_long_open_right_spring": [
+    22,
+    [
+     2.118,
+     0.877,
+     0.72
+    ]
+   ],
+   "bushes_spring/bush_long_overgrown_spring": [
+    4,
+    [
+     2.09,
+     1.062,
+     0.55
+    ]
+   ],
+   "bushes_spring/bush_long_round_corner_filled_spring": [
+    46,
+    [
+     1.362,
+     1.877,
+     1.353
+    ]
+   ],
+   "bushes_spring/bush_long_round_corner_spring": [
+    46,
+    [
+     1.353,
+     1.877,
+     1.353
+    ]
+   ],
+   "bushes_spring/bush_long_single_spring": [
+    22,
+    [
+     2.229,
+     0.877,
+     0.72
+    ]
+   ],
+   "bushes_spring/bush_long_spring": [
+    22,
+    [
+     2.007,
+     0.877,
+     0.72
+    ]
+   ],
+   "bushes_spring/bush_long_square_corner_filled_spring": [
+    34,
+    [
+     1.353,
+     1.877,
+     1.353
+    ]
+   ],
+   "bushes_spring/bush_long_square_corner_spring": [
+    34,
+    [
+     1.355,
+     1.877,
+     1.353
+    ]
+   ],
+   "bushes_spring/bush_overgrown_spring": [
+    4,
+    [
+     1.046,
+     1.062,
+     0.55
+    ]
+   ],
+   "bushes_spring/bush_round_corner_filled_spring": [
+    46,
+    [
+     1.362,
+     0.877,
+     1.353
+    ]
+   ],
+   "bushes_spring/bush_round_corner_spring": [
+    46,
+    [
+     1.36,
+     0.877,
+     1.353
+    ]
+   ],
+   "bushes_spring/bush_square_corner_filled_spring": [
+    34,
+    [
+     1.36,
+     0.877,
+     1.353
+    ]
+   ],
+   "bushes_spring/bush_square_corner_spring": [
+    34,
+    [
+     1.355,
+     0.877,
+     1.353
+    ]
+   ],
+   "bushes_spring/bush_tall_full_overgrown_spring": [
+    12,
+    [
+     2.002,
+     2.062,
+     1.078
+    ]
+   ],
+   "bushes_spring/bush_tall_half_full_overgrown_spring": [
+    12,
+    [
+     1.002,
+     2.062,
+     1.078
+    ]
+   ],
+   "bushes_spring/bush_tall_half_open_right_spring": [
+    22,
+    [
+     1.118,
+     1.877,
+     0.72
+    ]
+   ],
+   "bushes_spring/bush_tall_half_overgrown_spring": [
+    4,
+    [
+     1.046,
+     2.062,
+     0.55
+    ]
+   ],
+   "bushes_spring/bush_tall_half_single_spring": [
+    22,
+    [
+     1.229,
+     1.877,
+     0.72
+    ]
+   ],
+   "bushes_spring/bush_tall_half_spring": [
+    22,
+    [
+     1.007,
+     1.877,
+     0.72
+    ]
+   ],
+   "bushes_spring/bush_tall_open_right_spring": [
+    22,
+    [
+     2.118,
+     1.877,
+     0.72
+    ]
+   ],
+   "bushes_spring/bush_tall_overgrown_spring": [
+    8,
+    [
+     2.09,
+     2.062,
+     0.55
+    ]
+   ],
+   "bushes_spring/bush_tall_single_spring": [
+    22,
+    [
+     2.229,
+     1.877,
+     0.72
+    ]
+   ],
+   "bushes_spring/bush_tall_spring": [
+    22,
+    [
+     2.007,
+     1.877,
+     0.72
+    ]
+   ],
+   "bushes_spring/bushes_roots_spring/bush_end_roots_spring": [
+    24,
+    [
+     1.386,
+     1.1,
+     1.385
+    ]
+   ],
+   "bushes_spring/bushes_roots_spring/bush_end_tall_roots_spring": [
+    44,
+    [
+     1.386,
+     2.631,
+     1.385
+    ]
+   ],
+   "bushes_spring/bushes_roots_spring/bush_long_half_open_right_roots_spring": [
+    46,
+    [
+     1.118,
+     0.877,
+     0.72
+    ]
+   ],
+   "bushes_spring/bushes_roots_spring/bush_long_half_roots_spring": [
+    46,
+    [
+     1.007,
+     0.877,
+     0.72
+    ]
+   ],
+   "bushes_spring/bushes_roots_spring/bush_long_half_single_roots_spring": [
+    46,
+    [
+     1.229,
+     0.877,
+     0.72
+    ]
+   ],
+   "bushes_spring/bushes_roots_spring/bush_long_open_right_roots_spring": [
+    70,
+    [
+     2.118,
+     0.877,
+     0.72
+    ]
+   ],
+   "bushes_spring/bushes_roots_spring/bush_long_roots_spring": [
+    70,
+    [
+     2.007,
+     0.877,
+     0.72
+    ]
+   ],
+   "bushes_spring/bushes_roots_spring/bush_long_single_roots_spring": [
+    70,
+    [
+     2.229,
+     0.877,
+     0.72
+    ]
+   ],
+   "bushes_spring/bushes_roots_spring/bush_round_corner_filled_root_spring": [
+    54,
+    [
+     1.362,
+     0.877,
+     1.353
+    ]
+   ],
+   "bushes_spring/bushes_roots_spring/bush_round_corner_roots_spring": [
+    54,
+    [
+     1.36,
+     0.877,
+     1.353
+    ]
+   ],
+   "bushes_spring/bushes_roots_spring/bush_square_corner_filled_roots_spring": [
+    42,
+    [
+     1.36,
+     0.877,
+     1.353
+    ]
+   ],
+   "bushes_spring/bushes_roots_spring/bush_square_corner_roots_cat.002": [
+    42,
+    [
+     1.355,
+     0.877,
+     1.353
+    ]
+   ],
+   "bushes_spring/bushes_roots_spring/bush_tall_half_open_right_roots_spring": [
+    46,
+    [
+     1.118,
+     1.877,
+     0.72
+    ]
+   ],
+   "bushes_spring/bushes_roots_spring/bush_tall_half_roots_spring": [
+    46,
+    [
+     1.007,
+     1.877,
+     0.72
+    ]
+   ],
+   "bushes_spring/bushes_roots_spring/bush_tall_half_single_roots_spring": [
+    46,
+    [
+     1.229,
+     1.877,
+     0.72
+    ]
+   ],
+   "bushes_summer/bush_connector_high_end_summer": [
+    34,
+    [
+     2.118,
+     1.877,
+     0.76
+    ]
+   ],
+   "bushes_summer/bush_connector_high_half_end_summer": [
+    22,
+    [
+     1.118,
+     1.877,
+     0.72
+    ]
+   ],
+   "bushes_summer/bush_connector_ornamental_half_summer": [
+    58,
+    [
+     1.003,
+     1.877,
+     0.76
+    ]
+   ],
+   "bushes_summer/bush_connector_ornamental_summer": [
+    58,
+    [
+     2.007,
+     1.877,
+     0.76
+    ]
+   ],
+   "bushes_summer/bush_connector_straight_half_summer": [
+    22,
+    [
+     1.007,
+     1.877,
+     0.72
+    ]
+   ],
+   "bushes_summer/bush_connector_straight_summer": [
+    22,
+    [
+     2.007,
+     1.877,
+     0.72
+    ]
+   ],
+   "bushes_summer/bush_connector_summer": [
+    34,
+    [
+     2.007,
+     1.877,
+     0.76
+    ]
+   ],
+   "bushes_summer/bush_end_summer": [
+    20,
+    [
+     1.386,
+     1.1,
+     1.385
+    ]
+   ],
+   "bushes_summer/bush_end_tall_summer": [
+    20,
+    [
+     1.386,
+     2.631,
+     1.385
+    ]
+   ],
+   "bushes_summer/bush_full_overgrown_summer": [
+    12,
+    [
+     1.002,
+     1.062,
+     1.078
+    ]
+   ],
+   "bushes_summer/bush_long_full_overgrown_summer": [
+    12,
+    [
+     2.002,
+     1.062,
+     1.078
+    ]
+   ],
+   "bushes_summer/bush_long_half_open_right_summer": [
+    22,
+    [
+     1.118,
+     0.877,
+     0.72
+    ]
+   ],
+   "bushes_summer/bush_long_half_single_summer": [
+    22,
+    [
+     1.229,
+     0.877,
+     0.72
+    ]
+   ],
+   "bushes_summer/bush_long_half_summer": [
+    22,
+    [
+     1.007,
+     0.877,
+     0.72
+    ]
+   ],
+   "bushes_summer/bush_long_open_right_summer": [
+    22,
+    [
+     2.118,
+     0.877,
+     0.72
+    ]
+   ],
+   "bushes_summer/bush_long_overgrown_summer": [
+    4,
+    [
+     2.09,
+     1.062,
+     0.55
+    ]
+   ],
+   "bushes_summer/bush_long_round_corner_filled_summer": [
+    46,
+    [
+     1.362,
+     1.877,
+     1.353
+    ]
+   ],
+   "bushes_summer/bush_long_round_corner_summer": [
+    46,
+    [
+     1.353,
+     1.877,
+     1.353
+    ]
+   ],
+   "bushes_summer/bush_long_single_summer": [
+    22,
+    [
+     2.229,
+     0.877,
+     0.72
+    ]
+   ],
+   "bushes_summer/bush_long_square_corner_filled_summer": [
+    34,
+    [
+     1.353,
+     1.877,
+     1.353
+    ]
+   ],
+   "bushes_summer/bush_long_square_corner_summer": [
+    34,
+    [
+     1.355,
+     1.877,
+     1.353
+    ]
+   ],
+   "bushes_summer/bush_long_summer": [
+    22,
+    [
+     2.007,
+     0.877,
+     0.72
+    ]
+   ],
+   "bushes_summer/bush_overgrown_summer": [
+    4,
+    [
+     1.046,
+     1.062,
+     0.55
+    ]
+   ],
+   "bushes_summer/bush_round_corner_filled_summer": [
+    46,
+    [
+     1.362,
+     0.877,
+     1.353
+    ]
+   ],
+   "bushes_summer/bush_round_corner_summer": [
+    46,
+    [
+     1.36,
+     0.877,
+     1.353
+    ]
+   ],
+   "bushes_summer/bush_square_corner_filled_summer": [
+    34,
+    [
+     1.36,
+     0.877,
+     1.353
+    ]
+   ],
+   "bushes_summer/bush_square_corner_summer": [
+    34,
+    [
+     1.355,
+     0.877,
+     1.353
+    ]
+   ],
+   "bushes_summer/bush_tall_full_overgrown_summer": [
+    12,
+    [
+     2.002,
+     2.062,
+     1.078
+    ]
+   ],
+   "bushes_summer/bush_tall_half_full_overgrown_summer": [
+    12,
+    [
+     1.002,
+     2.062,
+     1.078
+    ]
+   ],
+   "bushes_summer/bush_tall_half_open_right_summer": [
+    22,
+    [
+     1.118,
+     1.877,
+     0.72
+    ]
+   ],
+   "bushes_summer/bush_tall_half_overgrown_summer": [
+    4,
+    [
+     1.046,
+     2.062,
+     0.55
+    ]
+   ],
+   "bushes_summer/bush_tall_half_single_summer": [
+    22,
+    [
+     1.229,
+     1.877,
+     0.72
+    ]
+   ],
+   "bushes_summer/bush_tall_half_summer": [
+    22,
+    [
+     1.007,
+     1.877,
+     0.72
+    ]
+   ],
+   "bushes_summer/bush_tall_open_right_summer": [
+    22,
+    [
+     2.118,
+     1.877,
+     0.72
+    ]
+   ],
+   "bushes_summer/bush_tall_overgrown_summer": [
+    8,
+    [
+     2.09,
+     2.062,
+     0.55
+    ]
+   ],
+   "bushes_summer/bush_tall_single_summer": [
+    22,
+    [
+     2.229,
+     1.877,
+     0.72
+    ]
+   ],
+   "bushes_summer/bush_tall_summer": [
+    22,
+    [
+     2.007,
+     1.877,
+     0.72
+    ]
+   ],
+   "bushes_summer/bushes_roots_summer/bush_end_roots_summer": [
+    44,
+    [
+     1.386,
+     1.1,
+     1.385
+    ]
+   ],
+   "bushes_summer/bushes_roots_summer/bush_end_tall_roots_summer": [
+    44,
+    [
+     1.386,
+     2.631,
+     1.385
+    ]
+   ],
+   "bushes_summer/bushes_roots_summer/bush_long_half_open_right_roots_summer": [
+    46,
+    [
+     1.118,
+     0.877,
+     0.72
+    ]
+   ],
+   "bushes_summer/bushes_roots_summer/bush_long_half_roots_summer": [
+    46,
+    [
+     1.007,
+     0.877,
+     0.72
+    ]
+   ],
+   "bushes_summer/bushes_roots_summer/bush_long_half_single_roots_summer": [
+    46,
+    [
+     1.229,
+     0.877,
+     0.72
+    ]
+   ],
+   "bushes_summer/bushes_roots_summer/bush_long_open_right_roots_summer": [
+    70,
+    [
+     2.118,
+     0.877,
+     0.72
+    ]
+   ],
+   "bushes_summer/bushes_roots_summer/bush_long_roots_summer": [
+    70,
+    [
+     2.007,
+     0.877,
+     0.72
+    ]
+   ],
+   "bushes_summer/bushes_roots_summer/bush_long_single_roots_summer": [
+    70,
+    [
+     2.229,
+     0.877,
+     0.72
+    ]
+   ],
+   "bushes_summer/bushes_roots_summer/bush_round_corner_filled_root_summer": [
+    54,
+    [
+     1.362,
+     0.877,
+     1.353
+    ]
+   ],
+   "bushes_summer/bushes_roots_summer/bush_round_corner_roots_summer": [
+    54,
+    [
+     1.36,
+     0.877,
+     1.353
+    ]
+   ],
+   "bushes_summer/bushes_roots_summer/bush_square_corner_filled_roots_summer": [
+    42,
+    [
+     1.36,
+     0.877,
+     1.353
+    ]
+   ],
+   "bushes_summer/bushes_roots_summer/bush_square_corner_roots_summer": [
+    42,
+    [
+     1.355,
+     0.877,
+     1.353
+    ]
+   ],
+   "bushes_summer/bushes_roots_summer/bush_tall_half_open_right_roots_summer": [
+    46,
+    [
+     1.118,
+     1.877,
+     0.72
+    ]
+   ],
+   "bushes_summer/bushes_roots_summer/bush_tall_half_roots_summer": [
+    46,
+    [
+     1.007,
+     1.877,
+     0.72
+    ]
+   ],
+   "bushes_summer/bushes_roots_summer/bush_tall_half_single_roots_summer": [
+    46,
+    [
+     1.229,
+     1.877,
+     0.72
+    ]
+   ],
+   "bushes_summer/roots": [
+    24,
+    [
+     0.6,
+     0.6,
+     0.6
+    ]
+   ],
+   "bushes_winter/bush_connector_high_end_winter": [
+    34,
+    [
+     2.118,
+     1.877,
+     0.76
+    ]
+   ],
+   "bushes_winter/bush_connector_high_half_end_winter": [
+    22,
+    [
+     1.118,
+     1.877,
+     0.72
+    ]
+   ],
+   "bushes_winter/bush_connector_ornamental_half_winter": [
+    58,
+    [
+     1.003,
+     1.877,
+     0.76
+    ]
+   ],
+   "bushes_winter/bush_connector_ornamental_winter": [
+    58,
+    [
+     2.007,
+     1.877,
+     0.76
+    ]
+   ],
+   "bushes_winter/bush_connector_straight_half_winter": [
+    22,
+    [
+     1.007,
+     1.877,
+     0.72
+    ]
+   ],
+   "bushes_winter/bush_connector_straight_winter": [
+    22,
+    [
+     2.007,
+     1.877,
+     0.72
+    ]
+   ],
+   "bushes_winter/bush_connector_winter": [
+    34,
+    [
+     2.007,
+     1.877,
+     0.76
+    ]
+   ],
+   "bushes_winter/bush_end_tall_winter": [
+    20,
+    [
+     1.386,
+     2.631,
+     1.385
+    ]
+   ],
+   "bushes_winter/bush_end_winter": [
+    20,
+    [
+     1.386,
+     1.1,
+     1.385
+    ]
+   ],
+   "bushes_winter/bush_full_overgrown_winter": [
+    12,
+    [
+     1.002,
+     1.062,
+     1.078
+    ]
+   ],
+   "bushes_winter/bush_long_full_overgrown_winter": [
+    12,
+    [
+     2.002,
+     1.062,
+     1.078
+    ]
+   ],
+   "bushes_winter/bush_long_half_open_right_winter": [
+    22,
+    [
+     1.118,
+     0.877,
+     0.72
+    ]
+   ],
+   "bushes_winter/bush_long_half_single_winter": [
+    22,
+    [
+     1.229,
+     0.877,
+     0.72
+    ]
+   ],
+   "bushes_winter/bush_long_half_winter": [
+    22,
+    [
+     1.007,
+     0.877,
+     0.72
+    ]
+   ],
+   "bushes_winter/bush_long_open_right_winter": [
+    22,
+    [
+     2.118,
+     0.877,
+     0.72
+    ]
+   ],
+   "bushes_winter/bush_long_overgrown_winter": [
+    4,
+    [
+     2.09,
+     1.062,
+     0.55
+    ]
+   ],
+   "bushes_winter/bush_long_round_corner_filled_winter": [
+    46,
+    [
+     1.362,
+     1.877,
+     1.353
+    ]
+   ],
+   "bushes_winter/bush_long_round_corner_winter": [
+    46,
+    [
+     1.353,
+     1.877,
+     1.353
+    ]
+   ],
+   "bushes_winter/bush_long_single_winter": [
+    22,
+    [
+     2.229,
+     0.877,
+     0.72
+    ]
+   ],
+   "bushes_winter/bush_long_square_corner_filled_winter": [
+    34,
+    [
+     1.353,
+     1.877,
+     1.353
+    ]
+   ],
+   "bushes_winter/bush_long_square_corner_winter": [
+    34,
+    [
+     1.355,
+     1.877,
+     1.353
+    ]
+   ],
+   "bushes_winter/bush_long_winter": [
+    22,
+    [
+     2.007,
+     0.877,
+     0.72
+    ]
+   ],
+   "bushes_winter/bush_overgrown_winter": [
+    4,
+    [
+     1.046,
+     1.062,
+     0.55
+    ]
+   ],
+   "bushes_winter/bush_round_corner_filled_winter": [
+    46,
+    [
+     1.362,
+     0.877,
+     1.353
+    ]
+   ],
+   "bushes_winter/bush_round_corner_winter": [
+    46,
+    [
+     1.36,
+     0.877,
+     1.353
+    ]
+   ],
+   "bushes_winter/bush_square_corner_filled_winter": [
+    34,
+    [
+     1.36,
+     0.877,
+     1.353
+    ]
+   ],
+   "bushes_winter/bush_square_corner_winter": [
+    34,
+    [
+     1.355,
+     0.877,
+     1.353
+    ]
+   ],
+   "bushes_winter/bush_tall_full_overgrown_winter": [
+    12,
+    [
+     2.002,
+     2.062,
+     1.078
+    ]
+   ],
+   "bushes_winter/bush_tall_half_full_overgrown_winter": [
+    12,
+    [
+     1.002,
+     2.062,
+     1.078
+    ]
+   ],
+   "bushes_winter/bush_tall_half_open_right_winter": [
+    22,
+    [
+     1.118,
+     1.877,
+     0.72
+    ]
+   ],
+   "bushes_winter/bush_tall_half_overgrown_winter": [
+    4,
+    [
+     1.046,
+     2.062,
+     0.55
+    ]
+   ],
+   "bushes_winter/bush_tall_half_single_winter": [
+    22,
+    [
+     1.229,
+     1.877,
+     0.72
+    ]
+   ],
+   "bushes_winter/bush_tall_half_winter": [
+    22,
+    [
+     1.007,
+     1.877,
+     0.72
+    ]
+   ],
+   "bushes_winter/bush_tall_open_right_winter": [
+    22,
+    [
+     2.118,
+     1.877,
+     0.72
+    ]
+   ],
+   "bushes_winter/bush_tall_overgrown_winter": [
+    8,
+    [
+     2.09,
+     2.062,
+     0.55
+    ]
+   ],
+   "bushes_winter/bush_tall_single_winter": [
+    22,
+    [
+     2.229,
+     1.877,
+     0.72
+    ]
+   ],
+   "bushes_winter/bush_tall_winter": [
+    22,
+    [
+     2.007,
+     1.877,
+     0.72
+    ]
+   ],
+   "bushes_winter/bushes_roots_winter/bush_end_roots_winter": [
+    44,
+    [
+     1.386,
+     1.1,
+     1.385
+    ]
+   ],
+   "bushes_winter/bushes_roots_winter/bush_end_tall_roots_winter": [
+    44,
+    [
+     1.386,
+     2.631,
+     1.385
+    ]
+   ],
+   "bushes_winter/bushes_roots_winter/bush_long_half_open_right_roots_winter": [
+    46,
+    [
+     1.118,
+     0.877,
+     0.72
+    ]
+   ],
+   "bushes_winter/bushes_roots_winter/bush_long_half_roots_winter": [
+    46,
+    [
+     1.007,
+     0.877,
+     0.72
+    ]
+   ],
+   "bushes_winter/bushes_roots_winter/bush_long_half_single_roots_winter": [
+    46,
+    [
+     1.229,
+     0.877,
+     0.72
+    ]
+   ],
+   "bushes_winter/bushes_roots_winter/bush_long_open_right_roots_winter": [
+    70,
+    [
+     2.118,
+     0.877,
+     0.72
+    ]
+   ],
+   "bushes_winter/bushes_roots_winter/bush_long_roots_winter": [
+    70,
+    [
+     2.007,
+     0.877,
+     0.72
+    ]
+   ],
+   "bushes_winter/bushes_roots_winter/bush_long_single_roots_winter": [
+    70,
+    [
+     2.229,
+     0.877,
+     0.72
+    ]
+   ],
+   "bushes_winter/bushes_roots_winter/bush_round_corner_filled_root_winter": [
+    54,
+    [
+     1.362,
+     0.877,
+     1.353
+    ]
+   ],
+   "bushes_winter/bushes_roots_winter/bush_round_corner_roots_winter": [
+    54,
+    [
+     1.36,
+     0.877,
+     1.353
+    ]
+   ],
+   "bushes_winter/bushes_roots_winter/bush_square_corner_filled_roots_winter": [
+    42,
+    [
+     1.36,
+     0.877,
+     1.353
+    ]
+   ],
+   "bushes_winter/bushes_roots_winter/bush_square_corner_roots_winter": [
+    42,
+    [
+     1.355,
+     0.877,
+     1.353
+    ]
+   ],
+   "bushes_winter/bushes_roots_winter/bush_tall_half_open_right_roots_winter": [
+    46,
+    [
+     1.118,
+     1.877,
+     0.72
+    ]
+   ],
+   "bushes_winter/bushes_roots_winter/bush_tall_half_roots_winter": [
+    46,
+    [
+     1.007,
+     1.877,
+     0.72
+    ]
+   ],
+   "bushes_winter/bushes_roots_winter/bush_tall_half_single_roots_winter": [
+    46,
+    [
+     1.229,
+     1.877,
+     0.72
+    ]
+   ],
+   "roots": [
+    24,
+    [
+     0.6,
+     0.6,
+     0.6
+    ]
+   ]
+  }
+ },
+ {
+  "id": "superrare/verzatiledev__assault-rifle",
+  "source": "superrare",
+  "title": "Assault Rifle Mark1 (CC0)",
+  "author": "VerzatileDev",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/verzatiledev__assault-rifle/",
+  "license_file": "packs/verzatiledev__assault-rifle/LICENSE.txt",
+  "page": "https://verzatiledev.itch.io/assault-rifle",
+  "look": "lowpoly",
+  "view": "3d",
+  "tile_px": 0,
+  "tags": "3d first-person guns unity unreal-engine One low poly assault rifle with its textures inside.",
+  "skip": "^pack\\.json$|^from the maker/",
+  "models": {
+   "VerzatileAK": [
+    7800,
+    []
+   ]
+  },
+  "facts": {
+   "VerzatileAK": "not in real size, 0.372 high in the file: scale it"
+  }
+ },
+ {
+  "id": "superrare/voxelcorelab__watercolor-terrain-textures",
+  "source": "superrare",
+  "title": "Hand-Painted Seamless Terrain Textures \u2013 Watercolor Grass, Stone, Dirt & Water (16 PNGs)",
+  "author": "Voxel Core Lab",
+  "repo": "Rare-Works/super-rare-asset-pack",
+  "ref": "6ca83bafe17d3a1966ae17951530ad263d1d29b9",
+  "root": "packs/voxelcorelab__watercolor-terrain-textures/",
+  "license_file": "packs/voxelcorelab__watercolor-terrain-textures/LICENSE.txt",
+  "page": "https://voxelcorelab.itch.io/watercolor-terrain-textures",
+  "look": "painted",
+  "view": "",
+  "tile_px": 0,
+  "tags": "3d asset-pack godot hand-drawn seamless terrain textures tileset unity watercolor 16 seamless hand-painted textures for stylized 3D terrain \u2013 grass, stone, dirt & water.",
+  "skip": "^pack\\.json$|^from the maker/",
+  "kind": "texture"
  }
 ]

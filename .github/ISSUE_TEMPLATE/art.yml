@@ -4,7 +4,7 @@ title: "Art: "
 body:
   - type: markdown
     attributes:
-      value: "Thanks for sharing your work! [The guide for artists](https://github.com/Rare-Works/game-assets/blob/main/docs/artists.md) says what the tool can read and how to name your files."
+      value: "Thanks for sharing your work! [The guide for artists](https://github.com/Rare-Works/game-assets/blob/main/docs/artists.md) says what the tool can read and how to name your files. This form is for art that stays in your own repo. Is it on itch.io or your own site, or do you want us to host it? [Send it to our asset pack](https://github.com/Rare-Works/super-rare-asset-pack/issues/new?template=pack.yml)."
   - type: input
     id: link
     attributes:

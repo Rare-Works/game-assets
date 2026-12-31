@@ -3821,6 +3821,7 @@ SOURCES = {s.name: s for s in (
     GitPacks("superpowers", "Superpowers (the author's GitHub)"),
     GitPacks("gameicons", "game-icons.net (its GitHub): over 4,000 SVG icons, one pack per artist, most ask for credit (CC-BY 3.0)"), Iconify(),
     GitPacks("khronos", "Khronos glTF sample models (their GitHub): test scenes and props for 3D engines, one pack per model, about half ask for credit"),
+    GitPacks("superrare", "super-rare-asset-pack (our GitHub): packs from itch.io, checked and cleaned, about half ask for credit (CC-BY 4.0)"),
     GitPacks("github", "CC0 art repos on GitHub", MY_REPOS), Library())}
 
 
@@ -3831,7 +3832,7 @@ SAID_BY = {name: who for who, names in {
     "the museum": "smithsonian cleveland themet",
     "the site": "polypizza avatars 3dassets spritefetch freegame3d grab3d iconify",
     "the repo": "gameicons khronos github",
-    "a copy": "kenney3d googlepoly abo simready scannedobjects objaverse motion100 worldfish pixelatlas quaternius3d freepd lightmaps",
+    "a copy": "kenney3d googlepoly abo simready scannedobjects objaverse motion100 worldfish pixelatlas quaternius3d freepd lightmaps superrare",
     "": "library"}.items() for name in names.split()}  # library: the pack's own text or the user's note, or nothing yet
 
 

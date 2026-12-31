@@ -132,5 +132,7 @@ uvx game-assets restore --project path/to/game
 ## Feedback
 Perguntas e ideias são bem-vindas nas [issues do GitHub](https://github.com/Rare-Works/game-assets/issues), em português também. O código usa a [licença MIT](LICENSE).
 
+**Você cria assets?** Há dois jeitos de colocá-los na ferramenta: eles ficam no seu repositório do GitHub e a ferramenta os lê de lá ([envie o link](https://github.com/Rare-Works/game-assets/issues/new?template=art.yml)), ou o seu pacote entra, com o seu nome, no nosso [super-rare-asset-pack](https://github.com/Rare-Works/super-rare-asset-pack) ([envie o link](https://github.com/Rare-Works/super-rare-asset-pack/issues/new?template=pack.yml)). [O guia para artistas](https://github.com/Rare-Works/game-assets/blob/main/docs/artists.md) (em inglês) compara os dois.
+
 ## Apoie o projeto
 A ferramenta é gratuita e vai continuar assim. Se ela economizou o seu tempo, você pode [nos pagar um café](https://buymeacoffee.com/rareworks). Esse dinheiro nunca é para uso pessoal: ele paga os testes e os serviços necessários para desenvolver e oferecer a ferramenta. Uma estrela, um aviso de erro ou uma contribuição de código ajudam do mesmo jeito.
