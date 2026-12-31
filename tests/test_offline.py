@@ -11288,3 +11288,36 @@ def test_placing_and_restoring_a_cube(tmp_path, monkeypatch):
     assert asked[-1] == ("cube", "4k")
     with pytest.raises(Exception, match="from 16 to 8192"):
         server.asset_place(str(tmp_path), sky.id, "small", format="cube", max_px=-1)
+
+
+def test_cgbookcase(monkeypatch, game):
+    source = sources.SOURCES["cgbookcase"]
+    known = source._index()["textures"]
+    assert len(known) == 572 and all(use in source.USES and maps.split()[0] == "color" and len(small) == len(big) == 64 for _, _, use, maps, small, big in known.values())
+    assert "not a surface" in source.get("tree-stump-01").detail and "back side" in source.get("bush-leaf-01").detail and "Wet" in max(source.search("wet road", "texture"), key=lambda a: a.score).title
+    made = io.BytesIO()
+    with zipfile.ZipFile(made, "w") as z:
+        for n in ("color", "metallic", "normal", "back_color", "back_metallic", "color_b"):
+            z.writestr(f"leaf-01_{n}.png", PNG + n.encode())
+        z.writestr("LICENSE.txt", "CC0")
+    sha, asked = hashlib.sha256(made.getvalue()).hexdigest(), []
+    monkeypatch.setattr(sources.CgBookcase, "_index", staticmethod(lambda: {"repo": "Rare-Works/super-rare-asset-pack@abc", "textures": {"leaf-01": ["Leaf 01", "forest", "cutout", "color back_color", sha, "0" * 64]}}))
+    said = {"said": "The textures are published under the CC0 1.0 license.", "read": "2026-12-31", "textures": {"leaf-01": {}}}
+
+    def get(url, max_age=None):
+        asked.append(url)
+        if url.endswith(".json"):
+            return json.dumps(said).encode()
+        return made.getvalue() if max_age == 0 else b"what was cached before the release got a better file"
+    monkeypatch.setattr(net, "get", get)
+    project.set_style(game, {"engine": "web"})
+    placed, *_ = project.place(game, "cgbookcase:leaf-01", "leaf")
+    assert sorted(Path(p).name for p in placed) == ["back_color.png", "back_metalness.png", "color.png", "color_b.png", "metalness.png", "normal.png"]
+    assert "https://github.com/Rare-Works/super-rare-asset-pack/releases/download/cgbookcase-1k/leaf-01.zip" in asked
+    with pytest.raises(AssetError, match="Available: 1k, 2k"):
+        project.place(game, "cgbookcase:leaf-01", "leaf4", resolution="4k")
+    with pytest.raises(AssetError, match="Damaged"):
+        project.place(game, "cgbookcase:leaf-01", "leaf2", resolution="2k")
+    said["textures"] = {}
+    with pytest.raises(AssetError):
+        project.place(game, "cgbookcase:leaf-01", "leaf3")

@@ -1,6 +1,12 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.101.0 - 2026-12-31
+### Added
+- New source `cgbookcase`: 572 CC0 textures made from photos by Dorian Zgraggen of cgbookcase.com. Walls, wood, stone, metal, cloth, bark, roads and their markings, single leaves, fingerprints and stains, at 1k or 2k (#339). They come from a checked copy in our own open repo, and each result says whether it repeats as a surface.
+### Changed
+- The Pixel Grove sprites are read from our [asset pack](https://github.com/Rare-Works/super-rare-asset-pack) instead of a repo of their own (#340). They are the same files with the same ids. Version 0.100.0 and older read the old repo, which stays up until January 31, 2027.
+
 ## 0.100.0 - 2026-12-31
 ### Added
 - Skies as six square pictures: `asset_place(..., format="cube")` (#337). Roblox takes a sky no other way. The six are named after the fields of the Sky object in Roblox, the 6 Sided skybox in Unity, or the order three.js loads them in, and turned so the edges meet there. It works with skies from Poly Haven, ambientCG and the light maps, up to 1024 pixels a side. The wide file stays the default: only that one holds real light.

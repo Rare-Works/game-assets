@@ -36,7 +36,7 @@ _NARROW_WORDS = {"effect": re.compile(r"\b(?:vfx|fx|particle|effect|explosion|sm
                  "animation": re.compile(r"\b(?:animation|anim|mocap)\b")}
 ANIMATION_WORDS = _NARROW_WORDS["animation"]
 # Materials and museum pictures: a "smoke" there is a wood color and "sparks" a photograph, never an effect.
-_NEVER_NARROW = ("polyhaven", "ambientcg", "cleveland", "lazytextures", "texturecan")
+_NEVER_NARROW = ("polyhaven", "ambientcg", "cleveland", "lazytextures", "texturecan", "cgbookcase")
 # Sites with single models and no files of clips: asked for an animation once, by the words of the search, but not again with related words.
 _SINGLE_MODELS = ("polypizza", "polyfork", "3dassets", "freegame3d", "mint", "grab3d", "openassets", "avatars", "spritefetch", "sketchfab", "scenario", "lowpolyworld", "scandihome", "gobkit", "sint", "hoze", "gameassetsco")
 MODEL_EXT = ("glb", "gltf", "fbx", "obj", "blend", "dae")
@@ -1246,7 +1246,7 @@ def pack_paths(p):
 
 
 # Sites this tool already searches, so asset_sources(find=...) doesn't suggest them again.
-SEARCHED_HOSTS = ("polyhaven.com", "ambientcg.com", "lazytextures.com", "texturecan.com", "poly.pizza", "quaternius.com", "kenney.nl", "opengameart.org", "game-icons.net", "clevelandart.org",
+SEARCHED_HOSTS = ("polyhaven.com", "ambientcg.com", "lazytextures.com", "texturecan.com", "cgbookcase.com", "poly.pizza", "quaternius.com", "kenney.nl", "opengameart.org", "game-icons.net", "clevelandart.org",
                   "si.edu", "opensourceavatars.com", "mint.gg", "antgames.ai", "openvfx.ai", "3dassets.dev", "spritefetch.dev", "freegameui.net", "polyfork.dev", "grab3d.com", "gobkit.com",
                   "icosa.gallery", "metmuseum.org", "autosprite.io", "hoze.studio", "gameassets.co")
 
@@ -2137,7 +2137,7 @@ def first_frame(sheet, size):
 
 
 class PixelGrove(Source):
-    """Animated pixel sprites that their maker keeps as drawing code. RareWorks drew every one into a sheet beforehand, in a repo of its own, so none of that code runs here:
+    """Animated pixel sprites that their maker keeps as drawing code. RareWorks drew every one into a sheet beforehand, kept in our asset pack, so none of that code runs here:
     a sheet is a plain PNG, pinned to a commit and checked against its checksum."""
     name = "pixelgrove"
     ART = "goemon-labs/pixel-grove"
@@ -2191,7 +2191,7 @@ class PixelGrove(Source):
 
     @staticmethod
     def _path(asset):
-        return f"sheets/{asset.ref['style']}/{asset.ref['key']}.png"
+        return f"pixel-grove/sheets/{asset.ref['style']}/{asset.ref['key']}.png"
 
     def fetch(self, asset, fmt, resolution):
         data = net.get(self._url(self._path(asset)))
@@ -3132,6 +3132,67 @@ class TextureCan(Source):
         return out
 
 
+class CgBookcase(Source):
+    """The textures of cgbookcase.com. Its downloads go through a page for people, so our own open repo has a checked copy: one zip per texture and size, with the changes written down."""
+    name = "cgbookcase"
+    USES = {"surface": "a surface that repeats", "single": "one thing on a plain ground, not a surface that repeats", "cutout": "cut out, with see-through around it, not a surface that repeats",
+            "overlay": "one grey picture to lay over another material"}
+
+    @staticmethod
+    @lru_cache(maxsize=1)
+    def _index():
+        """{"repo": "owner/name@commit", "textures": {id: [title, tags, use, its maps, sha256 of the 1k zip, of the 2k zip]}}, made by scripts/make_cgbookcase.py"""
+        return json.loads((Path(__file__).parent / "cgbookcase-index.json").read_text(encoding="utf-8"))
+
+    @property
+    def label(self):
+        return f"cgbookcase (cgbookcase.com), a checked copy in our own repo, {len(self._index()['textures'])} CC0 textures from photos: walls, wood, stone, metal, cloth, bark, roads and their markings, single leaves, fingerprints and stains"
+
+    def _raw(self, path):
+        return "https://raw.githubusercontent.com/{}/{}/{}".format(*self._index()["repo"].split("@"), path)
+
+    def _asset(self, key, score=0.0):
+        title, tags, use, maps, *_ = self._index()["textures"][key]
+        more = [said for word, said in (("back_color", "its back side too"), ("color_b", "in more colors")) if word in maps.split()]
+        return Asset(f"{self.name}:{key}", self.name, title, "texture", "Dorian Zgraggen (cgbookcase)", f"https://www.cgbookcase.com/textures/{key}", look="realistic", view="3d", tags=tags,
+                     detail=", ".join([self.USES[use], *more]), score=score, ref={"key": key})
+
+    def search(self, query, kind):
+        if kind not in ("", "texture"):
+            return []
+        return [self._asset(k, score) for k, (title, tags, *_) in self._index()["textures"].items() if (score := match(query, title, tags))]
+
+    def get(self, rest):
+        if rest not in self._index()["textures"]:
+            raise AssetError(f"Unknown asset id: {self.name}:{rest}. Use an id from asset_search.")
+        return self._asset(rest)
+
+    def check_license(self, asset):
+        url = self._raw("textures/textures.json")
+        said = json.loads(net.get(url))
+        return evidence(licenses.classify(said["said"] if asset.ref["key"] in said["textures"] else ""), url, stated_by=f"cgbookcase.com, on {said['read']}")
+
+    def thumb(self, asset):
+        return net.get(self._raw(f"textures/looks/{asset.ref['key']}.jpg"))
+
+    def fetch(self, asset, fmt, resolution):
+        key, sizes = asset.ref["key"], ("1k", "2k")
+        if resolution not in sizes:
+            raise AssetError(f"No {resolution} version of {asset.id}. Available: {', '.join(sizes)}. Its maker may have a bigger one: {asset.page}")
+        url = f"https://github.com/{self._index()['repo'].split('@')[0]}/releases/download/cgbookcase-{resolution}/{key}.zip"
+        known, data, out = self._index()["textures"][key][4 + sizes.index(resolution)], net.get(url), {}
+        if hashlib.sha256(data).hexdigest() != known:
+            data = net.get(url, max_age=0)  # the release can hold a better file since it was cached
+            if hashlib.sha256(data).hexdigest() != known:
+                raise AssetError(f"Damaged download (checksum differs): {url}")
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            for n in z.namelist():
+                if n.endswith(".png"):
+                    _, back, made = n.removeprefix(f"{key}_").removesuffix(".png").rpartition("back_")
+                    out[f"{back}{map_of(made) or made}.png"] = read_member(z, n)
+        return out
+
+
 class Polyfork(Api):
     """Only the free models, and only their glb: the site gives those CC-BY 4.0. Its paid HD models and its code modules have their own license and are never read."""
     name, site = "polyfork", "Polyfork"
@@ -3799,7 +3860,7 @@ class Iconify(Source):
 BRANDS = "can show a real brand"
 SOURCES = {s.name: s for s in (
     PolyHaven(), AmbientCG(), PolyPizza(), OpenAssets(), Mint(), Avatars(), Smithsonian(), OpenGameArt(), OpenGameArtBy(), GodotStore(), Kenney3D(), Cleveland(),
-    ThreeDAssets(), Spritefetch(), FreeGame3D(), Polyfork(), Grab3D(), Icosa(), Sketchfab(), TheMet(), Scenario(), Fsd50k(), PurpleMaple(), FreePD(), LightMaps(), PixelGrove(), Mesh2Motion(), AutoSprite(), LazyTextures(), TextureCan(), Hoze(), GameAssetsCo(), Horrd(),
+    ThreeDAssets(), Spritefetch(), FreeGame3D(), Polyfork(), Grab3D(), Icosa(), Sketchfab(), TheMet(), Scenario(), Fsd50k(), PurpleMaple(), FreePD(), LightMaps(), CgBookcase(), PixelGrove(), Mesh2Motion(), AutoSprite(), LazyTextures(), TextureCan(), Hoze(), GameAssetsCo(), Horrd(),
     Hub3D("googlepoly", "Google Poly, the models its makers shared before it closed", look="lowpoly", credit="CC-BY-3.0"),
     Hub3D("abo", "Amazon Berkeley Objects, furniture and household products in real size", look="realistic", credit="CC-BY-4.0", note=BRANDS),
     Hub3D("simready", "NVIDIA SimReady, props, tools and food", look="realistic", credit="CC-BY-4.0", note=BRANDS),
@@ -3832,7 +3893,7 @@ SAID_BY = {name: who for who, names in {
     "the museum": "smithsonian cleveland themet",
     "the site": "polypizza avatars 3dassets spritefetch freegame3d grab3d iconify",
     "the repo": "gameicons khronos github",
-    "a copy": "kenney3d googlepoly abo simready scannedobjects objaverse motion100 worldfish pixelatlas quaternius3d freepd lightmaps superrare",
+    "a copy": "kenney3d googlepoly abo simready scannedobjects objaverse motion100 worldfish pixelatlas quaternius3d freepd lightmaps superrare cgbookcase",
     "": "library"}.items() for name in names.split()}  # library: the pack's own text or the user's note, or nothing yet
 
 
