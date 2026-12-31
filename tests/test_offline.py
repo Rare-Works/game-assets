@@ -3175,6 +3175,21 @@ def test_every_tool_input_is_described_and_every_tool_says_what_it_changes():
         assert hints[name].destructive_hint and not hints[name].open_world_hint
 
 
+def test_the_audit_lists_what_was_made_with_ai(tmp_path):
+    server.project_style(str(tmp_path), look="lowpoly", view="3d", engine="web")
+    data = project.load(tmp_path)
+    slot = {"status": "placeholder", "kind": "model", "title": "Thing", "author": "Ann", "license": "CC0-1.0", "source": "https://example.com", "files": {}}
+    data["assets"] = {"rock": dict(slot)}
+    (tmp_path / project.MANIFEST).write_text(json.dumps(data))
+    assert "made with AI" not in server.asset_audit(str(tmp_path))
+    data["assets"] |= {"stove": slot | {"made": "AI"}, "fridge": slot | {"made": "AI", "status": "final"}, "spark": slot | {"made": "AI-written code"}, "tree": slot | {"made": ""}}
+    (tmp_path / project.MANIFEST).write_text(json.dumps(data))
+    said = server.asset_audit(str(tmp_path))
+    assert "made with AI, as their makers say: 3. Stores like Steam ask for this.\n  by AI: stove, fridge\n  by AI-written code: spark\n" in said
+    assert "made with AI" not in server.asset_audit(str(tmp_path), short=True)
+    assert "Steam" not in server.INSTRUCTIONS  # named there, it made agents leave out the art that fitted best
+
+
 def test_the_guide_and_every_tool_text_reach_the_agent_whole():
     # Claude Code cuts the guide off at 4,096 characters, older versions at 2,048, and a tool's text at the same lengths (#321).
     import asyncio

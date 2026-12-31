@@ -33,7 +33,7 @@ Don't leave grey boxes or build stand-in art in code when something here fits.
 
 Always:
 - The style isn't decided, and nothing in the game shows it? Don't choose for the user: build 2 to 4 versions that really differ, for them to look at and pick from. style_option says how.
-- "AI-made" in a result means the maker says so. It is fine to use when it fits best. Always tell the user which pieces are AI-made: stores like Steam ask for it. Leave it out only if they don't want it.
+- "AI-made" in a result means the maker says so. It is fine to use when it fits best. Always tell the user which pieces are AI-made. Leave it out only if they don't want it.
 - Never copy art into a game around this tool, and never call a license CC0 without proof. Only CC0 gets in, unless the user agrees to credit the makers: then project_style(credit=true).
 - Never ask for an API key in the chat: the user saves it in their own terminal, as the message about the missing key says.
 - Don't fetch from kenney.nl or opengameart.org: they block AI agents, and their art is in asset_search already.
@@ -1447,9 +1447,10 @@ def asset_finalize(project: Project, slot: Annotated[str, _about("A placeholder 
 
 @tool(read_only=True)
 def asset_audit(project: Project, short: Annotated[bool, _about("Only what needs doing: problems, slots a look lacks and slots never named in the code. For a check after every change.")] = False) -> str:
-    """Check the art of a whole game: placeholders still to replace, final art, why each was picked, the credit lines the game must show, slots the code never names, and problems
+    """Check the art of a whole game: placeholders still to replace, final art, why each was picked, the credit lines the game must show, which pieces are AI-made, slots the code never names, and problems
     (missing or changed files, files with no recorded source, a slot that one of the looks being compared lacks).
     Use it before a release, or to find what asset_finalize should replace next; short=true after every change, for only what needs doing. It changes nothing: asset_restore fetches what is missing, asset_remove takes out what isn't used.
+    Stores like Steam ask which art was made with AI: the list has what a maker says so of. Ask the user about final art they brought themselves.
     The set stops looking like one? It lists why each piece was picked: find the one picked for another reason."""
     data, problems = games.audit(games.root_of(project))
     out = []
@@ -1472,6 +1473,12 @@ def asset_audit(project: Project, short: Annotated[bool, _about("Only what needs
         out = [line for line in out if not line.startswith(" ")]
     if (owed := games.credits(data)) and not short:
         out += [f"credits the game must show: {len(owed)}", *(f"  {line}" for line in owed)]
+    by_ai = {}
+    for s, a in data["assets"].items():
+        if a.get("made"):
+            by_ai.setdefault(a["made"], []).append(s)
+    if by_ai and not short:
+        out += [f"made with AI, as their makers say: {sum(map(len, by_ai.values()))}. Stores like Steam ask for this.", *(f"  by {made}: {', '.join(slots)}" for made, slots in by_ai.items())]
     if lacks := games.lacking(data):
         out += ["slots that other looks fill and this one doesn't (built another way there, like walls that are models and not a texture? Then style_option(option=..., without=[those slots]) settles it; slots of one look alone are left out when there are three or more):", *(f"  {line}" for line in lacks)]
     if data["assets"]:
