@@ -1,6 +1,13 @@
 # Changelog
 Version numbers follow [Semantic Versioning](https://semver.org): while it starts with 0, the middle number goes up for new features and the last one for fixes.
 
+## 0.96.0 - 2026-12-31
+### Changed
+- Pick several cards and send them together (#325). A click on "Use this one" or "Change this" now marks the card, and one button below the cards sends all the marks in one message. Before, every click was its own message, and Claude asked "Allow once" for each of them.
+
+### Fixed
+- The cards no longer say "Told the chat" before you agreed to send it. They say that your chat app may ask, and that nothing arrives without a yes (#325).
+
 ## 0.95.0 - 2026-12-30
 ### Added
 - `asset_audit(textures=True)` estimates how much graphics memory the textures of a game take, puts the biggest first, and says what each would save at half the size ([how](docs/texture-memory.md), #315). It reads placed pictures and the ones inside GLB models, and changes no files. Built by @DeBrie in #317. Thank you!

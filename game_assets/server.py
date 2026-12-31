@@ -818,7 +818,7 @@ def _check_drawn(px):
         raise AssetError(f"The size on screen must be 8 to {preview.CELL} pixels.")
 
 
-_CHANGE = ("'Change number n' means: find other art for that slot (asset_search with like=its id), show it with asset_preview, and let the user choose this once. "
+_CHANGE = ("'Change number n' (or several numbers in one message: do them all) means: find other art for that slot (asset_search with like=its id), show it with asset_preview, and let the user choose this once. "
            "Then asset_place with replace=true in the same slot, so no code changes. A number with several slots is one set, like the frames of a walk: change them all together, with slots in one call. What stands before a / in a slot is its option.")
 
 
@@ -854,7 +854,7 @@ def _in_game(root, names, cards):
         png, _ = preview.sheet([(source, replace(asset, title=its["slot"])) for (source, asset), its in zip(items, shown, strict=True)], made=made, closer=False)
         return ["\n".join(["In the game now:", *said, f"Give the user this list with the numbers: they may not see the picture. {_CHANGE}"]), Image(data=png, format="png")]
     code = hashlib.sha256("\n".join(["placed", *(s for slots, *_ in some for s in slots)]).encode()).hexdigest()[:4]
-    return CallToolResult(content=[TextContent(type="text", text="\n".join(["In the game now:", *said, f"The user sees these as cards, set {code}, each with a button to change it. {_CHANGE} Don't wait for a click."]))],
+    return CallToolResult(content=[TextContent(type="text", text="\n".join(["In the game now:", *said, f"The user sees these as cards, set {code}, each with a button to mark it for a change. {_CHANGE} Don't wait for a click."]))],
                           _meta={"game-assets/gallery": {"set": code, "sheet": False, "waits": False, "placed": True, "cards": shown}})
 
 
@@ -933,7 +933,7 @@ def asset_preview(ids: Annotated[list[str], _about("1 to 16 asset ids from asset
     # A click is sent as the user's words, so it names no asset: names and ids can hold a stranger's words. The code tells sets of cards apart.
     code = hashlib.sha256("\n".join(ids).encode()).hexdigest()[:4]
     shown = {"set": code, "sheet": bool(references or drawn_px), "waits": waits, "cards": [_row(a) | {"picture": p} for (_, a), p in zip(items, preview.small(made), strict=True)]}
-    return CallToolResult(content=[TextContent(type="text", text=said[0] + f"\nThe user sees these as cards, set {code}, and can click one to choose it. {'' if waits else "Pick by yourself and go on, don't wait for a click, unless they want to choose. "}The numbers follow the order of ids."), said[1].to_image_content()], _meta={"game-assets/gallery": shown})
+    return CallToolResult(content=[TextContent(type="text", text=said[0] + f"\nThe user sees these as cards, set {code}, and can mark one or more and send them in one message, like 'Use numbers 2 and 5'. {'' if waits else "Pick by yourself and go on, don't wait for an answer, unless they want to choose. "}The numbers follow the order of ids."), said[1].to_image_content()], _meta={"game-assets/gallery": shown})
 
 
 _NO_STYLE = ("No style set yet. Look at the game (docs, screenshots, its art), then call project_style with look, view and engine. "

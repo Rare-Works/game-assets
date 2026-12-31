@@ -7814,6 +7814,7 @@ def test_a_chat_that_can_gets_cards_to_pick_from(library, monkeypatch):
     assert f"set {shown['set']}" in got.content[0].text and re.fullmatch("[0-9a-f]{4}", shown["set"]) and not shown["sheet"]
     assert asyncio.run(ask(shows, drawn_px=16))[2].meta["game-assets/gallery"]["sheet"]
     assert "a.id" not in page.text and len(drawn) == 2  # what a click says holds no name or id; each preview makes its pictures once
+    assert page.text.count('"ui/message"') == 1 and "Told the chat" not in page.text  # clicks only mark: one message for all of them, and never a claim that it arrived
     assert torch["title"] == "torch.png" and torch["picture"].startswith("data:image/webp;base64,") and lamp["picture"] == ""
     assert [c.type for c in got.content] == ["text", "image"] and "cards" in got.content[0].text and got.structured_content is None
     plain = asyncio.run(ask([]))[2]
