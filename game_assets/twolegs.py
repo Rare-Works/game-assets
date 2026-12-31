@@ -101,12 +101,14 @@ class Person:
         middle = [p for p in points if p[1] > low[1] + 0.35 * tall]  # a stride makes the feet reach far, but not the arms
         reach = [max(p[k] for p in middle) - min(p[k] for p in middle) for k in (0, 2)]
         front = cross(across, skeleton.UP) if across else (0.0, 0.0, 1.0) if reach[0] >= reach[1] else (1.0, 0.0, 0.0)
+        if front[2] < 0:  # most files have it look along +z, so it only looks the other way when its toes say so
+            front = tuple(-x for x in front)
 
         def feet(a, b):
             some = [_dot(p, front) for p in points if low[1] + a * tall <= p[1] <= low[1] + b * tall]
             return (min(some), max(some)) if some else (0.0, 0.0)
         (a, b), (c, d) = feet(0.0, 0.05), feet(0.1, 0.2)
-        if (b - d) - (c - a) < (-0.02 if front == (0.0, 0.0, 1.0) else 0.0) * tall:  # most files have it look along +z
+        if (b - d) - (c - a) < (-0.02 if front[2] > 0 else 0.0) * tall:
             front = tuple(-x for x in front)
         space = cross(skeleton.UP, front), skeleton.UP, front
         return space, [tuple(tuple(_dot(p, d) for d in space) for p in t) for t in triangles]
