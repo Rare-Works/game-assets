@@ -84,13 +84,14 @@ L'agent traduit votre demande en mots-clés anglais, car la plupart des ressourc
 **Vous pouvez aussi dire :**
 - « J'aime le néon, pas les gribouillis, et rien de généré par IA. » L'agent propose de retenir ces goûts pour tous vos jeux. Ils restent sur votre ordinateur.
 - « Ralentis. » Il montre alors une seule série à la fois et attend votre décision. « Accélère » revient au rythme normal.
-- « Montre-moi ce qu'il y a dans mon jeu. » Tu vois les assets en place sous forme de cartes, chacune avec un bouton « Change this » pour en choisir un autre. À la fin d'un travail, l'agent les montre de lui-même.
-- « Qu'est-ce qui a été fait avec l'IA dans mon jeu ? » Tu reçois une liste, d'après ce qu'indiquent les auteurs. Utile quand une boutique comme Steam le demande.
+- « Montre-moi ce qu'il y a dans mon jeu. » Vous voyez les assets en place sous forme de cartes, chacune avec un bouton « Change this » pour en choisir un autre. À la fin d'un travail, l'agent les montre de lui-même.
+- « Qu'est-ce qui a été fait avec l'IA dans mon jeu ? » Vous recevez une liste, d'après ce qu'indiquent les auteurs. Utile quand une boutique comme Steam le demande.
 - « N'utilise plus jamais Sketchfab. » Cette source disparaît des recherches jusqu'à ce que vous changiez d'avis.
 - « Trouve un personnage qui sait marcher, attaquer et mourir. » Ceux qui ont ces animations passent en premier.
 - « Fais marcher cette vache. » Si un animal immobile et sans squelette se tient sur quatre pattes bien séparées, l'outil lui crée un squelette d'après sa forme. Il peut ensuite marcher, courir, s'asseoir ou dormir grâce à une bibliothèque d'animations gratuite.
 - « Fais une version légère de cet arbre pour quand il est loin. » Une copie avec moins de triangles est créée à côté du fichier, et l'original ne change pas. Il faut l'outil gratuit [glTF Transform](https://gltf-transform.dev/cli). Plusieurs niveaux, la création automatique et les limites sont décrits dans le [README anglais](README.md#optional-lower-detail-models).
 - « Regroupe les textures de ce modèle dans un atlas. » L'outil en fait une copie qui peut demander moins d'appels de rendu, seulement si le calcul montre un gain. Cela concerne les modèles GLB sans animation ([détails](README.md#optional-texture-atlases)).
+- « Quelles textures prennent le plus de mémoire ? » Vous recevez une estimation, les plus lourdes d'abord, et ce que ferait gagner une taille réduite de moitié ([détails](docs/texture-memory.md)). Avec « Ma scène est-elle trop lourde ? » et l'éditeur connecté, vous voyez combien d'appels de rendu et de triangles elle demande, et ce qui pourrait les réduire ([détails](docs/scene-budgets.md)).
 
 Pour passer automatiquement aux copies légères : [three.js](docs/web-lod.md), [Godot](docs/godot-lod.md), [Unity](docs/unity-lods.md), [Unreal](docs/unreal-lod.md). Si un jeu three.js contient beaucoup d'objets fixes identiques, comme des clôtures, [cet assistant](docs/web-instancing.md) les dessine ensemble.
 
