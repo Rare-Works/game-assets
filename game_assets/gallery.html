@@ -21,14 +21,19 @@ p { color: var(--soft); font-size: 12px; overflow-wrap: anywhere; }
 button { font: inherit; cursor: pointer; }
 .link { padding: 0; border: 0; background: none; color: inherit; text-decoration: underline; }
 .use { margin-top: auto; padding: 5px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--page); color: var(--text); }
+article.on { border-color: var(--text); box-shadow: 0 0 0 1px var(--text); }
+.on .use { font-weight: 600; }
+#picks { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 10px; }
+#picks .use { margin: 0; padding: 8px 14px; }
 .use:disabled { cursor: default; opacity: .7; }
 button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 </style>
 </head>
 <body>
 <p id="says" role="status">Waiting for the pictures</p>
-<p id="how" hidden><span id="pace"></span> <button id="other" type="button" class="link"></button></p>
+<p id="how" hidden><span id="pace"></span> <button id="other" type="button" class="link"></button> <span id="told" role="status" hidden></span></p>
 <main id="grid"></main>
+<div id="picks" hidden><button id="send" type="button" class="use"></button><p id="sent" role="status" hidden></p></div>
 <img id="whole" alt="The assets side by side, with their numbers" hidden>
 <script>
 "use strict";
@@ -56,39 +61,47 @@ function card(a, n, set, placed) {
   const facts = [a.ai_made && "AI-made", a.triangles && a.triangles.toLocaleString() + " triangles"].filter(Boolean).join(", ");
   if (facts) make("p", facts, about);
   if (placed && !a.change) return;  // the user's own final art
-  const [offer, does] = placed ? ["Change this", "Change"] : ["Use this one", "Use"];
-  const use = make("button", offer, about); use.type = "button"; use.className = "use"; use.setAttribute("aria-label", `${does} number ${n}, ${placed ? a.slot : a.title}`);
-  use.onclick = async () => {
-    use.disabled = true;
-    try {  // no title or id: those can hold a stranger's words, and this counts as the user's
-      const r = await ask("ui/message", {role: "user", content: [{type: "text", text: `${does} number ${n} of card set ${set}.`}]});
-      if (r?.isError) throw Error();
-      use.textContent = "Told the chat"; setTimeout(() => { use.textContent = offer; use.disabled = false; }, 4000);
-    } catch { use.textContent = `Type: ${does.toLowerCase()} number ${n} of set ${set}`; }
+  const use = make("button", placed ? "Change this" : "Use this one", about), offer = use.textContent; use.type = "button"; use.className = "use"; use.setAttribute("aria-label", `${offer}: number ${n}, ${placed ? a.slot : a.title}`); use.setAttribute("aria-pressed", "false");
+  use.onclick = () => {  // only a mark: every message is one more question from the chat app, so they all go in one
+    const on = marks.has(n) ? (marks.delete(n), false) : (marks.add(n), true);
+    use.setAttribute("aria-pressed", on); use.textContent = on ? "\u2713 " + offer : offer; box.classList.toggle("on", on);
+    marked(set, placed);
   };
+}
+
+const marks = new Set(), MAY_ASK = "Your chat app may ask if this can be sent. Say yes, or it won't arrive.";
+const listed = all => all.length > 1 ? `numbers ${all.slice(0, -1).join(", ")} and ${all.at(-1)}` : `number ${all[0]}`;
+// One message to the chat. An answer without an error only means the app took it: the user may still have to agree, so this never says it arrived.
+async function tell(button, note, text, typed) {
+  button.disabled = true; note.textContent = MAY_ASK; note.hidden = false;
+  setTimeout(() => { button.disabled = button.id === "send" && !marks.size; }, 3000);  // two quick clicks would be two questions; after that it can be sent again
+  try { if ((await ask("ui/message", {role: "user", content: [{type: "text", text}]}))?.isError) throw Error(); } catch { note.textContent = `That was not sent. Type it in the chat: ${typed}`; }
+}
+
+function marked(set, placed) {
+  const all = [...marks].sort((a, b) => a - b), many = all.length > 1, b = $("send");
+  b.textContent = !all.length ? placed ? "Nothing marked to change" : "Nothing picked yet" : placed ? `Ask to change ${many ? `these ${all.length}` : "this one"}` : `Send my ${many ? `${all.length} picks` : "pick"}`;
+  b.disabled = !all.length; $("sent").hidden = true;
+  const text = `${placed ? "Change" : "Use"} ${listed(all)} of card set ${set}.`;  // no title or id: those can hold a stranger's words, and this counts as the user's
+  b.onclick = () => tell(b, $("sent"), text, text);
 }
 
 // Who picks: the agent, or the user, who then sees one set at a time.
 const PACES = {
-  false: ["No answer needed: your agent picks. Want one yourself? Click it.", "Too fast? Let me look at each set", "Slow down: show me one set of cards at a time and wait for my answer, in all my games."],
-  true: ["Your agent waits for you. Click the one you want, or tell it in the chat.", "Pick for me from now on", "Speed up: pick the art for me and don't wait for my answer, in all my games."]};
+  false: ["No answer needed: your agent picks. Want to pick yourself? Mark the ones you want and send them together.", "Too fast? Let me look at each set", "Slow down: show me one set of cards at a time and wait for my answer, in all my games."],
+  true: ["Your agent waits for you. Mark what you want and send it, or say it in the chat.", "Pick for me from now on", "Speed up: pick the art for me and don't wait for my answer, in all my games."]};
 function pace(waits) {
   const [says, offer, words] = PACES[waits], b = $("other");
   $("pace").textContent = says; b.textContent = offer; b.disabled = false;
-  b.onclick = async () => {
-    b.disabled = true;
-    try {
-      const r = await ask("ui/message", {role: "user", content: [{type: "text", text: words}]});
-      if (r?.isError) throw Error();
-      b.textContent = "Told the chat";
-    } catch { b.textContent = `Type: ${waits ? "speed up" : "slow down"}`; }
-  };
+  $("told").hidden = true;
+  b.onclick = () => tell(b, $("told"), words, waits ? "speed up" : "slow down");
 }
 
 function show(result) {
   const got = result._meta?.["game-assets/gallery"], picture = result.content?.find(c => c.type === "image");
   $("grid").replaceChildren(); $("whole").hidden = true; $("says").hidden = true; $("how").hidden = !got;
-  if (got?.placed) { $("pace").textContent = "This is in your game now. Want another one? Click Change this."; $("other").hidden = true; } else if (got) { $("other").hidden = false; pace(!!got.waits); }
+  if (got?.placed) { $("pace").textContent = "This is in your game now. Want others? Mark them with Change this and send them together."; $("other").hidden = true; } else if (got) { $("other").hidden = false; pace(!!got.waits); }
+  marks.clear(); $("picks").hidden = !got?.cards.some(a => !got.placed || a.change); if (got) marked(got.set, got.placed);
   got?.cards.forEach((a, i) => card(a, i + 1, got.set, got.placed));
   // The sheet also has the game's own pictures and the sizes on screen.
   if (picture && !result.isError && (!got || got.sheet)) { $("whole").src = `data:${picture.mimeType};base64,${picture.data}`; $("whole").hidden = false; }

@@ -84,7 +84,7 @@ El agente busca con palabras clave en inglés, porque la mayoría de los recurso
 **También puedes decir:**
 - «Me encanta el neón, no me gustan los garabatos y no quiero nada hecho con IA». El agente te ofrece recordar esos gustos para todos tus juegos. Se guardan solo en tu ordenador.
 - «Más despacio». Entonces te enseña un grupo cada vez y espera tu respuesta. Con «más rápido» vuelve al ritmo normal.
-- «Enséñame lo que hay en mi juego». Verás los assets colocados como tarjetas, cada una con un botón «Change this» para cambiarlo. Al terminar un trabajo, el agente las muestra por su cuenta.
+- «Enséñame lo que hay en mi juego». Verás los assets colocados como tarjetas, cada una con un botón «Change this» para cambiarlo. Marca todos los que quieras y envíalos juntos. Al terminar un trabajo, el agente las muestra por su cuenta.
 - «¿Qué hay en mi juego hecho con IA?» Recibes una lista, según lo que indican los autores. Sirve cuando una tienda como Steam lo pregunta.
 - «No uses nunca más Sketchfab». Esa fuente no vuelve a salir en las búsquedas hasta que cambies de idea.
 - «Busca un personaje que camine, ataque y muera». Los que tienen esas animaciones salen primero.

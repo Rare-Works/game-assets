@@ -84,7 +84,7 @@ O agente pesquisa com palavras-chave em inglês, porque a maioria dos assets tem
 **Você também pode dizer:**
 - "Adoro neon, não gosto de rabiscos e não quero nada feito com IA." O agente se oferece para lembrar esses gostos em todos os seus jogos. Eles ficam só no seu computador.
 - "Mais devagar." Aí ele mostra um grupo por vez e espera a sua resposta. "Mais rápido" volta ao ritmo normal.
-- "Mostre o que está no meu jogo." Você vê os assets colocados como cartões, cada um com um botão "Change this" para trocar. Ao terminar um trabalho, o agente mostra os cartões por conta própria.
+- "Mostre o que está no meu jogo." Você vê os assets colocados como cartões, cada um com um botão "Change this" para trocar. Marque quantos quiser e envie todos juntos. Ao terminar um trabalho, o agente mostra os cartões por conta própria.
 - "O que no meu jogo foi feito com IA?" Você recebe uma lista, com base no que os autores informam. Ajuda quando uma loja como a Steam pergunta.
 - "Nunca mais use o Sketchfab." Essa origem some das pesquisas até você mudar de ideia.
 - "Encontre um personagem que ande, ataque e morra." Os que têm essas animações aparecem primeiro.
