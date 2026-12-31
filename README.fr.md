@@ -25,6 +25,15 @@ Envie de voir le résultat ? Sur [ga.rare-works.com](https://ga.rare-works.com),
 ## Installation
 Il faut [uv](https://docs.astral.sh/uv/getting-started/installation/) et Python 3.12 ou plus récent (sinon, lancez `uv python install 3.12`).
 
+Pas encore uv ? Une ligne suffit pour l'installer. Ouvrez ensuite un nouveau terminal.
+```
+# Windows (PowerShell)
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+
+# macOS, Linux
+curl -LsSf https://astral.sh/uv/install.sh | sh
+```
+
 **Claude Code :**
 ```
 claude mcp add game-assets -- uvx game-assets@latest

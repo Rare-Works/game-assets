@@ -25,6 +25,15 @@
 ## 安装
 需要先安装 [uv](https://docs.astral.sh/uv/getting-started/installation/) 和 Python 3.12 或更新版本（没有的话运行 `uv python install 3.12`）。
 
+还没有 uv？一行命令即可安装，然后打开一个新终端。
+```
+# Windows (PowerShell)
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+
+# macOS, Linux
+curl -LsSf https://astral.sh/uv/install.sh | sh
+```
+
 **Claude Code：**
 ```
 claude mcp add game-assets -- uvx game-assets@latest

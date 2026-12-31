@@ -25,6 +25,15 @@ También puede crear [copias más ligeras](README.md#optional-lower-detail-model
 ## Instalación
 Necesitas [uv](https://docs.astral.sh/uv/getting-started/installation/) y Python 3.12 o posterior (si no lo tienes, ejecuta `uv python install 3.12`).
 
+¿Aún no tienes uv? Se instala con una línea. Después, abre una terminal nueva.
+```
+# Windows (PowerShell)
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+
+# macOS, Linux
+curl -LsSf https://astral.sh/uv/install.sh | sh
+```
+
 **Claude Code:**
 ```
 claude mcp add game-assets -- uvx game-assets@latest
