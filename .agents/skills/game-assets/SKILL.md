@@ -26,5 +26,5 @@ If the `game-assets` MCP tools are connected, use those: they do more. Otherwise
 Rules:
 - `place` reads the license at its source and refuses what is not clearly free. Don't copy art in around it.
 - Only CC0 gets in, unless the user agrees to credit the makers. Then add `--credit`, and show the lines of `ASSET_CREDITS.md` in the game.
-- Tell the user before using art marked AI-made: some stores ask for it.
+- Art marked AI-made is fine to use when it fits best. Always tell the user which pieces are AI-made. Leave it out only if they don't want it.
 - Don't fetch from kenney.nl or opengameart.org. They block AI agents, and their art is in the search already.
