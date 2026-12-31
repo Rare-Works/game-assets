@@ -130,6 +130,8 @@ def side(sky, name, size):
 
 def made(files, form, longest=0):
     """files with one wide sky in it -> {name: png}, named and turned the way the engine of form wants them"""
+    if longest and not 16 <= longest <= 8192:
+        raise AssetError("max_px goes from 16 to 8192.")
     (name, data), *more = files.items()
     if more:
         raise AssetError("A sky of several files can't become six pictures.")

@@ -968,7 +968,7 @@ def place(root, asset_id, slot, fmt="", resolution="1k", replace=False, why="", 
     if form == cube.CUBE:
         if asset.kind != "hdri":
             raise AssetError(f"format=cube makes six pictures of a sky, and this is a {asset.kind}.")
-        form, resolution = cube.form_for(data["style"].get("engine")), "4k" if resolution == "1k" else resolution  # a side is a quarter as wide as the sky
+        form, resolution = cube.form_for(data["style"].get("engine")), "4k" if resolution.lower() == "1k" else resolution  # a side is a quarter as wide as the sky
     elif form == smaller.CLEAR:
         if "svg" not in asset.formats or cut or max_px:
             raise AssetError("format=clear takes the solid square out from behind an svg icon, by itself: not with cut or max_px.")

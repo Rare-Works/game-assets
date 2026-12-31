@@ -11283,3 +11283,8 @@ def test_placing_and_restoring_a_cube(tmp_path, monkeypatch):
     sky.kind = "texture"
     with pytest.raises(Exception, match="of a sky"):
         server.asset_place(str(tmp_path), sky.id, "wall", format="cube")
+    sky.kind = "hdri"
+    server.asset_place(str(tmp_path), sky.id, "big", format="cube", resolution="1K")
+    assert asked[-1] == ("cube", "4k")
+    with pytest.raises(Exception, match="from 16 to 8192"):
+        server.asset_place(str(tmp_path), sky.id, "small", format="cube", max_px=-1)
