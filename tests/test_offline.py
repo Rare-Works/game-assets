@@ -6681,6 +6681,12 @@ def test_skeleton_and_face_filters(library, monkeypatch):
         server._search("hero", kind="audio", skeleton="person")
 
 
+def test_what_the_skeleton_filter_leaves_out_is_not_counted_as_not_sure(monkeypatch):
+    found = [sources.Asset(f"library:{n}", "library", n, "model", "", "") for n in ("man", "dog")]
+    monkeypatch.setattr(sources, "known_body", lambda a: ("animal" if a.title == "dog" else "person", None))
+    assert server._by_body(found, {a.id: ["triangles"] for a in found}, "person", False)[1] == {"library:man": ["triangles"]}
+
+
 def test_the_known_bodies_are_of_assets_that_exist():
     known = sources._bodies()
     assert len(known) > 500 and all(body[0] in ("person", "animal", None) and (body[0] or body[1]) for body in known.values())
@@ -10748,6 +10754,13 @@ def test_openassets_reads_a_file_per_pack_and_shows_moving_things_once(monkeypat
         monkeypatch.setattr(net, "get", lambda *a, wrong=wrong: wrong)
         with pytest.raises(AssetError, match=why):
             sources.OpenAssets().all()
+
+
+def test_openassets_loops_only_say_what_the_list_says(monkeypatch):
+    rows = [{"id": f"songs/{name}", "format": "ogg", "name": name, "description": "", "tags": [], "sha256": "0" * 64, "localPath": "generated/x", "seconds": 9} | more
+            for name, more in (("one", {"loop": True}), ("two", {"loop": False}), ("three", {}))]
+    monkeypatch.setattr(net, "get", lambda url, *a: _openassets_list({"songs": ("music", rows)}) if url == sources.OpenAssets.LIST else b"<html>")
+    assert {a.title: sources.loops(a) for a in sources.OpenAssets().all().values()} == {"one": True, "two": False, "three": None}
 
 
 def test_openassets_surfaces_looks_and_what_ai_made(monkeypatch):

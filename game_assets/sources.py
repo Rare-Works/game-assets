@@ -2575,7 +2575,7 @@ class OpenAssets(Catalog):
             asset = Asset(f"openassets:{d['id']}", self.name, title, kind, "Ant Games", d["page"], look=look,
                           view="3d" if kind == "model" else next((v for t, v in self.VIEWS.items() if t in tags), ""), guessed=frozenset({"look", "view"}), pack=d["id"].split("/")[0],
                           tags=" ".join([d["type"], d["genre"], *d["tags"], d["description"]]), formats=[d["format"]], triangles=d.get("triangles") or 0, made=made,
-                          detail=size, ref={"url": d["url"], "ext": d["format"], "sha256": d["sha256"], "thumb": d.get("preview") or ("" if kind in ("audio", "model") else d["url"])} | ({"loops": bool(d.get("loop"))} if kind == "audio" else {}))
+                          detail=size, ref={"url": d["url"], "ext": d["format"], "sha256": d["sha256"], "thumb": d.get("preview") or ("" if kind in ("audio", "model") else d["url"])} | ({"loops": bool(d["loop"])} if kind == "audio" and d.get("loop") is not None else {}))
             if frames := first.get(d["id"]):  # shown once, by its first frame. The others keep their own ids
                 if frames[0] is not d:
                     alone[asset.id] = asset

@@ -418,6 +418,7 @@ def _by_body(found, unsaid, skeleton, face):
     for a in found:
         body = seen[a.id]
         if any(body[n] not in (None, value) for _, n, value in asked):
+            unsaid.pop(a.id, None)
             out += 1
             continue
         if missing := [what for what, n, _ in asked if body[n] is None]:
