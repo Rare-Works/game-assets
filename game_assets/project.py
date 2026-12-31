@@ -1256,7 +1256,6 @@ def _credit_kept(old, files, title, author, license, source):
     return out | ({"credited": maker} if maker != author else {}) | {"credit": line + (f" ({changed})" if changed else "")} | ({"changed": changed} if changed else {})
 
 
-@exclusive
 def _shape(files, model, repair):
     """What to say about the shape of a model. With repair it is mended in files."""
     if repair:
@@ -1274,6 +1273,7 @@ def _shape(files, model, repair):
             "Meant to be seen from the inside, like a room or a sky? Then leave it."] if wrong else []
 
 
+@exclusive
 def finalize(root, slot, path, author, license, source, title="", same_feet=False, *, repair=False, lod_setting=None):
     """Swaps a placeholder for the real art, in the same place. repair: mends the shape of a model. same_feet: moves the drawing in its picture, or the model on its pivot, so it stands where the old one stood.
     -> (files, lines about where it stands)"""

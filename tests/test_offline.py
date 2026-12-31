@@ -11532,6 +11532,16 @@ def test_final_art_with_faults_is_mended_with_a_yes(library, game, tmp_path, mon
     assert "wasn't checked for faults. This model has more than 500 triangles" in server.asset_finalize(str(game), "rock", **give)
 
 
+def test_final_art_locks_the_project(library, game, tmp_path, monkeypatch):
+    library("a", {"LICENSE": "CC0", "rock.glb": ball()})
+    server.asset_place(str(game), "library:a:rock", "rock")
+    mine, locks, locked = tmp_path / "mine.glb", [], project.net.locked
+    mine.write_bytes(ball())
+    monkeypatch.setattr(project.net, "locked", lambda what: locks.append(what) or locked(what))
+    server.asset_finalize(str(game), "rock", path=str(mine), author="Sam", license="proprietary", source="made for this game")
+    assert Path(locks[0]).resolve() == game.resolve()  # or something placed in the meantime is lost
+
+
 def test_a_character_in_an_animation_slot_is_mended_too(library, game, tmp_path):
     library("a", {"LICENSE": "CC0", "hero.glb": ball()})
     server.asset_place(str(game), "library:a:hero", "hero")
