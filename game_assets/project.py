@@ -158,7 +158,7 @@ def made_with_ai(data):
     """{how: [what of the game was made that way]}, as the makers say: slots, animations fitted to a character, and files made from placed art."""
     out = {}
     for name, a in (*data["assets"].items(), *((rel, m) for rel, m in data.get("made_from", {}).items() if isinstance(m, dict))):
-        still = name not in data["assets"] and not name.lower().endswith((".glb", ".gltf", ".fbx", ".blend"))  # a picture of a character has none of its animations
+        still = name not in data["assets"] and name.lower().endswith((".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg", ".tga", ".bmp", ".ico"))  # a picture of a character has none of its animations
         for e, what in ((a, name), ({} if still else a.get("moves", {}), f"{name} (its animations)")):
             if e.get("made"):
                 out.setdefault(e["made"], []).append(what)
