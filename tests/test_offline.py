@@ -6335,7 +6335,7 @@ def still_man(turned=0.0, reach=.75, arm=(1.32, 1.44), legs=((.05, .19), (-.19, 
     return glb.rebuilt(doc, blob)
 
 
-@pytest.mark.parametrize("turned", [0, 90, 180, 270])
+@pytest.mark.parametrize("turned", [0, 30, 45, 90, 135, 180, 270, 300])
 def test_a_still_person_gets_a_skeleton_and_moves(turned):
     man = still_man(turned)
     made = skeletons.make(man, twolegs.Person)
@@ -6352,6 +6352,22 @@ def test_a_still_person_gets_a_skeleton_and_moves(turned):
     knee, hip = (target.part[p] for p in ("shin.l", "thigh.l"))
     assert added == ["Kick"] and last[knee][0][1] > first[knee][0][1] + 0.2 and math.dist(last[hip][0], first[hip][0]) < 1e-3
     assert "The character has no skeleton" not in preview._can_stand(man, person=True) and "gives it one" in preview._can_stand(man, person=True)
+
+
+def test_a_sword_in_the_hand_does_not_move_the_joints_of_the_arm():
+    blade = [((.7 + .04 * i, 1.4 + .05 * i, -.02), (.76 + .04 * i, 1.46 + .05 * i, .02)) for i in range(9)]
+    plain, armed = (skeletons.plan(still_man(more=more), twolegs.Person).bones for more in ((), blade))
+    assert max(math.dist(plain[n], armed[n]) for n in ("UpperArm.L", "LowerArm.L")) < 0.06
+    assert armed["LowerArm.L"][0] < armed["Hand.L"][0] <= .75 and armed["Hand.L"][1] < 1.46  # in his hand, which ends at .75 and is 1.44 high
+
+
+def test_a_person_with_clips_but_no_bones_is_not_promised_any():
+    doc, blob = glb.split(still_man())
+    doc["animations"] = [{"name": "Smile", "channels": [], "samplers": []}]
+    man = glb.rebuilt(doc, blob)
+    assert "won't work" in preview._can_stand(man, person=True) and "moves of its own" in preview._can_stand(man, person=True)
+    with pytest.raises(AssetError, match="moves of its own"):
+        skeletons.make(man, twolegs.Person)
 
 
 def test_every_part_of_a_person_goes_with_its_own_bone():
