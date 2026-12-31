@@ -3187,6 +3187,12 @@ def test_the_audit_lists_what_was_made_with_ai(tmp_path):
     said = server.asset_audit(str(tmp_path))
     assert "made with AI, as their makers say: 3. Stores like Steam ask for this.\n  by AI: stove, fridge\n  by AI-written code: spark\n" in said
     assert "made with AI" not in server.asset_audit(str(tmp_path), short=True)
+    # animations fitted to a character nobody made with AI, and files made from AI-made art
+    data["assets"] = {"hero": slot | {"moves": slot | {"made": "AI", "clips": ["Walk"]}}, "stove": slot | {"made": "AI"}}
+    old = {k: slot[k] for k in ("title", "author", "license", "source")} | {"slot": "stove"}  # as 0.93 kept it
+    data["made_from"] = {"art/icon.png": "stove", "art/old.png": old, "art/rock.png": old | {"source": "https://example.com/rock"}}
+    (tmp_path / project.MANIFEST).write_text(json.dumps(data))
+    assert "made with AI, as their makers say: 4. Stores like Steam ask for this.\n  by AI: hero (its animations), stove, art/icon.png, art/old.png\n" in server.asset_audit(str(tmp_path))
     assert "Steam" not in server.INSTRUCTIONS  # named there, it made agents leave out the art that fitted best
 
 

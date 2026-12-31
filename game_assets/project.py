@@ -62,8 +62,10 @@ def load(root):
     for rel, slot in data.get("made_from", {}).items():
         # Written by hand as the name of a slot. What fills that slot can be swapped later, and this file still holds the first one: keep whose work it is.
         if isinstance(slot, str) and (a := data["assets"].get(slot)):
-            theirs = {k: a[k] for k in ("title", "author", "license", "source", "credit", "credited", "changed") if a.get(k)}
+            theirs = {k: a[k] for k in ("title", "author", "license", "source", "credit", "credited", "changed", "made") if a.get(k)}
             data["made_from"][rel] = {"slot": slot} | theirs | ({"moves": a["moves"]} if a.get("moves") else {})
+        elif isinstance(slot, dict) and not slot.get("made") and (a := data["assets"].get(slot.get("slot"), {})).get("made") and a["source"] == slot.get("source"):
+            slot["made"] = a["made"]  # kept by a version up to 0.93, which left this out
     return data
 
 
@@ -150,6 +152,16 @@ def credits(data):
                 changes = works.setdefault(e["credit"].removesuffix(f" ({changed})"), {})
                 changes |= {re.sub(r"^(cut into \d+ pieces|one piece cut out of the sheet)$", "cut into pieces", c): 0 for c in changed.split(", ") if c}
     return sorted(line + (f" ({', '.join(changes)})" if changes else "") for line, changes in works.items())
+
+
+def made_with_ai(data):
+    """{how: [what of the game was made that way]}, as the makers say: slots, animations fitted to a character, and files made from placed art."""
+    out = {}
+    for name, a in (*data["assets"].items(), *((rel, m) for rel, m in data.get("made_from", {}).items() if isinstance(m, dict))):
+        for e, what in ((a, name), (a.get("moves", {}), f"{name} (its animations)")):
+            if e.get("made"):
+                out.setdefault(e["made"], []).append(what)
+    return out
 
 
 def exclusive(fn):

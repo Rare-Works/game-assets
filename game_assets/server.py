@@ -1473,12 +1473,8 @@ def asset_audit(project: Project, short: Annotated[bool, _about("Only what needs
         out = [line for line in out if not line.startswith(" ")]
     if (owed := games.credits(data)) and not short:
         out += [f"credits the game must show: {len(owed)}", *(f"  {line}" for line in owed)]
-    by_ai = {}
-    for s, a in data["assets"].items():
-        if a.get("made"):
-            by_ai.setdefault(a["made"], []).append(s)
-    if by_ai and not short:
-        out += [f"made with AI, as their makers say: {sum(map(len, by_ai.values()))}. Stores like Steam ask for this.", *(f"  by {made}: {', '.join(slots)}" for made, slots in by_ai.items())]
+    if (by_ai := games.made_with_ai(data)) and not short:
+        out += [f"made with AI, as their makers say: {sum(map(len, by_ai.values()))}. Stores like Steam ask for this.", *(f"  by {made}: {', '.join(what)}" for made, what in by_ai.items())]
     if lacks := games.lacking(data):
         out += ["slots that other looks fill and this one doesn't (built another way there, like walls that are models and not a texture? Then style_option(option=..., without=[those slots]) settles it; slots of one look alone are left out when there are three or more):", *(f"  {line}" for line in lacks)]
     if data["assets"]:
