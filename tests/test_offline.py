@@ -1580,6 +1580,15 @@ def test_credit_art_needs_the_projects_yes_and_its_line_is_written(library, game
     assert project.filters_of(project.load(game)["style"]) == {}
 
 
+@pytest.mark.parametrize("version", licenses.CREDIT)
+def test_one_yes_to_credit_covers_every_version(version):
+    """The user said yes to credit once: no second question for a 3.0 after a 4.0."""
+    asset, proof = types.SimpleNamespace(title="Sword", made=""), {"license": None, "credit": version, "reason": "asks for credit", "checked": "LICENSE.txt"}
+    project._check_allowed({"style": {"credit": True}}, asset, proof)
+    with pytest.raises(project.AssetError, match="credit=true"):
+        project._check_allowed({"style": {}}, asset, proof)
+
+
 def test_final_art_keeps_the_credit_it_owes(library, game, monkeypatch):
     credit_art(library, monkeypatch)
     server.project_style(str(game), credit=True)

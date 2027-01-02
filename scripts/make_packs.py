@@ -474,7 +474,7 @@ def superrare(ref):
         if kind := SUPERRARE_KIND.get(row["kind"]):
             p["kind"] = kind
         if row["license"] != "CC0":
-            p["credit"] = "CC-BY-4.0"
+            p["credit"] = row["license"].replace(" ", "-")  # CC-BY-4.0, or CC-BY-3.0 as the artists of game-icons.net chose
         if "no generative ai" not in row["ai"].lower():
             p["made"] = "AI"
         p |= more
